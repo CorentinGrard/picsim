@@ -1,10 +1,12 @@
 //! Runs the simulation in the background, a little ahead of the glider, and tells the wind anywhere near it.
 
+use super::clouds::{Clouds, Layer, Picture};
 use super::flow::{Background, Flow, GRAVITY, Ground, REFERENCE};
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
-use super::region::{Region, heat};
+use super::region::{Region, sunlight};
 use super::surface::{Cover, sun};
+use super::vapour::{Vapour, condensation_height, from_dew_point};
 use crate::air::Air;
 use crate::geo::{self, Frame, Geodetic};
 use crate::tileset::Tileset;
@@ -26,25 +28,37 @@ pub struct Weather {
     /// Wind above the thermals: where it comes from, in degrees, and its speed, m/s.
     pub wind_from: f64,
     pub wind_speed: f64,
-    /// Height above sea level up to which the morning has mixed the air, metres.
+    /// Height above sea level of the inversion, the warm air that stops thermals and clouds, metres.
     pub mixed_to: f64,
-    /// Jump in temperature that stops thermals there, K.
+    /// Jump in temperature there, K.
     pub inversion: f64,
     /// Warming with height above it, in potential temperature, K/m.
     pub stability: f64,
+    /// Temperature and dew point near the ground, °C, and the height where they are measured, metres.
+    /// Their difference decides where clouds start.
+    pub temperature: f64,
+    pub dew_point: f64,
+    pub station: f64,
+    /// Pressure at sea level, hPa.
+    pub pressure: f64,
 }
 
 impl Default for Weather {
-    /// A good day in late spring, with the wind on the north face of Pic Saint-Loup.
+    /// A good day in late spring, with the wind on the north face of Pic Saint-Loup and cumulus
+    /// from 1400 m.
     fn default() -> Self {
         Self {
             day: 152.0,
             hour: 12.5,
             wind_from: 340.0,
             wind_speed: 7.0,
-            mixed_to: 1500.0,
+            mixed_to: 1900.0,
             inversion: 3.0,
             stability: 0.004,
+            temperature: 25.0,
+            dew_point: 15.0,
+            station: 180.0,
+            pressure: 1018.0,
         }
     }
 }
@@ -78,9 +92,23 @@ pub struct Atmosphere {
     covers: Vec<Cover>,
     /// Hour, UTC, at which `flow.time` was zero.
     began: f64,
-    /// When the sunshine was last worked out.
+    /// When the sunshine under a clear sky was last worked out, and the shadows of clouds.
     sunned: f64,
+    shaded: f64,
+    /// Whether the ground has not been warmed yet: it then takes its temperature at once.
+    fresh: bool,
+    /// Sunlight on the ground straight from the sun and from the sky, W/m², without clouds.
+    light: (Vec<f32>, f32),
+    /// Where to look for clouds.
+    layer: Layer,
 }
+
+/// Seconds between two looks at the sun and at the shadows of clouds.
+const SUN_MOVES: f64 = 120.0;
+const SHADOWS_MOVE: f64 = 15.0;
+/// How long the surface takes to follow the sunlight, seconds. Estimated: leaves and the first
+/// millimetres of soil take one to a few minutes.
+const GROUND_DELAY: f64 = 120.0;
 
 impl Atmosphere {
     pub fn new(mut region: Region, weather: Weather, thickness: f64, began: f64) -> Self {
@@ -101,7 +129,24 @@ impl Atmosphere {
                 flow.now.t[c * nz + k] += ((c * 7919 + k * 104_729) % 1009) as f32 / 1009.0 * 0.2 - 0.1;
             }
         }
-        let mut air = Self { region, flow, weather, covers, began, sunned: f64::MIN };
+        let g = &flow.grid;
+        // Clouds may form lower than expected over cool or moist ground.
+        let lowest = weather.condensation() - 500.0;
+        let from = g.faces.partition_point(|&z| (z as f64) < lowest).min(nz - 8);
+        let even = g.faces.partition_point(|&z| (z as f64) < even).min(nz);
+        let layer = Layer { from: from.min(even - 8), to: even };
+        let mut air = Self {
+            region,
+            flow,
+            weather,
+            covers,
+            began,
+            sunned: f64::MIN,
+            shaded: f64::MIN,
+            fresh: true,
+            light: (Vec::new(), 0.0),
+            layer,
+        };
         air.shine();
         air
     }
@@ -113,7 +158,7 @@ impl Atmosphere {
         let open = Openings::new(&fine.flow.grid, &fine.region.survey().0);
         let (grid, background) = (fine.flow.grid.clone(), fine.flow.background.clone());
         fine.flow = self.flow.refined(grid, open, background, ground);
-        fine.sunned = f64::MIN;
+        (fine.sunned, fine.fresh) = (f64::MIN, true);
         fine.shine();
         fine
     }
@@ -123,24 +168,49 @@ impl Atmosphere {
         self.began + self.flow.time / 3600.0
     }
 
+    /// Direction of the sun: east, north, up.
+    pub fn sun(&self) -> [f64; 3] {
+        let (lat, lon) = self.region.middle();
+        sun(self.weather.day, self.hour(), lat, lon)
+    }
+
+    /// The clouds at this instant.
+    pub fn clouds(&self) -> Clouds {
+        Clouds::new(&self.flow, &self.region, self.layer, self.sun())
+    }
+
+    /// Heat and water that the ground gives to the air, under the present sun and clouds.
     fn shine(&mut self) {
-        if self.flow.time - self.sunned < 120.0 {
+        let time = self.flow.time;
+        if time - self.sunned >= SUN_MOVES {
+            self.sunned = time;
+            self.shaded = f64::MIN;
+            self.light = sunlight(&self.flow.grid, &self.flow.open, self.sun());
+            for (roughness, cover) in self.flow.ground.roughness.iter_mut().zip(&self.covers) {
+                *roughness = cover.roughness;
+            }
+        }
+        if time - self.shaded < SHADOWS_MOVE {
             return;
         }
-        self.sunned = self.flow.time;
-        let (lat, lon) = self.region.middle();
+        self.shaded = time;
+        let shade = self.clouds().shade;
+        let (direct, sky) = &self.light;
+        let part = if self.fresh { 1.0 } else { 1.0 - (-SHADOWS_MOVE / GROUND_DELAY).exp() as f32 };
+        self.fresh = false;
         let flow = &mut self.flow;
-        heat(
-            &mut flow.ground,
-            &flow.grid,
-            &flow.open,
-            &self.covers,
-            sun(self.weather.day, self.began + flow.time / 3600.0, lat, lon),
-        );
+        for c in 0..shade.len() {
+            // Clouds also brighten the sky around them, which is left out.
+            let light = (direct[c] + sky) * shade[c];
+            let (heat, moisture) = (&mut flow.ground.heat[c], &mut flow.ground.moisture[c]);
+            *heat += (self.covers[c].heat(light) - *heat) * part;
+            *moisture += (self.covers[c].moisture(light) - *moisture) * part;
+        }
         let columns = flow.ground.heat.len() as f32;
         let mean = flow.ground.heat.iter().sum::<f32>() / columns;
         let ground = flow.open.height.iter().sum::<f32>() / columns;
-        let depth = (self.weather.mixed_to as f32 - ground).max(200.0);
+        let top = self.weather.mixed_to.min(self.weather.condensation()) as f32;
+        let depth = (top - ground).max(200.0);
         flow.gusts = (GRAVITY / REFERENCE * (mean / 1200.0).max(0.0) * depth).cbrt();
     }
 
@@ -160,7 +230,7 @@ impl Atmosphere {
         }
         let now = &self.flow.now;
         let mut bytes = Vec::new();
-        for field in [&now.u, &now.v, &now.w, &now.t] {
+        for field in [&now.u, &now.v, &now.w, &now.t, &now.q] {
             for values in field.chunks(1 << 16) {
                 bytes.clear();
                 bytes.extend(values.iter().flat_map(|v| v.to_le_bytes()));
@@ -178,19 +248,20 @@ impl Atmosphere {
         region.corner = [i64::from_le_bytes(word(1)?), i64::from_le_bytes(word(2)?)];
         let mut air = Self::new(region, weather, thickness, began);
         let (cells, fields) = (air.flow.grid.cells(), bytes.get(24..)?);
-        if fields.len() != cells * 16 {
+        if fields.len() != cells * 20 {
             return None;
         }
         let now = &mut air.flow.now;
-        for (field, bytes) in
-            [&mut now.u, &mut now.v, &mut now.w, &mut now.t].into_iter().zip(fields.chunks(cells * 4))
+        for (field, bytes) in [&mut now.u, &mut now.v, &mut now.w, &mut now.t, &mut now.q]
+            .into_iter()
+            .zip(fields.chunks(cells * 4))
         {
             for (value, b) in field.iter_mut().zip(bytes.as_chunks().0) {
                 *value = f32::from_le_bytes(*b);
             }
         }
         air.flow.time = time;
-        air.sunned = f64::MIN;
+        (air.sunned, air.fresh) = (f64::MIN, true);
         air.shine();
         Some(air)
     }
@@ -209,24 +280,75 @@ impl Atmosphere {
     }
 }
 
+/// Warming with height between cloud base and the inversion, in potential temperature, K/m.
+/// Less than inside a cloud (about 0.005), more than below: clouds grow there but dry thermals
+/// don't. Soundings on cumulus days show 0.002 to 0.004.
+const CLOUD_LAYER: f64 = 0.003;
+/// Relative humidity just below the inversion, and above it, typical of fair weather.
+const MOIST: f64 = 0.75;
+const DRY: f64 = 0.35;
+
 impl Weather {
+    /// Height above sea level where rising air condenses, metres. Above `mixed_to`, the day is blue.
+    pub fn condensation(&self) -> f64 {
+        self.station
+            + condensation_height(
+                self.temperature + 273.15,
+                self.dew_point.min(self.temperature) + 273.15,
+                self.pressure_at_station(),
+            )
+    }
+
+    /// Pa.
+    fn pressure_at_station(&self) -> f64 {
+        let kelvin = self.temperature + 273.15;
+        self.pressure * 100.0 * (-(GRAVITY as f64) * self.station / (287.04 * kelvin)).exp()
+    }
+
     fn background(&self, grid: &Grid, lat: f64) -> Background {
         let (sin, cos) = self.wind_from.to_radians().sin_cos();
         let nz = grid.nz;
         let top = grid.faces[nz] as f64;
+        let pressure = self.pressure_at_station();
+        let ground = (self.temperature + 273.15) * (1e5 / pressure).powf(0.2857) - REFERENCE as f64;
+        let clouds = self.condensation().min(self.mixed_to);
         let warmth = |z: f64| {
             let over = z - self.mixed_to;
+            let below = ground + CLOUD_LAYER * (z.min(self.mixed_to) - clouds).max(0.0);
             // The jump is spread over 150 m, as soundings show it.
-            if over < 0.0 { 0.0 } else { self.inversion * (over / 150.0).min(1.0) + self.stability * over }
+            let jump = if over < 0.0 {
+                0.0
+            } else {
+                self.inversion * (over / 150.0).min(1.0) + self.stability * over
+            };
+            below + jump
         };
         let each =
             |f: &dyn Fn(f64) -> f64| grid.centres.iter().map(|&z| f(z as f64) as f32).collect::<Vec<_>>();
+        let t = each(&warmth);
+        let water = from_dew_point(self.dew_point.min(self.temperature) + 273.15, pressure);
+        let sea_level = (self.pressure * 100.0) as f32;
+        let holds = Vapour::new(grid, &t, &vec![water as f32; nz], sea_level);
+        let q = (0..nz)
+            .map(|k| {
+                let z = grid.centres[k] as f64;
+                let part = ((z - clouds) / (self.mixed_to - clouds).max(1.0)).clamp(0.0, 1.0);
+                let above = ((z - self.mixed_to) / 150.0).clamp(0.0, 1.0);
+                let most = holds.holds(k, t[k]) as f64;
+                let humidity = 1.0 + (MOIST - 1.0) * if self.mixed_to > clouds { part } else { 0.0 };
+                let below = water.min(humidity * most);
+                (below + (DRY * most - below).min(0.0) * above) as f32
+            })
+            .collect();
         Background {
             u: vec![(-self.wind_speed * sin) as f32; nz],
             v: vec![(-self.wind_speed * cos) as f32; nz],
-            t: each(&warmth),
+            t,
+            q,
+            pressure: sea_level,
             coriolis: (2.0 * 7.2921e-5 * lat.sin()) as f32,
             sponge: each(&|z| 0.02 * ((z - top + 1200.0) / 1200.0).clamp(0.0, 1.0).powi(2)),
+            slow: None,
         }
     }
 }
@@ -313,8 +435,9 @@ impl Patch {
         })
     }
 
-    /// Wind and gust strength at a position in cells of the whole earth and a height, metres.
-    fn at(&self, cells: [f64; 2], z: f32) -> [f32; 4] {
+    /// Wind and gust strength at a position in cells of the whole earth and a height, metres, then the
+    /// height above the ground. `lower` is how far the true ground is below the smooth one kept here.
+    fn at(&self, cells: [f64; 2], z: f32, lower: f32) -> [f32; 5] {
         let nz = self.centres.len();
         let x = (cells[0] - self.corner[0] as f64) as f32;
         let y = (cells[1] - self.corner[1] as f64) as f32;
@@ -338,6 +461,9 @@ impl Patch {
             (of[j * SIDE + i] * (1.0 - fx) + of[j * SIDE + i + 1] * fx) * (1.0 - fy)
                 + (of[(j + 1) * SIDE + i] * (1.0 - fx) + of[(j + 1) * SIDE + i + 1] * fx) * fy
         };
+        // Close to the ground, what matters is the height above it.
+        let here = flat(&self.height, split(x - 0.5), split(y - 0.5));
+        let z = z + lower * (1.0 - (z + lower - here) / 100.0).clamp(0.0, 1.0);
         // West faces are half a cell west of the centres, and so on.
         let (on_face, on_centre) = ((split(x), split(y)), (split(x - 0.5), split(y - 0.5)));
         let (faces, centres) = (level(&self.faces, z), level(&self.centres, z));
@@ -357,9 +483,28 @@ impl Patch {
             wind[1] *= part;
             wind[2] *= (above / known).clamp(0.0, 1.0);
         }
-        wind
+        let [east, north, up, fading] = wind;
+        [east, north, up, fading, above]
+    }
+
+    /// Height of the ground as the simulation knows it, above sea level.
+    fn ground(&self, cells: [f64; 2]) -> f64 {
+        let at =
+            |axis: usize| ((cells[axis] - self.corner[axis] as f64) as f32).clamp(0.5, SIDE as f32 - 1.5);
+        let (x, y) = (at(0) - 0.5, at(1) - 0.5);
+        let (i, j, fx, fy) = (x as usize, y as usize, x.fract(), y.fract());
+        let of = |i: usize, j: usize| self.height[j * SIDE + i];
+        let (south, north) =
+            (of(i, j) * (1.0 - fx) + of(i + 1, j) * fx, of(i, j + 1) * (1.0 - fx) + of(i + 1, j + 1) * fx);
+        (south * (1.0 - fy) + north * fy) as f64
     }
 }
+
+/// The scheme blurs eddies shorter than about seven cells (Skamarock 2004).
+const EDDIES: f32 = 7.0;
+/// Length of the strongest rising eddies near the ground, for each metre of height (Kaimal and others
+/// 1976).
+const TALLEST: f32 = 5.9;
 
 /// Turns patches into wind, with the small gusts added.
 pub struct Wind {
@@ -374,23 +519,31 @@ impl Wind {
     /// `width` is the width of a cell, metres.
     pub fn new(weather: &Weather, width: f64) -> Self {
         let (sin, cos) = weather.wind_from.to_radians().sin_cos();
-        // The scheme blurs eddies shorter than about seven cells (Skamarock 2004).
         Self {
-            gusts: Gusts::new(7.0 * width),
+            gusts: Gusts::new(EDDIES as f64 * width),
             width,
             drift: [-weather.wind_speed * sin, -weather.wind_speed * cos],
         }
     }
 
     /// The wind around `place` at `time`, which should lie between the times of the two patches.
-    pub fn near(&self, patches: [Arc<Patch>; 2], time: f64, place: Geodetic) -> Nearby<'_> {
+    /// `ground` is the height of the ground there, if it is known better than by the simulation.
+    pub fn near(
+        &self,
+        patches: [Arc<Patch>; 2],
+        time: f64,
+        place: Geodetic,
+        ground: Option<f64>,
+    ) -> Nearby<'_> {
         let length = (patches[1].time - patches[0].time).max(1e-3);
         let around = patches[1].around as f64;
         let (x, y) = geo::square(place.lat, place.lon);
+        let cells = [x * around, (1.0 - y) * around];
         Nearby {
             wind: self,
             frame: Frame::at(place),
-            cells: [x * around, (1.0 - y) * around],
+            lower: ground.map_or(0.0, |ground| (patches[1].ground(cells) - ground) as f32),
+            cells,
             height: place.height,
             width: patches[1].width as f64,
             drift: self.drift.map(|d| d * time),
@@ -406,6 +559,8 @@ pub struct Nearby<'a> {
     frame: Frame,
     cells: [f64; 2],
     height: f64,
+    /// How far the true ground is below that of the simulation, metres.
+    lower: f32,
     width: f64,
     drift: [f64; 2],
     patches: [Arc<Patch>; 2],
@@ -417,12 +572,16 @@ impl Air for Nearby<'_> {
         let l = self.frame.to_local(position);
         let cells = [self.cells[0] + l.x / self.width, self.cells[1] - l.z / self.width];
         let z = self.height + l.y;
-        let (a, b) = (self.patches[0].at(cells, z as f32), self.patches[1].at(cells, z as f32));
-        let wind: [f32; 4] = std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part);
+        let [a, b] = self.patches.each_ref().map(|p| p.at(cells, z as f32, self.lower));
+        let wind: [f32; 5] = std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part);
         let steady = self.wind.width;
         let small =
             self.wind.gusts.at([cells[0] * steady - self.drift[0], cells[1] * steady - self.drift[1], z]);
-        let [east, north, up] = [0, 1, 2].map(|i| (wind[i] + wind[3] * small[i]) as f64);
+        // An eddy cannot go through the ground, so large ones hardly move up and down close to it. In
+        // Kolmogorov's spectrum, speeds follow the cube root of size.
+        let room = (TALLEST * wind[4] / (EDDIES * steady as f32)).clamp(0.0, 1.0).cbrt();
+        let [east, north, up] =
+            [(0, 1.0), (1, 1.0), (2, room)].map(|(i, part)| (wind[i] + wind[3] * small[i] * part) as f64);
         self.frame.axes * DVec3::new(east, up, -north)
     }
 }
@@ -437,6 +596,10 @@ struct State {
     wanted: f64,
     place: Geodetic,
     patches: [Option<Arc<Patch>>; 2],
+    /// Clouds at the same instants.
+    pictures: [Option<Arc<Picture>>; 2],
+    /// Those that come after, once they are ready.
+    coming: Option<Arc<Picture>>,
     progress: f32,
     hour: f64,
     convection: f32,
@@ -455,8 +618,8 @@ pub struct LiveAir {
 /// in about ten minutes; after four times that, they have forgotten how they started.
 const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 1;
-/// Prepared skies kept on disk, about 90 MB each.
+const SAVED_VERSION: u32 = 2;
+/// Prepared skies kept on disk, about 130 MB each.
 const SAVED_SKIES: usize = 6;
 
 impl LiveAir {
@@ -465,6 +628,8 @@ impl LiveAir {
             wanted: 0.0,
             place,
             patches: [None, None],
+            pictures: [None, None],
+            coming: None,
             progress: 0.0,
             hour: weather.hour,
             convection: 0.0,
@@ -496,16 +661,42 @@ impl LiveAir {
         (state.hour, state.convection)
     }
 
+    /// Time of the air around the glider, seconds, and the clouds just before and after it.
+    pub fn clouds(&self) -> (f64, [Option<Arc<Picture>>; 2]) {
+        (self.clock, self.shared.state.lock().unwrap().pictures.clone())
+    }
+
+    /// The clouds that `clouds` will soon return, once they are ready, to prepare drawing them.
+    pub fn coming_clouds(&self) -> Option<Arc<Picture>> {
+        self.shared.state.lock().unwrap().coming.clone()
+    }
+
+    /// Speed at which clouds drift, eastwards and northwards, m/s.
+    pub fn drift(&self) -> [f64; 2] {
+        self.wind.drift
+    }
+
     /// The latest wind around the glider, and the height of the glider.
     pub fn patch(&self) -> Option<(Arc<Patch>, f32)> {
         let state = self.shared.state.lock().unwrap();
         state.patches[1].clone().map(|p| (p, state.place.height as f32))
     }
 
+    /// Wind at a place, without gusts: east, north and up, m/s. Known within about 900 m of the glider.
+    pub fn wind_at(&self, place: Geodetic) -> Option<[f64; 3]> {
+        let (patch, _) = self.patch()?;
+        let (x, y) = geo::square(place.lat, place.lon);
+        let cells = [x, 1.0 - y].map(|a| a * patch.around as f64);
+        let inside = (0..2).all(|a| (1.0..SIDE as f64 - 2.0).contains(&(cells[a] - patch.corner[a] as f64)));
+        let [east, north, up, ..] = patch.at(cells, place.height as f32, 0.0);
+        inside.then_some([east, north, up].map(|v| v as f64))
+    }
+
     /// Lets time pass and returns the wind around `place`, or nothing during the warm-up.
     ///
-    /// If the computer cannot keep up, the air slows down and the glider flies on.
-    pub fn advance(&mut self, seconds: f64, place: Geodetic) -> Option<Nearby<'_>> {
+    /// `ground` is the height of the ground there, if known. If the computer cannot keep up, the air
+    /// slows down and the glider flies on.
+    pub fn advance(&mut self, seconds: f64, place: Geodetic, ground: Option<f64>) -> Option<Nearby<'_>> {
         let patches = {
             let mut state = self.shared.state.lock().unwrap();
             let [Some(a), Some(b)] = &state.patches else { return None };
@@ -516,7 +707,7 @@ impl LiveAir {
             patches
         };
         self.shared.news.notify_all();
-        Some(self.wind.near(patches, self.clock, place))
+        Some(self.wind.near(patches, self.clock, place, ground))
     }
 }
 
@@ -608,12 +799,17 @@ fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place
     let Some(mut air) = air else { return };
     let pool = pool(detail.threads.clamp(1, all));
     let mut place = place;
-    let mut last = Arc::new(Patch::new(&air, place));
-    shared.state.lock().unwrap().wanted = last.time;
+    let picture = |air: &Atmosphere| air.clouds().picture().map(Arc::new);
+    let mut last = (Arc::new(Patch::new(&air, place)), pool.install(|| picture(&air)));
+    shared.state.lock().unwrap().wanted = last.0.time;
     loop {
-        pool.install(|| air.step(place));
-        let next = Arc::new(Patch::new(&air, place));
+        let clouds = pool.install(|| {
+            air.step(place);
+            picture(&air)
+        });
+        let next = (Arc::new(Patch::new(&air, place)), clouds);
         let mut state = shared.state.lock().unwrap();
+        state.coming = next.1.clone();
         // Hand it over once the glider has used up the one before.
         while state.patches[1].as_ref().is_some_and(|b| state.wanted < b.time) && !state.stop {
             state = shared.news.wait(state).unwrap();
@@ -621,7 +817,8 @@ fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place
         if state.stop {
             return;
         }
-        state.patches = [Some(last), Some(next.clone())];
+        state.patches = [Some(last.0), Some(next.0.clone())];
+        state.pictures = [last.1, next.1.clone()];
         state.progress = 1.0;
         state.hour = air.hour();
         state.convection = air.convective_velocity();

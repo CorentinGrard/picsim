@@ -1,6 +1,6 @@
-//! Simulates the air over real terrain and saves maps of the lift.
+//! Simulates the air over real terrain and saves maps of the lift and of the clouds.
 //!
-//! `cargo run --release -p soaring-core --example sky -- <terrain folder> <output folder> [cells] [width] [wind from] [wind speed]`
+//! `cargo run --release -p soaring-core --example sky -- <terrain folder> <output folder> [cells] [width] [wind from] [wind speed] [dew point] [minutes]`
 
 use soaring_core::atmosphere::live::{Detail, Weather, prepare};
 use soaring_core::atmosphere::region::Region;
@@ -17,7 +17,13 @@ fn main() {
     let out = Path::new(&args[1]);
     let place = Geodetic::from_degrees(43.79, 3.80, 1000.0);
     let detail = Detail { cells: number(2, 256.0) as usize, width: number(3, 40.0), ..Default::default() };
-    let weather = Weather { wind_from: number(4, 340.0), wind_speed: number(5, 7.0), ..Default::default() };
+    let weather = Weather {
+        wind_from: number(4, 340.0),
+        wind_speed: number(5, 7.0),
+        dew_point: number(6, 15.0),
+        ..Default::default()
+    };
+    println!("clouds expected from {:.0} m, inversion at {:.0} m", weather.condensation(), weather.mixed_to);
     let region = Region::new(tiles, place, detail.cells, detail.width);
     let clock = Instant::now();
     let mut steps = 0;
@@ -59,10 +65,42 @@ fn main() {
         save(&format!("north_{above}.f32"), &|c| now.v[c * nz + level(c)]);
     }
     let clock = Instant::now();
-    let before = air.flow.time;
-    for _ in 0..10 {
+    let clouds = air.clouds();
+    let shadows = clock.elapsed().as_secs_f64() * 1e3;
+    let picture = clouds.picture();
+    let all = clock.elapsed().as_secs_f64() * 1e3;
+    println!("clouds and shadows in {shadows:.0} ms, picture in {:.0} ms", all - shadows);
+    save("shade.f32", &|c| clouds.shade[c]);
+    if let Some(picture) = picture {
+        println!("picture of {} levels from {:.0} m", picture.levels, picture.base);
+        save("empty.f32", &|c| picture.empty[c] as f32);
+        save("lowest.f32", &|c| {
+            (0..picture.levels).map(|k| picture.cells[k * n * n + c][0]).max().unwrap() as f32
+        });
+    }
+    let (clock, before, mut steps) = (Instant::now(), air.flow.time, 0);
+    let mut next = before;
+    while air.flow.time < before + 60.0 * number(7, 5.0) {
+        if air.flow.time >= next {
+            next += 60.0;
+            let (clouds, now) = (air.clouds(), &air.flow.now);
+            let (low, high) = clouds.extent().unwrap_or_default();
+            println!(
+                "{:4.0} min: {:4.1}% covered, from {low:.0} to {high:.0} m, {:.1} g/m³ at most, lift {:.1} m/s, heat {:.0} W/m²",
+                (air.flow.time - before) / 60.0,
+                clouds.cover() * 100.0,
+                clouds.water.iter().copied().fold(0.0, f32::max) * 1e3,
+                now.w.iter().copied().fold(0.0, f32::max),
+                mean(&air.flow.ground.heat),
+            );
+        }
         air.step(place);
+        steps += 1;
     }
     let (spent, passed) = (clock.elapsed().as_secs_f64(), air.flow.time - before);
-    println!("steps of {:.2} s take {:.0} ms on all threads", passed / 10.0, spent * 100.0);
+    println!(
+        "steps of {:.2} s take {:.0} ms on all threads",
+        passed / steps as f64,
+        spent * 1e3 / steps as f64
+    );
 }

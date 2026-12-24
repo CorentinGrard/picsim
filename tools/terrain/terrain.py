@@ -5,6 +5,7 @@
     terrain.py download areas/lfnl.json            fetch what is missing into data/raw
     terrain.py build    areas/lfnl.json            write tiles into data/terrain/<name>
     terrain.py land     areas/lfnl.json            add land cover, which decides where thermals start
+    terrain.py describe areas/lfnl.json            only refresh the start and the runways
 
 Tiles follow the world-wide Web Mercator grid used by online maps (zoom, x, y),
 so every area shares one numbering. The file format is described in README.md.
@@ -250,12 +251,20 @@ def build(area, workers):
             print(f"zoom {z}: {sum(k[0] == z for k in tiles)} tiles, {time.time() - start:.0f} s", flush=True)
     records = b"".join(struct.pack("<IIIff", *t) for t in sorted(tiles.values()))
     write_atomic(out / "index.bin", b"SSI1" + struct.pack("<I", len(tiles)) + records)
-    info = {k: area[k] for k in ("name", "title", "start")}
-    info.update(root_zoom=root, credits=CREDITS, built=time.strftime("%Y-%m-%d"))
+    describe(area, root_zoom=root, credits=CREDITS, built=time.strftime("%Y-%m-%d"))
+    print(f"{len(tiles)} tiles in {out}")
+
+
+def describe(area, **more):
+    """Writes what the simulator should know besides the tiles, keeping what it knew already."""
+    out = ROOT / "data" / "terrain" / area["name"]
+    file = out / "tileset.json"
+    info = json.loads(file.read_text()) if file.exists() else {}
+    info.update({k: area[k] for k in ("name", "title", "start")}, runways=area.get("runways", []))
+    info.update(more)
     if (out / "land").exists():
         info["land_credits"] = LAND_CREDITS
-    write_atomic(out / "tileset.json", json.dumps(info, indent=2, ensure_ascii=False).encode())
-    print(f"{len(tiles)} tiles in {out}")
+    write_atomic(file, json.dumps(info, indent=2, ensure_ascii=False).encode())
 
 
 def land(area):
@@ -291,9 +300,7 @@ def land(area):
             r, c = (y - y0) * LAND_PIXELS, (x - x0) * LAND_PIXELS
             write_atomic(out / "land" / str(LAND_ZOOM) / str(x) / f"{y}.land",
                          whole[r:r + LAND_PIXELS, c:c + LAND_PIXELS].astype("u1").tobytes())
-    info = json.loads((out / "tileset.json").read_text())
-    info["land_credits"] = LAND_CREDITS
-    write_atomic(out / "tileset.json", json.dumps(info, indent=2, ensure_ascii=False).encode())
+    describe(area)
     kinds, counts = np.unique(whole, return_counts=True)
     print(f"{(x1 - x0) * (y1 - y0)} land tiles; share of each class:",
           ", ".join(f"{k}: {100 * v / whole.size:.1f}%" for k, v in zip(kinds, counts)))
@@ -301,7 +308,7 @@ def land(area):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["plan", "download", "build", "land"])
+    parser.add_argument("command", choices=["plan", "download", "build", "land", "describe"])
     parser.add_argument("area", type=Path)
     parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
     args = parser.parse_args()
@@ -316,6 +323,8 @@ def main():
         download(area, args.workers or 8)
     elif args.command == "land":
         land(area)
+    elif args.command == "describe":
+        describe(area)
     else:
         build(area, args.workers or max(1, (os.cpu_count() or 4) - 2))
 

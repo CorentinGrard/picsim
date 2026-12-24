@@ -5,7 +5,6 @@
 //! columns left behind are reused on the other side, with the air they hold. The relief fades to
 //! its mean height near the sides, so that opposite sides fit together.
 
-use super::flow::Ground;
 use super::grid::{FINE, Grid, Openings};
 use super::surface::{Cover, clear_sky};
 use crate::geo::{self, EQUATOR, Geodetic, TileId};
@@ -218,38 +217,39 @@ impl Region {
     }
 }
 
-/// Heat from each column of ground, for a direction of the sun (east, north, up).
-pub fn heat(ground: &mut Ground, grid: &Grid, open: &Openings, covers: &[Cover], sun: [f64; 3]) {
+/// Sunlight on each column of ground straight from the sun, per horizontal m², and from the clear
+/// sky, W/m², for a direction of the sun (east, north, up).
+pub fn sunlight(grid: &Grid, open: &Openings, sun: [f64; 3]) -> (Vec<f32>, f32) {
     let n = grid.n;
     let (direct, sky) = clear_sky(sun[2]);
-    let (direct, sky) = (direct as f32, sky as f32);
+    let direct = direct as f32;
     let [east, north, up] = sun.map(|s| s as f32);
     let level = (east * east + north * north).sqrt().max(1e-6);
     let climb = up / level * grid.dx;
     let highest = open.height.iter().copied().fold(f32::MIN, f32::max);
-    ground.heat.par_iter_mut().enumerate().for_each(|(c, heat)| {
-        let [slope_e, slope_n] = open.slope[c];
-        // Sunlight per horizontal square metre: steep sunny slopes collect more.
-        let mut light = direct * (up - east * slope_e - north * slope_n).max(0.0);
-        if light > 0.0 {
-            // Walk towards the sun: does the ground hide it?
-            let mut z = open.height[c];
-            let mut step = 1.0;
-            while z < highest && step < n as f32 / 2.0 {
-                z = open.height[c] + climb * step;
-                let i = (c % n) as f32 + east / level * step;
-                let j = (c / n) as f32 + north / level * step;
-                let near = |a: f32| (a.round() as i64).rem_euclid(n as i64) as usize;
-                if open.height[near(j) * n + near(i)] > z + 0.25 * grid.dx {
-                    light = 0.0;
-                    break;
+    let light = (0..n * n)
+        .into_par_iter()
+        .map(|c| {
+            let [slope_e, slope_n] = open.slope[c];
+            // Steep sunny slopes collect more.
+            let light = direct * (up - east * slope_e - north * slope_n).max(0.0);
+            if light > 0.0 {
+                // Walk towards the sun: does the ground hide it?
+                let mut z = open.height[c];
+                let mut step = 1.0;
+                while z < highest && step < n as f32 / 2.0 {
+                    z = open.height[c] + climb * step;
+                    let i = (c % n) as f32 + east / level * step;
+                    let j = (c / n) as f32 + north / level * step;
+                    let near = |a: f32| (a.round() as i64).rem_euclid(n as i64) as usize;
+                    if open.height[near(j) * n + near(i)] > z + 0.25 * grid.dx {
+                        return 0.0;
+                    }
+                    step += 1.0;
                 }
-                step += 1.0;
             }
-        }
-        *heat = covers[c].heat(light + sky);
-    });
-    for (roughness, cover) in ground.roughness.iter_mut().zip(covers) {
-        *roughness = cover.roughness;
-    }
+            light
+        })
+        .collect();
+    (light, sky as f32)
 }

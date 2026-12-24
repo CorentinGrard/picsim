@@ -1,0 +1,235 @@
+use crate::glider::GliderFlight;
+use crate::terrain::Terrain;
+use glam::DVec3;
+use godot::classes::image::Format;
+use godot::classes::{Image, ImageTexture, ImageTexture3D};
+use godot::prelude::*;
+use soaring_core::atmosphere::clouds::{
+    BILLOWS, DRIEST, EXTINCTION, FORWARD, Picture, SPREAD, WETTEST, billows,
+};
+use soaring_core::geo::{Frame, Geodetic};
+use std::sync::Arc;
+
+/// Speed at which small eddies climb inside a cloud, m/s. Estimated from films of cumulus.
+const CHURN: f64 = 1.0;
+
+/// Sends the simulated clouds to the graphics card, and tells the shaders where they are.
+#[derive(GodotClass)]
+#[class(init, base=RefCounted)]
+struct CloudView {
+    /// The clouds just before now and just after.
+    states: [Option<State>; 2],
+    /// Those that come next, copied a little at each frame, because all at once would delay one.
+    coming: Option<Copying>,
+    ready: Option<State>,
+    /// For each column: sunlight on the ground before and after, and columns to the nearest cloud.
+    map: Option<Gd<ImageTexture>>,
+}
+
+#[derive(Clone)]
+struct State {
+    picture: Arc<Picture>,
+    texture: Gd<ImageTexture3D>,
+}
+
+/// A picture on its way to the graphics card, level by level.
+struct Copying {
+    picture: Arc<Picture>,
+    levels: Array<Gd<Image>>,
+}
+
+impl Copying {
+    fn new(picture: Arc<Picture>) -> Self {
+        Self { picture, levels: Array::new() }
+    }
+
+    /// Copies some levels. Returns false once there is nothing left to do.
+    fn copy(&mut self, some: usize) -> bool {
+        let (p, done) = (&self.picture, self.levels.len());
+        let n = p.n as i32;
+        for level in p.cells.chunks_exact(p.n * p.n).skip(done).take(some) {
+            let bytes = PackedByteArray::from(level.as_flattened());
+            if let Some(image) = Image::create_from_data(n, n, false, Format::RGBA8, &bytes) {
+                self.levels.push(&image);
+            }
+        }
+        done < p.levels
+    }
+
+    fn finish(mut self) -> Option<State> {
+        self.copy(usize::MAX);
+        let (n, levels) = (self.picture.n as i32, self.picture.levels as i32);
+        let mut texture = ImageTexture3D::new_gd();
+        let done = texture.create(Format::RGBA8, n, n, levels, false, &self.levels);
+        (done == godot::global::Error::OK).then_some(State { picture: self.picture, texture })
+    }
+}
+
+#[godot_api]
+impl CloudView {
+    /// Small eddies for the edges of clouds, as a block that repeats.
+    #[func]
+    fn billows(&self) -> Option<Gd<ImageTexture3D>> {
+        const SIDE: usize = 128;
+        let numbers = billows(SIDE);
+        // Smaller copies for clouds far away: averages of eight neighbours.
+        let (mut images, mut side, mut block) = (Array::new(), SIDE, numbers);
+        while side > 0 {
+            for sheet in block.chunks_exact(side * side) {
+                let bytes = PackedByteArray::from(sheet);
+                images.push(&Image::create_from_data(side as i32, side as i32, false, Format::R8, &bytes)?);
+            }
+            let half = side / 2;
+            block = (0..half * half * half)
+                .map(|a| {
+                    let [x, y, z] = [a % half, a / half % half, a / half / half].map(|x| 2 * x);
+                    let of = |b: usize| block[x + b % 2 + side * (y + b / 2 % 2 + side * (z + b / 4))] as u32;
+                    ((0..8).map(of).sum::<u32>() / 8) as u8
+                })
+                .collect();
+            side = half;
+        }
+        let mut texture = ImageTexture3D::new_gd();
+        let size = SIDE as i32;
+        let done = texture.create(Format::R8, size, size, size, true, &images);
+        (done == godot::global::Error::OK).then_some(texture)
+    }
+
+    /// What the shaders need to draw the clouds as seen from `camera`. Empty under a blue sky.
+    #[func]
+    fn update(&mut self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, camera: Vector3) -> VarDictionary {
+        let flight = flight.bind();
+        let Some((time, pictures, drift)) = flight.clouds() else {
+            *self = Self::default_view();
+            return VarDictionary::new();
+        };
+        // One side may still be blue: the other then stands for both.
+        let [before, after] = pictures;
+        let Some((before, after)) = (match (before, after) {
+            (Some(a), Some(b)) => Some((a, b)),
+            (Some(a), None) | (None, Some(a)) => Some((a.clone(), a)),
+            (None, None) => None,
+        }) else {
+            *self = Self::default_view();
+            return VarDictionary::new();
+        };
+        if !self.show([before, after]) {
+            return VarDictionary::new();
+        }
+        self.prepare(flight.coming_clouds());
+        let [Some(before), Some(after)] = &self.states else { return VarDictionary::new() };
+        let (a, b) = (&before.picture, &after.picture);
+
+        let world = terrain.bind().frame();
+        let eye =
+            Geodetic::from_ecef(world.to_ecef(DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64)));
+        // Columns of `turn` are Godot's axes seen from the camera's own east, up and south.
+        let turn = Frame::at(eye).axes.transpose() * world.axes;
+        let [x, y] = b.cells_at(eye);
+        let length = b.time - a.time;
+        let part = if length > 1e-3 { ((time - a.time) / length).clamp(0.0, 1.0) } else { 1.0 };
+        let moved = |p: &Picture| {
+            let cells = drift.map(|d| -d * (time - p.time) / p.width as f64);
+            Vector2::new(cells[0] as f32, cells[1] as f32)
+        };
+        let row = |i: usize, sign: f64| {
+            let r = turn.row(i) * sign;
+            Vector3::new(r.x as f32, r.y as f32, r.z as f32)
+        };
+        let shift = |speed: f64, from: f64| ((from - speed * time) / BILLOWS).rem_euclid(1.0) as f32;
+        let ((wet, _), (wet_after, _)) = (a.at([x, y], eye.height as f32), b.at([x, y], eye.height as f32));
+        let wet = wet + (wet_after - wet) * part as f32;
+        vdict! {
+            "before" => &before.texture.clone(),
+            "after" => &after.texture.clone(),
+            "map" => &self.map.clone().unwrap(),
+            "part" => part,
+            "moved" => Vector4::new(moved(a).x, moved(a).y, moved(b).x, moved(b).y),
+            // Lower side and height of each block of cloud, metres.
+            "blocks" => Vector4::new(
+                a.base, a.levels as f32 * a.thickness, b.base, b.levels as f32 * b.thickness,
+            ),
+            "cells" => b.n as f64,
+            "width" => b.width as f64,
+            "eye" => Vector3::new(x as f32, y as f32, eye.height as f32),
+            "east" => row(0, 1.0),
+            "north" => row(2, -1.0),
+            "up" => row(1, 1.0),
+            "eddies" => Vector3::new(shift(drift[0], 0.0), shift(drift[1], 0.0), shift(CHURN, 0.0)),
+            "eddy_width" => BILLOWS,
+            "range" => Vector3::new(DRIEST, WETTEST, SPREAD),
+            "extinction" => EXTINCTION as f64,
+            "forward" => FORWARD as f64,
+            // Light stopped per metre right here, for what is between the camera and the glider.
+            "here" => (wet * EXTINCTION) as f64,
+        }
+    }
+
+    /// Part of the sunlight that reaches a place through the clouds, from 0 to 1.
+    #[func]
+    fn sunlight(&self, terrain: Gd<Terrain>, position: Vector3) -> f64 {
+        let Some(state) = &self.states[1] else { return 1.0 };
+        let world = terrain.bind().frame();
+        let p = DVec3::new(position.x as f64, position.y as f64, position.z as f64);
+        let place = Geodetic::from_ecef(world.to_ecef(p));
+        state.picture.at(state.picture.cells_at(place), place.height as f32).1 as f64
+    }
+}
+
+impl CloudView {
+    fn default_view() -> Self {
+        Self { states: [None, None], coming: None, ready: None, map: None }
+    }
+
+    /// Does a small part of the work needed to show the next clouds.
+    fn prepare(&mut self, next: Option<Arc<Picture>>) {
+        /// Levels copied at each frame.
+        const SOME: usize = 4;
+        let Some(next) = next else { return };
+        let known = |s: &Option<State>| s.as_ref().is_some_and(|s| Arc::ptr_eq(&s.picture, &next));
+        if self.states.iter().chain([&self.ready]).any(known) {
+            return;
+        }
+        let mut coming = self
+            .coming
+            .take()
+            .filter(|c| Arc::ptr_eq(&c.picture, &next))
+            .unwrap_or_else(|| Copying::new(next));
+        if coming.copy(SOME) {
+            self.coming = Some(coming);
+        } else {
+            self.ready = coming.finish();
+        }
+    }
+
+    /// Makes these the clouds on show. Returns false if the graphics card refuses.
+    fn show(&mut self, pictures: [Arc<Picture>; 2]) -> bool {
+        let same = |state: &Option<State>, p: &Arc<Picture>| {
+            state.as_ref().is_some_and(|s| Arc::ptr_eq(&s.picture, p))
+        };
+        if same(&self.states[0], &pictures[0]) && same(&self.states[1], &pictures[1]) {
+            return true;
+        }
+        let [a, b] = self.states.clone();
+        let old = [a, b, self.ready.take()];
+        self.states = [None, None];
+        for (i, picture) in pictures.iter().enumerate() {
+            let known = old.iter().chain(&self.states).find(|s| same(s, picture)).cloned().flatten();
+            self.states[i] = known.or_else(|| Copying::new(picture.clone()).finish());
+        }
+        let [a, b] = &pictures;
+        let bytes: Vec<u8> = (0..b.shade.len())
+            .flat_map(|c| [a.shade[c], b.shade[c], a.empty[c].min(b.empty[c]), 255])
+            .collect();
+        let size = b.n as i32;
+        let bytes = PackedByteArray::from(bytes);
+        let Some(image) = Image::create_from_data(size, size, false, Format::RGBA8, &bytes) else {
+            return false;
+        };
+        match &mut self.map {
+            Some(map) if map.get_width() == size => map.update(&image),
+            _ => self.map = ImageTexture::create_from_image(&image),
+        }
+        self.map.is_some() && self.states.iter().all(|s| s.is_some())
+    }
+}

@@ -1,0 +1,403 @@
+//! The clouds of the simulated air: what they hide from the sun, and what to draw.
+
+use super::flow::Flow;
+use super::region::Region;
+use crate::geo::{self, Geodetic};
+use rayon::prelude::*;
+
+/// Radius of the droplets, metres. Fair-weather cumulus over land have 5 to 10 µm (Miles and others 2000).
+const DROPLET: f32 = 8e-6;
+/// Density of liquid water, kg/m³.
+const WATER: f32 = 1000.0;
+/// Droplets scatter light mostly forwards: average cosine of the angle.
+pub const FORWARD: f32 = 0.85;
+
+/// Light stopped per metre and per kg/m³ of droplets.
+pub const EXTINCTION: f32 = 1.5 / (WATER * DROPLET);
+
+/// Part of the sunlight that leaves the lower side of a cloud, for its optical depth. Most of it has
+/// bounced between droplets (two-stream solution without absorption, Bohren 1987).
+pub fn passes(depth: f32) -> f32 {
+    2.0 / (2.0 + (1.0 - FORWARD) * depth)
+}
+
+/// The levels between which clouds are looked for. They all have the same thickness.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layer {
+    pub from: usize,
+    pub to: usize,
+}
+
+/// Clouds above the whole simulated square at one instant.
+///
+/// The square wraps around, and stays in place in the world while it follows the glider. So the
+/// same clouds can also be drawn beyond its sides: they are those the glider will find there.
+pub struct Clouds {
+    pub time: f64,
+    pub n: usize,
+    pub levels: usize,
+    /// Cells around the earth, and the width of one, metres.
+    around: i64,
+    pub width: f32,
+    /// Lower side of the lowest level and thickness of each, metres.
+    pub base: f32,
+    pub thickness: f32,
+    /// Direction of the sun: east, north, up.
+    pub sun: [f32; 3],
+    /// Droplets, kg/m³, level by level. Negative where water is missing for a cloud.
+    pub water: Vec<f32>,
+    /// Lowest level with cloud, and the one above the highest.
+    cloudy: (usize, usize),
+    /// Optical depth from the lower side of each cloudy level to the sun.
+    depths: Vec<f32>,
+    /// Part of the sunlight that reaches the ground of each column.
+    pub shade: Vec<f32>,
+}
+
+/// Values of a level seen from places `shift` cells further east and north, wrapping around.
+struct Shifted<'a> {
+    level: &'a [f32],
+    n: usize,
+    whole: [usize; 2],
+    part: [f32; 2],
+}
+
+impl<'a> Shifted<'a> {
+    fn new(level: &'a [f32], n: usize, shift: [f32; 2]) -> Self {
+        let whole = shift.map(|s| (s.floor() as i64).rem_euclid(n as i64) as usize);
+        Self { level, n, whole, part: shift.map(|s| s - s.floor()) }
+    }
+
+    fn at(&self, c: usize) -> f32 {
+        let n = self.n;
+        let wrap = |a: usize| if a >= n { a - n } else { a };
+        let (i, j) = (wrap(c % n + self.whole[0]), wrap(c / n + self.whole[1]));
+        let (east, north) = (wrap(i + 1), wrap(j + 1));
+        let [x, y] = self.part;
+        let of = |i: usize, j: usize| self.level[j * n + i];
+        (of(i, j) * (1.0 - x) + of(east, j) * x) * (1.0 - y)
+            + (of(i, north) * (1.0 - x) + of(east, north) * x) * y
+    }
+}
+
+impl Clouds {
+    pub fn new(flow: &Flow, region: &Region, layer: Layer, sun: [f64; 3]) -> Self {
+        let (g, n) = (&flow.grid, flow.grid.n);
+        let (nz, levels) = (g.nz, layer.to - layer.from);
+        // One column after the other, like the air, then turned around: light goes from level to level.
+        let mut columns = vec![0.0f32; n * n * levels];
+        columns.par_chunks_mut(levels).enumerate().for_each_init(
+            || vec![0.0; nz],
+            |room, (c, column)| {
+                let own = c * nz..(c + 1) * nz;
+                flow.vapour.excess(&flow.now.t[own.clone()], &flow.now.q[own], room);
+                for (k, water) in (layer.from..layer.to).zip(column) {
+                    // Cells inside a mountain hold no cloud.
+                    *water = if k < flow.open.first[c] as usize { -DRIEST } else { room[k] * g.rho[k] };
+                }
+            },
+        );
+        let mut water = vec![0.0f32; n * n * levels];
+        water.par_chunks_mut(n * n).enumerate().for_each(|(k, level)| {
+            for (value, column) in level.iter_mut().zip(columns.chunks_exact(levels)) {
+                *value = column[k];
+            }
+        });
+        let any: Vec<bool> = water.par_chunks(n * n).map(|level| level.iter().any(|w| *w > 0.0)).collect();
+        let low = any.iter().position(|a| *a).unwrap_or(0);
+        let high = any.iter().rposition(|a| *a).map_or(low, |k| k + 1);
+        let mut clouds = Self {
+            time: flow.time,
+            n,
+            levels,
+            around: region.around(),
+            width: g.dx,
+            base: g.faces[layer.from],
+            thickness: g.dz[layer.from],
+            sun: sun.map(|s| s as f32),
+            water,
+            cloudy: (low, high),
+            depths: Vec::new(),
+            shade: vec![1.0; n * n],
+        };
+        // Close to sunset, shadows would stretch around the whole square.
+        if clouds.sun[2] > 0.05 && high > low {
+            clouds.cast(&flow.open.height);
+        }
+        clouds
+    }
+
+    /// Cells crossed eastwards and northwards on the way to the sun while climbing `height` metres.
+    fn slant(&self, height: f32) -> [f32; 2] {
+        [0, 1].map(|i| self.sun[i] / self.sun[2] * height / self.width)
+    }
+
+    /// Follows sunlight down through the clouds, then to the ground.
+    fn cast(&mut self, ground: &[f32]) {
+        let (n, (low, high)) = (self.n, self.cloudy);
+        let shift = self.slant(self.thickness);
+        let across = self.thickness / self.sun[2] * EXTINCTION;
+        let mut depths = vec![0.0f32; n * n * (high - low + 1)];
+        for k in (low..high).rev() {
+            let (now, above) = depths[(k - low) * n * n..].split_at_mut(n * n);
+            let above = Shifted::new(&above[..n * n], n, shift);
+            let water = &self.water[k * n * n..(k + 1) * n * n];
+            now.par_chunks_mut(n).enumerate().for_each(|(j, row)| {
+                for (i, depth) in row.iter_mut().enumerate() {
+                    let c = j * n + i;
+                    *depth = above.at(c) + water[c].max(0.0) * across;
+                }
+            });
+        }
+        let level = |k: usize| self.base + k as f32 * self.thickness;
+        let shade = (0..n * n).into_par_iter().map(|c| {
+            let k = (low..high).find(|&k| level(k) >= ground[c]).unwrap_or(high);
+            let depths = &depths[(k - low) * n * n..(k - low + 1) * n * n];
+            passes(Shifted::new(depths, n, self.slant(level(k) - ground[c])).at(c))
+        });
+        self.shade = shade.collect();
+        self.depths = depths;
+    }
+
+    fn level(&self, k: usize) -> &[f32] {
+        &self.water[k * self.n * self.n..(k + 1) * self.n * self.n]
+    }
+
+    /// Part of the sky hidden, seen from straight below.
+    pub fn cover(&self) -> f32 {
+        let (columns, (low, high)) = (self.n * self.n, self.cloudy);
+        let hidden = (0..columns).into_par_iter().filter(|&c| {
+            let water: f32 = (low..high).map(|k| self.level(k)[c].max(0.0)).sum();
+            water * self.thickness * EXTINCTION > 1.0
+        });
+        hidden.count() as f32 / columns as f32
+    }
+
+    /// Lowest and highest cloud, metres above sea level.
+    pub fn extent(&self) -> Option<(f32, f32)> {
+        let (low, high) = self.cloudy;
+        let at = |k: usize| self.base + k as f32 * self.thickness;
+        (high > low).then(|| (at(low), at(high)))
+    }
+
+    /// The clouds as pictures for the graphics card, or nothing under a blue sky.
+    pub fn picture(&self) -> Option<Picture> {
+        let (n, columns) = (self.n, self.n * self.n);
+        let (low, high) = self.cloudy;
+        if high == low {
+            return None;
+        }
+        // One level more on each side, where edges fade.
+        let (from, to) = (low.saturating_sub(1), (high + 1).min(self.levels));
+        let half = 0.5 * self.thickness * EXTINCTION;
+        let drops = |k: usize, c: usize| self.level(k)[c].max(0.0);
+        // Optical depth from the middle of each cell straight up and straight down.
+        let mut up = vec![0.0f32; columns * (to - from)];
+        let mut down = up.clone();
+        for k in from + 1..to {
+            let (before, now) = down[(k - from - 1) * columns..].split_at_mut(columns);
+            now[..columns].par_iter_mut().enumerate().for_each(|(c, depth)| {
+                *depth = before[c] + half * (drops(k - 1, c) + drops(k, c));
+            });
+        }
+        for k in (from..to - 1).rev() {
+            let (now, above) = up[(k - from) * columns..].split_at_mut(columns);
+            now.par_iter_mut().enumerate().for_each(|(c, depth)| {
+                *depth = above[c] + half * (drops(k + 1, c) + drops(k, c));
+            });
+        }
+        let mut cells = vec![[0u8; 4]; columns * (to - from)];
+        cells.par_chunks_mut(columns).enumerate().for_each(|(a, cells)| {
+            let k = from + a;
+            let (own, below) = (self.level(k), self.level(k.saturating_sub(1)));
+            let above = self.level((k + 1).min(self.levels - 1));
+            // Light at the middle of the level is between that at its lower and upper sides.
+            let side = |k: usize| {
+                let k = k.clamp(low, high) - low;
+                (!self.depths.is_empty()).then(|| &self.depths[k * columns..(k + 1) * columns])
+            };
+            let sun = side(k).zip(side(k + 1));
+            for (c, cell) in cells.iter_mut().enumerate() {
+                let (i, j) = (c % n, c / n);
+                let of = |i: usize, j: usize| own[j * n + i];
+                let range = |a: f32, b: f32| (a.max(-DRIEST) - b.max(-DRIEST)).abs();
+                let spread = range(of((i + 1) % n, j), of((i + n - 1) % n, j))
+                    .max(range(of(i, (j + 1) % n), of(i, (j + n - 1) % n)))
+                    .max(range(above[c], below[c]));
+                let light = sun.map_or(0.0, |(low, high)| passes(0.5 * (low[c] + high[c])));
+                let (up, down) = (up[a * columns + c], down[a * columns + c]);
+                let sky = SKY * passes(up) + (1.0 - SKY) * passes(down);
+                *cell = [(own[c] + DRIEST) / (DRIEST + WETTEST), 0.5 * spread / SPREAD, light, sky]
+                    .map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
+            }
+        });
+        // How far each column is from the nearest that may hold cloud, counting diagonals as one.
+        let wet = 255.0 / (DRIEST + WETTEST);
+        let mut empty: Vec<u8> = (0..columns)
+            .into_par_iter()
+            .map(|c| {
+                let may = (0..to - from).any(|a| {
+                    let [own, spread, ..] = cells[a * columns + c].map(|x| x as f32);
+                    own / wet - DRIEST + (spread + 1.0) / 255.0 * SPREAD > 0.0
+                });
+                if may { 0 } else { FARTHEST }
+            })
+            .collect();
+        // Twice around, because the square has no beginning.
+        for a in 0..2 * columns {
+            let (i, j) = (a % n, a / n % n);
+            let (west, east, south) = ((i + n - 1) % n, (i + 1) % n, (j + n - 1) % n * n);
+            let near = [j * n + west, south + west, south + i, south + east].map(|c| empty[c]);
+            let near = near.into_iter().min().unwrap().saturating_add(1);
+            empty[j * n + i] = empty[j * n + i].min(near);
+        }
+        for a in (0..2 * columns).rev() {
+            let (i, j) = (a % n, a / n % n);
+            let (west, east, north) = ((i + n - 1) % n, (i + 1) % n, (j + 1) % n * n);
+            let near = [j * n + east, north + west, north + i, north + east].map(|c| empty[c]);
+            let near = near.into_iter().min().unwrap().saturating_add(1);
+            empty[j * n + i] = empty[j * n + i].min(near);
+        }
+        Some(Picture {
+            time: self.time,
+            n,
+            levels: to - from,
+            around: self.around,
+            width: self.width,
+            base: self.base + from as f32 * self.thickness,
+            thickness: self.thickness,
+            cells,
+            shade: self.shade.iter().map(|s| (s * 255.0).round() as u8).collect(),
+            empty,
+        })
+    }
+}
+
+/// Range of droplets that pictures keep, kg/m³: beyond, air is simply dry, or cloud simply opaque.
+pub const DRIEST: f32 = 0.7e-3;
+pub const WETTEST: f32 = 1.8e-3;
+/// Largest variation inside a cell that pictures keep, kg/m³.
+pub const SPREAD: f32 = 1.0e-3;
+/// Part of the light around a cloud that comes from the sky; the rest comes back from the ground,
+/// which reflects about a fifth of the sunshine.
+const SKY: f32 = 0.45;
+const FARTHEST: u8 = 200;
+
+/// Clouds ready to be drawn, one byte per number.
+pub struct Picture {
+    pub time: f64,
+    pub n: usize,
+    pub levels: usize,
+    around: i64,
+    pub width: f32,
+    /// Lower side of the lowest level and thickness of each, metres.
+    pub base: f32,
+    pub thickness: f32,
+    /// Level by level, for each cell: droplets from `-DRIEST` to `WETTEST`; how much they vary inside
+    /// the cell, up to `SPREAD`; sunlight; light from the sky and the ground.
+    ///
+    /// Eddies too small for the grid mix the air of neighbouring cells, so the variation inside a
+    /// cell follows the differences around it (Sommeria and Deardorff 1977).
+    pub cells: Vec<[u8; 4]>,
+    /// Sunlight that reaches the ground of each column.
+    pub shade: Vec<u8>,
+    /// Columns to cross, at least, before the next cloud.
+    pub empty: Vec<u8>,
+}
+
+impl Picture {
+    /// Where a place is in the picture, in cells eastwards and northwards.
+    pub fn cells_at(&self, place: Geodetic) -> [f64; 2] {
+        let (x, y) = geo::square(place.lat, place.lon);
+        [x, 1.0 - y].map(|a| (a * self.around as f64).rem_euclid(self.n as f64))
+    }
+
+    /// Droplets, kg/m³, and part of the sunlight at a point given in cells and metres of height.
+    /// `ground` is the height of the ground there.
+    pub fn at(&self, [x, y]: [f64; 2], height: f32) -> (f32, f32) {
+        let (n, columns) = (self.n, self.n * self.n);
+        let wrap = |a: f64| (a.floor() as i64).rem_euclid(n as i64) as usize;
+        let c = wrap(y) * n + wrap(x);
+        let level = ((height - self.base) / self.thickness).floor();
+        if level >= self.levels as f32 {
+            return (0.0, 1.0);
+        }
+        if level < 0.0 {
+            // Shadows move a little on the way down, which is left out.
+            return (0.0, self.shade[c] as f32 / 255.0);
+        }
+        let [water, _, sun, _] = self.cells[level as usize * columns + c].map(|x| x as f32 / 255.0);
+        ((water * (DRIEST + WETTEST) - DRIEST).max(0.0), sun)
+    }
+}
+
+/// Width of the block of `billows`, metres.
+pub const BILLOWS: f64 = 512.0;
+
+/// Eddies too small for the grid, to draw the edges of clouds: `side`³ numbers whose average is 127.
+///
+/// Rising air makes round bumps with sharp creases between them, like the distance to the nearest of
+/// many scattered points. Each size has the strength that turbulence gives it, the cube root of its
+/// length. The block repeats without a seam.
+pub fn billows(side: usize) -> Vec<u8> {
+    const SIZES: [usize; 4] = [5, 11, 23, 47];
+    let point = |size: usize, cell: [usize; 3]| {
+        let mut x = (cell[0] + size * (cell[1] + size * cell[2]) + 7919 * size) as u64;
+        // SplitMix64: scatters whole numbers evenly.
+        [0; 3].map(|_: i32| {
+            x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = x;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+        })
+    };
+    let mut sum = vec![0.0f32; side * side * side];
+    for size in SIZES {
+        let points: Vec<[f32; 3]> = (0..size * size * size)
+            .map(|a| point(size, [a % size, a / size % size, a / size / size]))
+            .collect();
+        let strength = (1.0 / size as f32).cbrt();
+        sum.par_chunks_mut(side * side).enumerate().for_each(|(z, sheet)| {
+            for (a, value) in sheet.iter_mut().enumerate() {
+                let at = [a % side, a / side, z].map(|x| (x as f32 + 0.5) * size as f32 / side as f32);
+                let mut nearest = f32::MAX;
+                for b in 0..27 {
+                    let cell = [b % 3, b / 3 % 3, b / 9];
+                    let whole: [usize; 3] = std::array::from_fn(|i| at[i] as usize + cell[i] + size - 1);
+                    let index = whole.map(|w| w % size);
+                    let p = points[index[0] + size * (index[1] + size * index[2])];
+                    let distance =
+                        (0..3).map(|i| (whole[i] as f32 - size as f32 + p[i] - at[i]).powi(2)).sum::<f32>();
+                    nearest = nearest.min(distance);
+                }
+                *value -= strength * nearest.sqrt();
+            }
+        });
+    }
+    let count = sum.len() as f32;
+    let mean = sum.par_iter().sum::<f32>() / count;
+    let spread = (sum.par_iter().map(|v| (v - mean).powi(2)).sum::<f32>() / count).sqrt();
+    sum.iter().map(|v| (127.0 + (v - mean) / spread * 50.0).clamp(0.0, 255.0) as u8).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn billows_repeat_without_a_seam() {
+        let side = 64;
+        let b = billows(side);
+        let mean = b.iter().map(|v| *v as f64).sum::<f64>() / b.len() as f64;
+        assert!((mean - 127.0).abs() < 4.0, "{mean}");
+        let step = |i: usize| {
+            let of = |a: usize| b[a * side + i % side] as f64;
+            let next = |a: usize| b[a * side + (i + 1) % side] as f64;
+            (0..side * side).map(|a| (of(a) - next(a)).abs()).sum::<f64>()
+        };
+        let usual = (0..side - 1).map(step).sum::<f64>() / (side - 1) as f64;
+        println!("across the seam {:.0}, elsewhere {usual:.0}", step(side - 1));
+        assert!((step(side - 1) / usual - 1.0).abs() < 0.3);
+    }
+}

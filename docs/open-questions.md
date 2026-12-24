@@ -98,22 +98,26 @@ Either by formulas that place thermals and ridge lift, as most simulators do, or
 
 **Decided, 2026-12-24:** simulate it. Reason: the project owner wants flight, weather and air as realistic as possible, using published research. A test showed that an ordinary laptop can do it while flying.
 
-It is a large-eddy simulation, the method used to study thermals. The wind meets the real relief, the sun heats each slope according to its cover, and lift, sink, turbulence and drifting thermals follow. A square of 10 km with cells 40 m wide follows the glider. Eddies too small for the cells are added from Kolmogorov's spectrum.
+It is a large-eddy simulation, the method used to study thermals. The wind meets the real relief, the sun heats each slope according to its cover, and lift, sink, turbulence and drifting thermals follow. A square of 10 km with cells 32 m wide follows the glider. The panel offers wider cells for slower computers. Eddies too small for the cells are added from Kolmogorov's spectrum.
 
 | Check | Result |
 | --- | --- |
 | Wind over ridges with slopes up to 75%, against the exact solution | Within 1 to 4% on two ridges studied in detail, 10% in the lowest cell |
 | Strength of thermals at each height, against aircraft measurements over flat ground (Lenschow and others, 1980) | Within 16% up to 70% of the height of the layer |
+| Vertical gusts 5 to 100 m above flat ground, against measurements (Kaimal and others, 1976) | Within 12% |
+| Speed with four threads of a Ryzen 5 5600H, clouds included | 2.6 times faster than real time |
 | Heat received from the ground, against warming of the air | 0.3% apart |
 | Ridge lift at Pic Saint-Loup, wind from 340°, 25 km/h | Strongest 120 m in front of the crest, about 3 m/s |
 | Automatic pilots on that ridge at dawn, without thermals | They climb with the wind on the face, and sink into the valley with the wind from behind |
-| Automatic pilots in thermals, 10 minutes | Best climb 516 m at 1.9 m/s; others lose the thermal and sink |
-| Worst frame at 1600 × 900 on an RTX 3060 laptop | 7.7 ms, against 5.7 ms in still air |
+| Automatic pilots under cumulus, 8 minutes, usual weather | Both on the ridge gain about 320 m. Of four in thermals, the best climbs 514 m at 1.2 m/s, up to cloud base; one gains 200 m, two lose their thermal and sink |
+| Frames at 1600 × 900 on an RTX 3060 laptop, clouds included | Half take less than 3.1 ms and 99% less than 8.2 ms. The worst takes 17.5 ms: at 60 Hz, up to 2 frames in 12 s come late, while the air is computed |
+
+The ridge lift and the pilots at dawn were measured with 40 m cells, before clouds were added.
 
 What it does not do yet, or not well:
 
-- **Small thermals.** Eddies narrower than about 300 m are blurred. Research advises cells about 25 m wide for a layer of 1500 m, which is too slow here for now.
-- **Clouds.** The air is dry, so there is no cumulus and no extra lift from it.
+- **Small thermals.** Eddies narrower than about 220 m (seven cells) are blurred. Research advises cells about 25 m wide for a layer of 1500 m. By calculation, the laptop used here would only just keep up.
+- **Rain, ice and layers of cloud.** Only cumulus are simulated (question 11).
 - **Larger weather.** Sea breeze, valley winds and mountain waves need a much larger square. The wind above the thermals is the same everywhere.
 - **Long straight flights.** Air reached after a few kilometres has had only a few minutes to adapt to its ground.
 - **Evaporation.** How much heat the ground keeps from the air is estimated for each kind of cover, and doesn't change with rain or season.
@@ -121,3 +125,67 @@ What it does not do yet, or not well:
 To reproduce it: `cargo test --release -p soaring-core --test air`, and the `convection`, `sky` and `soar` examples.
 
 Sources: [Sullivan and Patton 2011](https://doi.org/10.1175/JAS-D-10-05010.1) on cell size; [Allen 2006](https://ntrs.nasa.gov/citations/20060004052), which gives Lenschow's formula for the strength of thermals; [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221) for land cover. The methods are named in the code.
+
+## 11. Where do the clouds come from?
+
+Either clouds are drawn on top of the thermals, or the simulated air carries water that condenses.
+
+**Decided, 2026-12-24:** the simulated air carries water. Reason: the project owner asked for cumulus as close to real life as possible. Base, size, birth and decay then follow from the thermals, and the heat released by condensation makes them stronger, without any rule of their own.
+
+The weather panel gives the temperature and dew point at the airfield. Vapour rises from the ground according to its cover, condenses where the air is saturated, and evaporates again. The shade of each cloud cuts the sunlight on the ground below, which weakens the next thermals there. The clouds drawn are those simulated, with finer detail added at their edges.
+
+| Check | Result |
+| --- | --- |
+| Usual test case for such models, over the sea near Barbados (BOMEX, Siebesma and others, 2003), 6 h | 11.6% of the sky covered; other models 8 to 17%. Base 500 to 600 m, most cloud at 580 m |
+| Cloud base with the usual weather | 1410 to 1500 m, where the parcel of air from the ground would condense at 1436 m |
+| Sky covered with the usual weather | About a quarter |
+| Sunlight that heats the ground, in the shade and in the sun | 132 and 312 W/m² |
+| Water received from the ground, against water gained by the air | 0.2% apart |
+| Dry air | Stays blue |
+| Drawing at 1600 × 900 on an RTX 3060 laptop | 1.0 to 1.3 ms per frame |
+
+What it does not do yet, or not well:
+
+- **Rain, ice, storms and stratus.** None is simulated.
+- **First clouds.** They came after 15 minutes in the test case, where other models take about 30.
+- **Small clouds.** Like thermals, those narrower than about 220 m are blurred.
+- **Repetition.** The simulated square is 10 km wide and repeats, so the same clouds are seen again further away.
+
+Sources: [Siebesma and others 2003](https://doi.org/10.1175/1520-0469(2003)60%3C1201:ALESIS%3E2.0.CO;2) for the test case; [Sommeria and Deardorff 1977](https://doi.org/10.1175/1520-0469(1977)034%3C0344:SSCIMO%3E2.0.CO;2) for clouds smaller than a cell.
+
+To reproduce it: the `cumulus` example of `soaring-core`.
+
+## 12. How does landing work?
+
+**Decided, 2026-12-24:** by the forces on each wheel, wing tip and part of the hull, on the real relief. Reason: the project owner asked for landing as close to real life as possible. Bounces, swinging into the wind, wing drop and ground loops follow from these forces, with no rule of their own.
+
+- **Ground effect** comes from the vortices of the wing, mirrored below the ground.
+- **Wheels** push back like springs with dampers, roll, brake, and slip sideways like tyres. The nose wheel turns with the pedals. The wheel brake is at the end of the airbrake lever, as in the Twin II manual.
+- **Ground cover** decides how much the wheels are slowed and held. Trees and water break the glider at any speed, scrub above 30 km/h.
+- **Damage** depends on the load on each part. The glider then slides on its hull.
+- **Runways** are described with each area, by their ends, width and surface.
+
+| Check | Result |
+| --- | --- |
+| Induced drag left near the ground, against the theory of Wieselsberger (1922), at heights of 8 to 45% of the span | Within 3% of the drag far from the ground |
+| Descent at 1.77 m/s, which certification asks the gear to take (CS 22.473) | 3.7 g, nothing breaks |
+| Descent at 4 m/s | The main wheel breaks |
+| Automatic pilot on grass, no wind | Touches at 85 km/h, rolls 101 m with the brake, 472 m without |
+| Side wind of 20 km/h, the limit in the Twin II manual | Lands and stays within 8 degrees of its track |
+| Resting on the ground | On the main and nose wheels, one wing down, still |
+| Flying too close along a hillside | The wing tip touches first and breaks |
+| Automatic pilot at LFNL in the game, usual weather with thermals and cumulus | Touches at 79 km/h, sinking at 1.6 m/s, and stops on the centre line after 160 m |
+
+The places and sizes of the wheels were measured on a drawing of the Twin II, assumed to be the same.
+
+What needs a pilot's judgement, because no published value was found: how stiff and strong the wheels are, how well the brake works, and how much grass slows and holds the glider. They are marked "estimated" in `crates/soaring-core/src/glider.rs` and `ground.rs`.
+
+What it does not do yet:
+
+- **Trees and buildings** have no height, so the glider hits them only at ground level.
+- **Slope and bumps** come from the relief, which has no ditches, fences or furrows smaller than about 1 m.
+- **Take-off**, by winch or aerotow. Postponed by the project owner on 2026-12-24: how the glider feels in flight comes first.
+
+Sources: [CS-22](https://regulatorylibrary.caa.co.uk/2018-1976/Content/CS/CS%2022%20473%20Ground%20load%20conditions.htm) for the loads; the [Twin II manual](https://esgc.co.uk/wp-content/uploads/2014/01/Grob103_Flight_Manual.pdf) for wheels, brake and speeds; the [type certificate of the Twin III](https://www.easa.europa.eu/en/downloads/7216/en); [Wieselsberger 1922](https://ntrs.nasa.gov/citations/19930081293); Pacejka, *Tire and Vehicle Dynamics*, for tyres.
+
+To reproduce it: `cargo test --release -p soaring-core --test landing`.

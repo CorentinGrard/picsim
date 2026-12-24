@@ -1,5 +1,6 @@
 //! How the sun and the ground heat the air.
 
+use super::vapour::LATENT_HEAT;
 use std::f64::consts::PI;
 
 /// How one kind of ground shares out the sun's energy.
@@ -46,6 +47,12 @@ impl Cover {
         // At night the ground cools the air, gently.
         if net > 0.0 { net * (1.0 - self.storage) * (1.0 - self.evaporation) } else { 0.2 * net }
     }
+
+    /// Water given to the air, kg/m² each second: the energy that evaporates it is not in `heat`.
+    pub fn moisture(&self, sunlight: f32) -> f32 {
+        let heat = self.heat(sunlight).max(0.0);
+        heat * self.evaporation / (1.0 - self.evaporation) / LATENT_HEAT
+    }
 }
 
 /// Direction of the sun (east, north, up) for a day of the year and a time in hours, UTC.
@@ -76,6 +83,14 @@ pub fn clear_sky(up: f64) -> (f64, f64) {
     let mass = 1.0 / (up + 0.50572 * (degrees + 6.07995).powf(-1.6364));
     let direct = 1361.0 * 0.7f64.powf(mass.powf(0.678));
     (direct, 0.1 * direct)
+}
+
+/// Red, green and blue left in sunlight after crossing the air, compared with the same light above
+/// it. Molecules scatter blue most (Bodhaine and others 1999); fair-weather haze takes another tenth.
+pub fn sun_colour(up: f64) -> [f64; 3] {
+    let degrees = up.max(0.0).asin().to_degrees();
+    let mass = 1.0 / (up.max(0.0) + 0.50572 * (degrees + 6.07995).powf(-1.6364));
+    [0.042, 0.098, 0.22].map(|molecules| (-(molecules + 0.1) * mass).exp())
 }
 
 #[cfg(test)]

@@ -20,6 +20,9 @@ fn main() {
         u: vec![1.0; nz],
         v: vec![0.0; nz],
         t: t.collect(),
+        q: vec![0.0; nz],
+        pressure: 101_325.0,
+        slow: None,
         coriolis: 1e-4,
         sponge: grid.centres.iter().map(|&z| 0.01 * ((z - 2200.0) / 600.0).clamp(0.0, 1.0).powi(2)).collect(),
     };

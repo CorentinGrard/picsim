@@ -1,0 +1,108 @@
+class_name SkyView
+extends Node3D
+## Draws the sun, the simulated clouds and their shadows.
+##
+## The clouds are drawn in a picture smaller than the screen, then put in the scene at their
+## distance, so that hills hide them sharply.
+
+## Size of the picture of the clouds, compared with the screen.
+const SCALE := 0.5
+const NOON := 1.1
+
+var view := CloudView.new()
+var _picture := SubViewport.new()
+var _march := ShaderMaterial.new()
+var _layer := ShaderMaterial.new()
+var _quad := MeshInstance3D.new()
+var _environment: Environment
+
+@onready var _sun: DirectionalLight3D = $Sun
+@onready var _glider_sun: DirectionalLight3D = $GliderSun
+
+
+func _ready() -> void:
+	_environment = $"../WorldEnvironment".environment
+	_picture.use_hdr_2d = true
+	_picture.transparent_bg = true
+	_picture.disable_3d = true
+	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_picture)
+	_march.shader = preload("res://clouds.gdshader")
+	_march.set_shader_parameter("billows", view.billows())
+	var sheet := ColorRect.new()
+	sheet.material = _march
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_picture.add_child(sheet)
+
+	var shape := QuadMesh.new()
+	shape.size = Vector2(2, 2)
+	_quad.mesh = shape
+	_layer.shader = preload("res://cloud_layer.gdshader")
+	_layer.set_shader_parameter("clouds", _picture.get_texture())
+	# Before the glass of the canopy.
+	_layer.render_priority = -100
+	_quad.material_override = _layer
+	_quad.custom_aabb = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
+	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_quad)
+
+
+## Call it once everything has moved for this frame.
+func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, glider: Vector3) -> void:
+	var place := terrain.to_geographic(camera.global_position)
+	var sun := flight.sun(terrain, place[0], place[1])
+	var direction: Vector3 = sun.direction
+	var up := Vector3.UP if absf(direction.y) < 0.99 else Vector3.RIGHT
+	for light: DirectionalLight3D in [_sun, _glider_sun]:
+		light.global_basis = Basis.looking_at(-direction, up)
+		light.light_color = _white_balance(sun.colour).linear_to_srgb()
+		light.light_energy = NOON if direction.y > 0.0 else 0.0
+	# Eyes adapt: a tenth of the light looks a third as bright.
+	var bright := pow(clampf(sun.strength, 0.0, 1.0), 0.5)
+	_environment.background_energy_multiplier = bright
+	_environment.fog_light_energy = bright
+
+	var clouds := view.update(flight, terrain, camera.global_position)
+	var cloudy := not clouds.is_empty()
+	_quad.visible = cloudy
+	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if cloudy else SubViewport.UPDATE_DISABLED
+	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cloudy else 0.0)
+	if not cloudy:
+		return
+	_glider_sun.light_energy *= view.sunlight(terrain, glider)
+	var size := Vector2i(Vector2(camera.get_viewport().size) * SCALE)
+	if _picture.size != size:
+		_picture.size = size
+	for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "eddies", "eddy_width", "range", "extinction", "forward"]:
+		_march.set_shader_parameter(key, clouds[key])
+	var axes := camera.global_basis
+	var local := func(v: Vector3) -> Vector3: return Vector3(v.dot(clouds.east), v.dot(clouds.north), v.dot(clouds.up))
+	_march.set_shader_parameter("turn", Basis(local.call(axes.x), local.call(axes.y), local.call(axes.z)))
+	_march.set_shader_parameter("sun", local.call(direction))
+	var high := tan(deg_to_rad(camera.fov) / 2.0)
+	_march.set_shader_parameter("lens", Vector2(high * size.x / size.y, high))
+
+	var shine := _white_balance(sun.colour) * _sun.light_energy
+	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))
+	# Sky and sunlit ground together, on a surface that sees both.
+	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
+	var haze := _environment.fog_light_color.srgb_to_linear() * bright
+	_layer.set_shader_parameter("haze", Vector3(haze.r, haze.g, haze.b))
+	_layer.set_shader_parameter("haze_density", _environment.fog_density)
+	_layer.set_shader_parameter("here", clouds.here)
+
+	# The ground works in the terrain's coordinates, straight from their origin.
+	var east: Vector3 = clouds.east / clouds.width / clouds.cells
+	var north: Vector3 = clouds.north / clouds.width / clouds.cells
+	var at := camera.global_position
+	RenderingServer.global_shader_parameter_set("cloud_map", clouds.map)
+	RenderingServer.global_shader_parameter_set("cloud_moved", clouds.moved / clouds.cells)
+	RenderingServer.global_shader_parameter_set("cloud_origin", Vector2(clouds.eye.x, clouds.eye.y) / clouds.cells - Vector2(at.dot(east), at.dot(north)))
+	RenderingServer.global_shader_parameter_set("cloud_east", east)
+	RenderingServer.global_shader_parameter_set("cloud_north", north)
+	RenderingServer.global_shader_parameter_set("cloud_part", clouds.part)
+
+
+## Eyes take the light of a high sun for almost white.
+static func _white_balance(colour: Color) -> Color:
+	return Color(colour.r / 0.86, colour.g / 0.86, colour.b / 0.80)

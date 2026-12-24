@@ -1,9 +1,11 @@
 //! The glider in motion.
 
-use crate::aero::{Airframe, Controls, Load, Wake};
+use crate::aero::{Airframe, Controls, Load, Mirror, Wake};
 use crate::air::{self, Air};
+use crate::gear::{Contacts, Damage, Motion};
 use crate::geo::{Frame, Geodetic};
 use crate::glider::Glider;
+use crate::ground::Ground;
 use glam::{DMat3, DQuat, DVec3};
 
 pub const GRAVITY: f64 = 9.80665;
@@ -53,7 +55,30 @@ pub struct Readings {
     pub angle_of_attack: f64,
     /// Load on the pilot across the wing, in g.
     pub load_factor: f64,
+    /// Height of the lowest wheel above the ground, metres. Infinite when the ground is unknown.
+    pub clearance: f64,
+    /// Speed over the ground, m/s.
+    pub ground_speed: f64,
 }
+
+/// How the last landing went. It starts at the first touch, and again after half a minute in the air.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Landing {
+    /// When the wheels first touched.
+    pub time: f64,
+    /// Airspeed and sink rate then, m/s.
+    pub airspeed: f64,
+    pub sink: f64,
+    /// Most felt since, in g.
+    pub hardest: f64,
+    /// Distance covered over the ground since, metres.
+    pub distance: f64,
+    /// Whether it has come to a stop.
+    pub stopped: bool,
+}
+
+/// A descent the gear must take without any damage, m/s (CS 22.473).
+pub const FIRM: f64 = 1.77;
 
 pub struct Flight {
     pub airframe: Airframe,
@@ -61,8 +86,16 @@ pub struct Flight {
     pub controls: Controls,
     pub readings: Readings,
     pub time: f64,
+    /// The ground below, if the glider can touch it.
+    pub ground: Option<Box<dyn Ground>>,
+    pub contacts: Contacts,
+    pub landing: Option<Landing>,
+    /// When the wheels last touched, and until when the ground is known to be far.
+    touched: f64,
+    far_until: f64,
     wake: Wake,
     flow: Vec<DVec3>,
+    near_ground: Vec<DVec3>,
     pending: f64,
     /// Position and attitude one step ago.
     before: (DVec3, DQuat),
@@ -95,7 +128,13 @@ impl Flight {
             controls,
             readings: Readings::default(),
             time: 0.0,
+            ground: None,
+            contacts: Contacts::default(),
+            landing: None,
+            touched: f64::MIN,
+            far_until: 0.0,
             wake,
+            near_ground: flow.clone(),
             flow,
             pending: 0.0,
             before,
@@ -104,6 +143,32 @@ impl Flight {
         flight.readings.total_energy_climb = -glide.sink;
         flight.readings.vario = -glide.sink;
         flight
+    }
+
+    /// Puts the glider on the ground, still, on its main and nose wheels with the wings level.
+    pub fn stand(&mut self, latitude: f64, longitude: f64, heading: f64, ground: Box<dyn Ground>) {
+        let mut place = Geodetic { lat: latitude, lon: longitude, height: 0.0 };
+        place.height = ground.height(place, 0.0, 0.0) + self.below();
+        let frame = Frame::at(place);
+        let bottom = |i: usize| {
+            let w = &self.airframe.glider.wheels[i];
+            (w.height - w.radius, w.aft)
+        };
+        let (main, nose) = (bottom(0), bottom(1));
+        let pitch = -(nose.0 - main.0).atan2(main.1 - nose.1);
+        let turn = DMat3::from_rotation_y(-heading) * DMat3::from_rotation_x(pitch);
+        self.state = State {
+            position: frame.origin,
+            velocity: DVec3::ZERO,
+            attitude: DQuat::from_mat3(&(frame.axes * turn)).normalize(),
+            rotation: DVec3::ZERO,
+        };
+        self.before = (self.state.position, self.state.attitude);
+        self.wake = Wake::default();
+        self.contacts = Contacts::default();
+        (self.landing, self.far_until) = (None, 0.0);
+        self.readings = Readings::default();
+        self.ground = Some(ground);
     }
 
     /// Advances by `seconds`, in whole steps. What is left over waits for the next call.
@@ -135,7 +200,19 @@ impl Flight {
         let place = Geodetic::from_ecef(self.state.position);
         let up = Frame::at(place).axes.y_axis;
         let density = air::density(place.height);
-        let load = self.air_load(air, density);
+        let axes = Frame::at(place).axes;
+        let clearance = self.clearance(place);
+        let mirror = self
+            .ground
+            .is_some()
+            .then(|| Mirror { up: self.state.attitude.inverse() * up, height: clearance + self.below() });
+        let mut load = self.air_load(air, density, mirror);
+        // A wing tip may touch long before the wheels, in a steep bank or along a slope.
+        if clearance < self.airframe.span() {
+            let pushed = self.touch(place, axes);
+            load.force += pushed.force;
+            load.moment += pushed.moment;
+        }
 
         let g = &self.airframe.glider;
         let s = &mut self.state;
@@ -171,15 +248,98 @@ impl Flight {
             sideslip: (-middle.x).atan2(middle.z).to_degrees(),
             angle_of_attack: middle.y.atan2(middle.z).to_degrees(),
             load_factor: felt.y / GRAVITY,
+            clearance,
+            ground_speed: (s.velocity - up * climb).length(),
         };
+        self.follow_landing();
     }
 
-    fn air_load(&mut self, air: &impl Air, density: f64) -> Load {
+    /// Height above sea level of the ground below, if the glider is close to it.
+    pub fn ground_height(&self) -> Option<f64> {
+        let r = &self.readings;
+        (r.clearance < 200.0).then(|| r.height - r.clearance - self.below())
+    }
+
+    /// How far the lowest wheel hangs below the centre of gravity when the glider is level.
+    fn below(&self) -> f64 {
+        let g = &self.airframe.glider;
+        g.wheels.iter().map(|w| w.radius - w.height).fold(0.0, f64::max) - g.cg_below
+    }
+
+    /// Height of the wheels above the ground, looked up only as often as needed.
+    fn clearance(&mut self, place: Geodetic) -> f64 {
+        /// Nothing in the flight envelope closes in on the ground faster, m/s.
+        const FASTEST: f64 = 150.0;
+        let Some(ground) = &self.ground else { return f64::INFINITY };
+        if self.time < self.far_until {
+            return self.readings.clearance + self.readings.climb * STEP;
+        }
+        let clearance = place.height - ground.height(place, 0.0, 0.0) - self.below();
+        self.far_until = self.time + (clearance - 60.0).clamp(0.0, 300.0) / FASTEST;
+        clearance
+    }
+
+    fn touch(&mut self, place: Geodetic, axes: DMat3) -> Load {
+        let Some(ground) = &self.ground else { return Load::default() };
+        let (g, s, c) = (&self.airframe.glider, &self.state, &self.controls);
+        let local = axes.transpose();
+        let attitude = local * DMat3::from_quat(s.attitude);
+        let motion = Motion {
+            attitude,
+            velocity: local * s.velocity,
+            rotation: attitude * s.rotation,
+            height: place.height,
+            rudder: c.rudder,
+            brake: ((c.airbrakes - g.brake_from) / (1.0 - g.brake_from)).clamp(0.0, 1.0),
+            ground: &|east, south| ground.height(place, east, south),
+            surface: &|east, south| ground.surface(place, east, south),
+        };
+        self.contacts.push(g.wheels, g.skids, DVec3::new(0.0, g.cg_below, -g.cg_aft), &motion, STEP)
+    }
+
+    fn follow_landing(&mut self) {
+        /// Longer than any bounce, shorter than any circuit, seconds.
+        const AWAY: f64 = 30.0;
+        let r = self.readings;
+        if self.contacts.touching() {
+            if self.landing.is_none() || self.time - self.touched > AWAY {
+                self.landing = Some(Landing {
+                    time: self.time,
+                    airspeed: r.indicated_airspeed,
+                    sink: -r.climb,
+                    hardest: 0.0,
+                    distance: 0.0,
+                    stopped: false,
+                });
+            }
+            self.touched = self.time;
+        }
+        if let Some(landing) = &mut self.landing {
+            landing.hardest = landing.hardest.max(r.load_factor);
+            if self.time - self.touched < AWAY && !landing.stopped {
+                landing.distance += r.ground_speed * STEP;
+                landing.stopped = self.contacts.touching() && r.ground_speed < 0.1;
+            }
+        }
+    }
+
+    pub fn damage(&self) -> Option<Damage> {
+        self.contacts.damage
+    }
+
+    fn air_load(&mut self, air: &impl Air, density: f64, mirror: Option<Mirror>) -> Load {
         let s = &self.state;
         let back = s.attitude.inverse();
         for (flow, point) in self.flow.iter_mut().zip(self.airframe.sample_points()) {
             let wind = air.velocity(s.position + s.attitude * point);
             *flow = back * (wind - s.velocity) - s.rotation.cross(point);
+        }
+        // Kept apart: the instruments and the pilot care about the air, not about the mirror.
+        if let Some(mirror) = mirror {
+            self.near_ground.copy_from_slice(&self.flow);
+            if self.airframe.mirror(mirror, &self.wake, &mut self.near_ground) {
+                return self.airframe.load(&self.near_ground, density, &self.controls, &mut self.wake, STEP);
+            }
         }
         self.airframe.load(&self.flow, density, &self.controls, &mut self.wake, STEP)
     }

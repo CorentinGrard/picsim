@@ -1,5 +1,7 @@
 //! Compares the simulated air with theory and measurements.
 
+mod bomex;
+
 use soaring_core::air::Air;
 use soaring_core::atmosphere::flow::{Background, Flow, Ground, REFERENCE};
 use soaring_core::atmosphere::grid::{FINE, Grid, Openings};
@@ -14,7 +16,16 @@ use std::sync::Arc;
 
 fn calm(grid: &Grid, u: f32, v: f32) -> Background {
     let nz = grid.nz;
-    Background { u: vec![u; nz], v: vec![v; nz], t: vec![0.0; nz], coriolis: 0.0, sponge: vec![0.0; nz] }
+    Background {
+        u: vec![u; nz],
+        v: vec![v; nz],
+        t: vec![0.0; nz],
+        q: vec![0.0; nz],
+        pressure: 101_325.0,
+        coriolis: 0.0,
+        sponge: vec![0.0; nz],
+        slow: None,
+    }
 }
 
 /// A long ridge across the wind. Its outline is a streamline of the flow around a cylinder of
@@ -82,7 +93,7 @@ fn wind_over_a_ridge_rises_as_theory_says() {
 }
 
 #[test]
-fn air_warms_by_the_heat_it_receives() {
+fn air_keeps_the_heat_and_water_it_receives() {
     let (n, dx) = (32, 100.0);
     let grid = Grid::new(n, dx, Grid::levels(0.0, 50.0, 1500.0, 2500.0));
     let nz = grid.nz;
@@ -95,25 +106,29 @@ fn air_warms_by_the_heat_it_receives() {
         })
         .collect();
     let open = Openings::new(&grid, &relief);
-    let (background, ground) = (calm(&grid, 3.0, 2.0), Ground::even(&grid, 200.0, 0.1));
+    let (background, mut ground) = (calm(&grid, 3.0, 2.0), Ground::even(&grid, 200.0, 0.1));
+    ground.moisture.fill(1e-4);
     let mut flow = Flow::new(grid, open, background, ground);
-    let content = |flow: &Flow| -> f64 {
+    let content = |flow: &Flow, of: &[f32]| -> f64 {
         let g = &flow.grid;
         (0..g.cells())
             .map(|a| {
                 let k = a % nz;
                 let volume = flow.open.volume[a] as f64 * g.dz[k] as f64;
-                flow.now.t[a] as f64 * volume * g.rho[k] as f64 * 1004.7
+                of[a] as f64 * volume * g.rho[k] as f64
             })
             .sum::<f64>()
             / (n * n) as f64
     };
-    let before = content(&flow);
+    let before = content(&flow, &flow.now.t);
     while flow.time < 900.0 {
         flow.step();
     }
-    let (received, gained) = (200.0 * flow.time, content(&flow) - before);
+    let (received, gained) = (200.0 * flow.time, (content(&flow, &flow.now.t) - before) * 1004.7);
     println!("received {received:.0} J/m², gained {gained:.0}");
+    assert!((gained / received - 1.0).abs() < 0.02);
+    let (received, gained) = (1e-4 * flow.time, content(&flow, &flow.now.q));
+    println!("received {received:.4} kg/m² of water, gained {gained:.4}");
     assert!((gained / received - 1.0).abs() < 0.02);
     assert!(flow.worst_outflow() < 2e-3, "air piles up: {}", flow.worst_outflow());
 }
@@ -171,6 +186,73 @@ fn nowhere() -> Arc<Tileset> {
 }
 
 #[test]
+fn cumulus_cover_the_sky_as_in_other_models() {
+    // One hour and a half instead of six, on slightly thicker cells.
+    let report = bomex::run(1.5, 64, 100.0, 50.0);
+    let late: Vec<f64> = report.covers.iter().filter(|c| c.0 > 45.0).map(|c| c.1).collect();
+    let cover = late.iter().sum::<f64>() / late.len() as f64;
+    let most = report.levels.iter().max_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+    println!("{:.1}% covered, most at {:.0} m with {:.1}%", cover * 100.0, most[0], most[1] * 100.0);
+    assert!((0.08..0.17).contains(&cover));
+    assert!((500.0..750.0).contains(&most[0]) && (0.04..0.09).contains(&most[1]));
+}
+
+/// Forty minutes of a day over flat grass at sea level.
+fn grassland(dew_point: f64) -> Atmosphere {
+    let place = Geodetic::from_degrees(43.8, 3.8, 600.0);
+    let weather = Weather { dew_point, station: 0.0, wind_speed: 3.0, ..Default::default() };
+    let mut air = Atmosphere::new(Region::new(nowhere(), place, 64, 100.0), weather, 60.0, 11.0);
+    while air.flow.time < 2400.0 {
+        air.step(place);
+    }
+    air
+}
+
+#[test]
+fn clouds_start_at_the_dew_point_and_shade_the_ground() {
+    let air = grassland(15.0);
+    let (clouds, expected) = (air.clouds(), air.weather.condensation() as f32);
+    let (low, high) = clouds.extent().expect("no cloud");
+    println!("clouds from {low:.0} to {high:.0} m, expected {expected:.0}, cover {:.2}", clouds.cover());
+    assert!((low - expected).abs() < 200.0);
+    assert!((0.05..0.6).contains(&clouds.cover()));
+    // The ground follows the light with a delay, so compare the darkest places with the brightest.
+    let mut order: Vec<usize> = (0..clouds.shade.len()).collect();
+    order.sort_by(|&a, &b| clouds.shade[a].total_cmp(&clouds.shade[b]));
+    let heat = |c: &[usize]| c.iter().map(|&c| air.flow.ground.heat[c]).sum::<f32>() / c.len() as f32;
+    let (dark, bright) = (heat(&order[..100]), heat(&order[order.len() - 100..]));
+    println!("the ground gives {dark:.0} W/m² in the shade and {bright:.0} in the sun");
+    assert!(clouds.shade[order[0]] < 0.6 && dark < 0.8 * bright);
+}
+
+#[test]
+fn dry_days_are_blue_and_rough_near_the_ground() {
+    let air = grassland(3.0);
+    assert!(air.weather.condensation() > air.weather.mixed_to);
+    assert_eq!(air.clouds().cover(), 0.0);
+
+    // What a glider feels on its approach, small gusts included, against measurements in the lowest
+    // air under thermals (Kaimal and others 1976): vertical gusts grow as the cube root of height.
+    let middle = Geodetic::from_degrees(43.8, 3.8, 600.0);
+    let wind = Wind::new(&air.weather, air.region.width());
+    let patch = Arc::new(Patch::new(&air, middle));
+    for height in [5.0, 10.0, 30.0, 100.0] {
+        let mut squares = 0.0;
+        for i in 0..1600 {
+            let (north, east) = ((i / 40 - 20) as f64 * 1e-3, (i % 40 - 20) as f64 * 1.4e-3);
+            let at = Geodetic::from_degrees(43.8 + north, 3.8 + east, height);
+            let near = wind.near([patch.clone(), patch.clone()], air.flow.time, at, Some(0.0));
+            squares += near.velocity(at.to_ecef()).dot(Frame::at(at).axes.y_axis).powi(2);
+        }
+        let felt = (squares / 1600.0).sqrt();
+        let depth = air.weather.mixed_to;
+        let measured = 1.34 * air.convective_velocity() as f64 * (height / depth).cbrt();
+        println!("{height} m: vertical gusts of {felt:.2} m/s, measured {measured:.2}");
+        assert!((0.6..1.5).contains(&(felt / measured)));
+    }
+}
+
+#[test]
 fn the_square_of_air_follows_the_glider_without_a_jump() {
     let start = Geodetic::from_degrees(43.8, 3.8, 600.0);
     let region = Region::new(nowhere(), start, 32, 100.0);
@@ -182,7 +264,7 @@ fn the_square_of_air_follows_the_glider_without_a_jump() {
     }
     let feel = |air: &Atmosphere| {
         let patch = Arc::new(Patch::new(air, start));
-        let near = wind.near([patch.clone(), patch], air.flow.time, start);
+        let near = wind.near([patch.clone(), patch], air.flow.time, start, None);
         near.velocity(start.to_ecef())
     };
     // West wind blows east, whatever the frame.
@@ -211,14 +293,14 @@ fn the_air_runs_in_the_background() {
     while !air.is_ready() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let near = air.advance(0.0, place).expect("ready");
+    let near = air.advance(0.0, place, None).expect("ready");
     let mut flight = Flight::new(twin_iii(), place, 0.0, 100.0 / 3.6, &near);
     // The glider starts at its airspeed relative to the wind.
     assert!((flight.readings.true_airspeed * 3.6 - 100.0).abs() < 5.0);
     let first = air.conditions().0;
     for _ in 0..1200 {
         let place = Geodetic::from_ecef(flight.state.position);
-        let near = air.advance(0.05, place).unwrap();
+        let near = air.advance(0.05, place, None).unwrap();
         flight.advance(0.05, &near);
         std::thread::sleep(std::time::Duration::from_micros(300));
     }

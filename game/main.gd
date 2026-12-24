@@ -5,15 +5,23 @@ extends Node3D
 ##   --terrain=<folder>  use other tiles
 ##   --fly               start at once with the usual weather
 ##   --still             start at once in still air
+##   --start=<name>      high, circuit or final
 ##   --benchmark         fly a fixed path, print measurements and quit (see benchmark.gd)
+##   --photos=<folder>   save pictures of the usual weather and quit (see photos.gd)
+##   --air=<folder>      keep prepared air elsewhere
 
 enum View { COCKPIT, OUTSIDE, FREE }
 
-const START_ABOVE_GROUND := 900.0
-const START_HEADING := 135.0  # towards Pic Saint-Loup
 const START_SPEED := 100.0
+## Ways to start. High: over the airfield, towards Pic Saint-Loup. The others follow the runway in use:
+## distance before the threshold, distance to the left of the runway and height above it, in metres.
+const STARTS := {
+	high = {title = "900 m above the airfield", height = 900.0, heading = 135.0},
+	circuit = {title = "Circuit: downwind, 250 m", before = -350.0, left = 600.0, height = 250.0, turned = 180.0},
+	final = {title = "Final approach, 130 m", before = 1100.0, left = 0.0, height = 130.0, turned = 0.0},
+}
 ## Letters in brackets are replaced by those printed on the player's keyboard.
-const HELP := "Click: take the stick   Mouse or arrows: stick   Right button: look around   {A} {D}: pedals   {S} {W}: open, close airbrakes
+const HELP := "Click: take the stick   Mouse or arrows: stick   Right button: look around   {A} {D}: pedals   {S} {W}: open, close airbrakes (fully open: wheel brake)
 T: trim for this speed   C: outside view   V: show the air   M: variometer sound   F: free camera   Space: pause   Enter: same flight again   N: new weather   Escape: release the mouse   H: hide this"
 
 @onready var terrain: Terrain = $Terrain
@@ -22,7 +30,9 @@ T: trim for this speed   C: outside view   V: show the air   M: variometer sound
 @onready var pilot: Pilot = $Pilot
 @onready var sound: CockpitAudio = $Sound
 @onready var air: AirView = $Air
+@onready var sky: SkyView = $Sky
 @onready var panel: WeatherPanel = $Weather
+@onready var windsock: Windsock = $Windsock
 
 var flight := GliderFlight.new()
 var start: Dictionary
@@ -35,8 +45,11 @@ var paused := false
 ## The air is being prepared, or its weather is still to be chosen.
 var waiting := false
 var weather := {}
-var detail := 40.0
+var detail := 32.0
 var folder: String
+## Name of one of the `STARTS`.
+var begin := "high"
+var runways: Array = []
 
 
 func _ready() -> void:
@@ -48,17 +61,26 @@ func _ready() -> void:
 		set_process(false)
 		return
 	start = info.start
+	runways = info.get("runways", [])
 	$Credits.text = info.credits + ("\n" + info.land_credits if info.has("land_credits") else "")
 	$Help.text = HELP.format({A = _letter(KEY_A), D = _letter(KEY_D), S = _letter(KEY_S), W = _letter(KEY_W)})
 	if not terrain.open(folder, start.lat, start.lon):
 		set_process(false)
 		return
+	flight.open_ground(folder, runways)
+	windsock.visible = false
 	camera.global_position = Vector3(0, 1000, 0)
 	$Controls.pilot = pilot
-	flight.start(start.lat, start.lon, 1000, START_HEADING, START_SPEED)
+	flight.start(start.lat, start.lon, 1000, STARTS.high.heading, START_SPEED)
 	model.build(flight)
+	begin = option("--start=", begin)
+	if not STARTS.has(begin):
+		begin = "high"
 	var arguments := OS.get_cmdline_user_args()
 	panel.visible = false
+	panel.flight = flight
+	panel.station = flight.ground_height(start.lat, start.lon)
+	panel.set_starts(STARTS if not runways.is_empty() else {high = STARTS.high}, begin)
 	panel.chosen.connect(_prepare_air)
 	if "--benchmark" in arguments:
 		_show(View.FREE)
@@ -70,8 +92,17 @@ func _ready() -> void:
 	else:
 		waiting = true
 		_show(View.OUTSIDE)
-		if "--fly" in arguments:
-			_prepare_air(panel.weather(), 40.0)
+		if option("--photos=", "") != "":
+			var photos := preload("res://photos.gd").new()
+			photos.main = self
+			photos.folder = option("--photos=", "")
+			add_child(photos)
+			var chosen := panel.weather()
+			for pair in option("--set=", "").split(",", false):
+				chosen[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
+			_prepare_air(chosen, float(option("--detail=", str(detail))))
+		elif "--fly" in arguments:
+			_prepare_air(panel.weather(), float(option("--detail=", str(detail))))
 		else:
 			panel.visible = true
 
@@ -86,13 +117,14 @@ func _choose_weather() -> void:
 
 
 ## Air already prepared for the same weather is ready in a second, and always the same.
-func _prepare_air(new_weather: Dictionary, new_detail: float) -> void:
+func _prepare_air(new_weather: Dictionary, new_detail: float, new_begin := begin) -> void:
 	weather = new_weather
 	detail = new_detail
+	begin = new_begin
 	waiting = true
 	flying = false
 	panel.visible = false
-	flight.start_air(folder, start.lat, start.lon, weather, detail, ProjectSettings.globalize_path("user://air"))
+	flight.start_air(folder, start.lat, start.lon, weather, detail, option("--air=", ProjectSettings.globalize_path("user://air")))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -127,13 +159,47 @@ func _show(new_view: View) -> void:
 
 
 func _restart() -> void:
-	var place := terrain.position_at(start.lat, start.lon, 0)
-	var ground := terrain.ground_height(place)
-	flight.start(start.lat, start.lon, (0.0 if is_nan(ground) else ground) + START_ABOVE_GROUND, START_HEADING, START_SPEED)
+	var from: Dictionary = STARTS[begin]
+	if from.has("before") and not runways.is_empty():
+		_start_near_runway(from)
+	else:
+		flight.start(start.lat, start.lon, flight.ground_height(start.lat, start.lon) + from.height, from.get("heading", STARTS.high.heading), START_SPEED)
 	pilot.reset(flight)
 	flying = true
 	paused = false
 	$Message.text = ""
+	if not runways.is_empty():
+		_place_windsock()
+
+
+## Threshold and end of the first runway, landing against the wind, in the terrain's coordinates.
+func _runway_in_use() -> Array[Vector3]:
+	var ends: Array[Vector3] = []
+	for end in runways[0].ends:
+		ends.append(terrain.position_at(end[0], end[1], flight.ground_height(end[0], end[1])))
+	var from := deg_to_rad(weather.get("wind_from", 0.0))
+	var upwind := Vector3(sin(from), 0, -cos(from))
+	if (ends[1] - ends[0]).dot(upwind) < 0.0:
+		ends.reverse()
+	return ends
+
+
+func _start_near_runway(from: Dictionary) -> void:
+	var ends := _runway_in_use()
+	var along := ((ends[1] - ends[0]) * Vector3(1, 0, 1)).normalized()
+	var left := Vector3(along.z, 0, -along.x)
+	var place := terrain.to_geographic(ends[0] - along * from.before + left * from.left)
+	var height: float = terrain.to_geographic(ends[0])[2] + from.height
+	flight.start(place[0], place[1], height, rad_to_deg(atan2(along.x, -along.z)) + from.turned, START_SPEED)
+
+
+func _place_windsock() -> void:
+	var ends := _runway_in_use()
+	var along := (ends[1] - ends[0]).normalized()
+	var side: Vector3 = Vector3(along.z, 0, -along.x) * (runways[0].width / 2.0 + 8.0)
+	var place := terrain.to_geographic(ends[0].lerp(ends[1], 0.25) + side)
+	windsock.place = [place[0], place[1], flight.ground_height(place[0], place[1])]
+	windsock.visible = true
 
 
 func _process(delta: float) -> void:
@@ -164,11 +230,15 @@ func _process(delta: float) -> void:
 	model.global_transform = flight.placement(terrain)
 
 	var readings := flight.readings()
-	model.update(readings, flight.airbrakes)
+	model.update(readings, flight)
+	if windsock.visible:
+		var at := windsock.place
+		windsock.update(terrain, flight.wind_at(at[0], at[1], at[2] + Windsock.POLE), delta)
 	air.update(flight, terrain, delta)
+	sky.update(flight, terrain, camera, model.global_position)
 	sound.update(readings, flight.airbrakes, flying and not paused and view != View.FREE)
 	_keep_above_ground()
-	_check_touchdown(readings)
+	_tell_landing()
 	_write_info(readings)
 
 
@@ -192,20 +262,33 @@ func _keep_above_ground() -> void:
 		camera.global_position = terrain.position_at(place[0], place[1], ground + 1.5)
 
 
-## Landing is not simulated yet: the flight stops at the first contact.
-func _check_touchdown(readings: Dictionary) -> void:
-	if not flying or not placed:
+func _tell_landing() -> void:
+	if not flying or waiting:
 		return
-	var wheel := model.global_transform * model.wheel()
-	var ground := terrain.ground_height(wheel)
-	if not is_nan(ground) and terrain.to_geographic(wheel)[2] <= ground:
-		flying = false
-		$Message.text = "Touchdown at %d km/h, sinking at %.1f m/s\nPress Enter to fly again" % [readings.airspeed, -readings.climb]
+	var landing := flight.landing()
+	if landing.is_empty():
+		$Message.text = ""
+		return
+	var lines := []
+	if landing.broken != "":
+		lines.append("Crash: the %s broke against %s" % [landing.broken, landing.against])
+	elif not landing.stopped:
+		$Message.text = ""
+		return
+	elif landing.sink > landing.firm:
+		lines.append("Hard landing: the glider needs an inspection")
+	else:
+		lines.append("Smooth landing" if landing.sink < 0.8 else "Landed")
+	lines.append("Touched at %d km/h, sinking at %.1f m/s, %.1f g at most" % [landing.airspeed, landing.sink, landing.hardest])
+	if landing.stopped:
+		lines.append("Rolled %d m, stopped on %s" % [landing.distance, landing.on])
+	lines.append("Press Enter to fly again")
+	$Message.text = "\n".join(lines)
 
 
 func _write_info(readings: Dictionary) -> void:
 	var place := terrain.to_geographic(camera.global_position)
-	var ground := terrain.ground_height(model.global_position if view != View.FREE else camera.global_position)
+	var ground := terrain.ground_height(camera.global_position)
 	var lines := ["%d fps" % Engine.get_frames_per_second()]
 	if view == View.FREE:
 		lines.append("%.5f, %.5f" % [place[0], place[1]])
@@ -213,7 +296,10 @@ func _write_info(readings: Dictionary) -> void:
 		lines.append("Speed %d km/h (mouse wheel)" % (camera.speed * 3.6))
 	else:
 		lines.append("%d km/h   %+.1f m/s" % [readings.airspeed, readings.vario])
-		lines.append("Altitude %d m, %d m above ground" % [readings.height, readings.height - ground if not is_nan(ground) else 0.0])
+		if is_finite(readings.clearance):
+			lines.append("Altitude %d m, %d m above ground" % [readings.height, maxf(readings.clearance, 0.0)])
+		else:
+			lines.append("Altitude %d m" % readings.height)
 		if readings.wind_speed > 1.0:
 			lines.append("Wind %d km/h from %03d°" % [readings.wind_speed, roundi(readings.wind_from / 10.0) * 10 % 360])
 		if air.visible:

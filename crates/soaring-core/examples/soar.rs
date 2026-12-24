@@ -8,6 +8,7 @@ use soaring_core::atmosphere::region::Region;
 use soaring_core::flight::{Flight, GRAVITY};
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::twin_iii;
+use soaring_core::ground::Terrain;
 use soaring_core::tileset::Tileset;
 use std::path::Path;
 use std::sync::Arc;
@@ -134,7 +135,7 @@ fn main() {
     };
     let usual = Weather::default();
     let weather = Weather { wind_from: number(4, usual.wind_from), hour: number(5, usual.hour), ..usual };
-    let region = Region::new(tiles, place, detail.cells, detail.width);
+    let region = Region::new(tiles.clone(), place, detail.cells, detail.width);
     let wind = Wind::new(&weather, region.width());
     let mut air: Atmosphere = prepare(region, weather, &detail, place, |_| true).unwrap();
     println!("air ready: thermals w* {:.1} m/s", air.convective_velocity());
@@ -154,8 +155,9 @@ fn main() {
             let at = Geodetic::from_degrees(lat, lon, height);
             let patch = Arc::new(Patch::new(&air, at));
             let patches = [patch.clone(), patch];
-            let near = wind.near(patches.clone(), air.flow.time, at);
-            let flight = Flight::new(twin_iii(), at, f64::to_radians(heading), 100.0 / 3.6, &near);
+            let near = wind.near(patches.clone(), air.flow.time, at, None);
+            let mut flight = Flight::new(twin_iii(), at, f64::to_radians(heading), 100.0 / 3.6, &near);
+            flight.ground = Some(Box::new(Terrain::new(tiles.clone(), vec![])));
             Pilot {
                 name: format!("{} {}", if ridge { "ridge" } else { "thermal" }, i + 1),
                 flight,
@@ -189,7 +191,7 @@ fn main() {
             while now < air.flow.time {
                 let dt = 0.05f64.min(air.flow.time - now);
                 p.think(dt.max(0.01));
-                let near = wind.near(p.patches.clone(), now, p.place());
+                let near = wind.near(p.patches.clone(), now, p.place(), p.flight.ground_height());
                 p.flight.advance(dt, &near);
                 now += dt;
             }
@@ -216,6 +218,9 @@ fn main() {
             p.loads.0,
             p.loads.1
         );
+        if let Some(l) = p.flight.landing {
+            println!("    landed, damage: {:?}, {l:.1?}", p.flight.damage());
+        }
         for (seconds, gain) in &p.climbs {
             println!("    circled {seconds:.0} s, gained {gain:+.0} m ({:+.1} m/s)", gain / seconds);
         }

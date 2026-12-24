@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** prototype. You can soar in a Grob Twin III over the real relief around LFNL (Saint-Martin-de-Londres), on ridges and in thermals. The air is simulated, not placed by hand. There are no clouds and no landing yet. The prototype also decides whether Godot is kept.
+> **Status, 2026-12-24:** prototype. You can soar in a Grob Twin III over the real relief around LFNL (Saint-Martin-de-Londres), on ridges and in thermals, under cumulus, and land. The air and the clouds are simulated, not placed by hand. There is no take-off yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -67,15 +67,17 @@ Then start it:
 godot --path game
 ```
 
-Choose the weather and press Fly. The first time, preparing the air takes a minute or two; the same weather then starts in a couple of seconds. You start in a steady glide, 900 m above the airfield, facing Pic Saint-Loup.
+Choose the weather and press Fly. The first time, preparing the air takes a minute or two; the same weather then starts in a couple of seconds. You start in a steady glide 900 m above the airfield, facing Pic Saint-Loup, or in the circuit, or on the final approach, facing the wind.
 
-With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink.
+With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The panel shows it.
+
+To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, trees, water or a hard touch will break the glider.
 
 | Control | Mouse and keyboard |
 | --- | --- |
 | Stick | Click, then move the mouse; or arrow keys |
 | Pedals | A and D (Q and D on a French keyboard) |
-| Airbrakes | S opens, W closes (S and Z) |
+| Airbrakes, and wheel brake when fully open | S opens, W closes (S and Z) |
 | Trim for the current speed | T |
 | Look around | Hold the right mouse button |
 | Outside view, free camera | C, F |
@@ -87,13 +89,13 @@ With the usual weather, the wind blows on the north face of Pic Saint-Loup. The 
 
 A joystick takes over as soon as it moves. Its third axis works the pedals.
 
-To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the weather, and `-- --still` flies in still air.
+To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the weather, `-- --still` flies in still air, and `--start=final` or `--start=circuit` starts near the runway. `-- --photos=<folder>` takes pictures of the sky; its options are in `game/photos.gd`.
 
 ## Code
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, air, world and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements, and let automatic pilots soar. |
+| `crates/soaring-core` | Flight, landing, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, and let automatic pilots soar. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md) |

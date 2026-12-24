@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://cockpit_sound.gd" id="sound"]
 [ext_resource type="Script" path="res://air_view.gd" id="air"]
 [ext_resource type="Script" path="res://weather_panel.gd" id="weather"]
+[ext_resource type="Script" path="res://sky_view.gd" id="sky"]
+[ext_resource type="Script" path="res://windsock.gd" id="windsock"]
 [ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
@@ -35,10 +37,21 @@ script = ExtResource("main")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("environment")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sky" type="Node3D" parent="."]
+script = ExtResource("sky")
+
+[node name="Sun" type="DirectionalLight3D" parent="Sky"]
 rotation_degrees = Vector3(-50, 20, 0)
-light_color = Color(1, 0.97, 0.91, 1)
-light_energy = 1.1
+light_cull_mask = 1
+shadow_enabled = true
+shadow_caster_mask = 2
+directional_shadow_mode = 1
+directional_shadow_max_distance = 250.0
+
+[node name="GliderSun" type="DirectionalLight3D" parent="Sky"]
+rotation_degrees = Vector3(-50, 20, 0)
+light_cull_mask = 2
+sky_mode = 1
 
 [node name="Terrain" type="Terrain" parent="."]
 shader = ExtResource("ground")
@@ -51,6 +64,9 @@ script = ExtResource("camera")
 
 [node name="Glider" type="Node3D" parent="."]
 script = ExtResource("glider")
+
+[node name="Windsock" type="Node3D" parent="."]
+script = ExtResource("windsock")
 
 [node name="Pilot" type="Node" parent="."]
 script = ExtResource("pilot")
@@ -78,9 +94,9 @@ offset_top = -170.0
 script = ExtResource("controls")
 
 [node name="Message" type="Label" parent="."]
-anchor_top = 0.35
+anchor_top = 0.13
 anchor_right = 1.0
-anchor_bottom = 0.35
+anchor_bottom = 0.13
 horizontal_alignment = 1
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
 theme_override_constants/outline_size = 8

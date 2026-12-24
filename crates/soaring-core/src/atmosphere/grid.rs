@@ -25,7 +25,15 @@ pub struct Grid {
     /// Density of the standard atmosphere at centres and faces, kg/m³.
     pub rho: Vec<f32>,
     pub rhof: Vec<f32>,
+    /// One over the mass of air per m² in each cell, one over that between the centres on both
+    /// sides of each face, and one over `dzf`.
+    pub thin: Vec<f32>,
+    pub thin_face: Vec<f32>,
+    pub across: Vec<f32>,
 }
+
+/// Values the processor handles at once. Columns are a multiple of it, so none is left over.
+const LANES: usize = 8;
 
 impl Grid {
     pub fn new(n: usize, dx: f32, faces: Vec<f32>) -> Self {
@@ -38,14 +46,18 @@ impl Grid {
         }
         dzf[nz] = dz[nz - 1];
         let density = |z: &f32| air::density(*z as f64) as f32;
-        let (rho, rhof) = (centres.iter().map(density).collect(), faces.iter().map(density).collect());
-        Self { n, nz, dx, faces, centres, dz, dzf, rho, rhof }
+        let rho: Vec<f32> = centres.iter().map(density).collect();
+        let rhof: Vec<f32> = faces.iter().map(density).collect();
+        let over = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| 1.0 / (a * b)).collect::<Vec<f32>>();
+        let (thin, thin_face) = (over(&rho, &dz), over(&rhof, &dzf));
+        let across = dzf.iter().map(|d| 1.0 / d).collect();
+        Self { n, nz, dx, faces, centres, dz, dzf, rho, rhof, thin, thin_face, across }
     }
 
     /// Levels of equal thickness up to `even`, then growing by a tenth each until `top`.
     pub fn levels(base: f32, dz: f32, even: f32, top: f32) -> Vec<f32> {
         let (mut faces, mut step) = (vec![base], dz);
-        while *faces.last().unwrap() < top {
+        while *faces.last().unwrap() < top || !(faces.len() - 1).is_multiple_of(LANES) {
             let z = faces.last().unwrap() + step;
             faces.push(z);
             if z >= even {

@@ -3,6 +3,8 @@
 //! Body axes: x to the right, y up, z to the rear. Distances "aft" are measured
 //! from the datum, the wing's leading edge at the root.
 
+use crate::gear::{Skid, Wheel};
+
 /// A point along the half wing, from the root outwards.
 pub struct Station {
     pub span: f64,
@@ -79,6 +81,10 @@ pub struct Glider {
     /// Volume, m³, and side area, m², of the fuselage.
     pub body_volume: f64,
     pub body_side: f64,
+    pub wheels: &'static [Wheel],
+    pub skids: &'static [Skid],
+    /// Position of the airbrake lever, from 0 to 1, where it starts to pull the wheel brake.
+    pub brake_from: f64,
     /// Never-exceed and manoeuvring speeds, km/h.
     pub never_exceed: f64,
     pub manoeuvring: f64,
@@ -89,6 +95,8 @@ pub struct Glider {
 /// Sources:
 /// - \[E\] EASA type certificate data sheet A.250, issue 4, section M
 /// - \[F\] FAA type certificate data sheet G39EU
+/// - \[T\] Flight manual of the Twin II, assumed to share its fuselage and wheels: weighing drawing, tyres
+/// - \[C\] CS-22 certification rules, 22.473 and 22.725: the gear takes a descent at 1.77 m/s
 /// - \[J\] R. H. Johnson, "A Flight Test Evaluation of the Grob 103C Twin III", Soaring, March 1990,
 ///   which reprints the flight manual's polar and a three-view drawing
 ///
@@ -155,6 +163,54 @@ pub fn twin_iii() -> Glider {
         body_drag: 0.063,          // Fitted with the section's drag.
         body_volume: 2.3,          // Drawing in [J].
         body_side: 4.5,
+        // Places and sizes measured on the drawing in [T]. The main wheel is stiff enough to stop a
+        // descent at 1.77 m/s, with the weight carried by the wings, within 11 cm and 4 g [C]. It
+        // breaks at one and a half times that load. The others are estimated.
+        wheels: &[
+            Wheel {
+                name: "main wheel",
+                height: -0.41,
+                aft: 0.48,
+                radius: 0.22,
+                stiffness: 160_000.0,
+                damping: 4_000.0,
+                strength: 26_000.0,
+                steering: 0.0,
+                brake: 0.35, // Estimated: "strong effect" [T].
+            },
+            Wheel {
+                name: "nose wheel",
+                height: -0.42,
+                aft: -1.66,
+                radius: 0.13,
+                stiffness: 70_000.0,
+                damping: 1_500.0,
+                strength: 12_000.0,
+                steering: 12.0, // Steerable [E], angle estimated.
+                brake: 0.0,
+            },
+            Wheel {
+                name: "tail wheel",
+                height: -0.045,
+                aft: 4.86,
+                radius: 0.105,
+                stiffness: 60_000.0,
+                damping: 900.0,
+                strength: 7_000.0,
+                steering: 0.0,
+                brake: 0.0,
+            },
+        ],
+        // Points of the outline that touch first when something goes wrong. Strengths estimated.
+        skids: &[
+            Skid { name: "left wing", at: [-8.95, 0.47, 0.75], strength: 4_000.0 },
+            Skid { name: "right wing", at: [8.95, 0.47, 0.75], strength: 4_000.0 },
+            Skid { name: "nose", at: [0.0, -0.25, -2.30], strength: 9_000.0 },
+            Skid { name: "belly", at: [0.0, -0.46, -0.60], strength: 20_000.0 },
+            Skid { name: "canopy", at: [0.0, 0.54, -0.60], strength: 1_000.0 },
+            Skid { name: "tail", at: [0.0, 1.15, 5.30], strength: 2_000.0 },
+        ],
+        brake_from: 0.9,     // The brake is at the end of the lever's travel [T].
         never_exceed: 260.0, // [E]
         manoeuvring: 175.0,  // [E]
     }

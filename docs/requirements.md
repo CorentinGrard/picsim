@@ -34,7 +34,7 @@ Everything below is **proposed**.
 | F4 | The flight behaves the same whatever the display's frame rate. | 1 |
 | F5 | Airbrakes and trim work. | 1 |
 | F6 | Stall, spin entry and spin recovery are realistic. | 2 |
-| F7 | Landing works on a runway and in a field, with ground effect and rollout. | 2 |
+| F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard or in the wrong place. | 2 |
 | F8 | Winch launch and aerotow are available. | 2 |
 | F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 3 |
 | F10 | A new glider can be added from documented data, without changing the simulator. | 3 |
@@ -46,7 +46,7 @@ Everything below is **proposed**.
 | A1 | Ridge lift and the sink behind the ridge come from the wind and the real relief. | 1 |
 | A2 | Thermals have a core, surrounding sink, a top, and drift with the wind. | 1 |
 | A3 | Thermals are born, grow and die. | 2 |
-| A4 | Cumulus clouds show where the thermals are, with a believable delay. | 2 |
+| A4 | Cumulus clouds show where the thermals are, with a believable delay. Their base and amount follow from temperature and moisture, and their shade cools the ground. | 2 |
 | A5 | Thermals start depending on sun, slope and ground cover. | 2 |
 | A6 | There is a wind gradient near the ground, and turbulence. | 2 |
 | A7 | The weather of a real day can be loaded. | 3 |

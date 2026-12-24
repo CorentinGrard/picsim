@@ -1,5 +1,6 @@
 //! Connects the simulation to Godot. Logic belongs in `soaring-core`.
 
+mod clouds;
 mod glider;
 mod loader;
 mod sound;

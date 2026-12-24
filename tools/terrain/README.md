@@ -9,12 +9,14 @@ python3 tools/terrain/terrain.py plan     tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py build    tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py land     tools/terrain/areas/lfnl.json
+python3 tools/terrain/terrain.py describe tools/terrain/areas/lfnl.json
 ```
 
 - `plan` shows how much would be downloaded.
 - `download` skips what is already there, so it can be stopped and run again.
 - `build` writes the tiles to `data/terrain/<name>`.
-- `land` adds the land cover (woods, garrigue, crops, water, and so on), which decides how much the ground heats the air. It also needs GDAL with its Python module, and covers the whole world. Without it, everything counts as grass.
+- `land` adds the land cover (woods, garrigue, crops, water, and so on), which decides how much the ground heats the air and what a glider lands on. It also needs GDAL with its Python module, and covers the whole world. Without it, everything counts as grass.
+- `describe` only copies the name, the start position and the runways, after changing them. `build` and `land` do it too.
 
 Nothing in `data/` is committed.
 
@@ -36,6 +38,16 @@ At the latitude of LFNL:
 | 14 | 1.8 km | 14 m | 3.4 m |
 | 16 | 440 m | 3.4 m | 0.9 m |
 | 18 | 110 m | 0.9 m | 0.2 m |
+
+`runways` is optional. Without it, flights can only start high above the start position. Each runway has:
+
+| Field | Meaning |
+| --- | --- |
+| `ends` | Latitude and longitude of the middle of each end. Flights start on the approach that faces the wind. |
+| `width` | In metres |
+| `surface` | `grass` or `asphalt` |
+
+The [OurAirports](https://ourairports.com/data/) list (public domain) helps to find runways. Measure the ends on the images, so that they match the ground, and say so in `note`.
 
 ## Sources
 

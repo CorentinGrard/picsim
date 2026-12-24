@@ -3,27 +3,9 @@
 //! Multigrid that merges cells sideways only and solves each column exactly. Columns alternate like
 //! the squares of a chessboard. This copes with steep ground and with cells of any proportions.
 
+use super::fast::{Columns, fast};
 use super::grid::{Grid, Openings};
 use rayon::prelude::*;
-
-/// Lets threads write different columns of one array at the same time.
-#[derive(Clone, Copy)]
-struct Columns(*mut f32, usize);
-
-// SAFETY: every use below writes a column from one thread only, and reads only columns of the
-// other colour, which nobody writes meanwhile.
-unsafe impl Send for Columns {}
-unsafe impl Sync for Columns {}
-
-impl Columns {
-    unsafe fn read<'a>(self, c: usize) -> &'a [f32] {
-        unsafe { std::slice::from_raw_parts(self.0.add(c * self.1), self.1) }
-    }
-
-    unsafe fn write<'a>(self, c: usize) -> &'a mut [f32] {
-        unsafe { std::slice::from_raw_parts_mut(self.0.add(c * self.1), self.1) }
-    }
-}
 
 struct Level {
     n: usize,
@@ -131,42 +113,47 @@ impl Level {
     /// Solves every column of one colour, given its neighbours.
     fn relax(&mut self, colour: usize) {
         let (n, nz) = (self.n, self.nz);
-        let p = Columns(self.p.as_mut_ptr(), nz);
+        let p = Columns::new(&mut self.p, nz);
         let level = &*self;
-        (0..n).into_par_iter().for_each(|j| {
-            let mut y = vec![0.0f32; nz + 1];
-            for i in ((j + colour) % 2..n).step_by(2) {
-                let c = j * n + i;
-                let around = Self::neighbours(n, c);
-                // SAFETY: neighbours have the other colour, and only this thread has column c.
-                let ([pw, pe, ps, pn], own) = unsafe { (around.map(|m| p.read(m)), p.write(c)) };
-                level.gather(c, around, [pw, pe, ps, pn], &mut y);
-                let (first, clear) = (level.first[c] as usize, level.clear[c] as usize);
-                let mut above = 0.0;
-                for k in (clear..nz).rev() {
-                    above = (y[k] + level.free_down_at(k + 1) * above) * level.free_pivot[k];
-                    y[k] = above;
-                }
-                let (down, pivot) = (&level.down[c * nz..(c + 1) * nz], &level.pivot[c * nz..(c + 1) * nz]);
-                for k in (first..clear).rev() {
-                    let up = if k + 1 < nz { down[k + 1] } else { 0.0 };
-                    above = (y[k] + up * above) * pivot[k];
-                    y[k] = above;
-                }
-                let mut below = 0.0;
-                let carry = &level.carry[c * nz..(c + 1) * nz];
-                for k in first..clear {
-                    below = y[k] + carry[k] * below;
-                    own[k] = below;
-                }
-                for k in clear..nz {
-                    below = y[k] + level.free_carry[k] * below;
-                    own[k] = below;
-                }
-                let lowest = own[first.min(nz - 1)];
-                own[..first].fill(lowest);
+        (0..n)
+            .into_par_iter()
+            .for_each_init(|| vec![0.0f32; nz + 1], |room, j| relax_row(level, p, j, (j + colour) % 2, room));
+    }
+
+    #[inline(always)]
+    fn solve_row(&self, p: Columns, j: usize, start: usize, y: &mut [f32]) {
+        let (n, nz) = (self.n, self.nz);
+        for i in (start..n).step_by(2) {
+            let c = j * n + i;
+            let around = Self::neighbours(n, c);
+            // SAFETY: neighbours have the other colour, and only this thread has column c.
+            let ([pw, pe, ps, pn], own) = unsafe { (around.map(|m| p.read(m)), p.write(c)) };
+            self.gather(c, around, [pw, pe, ps, pn], y);
+            let (first, clear) = (self.first[c] as usize, self.clear[c] as usize);
+            let mut above = 0.0;
+            for k in (clear..nz).rev() {
+                above = (y[k] + self.free_down_at(k + 1) * above) * self.free_pivot[k];
+                y[k] = above;
             }
-        });
+            let (down, pivot) = (&self.down[c * nz..(c + 1) * nz], &self.pivot[c * nz..(c + 1) * nz]);
+            for k in (first..clear).rev() {
+                let up = if k + 1 < nz { down[k + 1] } else { 0.0 };
+                above = (y[k] + up * above) * pivot[k];
+                y[k] = above;
+            }
+            let mut below = 0.0;
+            let carry = &self.carry[c * nz..(c + 1) * nz];
+            for k in first..clear {
+                below = y[k] + carry[k] * below;
+                own[k] = below;
+            }
+            for k in clear..nz {
+                below = y[k] + self.free_carry[k] * below;
+                own[k] = below;
+            }
+            let lowest = own[first.min(nz - 1)];
+            own[..first].fill(lowest);
+        }
     }
 
     #[inline(always)]
@@ -197,41 +184,45 @@ impl Level {
 
     /// What the present pressure leaves unsolved.
     fn residual(&mut self) {
-        let (n, nz) = (self.n, self.nz);
+        let nz = self.nz;
         let mut rest = std::mem::take(&mut self.rest);
         let level = &*self;
-        rest.par_chunks_mut(nz).enumerate().for_each(|(c, rest)| {
-            let around = Self::neighbours(n, c);
-            let of = |m: usize| &level.p[m * nz..(m + 1) * nz];
-            level.gather(c, around, around.map(of), rest);
-            let p = of(c);
-            let (first, clear) = (level.first[c] as usize, level.clear[c] as usize);
-            rest[..first].fill(0.0);
-            for k in first..clear {
-                let up = if k + 1 < nz { level.down[c * nz + k + 1] } else { 0.0 };
-                let below = level.down[c * nz + k];
-                let sides = level.west[c * nz + k]
-                    + level.west[around[1] * nz + k]
-                    + level.south[c * nz + k]
-                    + level.south[around[3] * nz + k];
-                rest[k] -= (sides + up + below) * p[k];
-                if k + 1 < nz {
-                    rest[k] += up * p[k + 1];
-                }
-                if k > 0 {
-                    rest[k] += below * p[k - 1];
-                }
-            }
-            for k in clear.max(1)..nz - 1 {
-                let (up, below) = (level.free_down[k + 1], level.free_down[k]);
-                rest[k] += up * (p[k + 1] - p[k]) + below * (p[k - 1] - p[k]) - 4.0 * level.side[k] * p[k];
-            }
-            if clear < nz {
-                let k = nz - 1;
-                rest[k] += level.free_down[k] * (p[k - 1] - p[k]) - 4.0 * level.side[k] * p[k];
-            }
-        });
+        rest.par_chunks_mut(nz).enumerate().for_each(|(c, rest)| residual_column(level, c, rest));
         self.rest = rest;
+    }
+
+    #[inline(always)]
+    fn left_over(&self, c: usize, rest: &mut [f32]) {
+        let (n, nz) = (self.n, self.nz);
+        let around = Self::neighbours(n, c);
+        let of = |m: usize| &self.p[m * nz..(m + 1) * nz];
+        self.gather(c, around, around.map(of), rest);
+        let p = of(c);
+        let (first, clear) = (self.first[c] as usize, self.clear[c] as usize);
+        rest[..first].fill(0.0);
+        for k in first..clear {
+            let up = if k + 1 < nz { self.down[c * nz + k + 1] } else { 0.0 };
+            let below = self.down[c * nz + k];
+            let sides = self.west[c * nz + k]
+                + self.west[around[1] * nz + k]
+                + self.south[c * nz + k]
+                + self.south[around[3] * nz + k];
+            rest[k] -= (sides + up + below) * p[k];
+            if k + 1 < nz {
+                rest[k] += up * p[k + 1];
+            }
+            if k > 0 {
+                rest[k] += below * p[k - 1];
+            }
+        }
+        for k in clear.max(1)..nz - 1 {
+            let (up, below) = (self.free_down[k + 1], self.free_down[k]);
+            rest[k] += up * (p[k + 1] - p[k]) + below * (p[k - 1] - p[k]) - 4.0 * self.side[k] * p[k];
+        }
+        if clear < nz {
+            let k = nz - 1;
+            rest[k] += self.free_down[k] * (p[k - 1] - p[k]) - 4.0 * self.side[k] * p[k];
+        }
     }
 
     fn restrict_from(&mut self, fine: &Level) {
@@ -263,6 +254,15 @@ impl Level {
             }
         });
     }
+}
+
+fast! {
+    fn relax_row(level: &Level, p: Columns, j: usize, start: usize, room: &mut [f32]) =
+        level.solve_row(p, j, start, room);
+}
+
+fast! {
+    fn residual_column(level: &Level, c: usize, rest: &mut [f32]) = level.left_over(c, rest);
 }
 
 pub struct Pressure {

@@ -6,7 +6,6 @@ extends Node3D
 ## Sizes that the simulation doesn't know come from the drawing in R. H. Johnson's test report.
 
 const EYE := Vector3(0, 0.34, -1.0)
-const WHEEL := Vector3(0, -0.72, 0.35)
 
 ## Distance aft, height of the middle, half width, half height.
 const FUSELAGE := [
@@ -21,6 +20,7 @@ var panel: InstrumentPanel
 var _yaw_string: Node3D
 var _airbrakes: Array[MeshInstance3D] = []
 var _body: Node3D
+var _wheels: Array[MeshInstance3D] = []
 
 
 func build(flight: GliderFlight) -> void:
@@ -58,20 +58,25 @@ func build(flight: GliderFlight) -> void:
 			[Vector3(side * 1.67, 1.15, 5.06), 0.32, 0.12, 0.0]], Vector3.UP), white)
 	_add(_surface([[Vector3(0, 0.16, 4.35), 1.25, 0.12, 0.0], [Vector3(0, 1.15, 4.78), 0.80, 0.12, 0.0]], Vector3.RIGHT), white)
 
-	for wheel in [[WHEEL, 0.19], [Vector3(0, -0.5, -1.6), 0.13]]:
+	for wheel in flight.wheels():
 		var tyre := MeshInstance3D.new()
 		var shape := CylinderMesh.new()
-		shape.top_radius = wheel[1]
-		shape.bottom_radius = wheel[1]
-		shape.height = 0.13
+		shape.top_radius = wheel.radius
+		shape.bottom_radius = wheel.radius
+		shape.height = wheel.radius * 0.65
 		tyre.mesh = shape
 		tyre.material_override = _paint(Color(0.05, 0.05, 0.05), 0.9)
-		tyre.position = wheel[0] + Vector3(0, wheel[1], 0)
+		tyre.position = wheel.middle
 		tyre.rotation.z = PI / 2
+		tyre.set_meta("wheel", wheel)
 		_body.add_child(tyre)
+		_wheels.append(tyre)
 
 	_add_panel()
 	_add_yaw_string()
+	# Lit by its own sun, which clouds dim where the glider is.
+	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
+		part.layers = 2
 
 
 ## Transform of the pilot's eye, before looking around, relative to the centre of gravity.
@@ -79,14 +84,18 @@ func eye() -> Vector3:
 	return _body.position + EYE
 
 
-func wheel() -> Vector3:
-	return _body.position + WHEEL
-
-
-func update(readings: Dictionary, airbrakes: float) -> void:
+func update(readings: Dictionary, flight: GliderFlight) -> void:
 	panel.readings = readings
 	# The string points where the air goes: to the left when it comes from the right.
-	_yaw_string.rotation.y = -deg_to_rad(clampf(readings.sideslip * 1.5, -80, 80))
+	# In a breath of air it just lies on the canopy.
+	var blown := clampf(readings.airspeed / 20.0, 0.0, 1.0)
+	_yaw_string.rotation.y = -deg_to_rad(clampf(readings.sideslip * 1.5, -80, 80)) * blown
+	var pushed := flight.wheels_pushed()
+	for i in _wheels.size():
+		var wheel: Dictionary = _wheels[i].get_meta("wheel")
+		_wheels[i].position.y = wheel.middle.y + (pushed[i] if i < pushed.size() else 0.0)
+		_wheels[i].rotation.y = -deg_to_rad(wheel.steering * flight.rudder)
+	var airbrakes: float = flight.airbrakes
 	for brake in _airbrakes:
 		# 0.27 is the height of the wing's upper surface there.
 		brake.position.y = 0.27 + AIRBRAKE_HEIGHT * (airbrakes - 0.5)

@@ -2,6 +2,13 @@
   "name": "lfnl",
   "title": "LFNL Saint-Martin-de-Londres",
   "start": { "lat": 43.8008, "lon": 3.7825 },
+  "runways": [
+    {
+      "name": "12/30", "surface": "grass", "width": 60,
+      "ends": [[43.801481, 3.778757], [43.799156, 3.784407]],
+      "note": "measured on the IGN images, between the white markers"
+    }
+  ],
   "regions": [
     { "zoom": 12, "align": 9, "half_width_km": 100, "note": "distant background" },
     { "zoom": 16, "align": 12, "half_width_km": 25, "note": "flying area: 3.4 m relief, 0.9 m images" },

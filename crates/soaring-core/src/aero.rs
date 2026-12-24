@@ -4,6 +4,10 @@
 //! sheds a swirl that changes the flow over all the others and over the
 //! tailplane (Prandtl's lifting line). Induced drag, adverse yaw, roll damping
 //! and the effect of lift under one wing all follow from that.
+//!
+//! Near the ground, air cannot go through it. The flow is then the same as if a second glider flew
+//! upside down below the surface, as in a mirror: it takes away part of the downwash, so the glider
+//! floats.
 
 use crate::glider::{Glider, Section, Station, Tail};
 use glam::{DVec2, DVec3};
@@ -35,16 +39,28 @@ pub struct Load {
 }
 
 impl Load {
-    fn add(&mut self, at: DVec3, force: DVec3) {
+    pub fn add(&mut self, at: DVec3, force: DVec3) {
         self.force += force;
         self.moment += at.cross(force);
     }
 }
 
+/// The ground as a mirror, in body axes: direction square to it, and height above it of the centre
+/// of gravity, metres.
+#[derive(Clone, Copy, Debug)]
+pub struct Mirror {
+    pub up: DVec3,
+    pub height: f64,
+}
+
+/// Above this many spans, the ground changes induced drag by less than 2%.
+const MIRROR_REACH: f64 = 1.5;
+
 #[derive(Clone, Debug)]
 struct Slice {
-    /// Quarter chord, from the centre of gravity.
+    /// Quarter chord, from the centre of gravity, and its two ends.
     at: DVec3,
+    ends: [DVec3; 2],
     chord: f64,
     width: f64,
     /// Along the chord towards the rear, and square to it, upwards.
@@ -107,6 +123,7 @@ impl Airframe {
                     horseshoe(DVec3::new(left, at.y, at.z), DVec3::new(right, at.y, at.z), tail).y;
                 Slice {
                     at,
+                    ends: [left, right].map(|x| DVec3::new(x, glider.cg_below + x.abs() * rise.tan(), at.z)),
                     chord: s.chord,
                     width: right - left,
                     rearward,
@@ -142,6 +159,33 @@ impl Airframe {
 
     fn point(&self, tail: &Tail) -> DVec3 {
         DVec3::new(0.0, tail.height + self.glider.cg_below, tail.aft - self.glider.cg_aft)
+    }
+
+    /// Between the wing tips, metres.
+    pub fn span(&self) -> f64 {
+        2.0 * self.glider.wing.last().unwrap().span
+    }
+
+    /// Flow that the ground adds at each of the `sample_points`, for the lift remembered in `wake`.
+    /// Returns false, and leaves `flow` alone, when the ground is too far to matter.
+    pub fn mirror(&self, ground: Mirror, wake: &Wake, flow: &mut [DVec3]) -> bool {
+        if ground.height > MIRROR_REACH * self.span() {
+            return false;
+        }
+        // Rather than build the glider below the ground, look at the real one from below the ground.
+        let across = |v: DVec3| v - ground.up * (2.0 * v.dot(ground.up));
+        let points: Vec<DVec3> = self.sample_points().collect();
+        for (flow, point) in flow.iter_mut().zip(points) {
+            let height = ground.height + point.dot(ground.up);
+            let below = point - ground.up * (2.0 * height.max(0.3));
+            let sum = self
+                .slices
+                .iter()
+                .zip(&wake.circulation)
+                .fold(DVec3::ZERO, |sum, (s, c)| sum + horseshoe(s.ends[0], s.ends[1], below) * *c);
+            *flow += across(sum);
+        }
+        true
     }
 
     /// Forces and moments about the centre of gravity, in body axes.
@@ -283,4 +327,48 @@ fn horseshoe(left: DVec3, right: DVec3, p: DVec3) -> DVec3 {
         cross / cross.length_squared() * (right - left).dot(a.normalize() - b.normalize())
     };
     (trailing(right) - trailing(left) + bound) / (4.0 * PI)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::glider::twin_iii;
+
+    /// Induced drag for each squared lift at some height, from the lift of every slice and the flow
+    /// that all of them, and the ground, cause there.
+    fn induced(height: f64) -> f64 {
+        let frame = Airframe::new(twin_iii());
+        let mut wake = Wake::default();
+        let steady = vec![DVec3::new(0.0, 0.08, 1.0) * 27.0; frame.sample_count()];
+        let ground = Mirror { up: DVec3::Y, height };
+        let mut flow = steady.clone();
+        for _ in 0..400 {
+            flow.copy_from_slice(&steady);
+            frame.mirror(ground, &wake, &mut flow);
+            frame.load(&flow, 1.225, &Controls::default(), &mut wake, 1.0);
+        }
+        let (mut lift, mut drag) = (0.0, 0.0);
+        for (i, s) in frame.slices.iter().enumerate() {
+            let own = wake.circulation[i] * s.width;
+            let row = &frame.influence[i * SLICES..(i + 1) * SLICES];
+            let down: f64 = row.iter().zip(&wake.circulation).map(|(a, b)| a * b).sum();
+            lift += own;
+            drag -= own * (down + flow[i].y - steady[i].y);
+        }
+        drag / (lift * lift)
+    }
+
+    /// Wieselsberger (1922), from Prandtl's theory of the biplane: what the ground takes off.
+    #[test]
+    fn the_ground_reduces_induced_drag_as_theory_says() {
+        let far = induced(1e6);
+        // The formula counts from the wing, which is above the centre of gravity and rises outwards.
+        let wing = 0.15 + 0.4 * 9.0 * 3.5f64.to_radians().tan();
+        for part in [0.08, 0.12, 0.2, 0.3, 0.45] {
+            let left = induced(part * 18.0 - wing) / far;
+            let theory = 1.0 - (1.0 - 1.32 * part) / (1.05 + 7.4 * part);
+            println!("height {part} span: {left:.3} of the induced drag, theory {theory:.3}");
+            assert!((left - theory).abs() < 0.06);
+        }
+    }
 }
