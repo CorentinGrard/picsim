@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** terrain prototype. You can fly a camera over the real relief around LFNL (Saint-Martin-de-Londres); there is no glider yet. The prototype also decides whether Godot is kept.
+> **Status, 2026-12-24:** prototype. You can fly a Grob Twin III in still air over the real relief around LFNL (Saint-Martin-de-Londres). There is no lift, wind or landing yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -66,7 +66,19 @@ Then start it:
 godot --path game
 ```
 
-Click to look around with the mouse, and press Escape to release it. Move with WASD (ZQSD on a French keyboard), go down and up with the keys to the left and right of W, change speed with the wheel, and hold Shift to go five times faster.
+You start in a steady glide, 900 m above the airfield, facing Pic Saint-Loup.
+
+| Control | Mouse and keyboard |
+| --- | --- |
+| Stick | Click, then move the mouse; or arrow keys |
+| Pedals | A and D (Q and D on a French keyboard) |
+| Airbrakes | S opens, W closes (S and Z) |
+| Trim for the current speed | T |
+| Look around | Hold the right mouse button |
+| Outside view, free camera | C, F |
+| Pause, restart, release the mouse | Space, Enter, Escape |
+
+A joystick takes over as soon as it moves. Its third axis works the pedals.
 
 To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`.
 
@@ -74,7 +86,7 @@ To measure performance, run `godot --path game -- --benchmark`. The options are 
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | World and terrain logic, without any display. Test it with `cargo test -p soaring-core`. |
+| `crates/soaring-core` | Flight, world and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md) |

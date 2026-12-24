@@ -29,7 +29,7 @@ struct Shown {
 /// Call `open` once, then `update_view` every frame.
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
-struct Terrain {
+pub struct Terrain {
     /// Shader for the ground, with an `image` parameter.
     #[export]
     shader: Option<Gd<Shader>>,
@@ -164,6 +164,10 @@ impl Terrain {
 }
 
 impl Terrain {
+    pub fn frame(&self) -> Frame {
+        self.frame
+    }
+
     fn geodetic(&self, p: Vector3) -> Geodetic {
         Geodetic::from_ecef(self.frame.to_ecef(DVec3::new(p.x as f64, p.y as f64, p.z as f64)))
     }
@@ -250,7 +254,7 @@ fn vector(v: DVec3) -> Vector3 {
 }
 
 /// Transform that puts something built in the frame `item` into Godot's frame.
-fn placement(world: &Frame, item: &Frame) -> Transform3D {
+pub fn placement(world: &Frame, item: &Frame) -> Transform3D {
     let (axes, origin): (DMat3, DVec3) = world.from_other(item);
     Transform3D::new(
         Basis::from_cols(vector(axes.x_axis), vector(axes.y_axis), vector(axes.z_axis)),

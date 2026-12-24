@@ -70,6 +70,10 @@ Until a licence is added, the project is not open source, even if the code is pu
 
 It needs a published polar and flight manual, and ideally pilots who know it well and can judge the result.
 
+**Decided, 2026-12-24:** the Grob G 103 C Twin III. Reason: the project owner proposed it or the LS4. The Twin III is a two-seat trainer, which suits teaching, and its flight manual polar, a flight test report and its certification data could all be found. The LS4 can follow.
+
+Values without a published source are marked "estimated" in `crates/soaring-core/src/glider.rs`. Pilots who fly it need to judge them, above all how fast it rolls, how much pedal it needs, how it stalls and how well the airbrakes work.
+
 ## 7. Which area first?
 
 How large must the area be for the first milestone?

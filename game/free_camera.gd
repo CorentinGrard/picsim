@@ -13,14 +13,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			MOUSE_BUTTON_WHEEL_UP: speed = minf(speed * 1.25, SPEED_MAX)
 			MOUSE_BUTTON_WHEEL_DOWN: speed = maxf(speed / 1.25, SPEED_MIN)
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotation.y -= event.relative.x * 0.002
 		rotation.x = clampf(rotation.x - event.relative.y * 0.002, -1.55, 1.55)
-	elif event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _process(delta: float) -> void:

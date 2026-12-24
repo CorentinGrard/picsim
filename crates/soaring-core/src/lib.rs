@@ -1,9 +1,13 @@
-//! World and terrain logic, independent of any display.
+//! World, terrain and flight logic, independent of any display.
 //!
 //! Positions are earth-centred, in metres and double precision, so nothing here
 //! is tied to one area.
 
+pub mod aero;
+pub mod air;
+pub mod flight;
 pub mod geo;
+pub mod glider;
 pub mod mesh;
 pub mod select;
 pub mod tileset;

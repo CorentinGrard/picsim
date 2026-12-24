@@ -19,6 +19,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G7 | It can later grow to the whole of France, and possibly the world, so nothing may tie it to a single area. |
 | G8 | It runs on several platforms. Which ones, beyond Linux and Windows (Q1, Q2), is still open. |
 | G9 | It supports VR. |
+| G10 | The first glider is the Grob G 103 C Twin III. |
 
 Everything below is **proposed**.
 

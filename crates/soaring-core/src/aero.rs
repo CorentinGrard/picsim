@@ -1,0 +1,286 @@
+//! Air forces on the whole glider.
+//!
+//! The wing is cut into slices, each with its own airflow. A slice that lifts
+//! sheds a swirl that changes the flow over all the others and over the
+//! tailplane (Prandtl's lifting line). Induced drag, adverse yaw, roll damping
+//! and the effect of lift under one wing all follow from that.
+
+use crate::glider::{Glider, Section, Station, Tail};
+use glam::{DVec2, DVec3};
+use std::f64::consts::PI;
+
+const SLICES: usize = 24;
+/// Share of the way each slice moves towards its new lift at every step. Lift takes a few
+/// hundredths of a second to build up on a real wing too.
+const LIFT_RESPONSE: f64 = 0.15;
+
+/// Positions of the controls, from -1 to 1, or 0 to 1 for the airbrakes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Controls {
+    /// Stick to the right is positive.
+    pub aileron: f64,
+    /// Stick back is positive.
+    pub elevator: f64,
+    /// Right pedal is positive.
+    pub rudder: f64,
+    pub airbrakes: f64,
+    /// Nose up is positive.
+    pub trim: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Load {
+    pub force: DVec3,
+    pub moment: DVec3,
+}
+
+impl Load {
+    fn add(&mut self, at: DVec3, force: DVec3) {
+        self.force += force;
+        self.moment += at.cross(force);
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Slice {
+    /// Quarter chord, from the centre of gravity.
+    at: DVec3,
+    chord: f64,
+    width: f64,
+    /// Along the chord towards the rear, and square to it, upwards.
+    rearward: DVec3,
+    upward: DVec3,
+    /// Fraction covered by the aileron, positive on the right wing and negative on the left.
+    aileron: f64,
+    airbrake: f64,
+    /// Upward flow at the tailplane for a unit of circulation here.
+    wash_at_tail: f64,
+}
+
+pub struct Airframe {
+    pub glider: Glider,
+    slices: Vec<Slice>,
+    /// Upward flow at slice `i` for a unit of circulation at slice `j`, row by row.
+    influence: Vec<f64>,
+}
+
+/// What the air remembers from one step to the next.
+#[derive(Clone, Debug)]
+pub struct Wake {
+    circulation: Vec<f64>,
+    /// Upward flow at the tailplane. It arrives later than it leaves the wing.
+    at_tail: f64,
+}
+
+impl Default for Wake {
+    fn default() -> Self {
+        Self { circulation: vec![0.0; SLICES], at_tail: 0.0 }
+    }
+}
+
+impl Airframe {
+    pub fn new(glider: Glider) -> Self {
+        let tip = glider.wing.last().unwrap().span;
+        // Narrow slices near the tips, where lift changes fastest.
+        let edge = |i: usize| -tip * (PI * i as f64 / SLICES as f64).cos();
+        let middle = |i: usize| -tip * (PI * (i as f64 + 0.5) / SLICES as f64).cos();
+        let rise = glider.dihedral.to_radians();
+        let tail =
+            DVec3::new(0.0, glider.tailplane.height + glider.cg_below, glider.tailplane.aft - glider.cg_aft);
+
+        let slices: Vec<Slice> = (0..SLICES)
+            .map(|i| {
+                let (left, right, x) = (edge(i), edge(i + 1), middle(i));
+                let s = station(glider.wing, x.abs());
+                let incidence = s.incidence.to_radians();
+                let height = glider.cg_below + x.abs() * rise.tan();
+                let at = DVec3::new(x, height, s.leading_edge + s.chord / 4.0 - glider.cg_aft);
+                // Nose-up incidence tilts the chord's rear end down.
+                let rearward = DVec3::new(0.0, -incidence.sin(), incidence.cos());
+                let square = DVec3::new(-x.signum() * rise.sin(), rise.cos(), 0.0);
+                let upward = (square - rearward * square.dot(rearward)).normalize();
+                let covered = |(from, to): (f64, f64)| {
+                    let (a, b) = (left.abs().min(right.abs()), left.abs().max(right.abs()));
+                    ((b.min(to) - a.max(from)) / (b - a)).clamp(0.0, 1.0)
+                };
+                let wash_at_tail =
+                    horseshoe(DVec3::new(left, at.y, at.z), DVec3::new(right, at.y, at.z), tail).y;
+                Slice {
+                    at,
+                    chord: s.chord,
+                    width: right - left,
+                    rearward,
+                    upward,
+                    aileron: covered(glider.aileron_span) * x.signum(),
+                    airbrake: covered(glider.airbrake_span),
+                    wash_at_tail,
+                }
+            })
+            .collect();
+        let influence = (0..SLICES * SLICES)
+            .map(|k| {
+                let (x, j) = (middle(k / SLICES), k % SLICES);
+                -(1.0 / (x - edge(j)) - 1.0 / (x - edge(j + 1))) / (4.0 * PI)
+            })
+            .collect();
+        Self { glider, slices, influence }
+    }
+
+    /// Points where the air should be sampled: every wing slice, then the tail, then the fuselage.
+    pub fn sample_points(&self) -> impl Iterator<Item = DVec3> {
+        let tail = self.point(&self.glider.tailplane);
+        self.slices.iter().map(|s| s.at).chain([tail, DVec3::ZERO])
+    }
+
+    pub fn sample_count(&self) -> usize {
+        SLICES + 2
+    }
+
+    pub fn wing_area(&self) -> f64 {
+        self.glider.wing.windows(2).map(|w| (w[0].chord + w[1].chord) * (w[1].span - w[0].span)).sum()
+    }
+
+    fn point(&self, tail: &Tail) -> DVec3 {
+        DVec3::new(0.0, tail.height + self.glider.cg_below, tail.aft - self.glider.cg_aft)
+    }
+
+    /// Forces and moments about the centre of gravity, in body axes.
+    ///
+    /// `flow` is the air's velocity relative to each of the `sample_points`.
+    pub fn load(&self, flow: &[DVec3], density: f64, c: &Controls, wake: &mut Wake, dt: f64) -> Load {
+        let g = &self.glider;
+        let mut load = Load::default();
+        let (up, down) = g.aileron_travel;
+        // Stick right: right aileron up by its larger travel, left one down by its smaller one.
+        let aileron = |side: f64| {
+            let lowered = -side * c.aileron;
+            (if lowered > 0.0 { lowered * down } else { lowered * up }).to_radians() * g.aileron_effect
+        };
+
+        let old = wake.circulation.clone();
+        for (i, s) in self.slices.iter().enumerate() {
+            let row = &self.influence[i * SLICES..(i + 1) * SLICES];
+            let induced: f64 = row.iter().zip(&old).map(|(a, b)| a * b).sum();
+            let v = DVec2::new(flow[i].dot(s.rearward), flow[i].dot(s.upward) + induced);
+            let speed = v.length().max(0.1);
+            let deflection =
+                if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
+            let brake = s.airbrake * c.airbrakes;
+            let (mut lift, mut drag) = g.section.coefficients(v.y.atan2(v.x), deflection);
+            lift -= g.airbrake_lift * brake;
+            drag += g.airbrake_drag * brake;
+
+            let wanted = 0.5 * speed * s.chord * lift;
+            wake.circulation[i] += (wanted - old[i]) * LIFT_RESPONSE;
+
+            let along = (s.rearward * v.x + s.upward * v.y) / speed;
+            let across = (s.upward * v.x - s.rearward * v.y) / speed;
+            let pressure = 0.5 * density * speed * speed * s.chord * s.width;
+            let lift = density * speed * wake.circulation[i] * s.width;
+            load.add(s.at, across * lift + along * (pressure * drag));
+            // A lowered aileron also twists the slice nose down.
+            let moment = g.section.moment - 0.6 * deflection;
+            load.moment.x += pressure * s.chord * moment;
+        }
+
+        let t = flow[SLICES];
+        let wash: f64 = self.slices.iter().zip(&wake.circulation).map(|(s, c)| s.wash_at_tail * c).sum();
+        let delay = g.tailplane.aft / t.length().max(5.0);
+        wake.at_tail += (wash - wake.at_tail) * (dt / delay).min(1.0);
+
+        let elevator = travel(c.elevator, g.tailplane.travel) + travel(c.trim, g.trim_travel);
+        let elevator = elevator.clamp(-g.tailplane.travel.0, g.tailplane.travel.1);
+        // Elevator up (stick back) pushes the tail down.
+        let (lift, drag) = tail_force(&g.tailplane, DVec2::new(t.z, t.y + wake.at_tail), elevator, density);
+        load.add(self.point(&g.tailplane), DVec3::new(0.0, lift, drag));
+        // Right pedal pushes the tail to the left.
+        let (side, drag) = tail_force(&g.fin, DVec2::new(t.z, t.x), travel(c.rudder, g.fin.travel), density);
+        load.add(self.point(&g.fin), DVec3::new(side, 0.0, drag));
+
+        let b = flow[SLICES + 1];
+        let half = 0.5 * density;
+        load.force += b * (half * b.length() * g.body_drag);
+        load.force.x += half * b.x.abs() * b.x * g.body_side * 0.6;
+        // A slender body turns away from the flow (Munk).
+        load.moment.x += density * g.body_volume * 0.9 * b.z * b.y;
+        load.moment.y -= density * g.body_volume * 0.9 * b.z * b.x;
+        load
+    }
+
+    /// Lets the wake settle for a steady flow.
+    pub fn settled_load(&self, flow: &[DVec3], density: f64, c: &Controls, wake: &mut Wake) -> Load {
+        let mut load = Load::default();
+        for _ in 0..250 {
+            load = self.load(flow, density, c, wake, 1.0);
+        }
+        load
+    }
+}
+
+/// Control angle in degrees, negative for nose up or right.
+fn travel(position: f64, (positive, negative): (f64, f64)) -> f64 {
+    -if position > 0.0 { position * positive } else { position * negative }
+}
+
+/// Force across and along the axis. `flow` is (rearward, across).
+fn tail_force(tail: &Tail, flow: DVec2, control: f64, density: f64) -> (f64, f64) {
+    let speed = flow.length().max(0.1);
+    let angle = flow.y.atan2(flow.x);
+    let slope = 2.0 * PI * tail.effective_aspect / (tail.effective_aspect + 2.2);
+    let wanted = slope * (angle + (tail.incidence + tail.effect * control).to_radians());
+    // Levels off near its largest lift instead of growing for ever.
+    let lift = 1.15 * (wanted / 1.15).tanh() * angle.cos();
+    let drag = 0.007 + lift * lift / (PI * tail.effective_aspect) + 1.2 * angle.sin().powi(2);
+    let pressure = 0.5 * density * speed * speed * tail.area;
+    let (along, across) = (flow.x / speed, flow.y / speed);
+    (pressure * (lift * along + drag * across), pressure * (drag * along - lift * across))
+}
+
+impl Section {
+    /// Lift and drag coefficients. `flap` is the change in angle of attack due to an aileron.
+    pub fn coefficients(&self, angle: f64, flap: f64) -> (f64, f64) {
+        let a = angle - self.zero_lift + flap;
+        // A lowered aileron makes its slice stall earlier.
+        let limit = self.stall - 0.3 * flap;
+        let above = 1.0 / (1.0 + (-(a - limit) / self.stall_width).exp());
+        let below = 1.0 / (1.0 + ((a + 0.8 * self.stall) / self.stall_width).exp());
+        let separated = above + below;
+        let attached = self.lift_slope * a.clamp(-0.6, 0.6);
+        let lift = attached * (1.0 - separated) + (2.0 * angle).sin() * 0.9 * separated;
+        let outside = self.drag_below * (self.laminar_low - attached).max(0.0).powi(2)
+            + self.drag_above * (attached - self.laminar_high).max(0.0).powi(2);
+        let drag = (self.drag + outside).min(0.1) * (1.0 - separated)
+            + (0.03 + 1.8 * angle.sin().powi(2)) * separated;
+        (lift, drag)
+    }
+}
+
+fn station(wing: &[Station], span: f64) -> Station {
+    let i = (1..wing.len() - 1).find(|&i| span < wing[i].span).unwrap_or(wing.len() - 1);
+    let (a, b) = (&wing[i - 1], &wing[i]);
+    let t = ((span - a.span) / (b.span - a.span)).clamp(0.0, 1.0);
+    let mix = |p: f64, q: f64| p + (q - p) * t;
+    Station {
+        span,
+        chord: mix(a.chord, b.chord),
+        leading_edge: mix(a.leading_edge, b.leading_edge),
+        incidence: mix(a.incidence, b.incidence),
+    }
+}
+
+/// Flow at `p` caused by a unit vortex that arrives from the rear at `left`, crosses to `right`
+/// and leaves towards the rear.
+fn horseshoe(left: DVec3, right: DVec3, p: DVec3) -> DVec3 {
+    let trailing = |from: DVec3| {
+        let r = p - from;
+        DVec3::Z.cross(r) / (r.length() * (r.length() - r.z))
+    };
+    let (a, b) = (p - left, p - right);
+    let cross = a.cross(b);
+    let bound = if cross.length_squared() < 1e-9 {
+        DVec3::ZERO
+    } else {
+        cross / cross.length_squared() * (right - left).dot(a.normalize() - b.normalize())
+    };
+    (trailing(right) - trailing(left) + bound) / (4.0 * PI)
+}
