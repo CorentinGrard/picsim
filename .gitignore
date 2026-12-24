@@ -1,0 +1,13 @@
+# Editors and system files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local settings and secrets
+.env
+.env.*
+.claude/settings.local.json
+
+# Large terrain and weather downloads
+/data/

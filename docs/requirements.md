@@ -1,0 +1,94 @@
+# Requirements
+
+These describe what the simulator does, not how it is built.
+
+**Confirmed** means that the project owner asked for it. **Proposed** means that it is a suggestion to accept, change or remove.
+
+Priority: **1** = first milestone, **2** = first public version, **3** = later.
+
+## Confirmed
+
+| ID | Requirement |
+| --- | --- |
+| G1 | It is a glider simulator, comparable in purpose to Condor. |
+| G2 | It is open source. |
+| G3 | It aims to be better than Condor in some areas. |
+
+Everything below is **proposed**.
+
+## Flight
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| F1 | In still air, the sink rate stays within 5% of the published polar, from minimum sink to fast cruise. | 1 |
+| F2 | The controls feel right: adverse yaw, sideslip, and heavier or lighter controls with speed. | 1 |
+| F3 | Each part of the wing feels the air around it, so a thermal lifts one wing before the other. | 1 |
+| F4 | The flight behaves the same whatever the display's frame rate. | 1 |
+| F5 | Airbrakes and trim work. | 1 |
+| F6 | Stall, spin entry and spin recovery are realistic. | 2 |
+| F7 | Landing works on a runway and in a field, with ground effect and rollout. | 2 |
+| F8 | Winch launch and aerotow are available. | 2 |
+| F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 3 |
+| F10 | A new glider can be added from documented data, without changing the simulator. | 3 |
+
+## Air
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| A1 | Ridge lift and the sink behind the ridge come from the wind and the real relief. | 1 |
+| A2 | Thermals have a core, surrounding sink, a top, and drift with the wind. | 1 |
+| A3 | Thermals are born, grow and die. | 2 |
+| A4 | Cumulus clouds show where the thermals are, with a believable delay. | 2 |
+| A5 | Thermals start depending on sun, slope and ground cover. | 2 |
+| A6 | There is a wind gradient near the ground, and turbulence. | 2 |
+| A7 | The weather of a real day can be loaded. | 3 |
+| A8 | The simulated lift can be compared with recorded flights from the same day. | 3 |
+| A9 | Mountain wave is simulated. | 3 |
+
+## World
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| W1 | One area with real relief. Suggested: Pic Saint Loup. | 1 |
+| W2 | Aerial images on the ground, good enough to choose a field to land in. | 2 |
+| W3 | All data may be redistributed, and its sources are credited. | 1 |
+| W4 | Adding an area is a documented process that anyone can repeat. | 2 |
+| W5 | Trees, buildings and power lines are present where they matter for landing. | 3 |
+
+For France, IGN's RGE ALTI provides 1 m relief under the Etalab 2.0 open licence. It stopped being updated in 2024, and LiDAR HD is due to replace it. See <https://geoservices.ign.fr/rgealti>.
+
+## Cockpit and controls
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| C1 | Airspeed, altitude, vario and wind are readable. | 1 |
+| C2 | The vario has sound. | 1 |
+| C3 | It can be flown with a joystick, or with keyboard and mouse. | 1 |
+| C4 | You can look around freely, including into the turn. | 1 |
+| C5 | Joystick and pedals can be assigned and calibrated. | 2 |
+| C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |
+| C7 | Head tracking and VR are supported. | 3 |
+
+## Flying sessions
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| S1 | You can pause, restart, and start in the air or on the ground. | 1 |
+| S2 | Flights can be saved as IGC files. | 2 |
+| S3 | Flights can be replayed. | 2 |
+| S4 | Training exercises cover the circuit, a cable break and an outlanding, with a debrief. | 3 |
+| S5 | Cross-country tasks can be set and scored. | 3 |
+| S6 | Several people can fly together online. | 3 |
+| S7 | Online results can be checked, because anyone can modify an open-source program. | 3 |
+
+## Quality
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| Q1 | It runs on Linux. | 1 |
+| Q2 | It also runs on Windows. | 2 |
+| Q3 | It stays at 60 frames per second or more on a mid-range gaming laptop. | 2 |
+| Q4 | Flight and air behaviour are tested automatically, without a display. | 1 |
+| Q5 | It works offline once its data is there. | 2 |
+| Q6 | No account and no tracking. | 1 |
+| Q7 | The interface is in French and English. | 2 |
