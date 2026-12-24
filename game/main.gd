@@ -3,6 +3,8 @@ extends Node3D
 ##
 ## Options go after "--":
 ##   --terrain=<folder>  use other tiles
+##   --fly               start at once with the usual weather
+##   --still             start at once in still air
 ##   --benchmark         fly a fixed path, print measurements and quit (see benchmark.gd)
 
 enum View { COCKPIT, OUTSIDE, FREE }
@@ -12,12 +14,15 @@ const START_HEADING := 135.0  # towards Pic Saint-Loup
 const START_SPEED := 100.0
 ## Letters in brackets are replaced by those printed on the player's keyboard.
 const HELP := "Click: take the stick   Mouse or arrows: stick   Right button: look around   {A} {D}: pedals   {S} {W}: open, close airbrakes
-T: trim for this speed   C: outside view   F: free camera   Space: pause   Enter: restart   Escape: release the mouse   H: hide this"
+T: trim for this speed   C: outside view   V: show the air   M: variometer sound   F: free camera   Space: pause   Enter: same flight again   N: new weather   Escape: release the mouse   H: hide this"
 
 @onready var terrain: Terrain = $Terrain
 @onready var camera: Camera3D = $Camera
 @onready var model: GliderModel = $Glider
 @onready var pilot: Pilot = $Pilot
+@onready var sound: CockpitAudio = $Sound
+@onready var air: AirView = $Air
+@onready var panel: WeatherPanel = $Weather
 
 var flight := GliderFlight.new()
 var start: Dictionary
@@ -27,10 +32,15 @@ var pixels_per_radian := 0.0
 var placed := false
 var flying := false
 var paused := false
+## The air is being prepared, or its weather is still to be chosen.
+var waiting := false
+var weather := {}
+var detail := 40.0
+var folder: String
 
 
 func _ready() -> void:
-	var folder := option("--terrain=", ProjectSettings.globalize_path("res://").path_join("../data/terrain/lfnl"))
+	folder = option("--terrain=", ProjectSettings.globalize_path("res://").path_join("../data/terrain/lfnl"))
 	var description := folder.path_join("tileset.json")
 	var info = JSON.parse_string(FileAccess.get_file_as_string(description)) if FileAccess.file_exists(description) else null
 	if info == null:
@@ -38,7 +48,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	start = info.start
-	$Credits.text = info.credits
+	$Credits.text = info.credits + ("\n" + info.land_credits if info.has("land_credits") else "")
 	$Help.text = HELP.format({A = _letter(KEY_A), D = _letter(KEY_D), S = _letter(KEY_S), W = _letter(KEY_W)})
 	if not terrain.open(folder, start.lat, start.lon):
 		set_process(false)
@@ -47,25 +57,63 @@ func _ready() -> void:
 	$Controls.pilot = pilot
 	flight.start(start.lat, start.lon, 1000, START_HEADING, START_SPEED)
 	model.build(flight)
-	if "--benchmark" in OS.get_cmdline_user_args():
+	var arguments := OS.get_cmdline_user_args()
+	panel.visible = false
+	panel.chosen.connect(_prepare_air)
+	if "--benchmark" in arguments:
 		_show(View.FREE)
 		var benchmark := preload("res://benchmark.gd").new()
 		benchmark.main = self
 		add_child(benchmark)
-	else:
+	elif "--still" in arguments:
 		_show(View.COCKPIT)
+	else:
+		waiting = true
+		_show(View.OUTSIDE)
+		if "--fly" in arguments:
+			_prepare_air(panel.weather(), 40.0)
+		else:
+			panel.visible = true
+
+
+func _choose_weather() -> void:
+	waiting = true
+	flying = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show(View.OUTSIDE)
+	$Message.text = ""
+	panel.visible = true
+
+
+## Air already prepared for the same weather is ready in a second, and always the same.
+func _prepare_air(new_weather: Dictionary, new_detail: float) -> void:
+	weather = new_weather
+	detail = new_detail
+	waiting = true
+	flying = false
+	panel.visible = false
+	flight.start_air(folder, start.lat, start.lon, weather, detail, ProjectSettings.globalize_path("user://air"))
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if waiting:
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_SPACE: paused = not paused
-			KEY_ENTER: _restart()
+			KEY_ENTER:
+				if weather.is_empty():
+					_restart()
+				else:
+					_prepare_air(weather, detail)
+			KEY_N: _choose_weather()
 			KEY_C: _show(View.COCKPIT if view == View.OUTSIDE else View.OUTSIDE)
 			KEY_F: _show(View.COCKPIT if view == View.FREE else View.FREE)
+			KEY_V: air.visible = not air.visible
+			KEY_M: sound.vario_on = not sound.vario_on
 			KEY_H: $Help.visible = not $Help.visible
 
 
@@ -92,6 +140,15 @@ func _process(delta: float) -> void:
 	if not placed and not is_nan(terrain.ground_height(camera.global_position)):
 		placed = true
 		_restart()
+		flying = not waiting
+	if waiting and placed and not panel.visible:
+		var done := flight.air_progress()
+		$Message.text = "Preparing the air: %d%%" % (done * 100)
+		if done >= 1.0:
+			waiting = false
+			if view != View.COCKPIT:
+				_show(View.COCKPIT)
+			_restart()
 	# The free camera leaves the glider hanging in the air until the pilot is back.
 	if flying and not paused and view != View.FREE:
 		pilot.move(flight, delta)
@@ -108,6 +165,8 @@ func _process(delta: float) -> void:
 
 	var readings := flight.readings()
 	model.update(readings, flight.airbrakes)
+	air.update(flight, terrain, delta)
+	sound.update(readings, flight.airbrakes, flying and not paused and view != View.FREE)
 	_keep_above_ground()
 	_check_touchdown(readings)
 	_write_info(readings)
@@ -155,6 +214,10 @@ func _write_info(readings: Dictionary) -> void:
 	else:
 		lines.append("%d km/h   %+.1f m/s" % [readings.airspeed, readings.vario])
 		lines.append("Altitude %d m, %d m above ground" % [readings.height, readings.height - ground if not is_nan(ground) else 0.0])
+		if readings.wind_speed > 1.0:
+			lines.append("Wind %d km/h from %03d°" % [readings.wind_speed, roundi(readings.wind_from / 10.0) * 10 % 360])
+		if air.visible:
+			lines.append("Air here %+.1f m/s" % readings.lift)
 		if readings.airspeed > readings.never_exceed:
 			lines.append("ABOVE NEVER-EXCEED SPEED")
 	if paused:

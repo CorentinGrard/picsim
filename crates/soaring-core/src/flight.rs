@@ -9,6 +9,8 @@ use glam::{DMat3, DQuat, DVec3};
 pub const GRAVITY: f64 = 9.80665;
 /// The simulation always advances by this much, whatever the display does.
 pub const STEP: f64 = 1.0 / 240.0;
+/// Delay of the variometer, as for a good electronic one, seconds. Mechanical ones take about 3.
+const VARIO_DELAY: f64 = 1.5;
 
 #[derive(Clone, Debug)]
 pub struct State {
@@ -42,8 +44,10 @@ pub struct Readings {
     pub true_airspeed: f64,
     pub height: f64,
     pub climb: f64,
-    /// Climb once speed changes are taken out, as a compensated variometer shows it.
+    /// Climb once speed changes are taken out. Like the real probe, it is fooled by horizontal gusts.
     pub total_energy_climb: f64,
+    /// The same as the variometer shows it, late and smoothed.
+    pub vario: f64,
     /// Degrees. Positive when the air comes from the right.
     pub sideslip: f64,
     pub angle_of_attack: f64,
@@ -65,8 +69,8 @@ pub struct Flight {
 }
 
 impl Flight {
-    /// Starts in a steady glide in still air.
-    pub fn new(glider: Glider, place: Geodetic, heading: f64, airspeed: f64) -> Self {
+    /// Starts in a steady glide relative to the air at that place.
+    pub fn new(glider: Glider, place: Geodetic, heading: f64, airspeed: f64, air: &impl Air) -> Self {
         let airframe = Airframe::new(glider);
         let mut wake = Wake::default();
         let glide = trim(&airframe, airspeed, air::density(place.height), 0.0, &mut wake)
@@ -78,7 +82,7 @@ impl Flight {
         let along = DVec3::new(0.0, -glide.descent.sin(), -glide.descent.cos());
         let state = State {
             position: frame.origin,
-            velocity: frame.axes * turn * along * airspeed,
+            velocity: frame.axes * turn * along * airspeed + air.velocity(frame.origin),
             attitude,
             rotation: DVec3::ZERO,
         };
@@ -96,7 +100,9 @@ impl Flight {
             pending: 0.0,
             before,
         };
-        flight.step(&air::StillAir);
+        flight.step(air);
+        flight.readings.total_energy_climb = -glide.sink;
+        flight.readings.vario = -glide.sink;
         flight
     }
 
@@ -114,6 +120,14 @@ impl Flight {
     pub fn shown(&self) -> (DVec3, DQuat) {
         let part = self.pending / STEP;
         (self.before.0.lerp(self.state.position, part), self.before.1.slerp(self.state.attitude, part))
+    }
+
+    /// Wind at the glider: east, up and south, m/s.
+    pub fn wind(&self) -> DVec3 {
+        let s = &self.state;
+        let middle = *self.flow.last().unwrap();
+        let axes = Frame::at(Geodetic::from_ecef(s.position)).axes;
+        axes.transpose() * (s.attitude * middle + s.velocity)
     }
 
     pub fn step(&mut self, air: &impl Air) {
@@ -139,13 +153,21 @@ impl Flight {
         let middle = *self.flow.last().unwrap();
         let speed = middle.length();
         let climb = s.velocity.dot(up);
-        let gaining = speed * (-(s.attitude * middle)).normalize_or_zero().dot(acceleration) / GRAVITY;
+        let last = &self.readings;
+        let gaining = if last.true_airspeed > 0.0 {
+            (speed * speed - last.true_airspeed.powi(2)) / (2.0 * GRAVITY * STEP)
+        } else {
+            0.0
+        };
+        let total_energy_climb = climb + gaining;
+        let vario = last.vario + (total_energy_climb - last.vario) * STEP / VARIO_DELAY;
         self.readings = Readings {
             indicated_airspeed: speed * (density / air::SEA_LEVEL_DENSITY).sqrt(),
             true_airspeed: speed,
             height: place.height,
             climb,
-            total_energy_climb: climb + gaining,
+            total_energy_climb,
+            vario,
             sideslip: (-middle.x).atan2(middle.z).to_degrees(),
             angle_of_attack: middle.y.atan2(middle.z).to_degrees(),
             load_factor: felt.y / GRAVITY,

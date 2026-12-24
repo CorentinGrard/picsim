@@ -3,9 +3,13 @@ use glam::{DMat3, DVec3};
 use godot::prelude::*;
 use soaring_core::aero::Controls;
 use soaring_core::air::StillAir;
+use soaring_core::atmosphere::live::{Detail, LiveAir, Weather};
 use soaring_core::flight::Flight;
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::twin_iii;
+use soaring_core::tileset::Tileset;
+use std::path::Path;
+use std::sync::Arc;
 
 /// The glider being flown.
 ///
@@ -27,15 +31,107 @@ struct GliderFlight {
     #[var]
     trim: f64,
     flight: Option<Flight>,
+    /// Still air until `start_air` has been called.
+    air: Option<LiveAir>,
 }
 
 #[godot_api]
 impl GliderFlight {
+    /// Starts simulating the air around a place. It takes about a minute; see `air_progress`.
+    ///
+    /// `weather` may hold day (1 to 365), hour (UTC), wind_from (degrees), wind_speed (km/h) and
+    /// mixed_to (metres above sea level up to which thermals rise). `detail` is a cell width in metres.
+    /// Prepared air is kept in the folder `saved`, so that the same day starts at once next time.
+    #[func]
+    fn start_air(
+        &mut self,
+        folder: GString,
+        latitude: f64,
+        longitude: f64,
+        weather: VarDictionary,
+        detail: f64,
+        saved: GString,
+    ) {
+        self.air = None;
+        let number =
+            |key: &str, other: f64| weather.get(key).and_then(|v| v.try_to::<f64>().ok()).unwrap_or(other);
+        let usual = Weather::default();
+        let weather = Weather {
+            day: number("day", usual.day),
+            hour: number("hour", usual.hour),
+            wind_from: number("wind_from", usual.wind_from),
+            wind_speed: number("wind_speed", usual.wind_speed * 3.6) / 3.6,
+            mixed_to: number("mixed_to", usual.mixed_to),
+            ..usual
+        };
+        // Keep the simulated square about as wide whatever the cells.
+        let usual = Detail::default();
+        let cells = ((usual.cells as f64 * usual.width / detail / 16.0).round() as usize * 16).max(64);
+        let detail = Detail {
+            cells,
+            width: detail,
+            thickness: 0.75 * detail,
+            saved: Some(saved.to_string().into()),
+            ..usual
+        };
+        match Tileset::open(Path::new(&folder.to_string())) {
+            Ok(tiles) => {
+                let place = Geodetic::from_degrees(latitude, longitude, 0.0);
+                self.air = Some(LiveAir::start(Arc::new(tiles), weather, detail, place));
+            }
+            Err(error) => godot_error!("Cannot read the terrain: {error}"),
+        }
+    }
+
+    /// From 0 to 1. The glider can start when it reaches 1.
+    #[func]
+    fn air_progress(&self) -> f64 {
+        self.air.as_ref().map_or(1.0, |air| air.progress() as f64)
+    }
+
+    /// Arrows that show the air around the glider: 16 numbers each, for a `MultiMesh` with colours.
+    /// Coordinates are relative to `air_frame`. Red rises, blue sinks.
+    #[func]
+    fn air_arrows(&self) -> PackedFloat32Array {
+        let Some(patch) = self.air.as_ref().and_then(|air| air.patch()) else {
+            return PackedFloat32Array::new();
+        };
+        let mut numbers = Vec::new();
+        for ([x, y, z], [east, north, up]) in patch.0.arrows(patch.1) {
+            // Red or blue is the strength of lift or sink; weak air is left out.
+            let strength = (up.abs() / 4.0).min(1.0);
+            if up.abs() < 1.0 {
+                continue;
+            }
+            let along = Vector3::new(east, up, -north);
+            let long = along.normalized();
+            let side = long.cross(Vector3::new(0.31, 0.17, 0.93)).normalized();
+            let other = long.cross(side);
+            let (thick, length) = (3.0 + 5.0 * strength, 12.0 * along.length().min(6.0));
+            let (a, b, c) = (side * thick, long * length, other * thick);
+            numbers.extend([a.x, b.x, c.x, x, a.y, b.y, c.y, y, a.z, b.z, c.z, z]);
+            numbers.extend(if up > 0.0 { [0.95, 0.25, 0.1] } else { [0.15, 0.4, 1.0] });
+            numbers.push(0.15 + 0.6 * strength);
+        }
+        numbers.into()
+    }
+
+    /// Where the coordinates of `air_arrows` start.
+    #[func]
+    fn air_frame(&self, terrain: Gd<Terrain>) -> Transform3D {
+        let Some(patch) = self.air.as_ref().and_then(|air| air.patch()) else { return Transform3D::IDENTITY };
+        crate::terrain::placement(&terrain.bind().frame(), &patch.0.frame())
+    }
+
     /// Starts in a steady glide. Angles in degrees, height in metres above sea level, speed in km/h.
     #[func]
     fn start(&mut self, latitude: f64, longitude: f64, height: f64, heading: f64, speed: f64) {
         let place = Geodetic::from_degrees(latitude, longitude, height);
-        let flight = Flight::new(twin_iii(), place, heading.to_radians(), speed / 3.6);
+        let (heading, speed) = (heading.to_radians(), speed / 3.6);
+        let flight = match self.air.as_mut().and_then(|air| air.advance(0.0, place)) {
+            Some(air) => Flight::new(twin_iii(), place, heading, speed, &air),
+            None => Flight::new(twin_iii(), place, heading, speed, &StillAir),
+        };
         let c = flight.controls;
         (self.aileron, self.elevator, self.rudder) = (c.aileron, c.elevator, c.rudder);
         (self.airbrakes, self.trim) = (c.airbrakes, c.trim);
@@ -53,7 +149,12 @@ impl GliderFlight {
             trim: self.trim.clamp(-1.0, 1.0),
         };
         // After a long freeze, slow down rather than catch up all at once.
-        flight.advance(seconds.min(0.1), &StillAir);
+        let seconds = seconds.min(0.1);
+        let place = Geodetic::from_ecef(flight.state.position);
+        match self.air.as_mut().and_then(|air| air.advance(seconds, place)) {
+            Some(air) => flight.advance(seconds, &air),
+            None => flight.advance(seconds, &StillAir),
+        }
     }
 
     /// Where to draw the glider, in the terrain's coordinates. The origin is the centre of gravity.
@@ -94,14 +195,21 @@ impl GliderFlight {
         let axes = Frame::at(place).axes.transpose() * DMat3::from_quat(flight.state.attitude);
         let nose = -axes.z_axis;
         let level = nose.cross(DVec3::Y).normalize_or_zero();
+        let (hour, thermals) = self.air.as_ref().map_or((12.0, 0.0), |air| air.conditions());
+        let wind = flight.wind();
         vdict! {
             "airspeed" => r.indicated_airspeed * 3.6,
             "never_exceed" => g.never_exceed,
             "height" => r.height,
             "climb" => r.climb,
-            "vario" => r.total_energy_climb,
+            "vario" => r.vario,
             "sideslip" => r.sideslip,
             "load" => r.load_factor,
+            "hour" => hour,
+            "thermals" => thermals as f64,
+            "wind_speed" => wind.x.hypot(wind.z) * 3.6,
+            "wind_from" => (-wind.x).atan2(wind.z).to_degrees().rem_euclid(360.0),
+            "lift" => wind.y,
             "heading" => nose.x.atan2(-nose.z).to_degrees().rem_euclid(360.0),
             "bank" => (-axes.x_axis.y).atan2(axes.x_axis.dot(level)).to_degrees(),
             "pitch" => nose.y.clamp(-1.0, 1.0).asin().to_degrees(),

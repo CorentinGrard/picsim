@@ -23,6 +23,8 @@ Both were discussed, and neither was chosen.
 
 **Decided, 2026-12-24:** several platforms, with VR. Reason: project owner's choice.
 
+**Decided, 2026-12-24:** VR is on hold. Reason: the project owner has no headset for now. It stays a requirement, so nothing may rule it out.
+
 **Proposed:** desktop, on Linux and Windows first. Firefox has no desktop WebXR, and VR in Chrome on Linux could not be confirmed.
 
 ## 4. Which technology?
@@ -87,3 +89,35 @@ The first milestone depends on the opinion of glider pilots. Who, how many, and 
 ## 9. What is the final name?
 
 `soaring-sim` is a working name.
+
+An unrelated research project already uses this exact name: [rycroft-group/soaring-sim](https://github.com/rycroft-group/soaring-sim).
+
+## 10. How is the air made?
+
+Either by formulas that place thermals and ridge lift, as most simulators do, or by simulating the air itself.
+
+**Decided, 2026-12-24:** simulate it. Reason: the project owner wants flight, weather and air as realistic as possible, using published research. A test showed that an ordinary laptop can do it while flying.
+
+It is a large-eddy simulation, the method used to study thermals. The wind meets the real relief, the sun heats each slope according to its cover, and lift, sink, turbulence and drifting thermals follow. A square of 10 km with cells 40 m wide follows the glider. Eddies too small for the cells are added from Kolmogorov's spectrum.
+
+| Check | Result |
+| --- | --- |
+| Wind over ridges with slopes up to 75%, against the exact solution | Within 1 to 4% on two ridges studied in detail, 10% in the lowest cell |
+| Strength of thermals at each height, against aircraft measurements over flat ground (Lenschow and others, 1980) | Within 16% up to 70% of the height of the layer |
+| Heat received from the ground, against warming of the air | 0.3% apart |
+| Ridge lift at Pic Saint-Loup, wind from 340°, 25 km/h | Strongest 120 m in front of the crest, about 3 m/s |
+| Automatic pilots on that ridge at dawn, without thermals | They climb with the wind on the face, and sink into the valley with the wind from behind |
+| Automatic pilots in thermals, 10 minutes | Best climb 516 m at 1.9 m/s; others lose the thermal and sink |
+| Worst frame at 1600 × 900 on an RTX 3060 laptop | 7.7 ms, against 5.7 ms in still air |
+
+What it does not do yet, or not well:
+
+- **Small thermals.** Eddies narrower than about 300 m are blurred. Research advises cells about 25 m wide for a layer of 1500 m, which is too slow here for now.
+- **Clouds.** The air is dry, so there is no cumulus and no extra lift from it.
+- **Larger weather.** Sea breeze, valley winds and mountain waves need a much larger square. The wind above the thermals is the same everywhere.
+- **Long straight flights.** Air reached after a few kilometres has had only a few minutes to adapt to its ground.
+- **Evaporation.** How much heat the ground keeps from the air is estimated for each kind of cover, and doesn't change with rain or season.
+
+To reproduce it: `cargo test --release -p soaring-core --test air`, and the `convection`, `sky` and `soar` examples.
+
+Sources: [Sullivan and Patton 2011](https://doi.org/10.1175/JAS-D-10-05010.1) on cell size; [Allen 2006](https://ntrs.nasa.gov/citations/20060004052), which gives Lenschow's formula for the strength of thermals; [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221) for land cover. The methods are named in the code.

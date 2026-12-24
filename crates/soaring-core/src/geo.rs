@@ -131,6 +131,19 @@ impl TileId {
     }
 }
 
+/// Position on the Web Mercator square: 0 to 1 eastwards and southwards.
+pub fn square(lat: f64, lon: f64) -> (f64, f64) {
+    mercator(0, lat, lon)
+}
+
+/// Latitude and longitude, in radians, of a position on that square.
+pub fn from_square(x: f64, y: f64) -> (f64, f64) {
+    TileId::new(0, 0, 0).point(x, y)
+}
+
+/// Length of the equator, metres.
+pub const EQUATOR: f64 = 2.0 * PI * A;
+
 fn mercator(z: u32, lat: f64, lon: f64) -> (f64, f64) {
     let n = (1u64 << z) as f64;
     ((lon + PI) / (2.0 * PI) * n, (1.0 - lat.tan().asinh() / PI) / 2.0 * n)

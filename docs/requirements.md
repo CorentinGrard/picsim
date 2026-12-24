@@ -18,8 +18,9 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G6 | The terrain matches the real place. The first area is LFNL (Saint-Martin-de-Londres) and its surroundings. |
 | G7 | It can later grow to the whole of France, and possibly the world, so nothing may tie it to a single area. |
 | G8 | It runs on several platforms. Which ones, beyond Linux and Windows (Q1, Q2), is still open. |
-| G9 | It supports VR. |
+| G9 | It supports VR. On hold until a headset is available. |
 | G10 | The first glider is the Grob G 103 C Twin III. |
+| G11 | Flight, weather and air are as realistic as possible, based on published research where it exists. |
 
 Everything below is **proposed**.
 

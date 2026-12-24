@@ -29,7 +29,7 @@ fn start(height: f64) -> Geodetic {
 
 /// Heading 0, at a height where the air has almost its sea-level density.
 fn flying(kmh: f64) -> Flight {
-    Flight::new(twin_iii(), start(0.0), 0.0, kmh / 3.6)
+    Flight::new(twin_iii(), start(0.0), 0.0, kmh / 3.6, &StillAir)
 }
 
 /// Bank to the right, heading change to the right and nose above the horizon, in degrees.
@@ -277,7 +277,7 @@ fn display_rate_changes_nothing() {
 
 #[test]
 fn instruments_agree_with_the_flight() {
-    let f = Flight::new(twin_iii(), start(2000.0), 0.0, 100.0 / 3.6);
+    let f = Flight::new(twin_iii(), start(2000.0), 0.0, 100.0 / 3.6, &StillAir);
     let r = f.readings;
     assert!((r.true_airspeed * 3.6 - 100.0).abs() < 0.1);
     // Thinner air at 2000 m: the airspeed indicator reads about 9% less.

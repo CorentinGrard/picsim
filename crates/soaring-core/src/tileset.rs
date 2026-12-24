@@ -14,6 +14,9 @@ fn u32_at(b: &[u8], at: usize) -> Result<u32> {
     Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
 }
 
+pub const LAND_ZOOM: u32 = 12;
+pub const LAND_PIXELS: usize = 256;
+
 /// The list of available tiles. Tiles themselves are read on demand.
 pub struct Tileset {
     dir: PathBuf,
@@ -66,6 +69,13 @@ impl Tileset {
     pub fn children(&self, id: TileId) -> Option<[TileId; 4]> {
         let children = id.children();
         children.iter().all(|c| self.tiles.contains_key(c)).then_some(children)
+    }
+
+    /// Land cover: `LAND_PIXELS` rows of as many WorldCover classes, from the north-west corner.
+    pub fn read_land(&self, x: u32, y: u32) -> Result<Vec<u8>> {
+        let path = self.dir.join(format!("land/{LAND_ZOOM}/{x}/{y}.land"));
+        let land = std::fs::read(path)?;
+        if land.len() == LAND_PIXELS * LAND_PIXELS { Ok(land) } else { Err(invalid("damaged land cover")) }
     }
 
     pub fn read(&self, id: TileId) -> Result<Tile> {

@@ -2,6 +2,7 @@
 
 mod glider;
 mod loader;
+mod sound;
 mod terrain;
 
 use godot::prelude::*;

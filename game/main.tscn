@@ -5,6 +5,9 @@
 [ext_resource type="Script" path="res://glider_model.gd" id="glider"]
 [ext_resource type="Script" path="res://pilot.gd" id="pilot"]
 [ext_resource type="Script" path="res://controls_display.gd" id="controls"]
+[ext_resource type="Script" path="res://cockpit_sound.gd" id="sound"]
+[ext_resource type="Script" path="res://air_view.gd" id="air"]
+[ext_resource type="Script" path="res://weather_panel.gd" id="weather"]
 [ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
@@ -52,6 +55,21 @@ script = ExtResource("glider")
 [node name="Pilot" type="Node" parent="."]
 script = ExtResource("pilot")
 
+[node name="Sound" type="AudioStreamPlayer" parent="."]
+script = ExtResource("sound")
+
+[node name="Air" type="MultiMeshInstance3D" parent="."]
+script = ExtResource("air")
+
+[node name="Weather" type="PanelContainer" parent="."]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("weather")
+
 [node name="Controls" type="Control" parent="."]
 anchor_top = 1.0
 anchor_bottom = 1.0
@@ -89,7 +107,7 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 16.0
-offset_top = -34.0
+offset_top = -52.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 13

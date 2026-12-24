@@ -8,11 +8,13 @@ It needs Python 3, NumPy and Pillow.
 python3 tools/terrain/terrain.py plan     tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py build    tools/terrain/areas/lfnl.json
+python3 tools/terrain/terrain.py land     tools/terrain/areas/lfnl.json
 ```
 
 - `plan` shows how much would be downloaded.
 - `download` skips what is already there, so it can be stopped and run again.
 - `build` writes the tiles to `data/terrain/<name>`.
+- `land` adds the land cover (woods, garrigue, crops, water, and so on), which decides how much the ground heats the air. It also needs GDAL with its Python module, and covers the whole world. Without it, everything counts as grass.
 
 Nothing in `data/` is committed.
 
@@ -41,6 +43,7 @@ At the latitude of LFNL:
 | --- | --- | --- |
 | Relief | IGN LiDAR HD terrain model; IGN RGE ALTI where it has gaps | Etalab 2.0 |
 | Images | IGN BD ORTHO, 20 cm | Etalab 2.0 |
+| Land cover | [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221), 10 m | CC BY 4.0 |
 
 Where neither source has relief, the height is set to 0 (sea).
 
@@ -65,3 +68,5 @@ Tiles use the world-wide Web Mercator grid of online maps, so all areas share on
 | rest | 512 × 512 JPEG image |
 
 Relief samples lie on the tile edges, so neighbouring tiles share theirs.
+
+`land/12/<x>/<y>.land`: 256 rows of 256 bytes from the north-west corner, each a WorldCover class (10 trees, 20 shrubs, 30 grass, 40 crops, 50 buildings, 60 bare ground, 80 water, and so on).

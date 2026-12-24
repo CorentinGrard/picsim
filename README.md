@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** prototype. You can fly a Grob Twin III in still air over the real relief around LFNL (Saint-Martin-de-Londres). There is no lift, wind or landing yet. The prototype also decides whether Godot is kept.
+> **Status, 2026-12-24:** prototype. You can soar in a Grob Twin III over the real relief around LFNL (Saint-Martin-de-Londres), on ridges and in thermals. The air is simulated, not placed by hand. There are no clouds and no landing yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -43,11 +43,12 @@ If the last point fails and tuning doesn't fix it, stop and rethink before addin
 
 You need [Godot 4.8](https://godotengine.org/download), Rust 1.94 or later, and Python 3 with NumPy and Pillow. It has only been run on Linux so far.
 
-Prepare the terrain once. This downloads several GB from IGN:
+Prepare the terrain once. This downloads several GB from IGN. The last line adds the land cover, and also needs GDAL with its Python module:
 
 ```
 python3 tools/terrain/terrain.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py build tools/terrain/areas/lfnl.json
+python3 tools/terrain/terrain.py land tools/terrain/areas/lfnl.json
 ```
 
 Build the code and import the project:
@@ -66,7 +67,9 @@ Then start it:
 godot --path game
 ```
 
-You start in a steady glide, 900 m above the airfield, facing Pic Saint-Loup.
+Choose the weather and press Fly. The first time, preparing the air takes a minute or two; the same weather then starts in a couple of seconds. You start in a steady glide, 900 m above the airfield, facing Pic Saint-Loup.
+
+With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink.
 
 | Control | Mouse and keyboard |
 | --- | --- |
@@ -76,17 +79,21 @@ You start in a steady glide, 900 m above the airfield, facing Pic Saint-Loup.
 | Trim for the current speed | T |
 | Look around | Hold the right mouse button |
 | Outside view, free camera | C, F |
-| Pause, restart, release the mouse | Space, Enter, Escape |
+| Show the air | V |
+| Variometer sound on or off | M |
+| Same flight again, in the same air | Enter |
+| New weather | N |
+| Pause, release the mouse | Space, Escape |
 
 A joystick takes over as soon as it moves. Its third axis works the pedals.
 
-To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`.
+To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the weather, and `-- --still` flies in still air.
 
 ## Code
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, world and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. |
+| `crates/soaring-core` | Flight, air, world and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements, and let automatic pilots soar. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md) |

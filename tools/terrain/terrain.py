@@ -4,6 +4,7 @@
     terrain.py plan     areas/lfnl.json            show what would be downloaded
     terrain.py download areas/lfnl.json            fetch what is missing into data/raw
     terrain.py build    areas/lfnl.json            write tiles into data/terrain/<name>
+    terrain.py land     areas/lfnl.json            add land cover, which decides where thermals start
 
 Tiles follow the world-wide Web Mercator grid used by online maps (zoom, x, y),
 so every area shares one numbering. The file format is described in README.md.
@@ -22,6 +23,12 @@ IMAGES = "HR.ORTHOIMAGERY.ORTHOPHOTOS"
 # Tried in order: the second fills the holes left by the first. What is left is sea.
 RELIEF = ["IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93", "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES"]
 CREDITS = "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."
+# Land cover of the whole world, 10 m, CC BY 4.0. Files cover 3 x 3 degrees and can be read in part.
+LAND = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{}_Map.tif"
+LAND_CREDITS = ("Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) "
+                "processed by the ESA WorldCover consortium, CC BY 4.0.")
+LAND_ZOOM = 12
+LAND_PIXELS = 256           # about 28 m each in France
 
 HALF = 6378137.0 * math.pi  # half the width of the Web Mercator square, in its own metres
 META = 8                    # one request covers META x META tiles
@@ -245,13 +252,56 @@ def build(area, workers):
     write_atomic(out / "index.bin", b"SSI1" + struct.pack("<I", len(tiles)) + records)
     info = {k: area[k] for k in ("name", "title", "start")}
     info.update(root_zoom=root, credits=CREDITS, built=time.strftime("%Y-%m-%d"))
+    if (out / "land").exists():
+        info["land_credits"] = LAND_CREDITS
     write_atomic(out / "tileset.json", json.dumps(info, indent=2, ensure_ascii=False).encode())
     print(f"{len(tiles)} tiles in {out}")
 
 
+def land(area):
+    """Writes one byte per pixel, the WorldCover class, in the same tile grid as the relief."""
+    from osgeo import gdal
+    gdal.UseExceptions()
+    out = ROOT / "data" / "terrain" / area["name"]
+    corners = []
+    for region in area["regions"]:
+        x0, y0, x1, y1 = region_tiles(area, region)
+        f = 2.0 ** (LAND_ZOOM - region["zoom"])
+        corners.append((x0 * f, y0 * f, x1 * f, y1 * f))
+    x0, y0 = (math.floor(min(c[i] for c in corners)) for i in (0, 1))
+    x1, y1 = (math.ceil(max(c[i] for c in corners)) for i in (2, 3))
+    n = 2 ** LAND_ZOOM
+    lat = lambda y: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    lon = lambda x: x / n * 360 - 180
+    names = [f"{'NS'[a < 0]}{abs(a):02d}{'EW'[o < 0]}{abs(o):03d}"
+             for a in range(math.floor(lat(y1) / 3) * 3, math.ceil(lat(y0) / 3) * 3, 3)
+             for o in range(math.floor(lon(x0) / 3) * 3, math.ceil(lon(x1) / 3) * 3, 3)]
+    sources = []
+    for name in names:
+        try:
+            sources.append(gdal.Open("/vsicurl/" + LAND.format(name)))
+        except RuntimeError:
+            print(f"{name}: no file, taken as sea")
+    size = 2 * HALF / n
+    box = (-HALF + x0 * size, HALF - y1 * size, -HALF + x1 * size, HALF - y0 * size)
+    whole = gdal.Warp("", sources, format="MEM", dstSRS="EPSG:3857", outputBounds=box, resampleAlg="mode",
+                      width=(x1 - x0) * LAND_PIXELS, height=(y1 - y0) * LAND_PIXELS, multithread=True).ReadAsArray()
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, c = (y - y0) * LAND_PIXELS, (x - x0) * LAND_PIXELS
+            write_atomic(out / "land" / str(LAND_ZOOM) / str(x) / f"{y}.land",
+                         whole[r:r + LAND_PIXELS, c:c + LAND_PIXELS].astype("u1").tobytes())
+    info = json.loads((out / "tileset.json").read_text())
+    info["land_credits"] = LAND_CREDITS
+    write_atomic(out / "tileset.json", json.dumps(info, indent=2, ensure_ascii=False).encode())
+    kinds, counts = np.unique(whole, return_counts=True)
+    print(f"{(x1 - x0) * (y1 - y0)} land tiles; share of each class:",
+          ", ".join(f"{k}: {100 * v / whole.size:.1f}%" for k, v in zip(kinds, counts)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["plan", "download", "build"])
+    parser.add_argument("command", choices=["plan", "download", "build", "land"])
     parser.add_argument("area", type=Path)
     parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
     args = parser.parse_args()
@@ -264,6 +314,8 @@ def main():
         print(f"{2 * len(keys)} requests or more, {sum(any(not p.exists() for p in raw_paths(*k)) for k in keys)} blocks missing")
     elif args.command == "download":
         download(area, args.workers or 8)
+    elif args.command == "land":
+        land(area)
     else:
         build(area, args.workers or max(1, (os.cpu_count() or 4) - 2))
 

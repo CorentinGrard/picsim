@@ -5,6 +5,7 @@
 
 pub mod aero;
 pub mod air;
+pub mod atmosphere;
 pub mod flight;
 pub mod geo;
 pub mod glider;

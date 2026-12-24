@@ -1,6 +1,6 @@
 [package]
 name = "soaring-core"
-description = "World and terrain logic, independent of any display"
+description = "Flight, air, world and terrain logic, independent of any display"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,3 +8,4 @@ publish.workspace = true
 
 [dependencies]
 glam = "0.32"
+rayon = "1"

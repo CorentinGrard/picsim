@@ -1,0 +1,25 @@
+class_name CockpitAudio
+extends AudioStreamPlayer
+## Variometer and wind noise.
+
+var vario_on := true
+var _sound := CockpitSound.new()
+
+
+func _ready() -> void:
+	var generator := AudioStreamGenerator.new()
+	generator.mix_rate = 32000
+	generator.buffer_length = 0.08
+	stream = generator
+
+
+func update(readings: Dictionary, airbrakes: float, active: bool) -> void:
+	if not active:
+		stop()
+		return
+	if not playing:
+		play()
+	var playback: AudioStreamGeneratorPlayback = get_stream_playback()
+	var frames := playback.get_frames_available()
+	if frames > 0:
+		playback.push_buffer(_sound.next(frames, stream.mix_rate, readings.vario, readings.airspeed, readings.sideslip, airbrakes, vario_on))

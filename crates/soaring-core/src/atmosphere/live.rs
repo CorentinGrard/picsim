@@ -1,0 +1,631 @@
+//! Runs the simulation in the background, a little ahead of the glider, and tells the wind anywhere near it.
+
+use super::flow::{Background, Flow, GRAVITY, Ground, REFERENCE};
+use super::grid::{Grid, Openings};
+use super::gusts::Gusts;
+use super::region::{Region, heat};
+use super::surface::{Cover, sun};
+use crate::air::Air;
+use crate::geo::{self, Frame, Geodetic};
+use crate::tileset::Tileset;
+use glam::DVec3;
+use std::fs::File;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+
+/// The day to simulate.
+#[derive(Clone, Debug)]
+pub struct Weather {
+    /// Day of the year, 1 to 365.
+    pub day: f64,
+    /// Time when the flight starts, hours UTC.
+    pub hour: f64,
+    /// Wind above the thermals: where it comes from, in degrees, and its speed, m/s.
+    pub wind_from: f64,
+    pub wind_speed: f64,
+    /// Height above sea level up to which the morning has mixed the air, metres.
+    pub mixed_to: f64,
+    /// Jump in temperature that stops thermals there, K.
+    pub inversion: f64,
+    /// Warming with height above it, in potential temperature, K/m.
+    pub stability: f64,
+}
+
+impl Default for Weather {
+    /// A good day in late spring, with the wind on the north face of Pic Saint-Loup.
+    fn default() -> Self {
+        Self {
+            day: 152.0,
+            hour: 12.5,
+            wind_from: 340.0,
+            wind_speed: 7.0,
+            mixed_to: 1500.0,
+            inversion: 3.0,
+            stability: 0.004,
+        }
+    }
+}
+
+/// Size of the simulated square and of its cells.
+#[derive(Clone, Debug)]
+pub struct Detail {
+    /// Cells along each side. Must be a multiple of 8.
+    pub cells: usize,
+    /// Width of a cell, metres.
+    pub width: f64,
+    /// Thickness of a cell in the lowest kilometres, metres.
+    pub thickness: f64,
+    /// Processor threads used while flying.
+    pub threads: usize,
+    /// Where to keep prepared air. Nothing is kept without it.
+    pub saved: Option<PathBuf>,
+}
+
+impl Default for Detail {
+    fn default() -> Self {
+        Self { cells: 256, width: 40.0, thickness: 30.0, threads: 4, saved: None }
+    }
+}
+
+/// The simulated air above a square of the world.
+pub struct Atmosphere {
+    pub region: Region,
+    pub flow: Flow,
+    pub weather: Weather,
+    covers: Vec<Cover>,
+    /// Hour, UTC, at which `flow.time` was zero.
+    began: f64,
+    /// When the sunshine was last worked out.
+    sunned: f64,
+}
+
+impl Atmosphere {
+    pub fn new(mut region: Region, weather: Weather, thickness: f64, began: f64) -> Self {
+        let (relief, covers) = region.survey();
+        let highest = relief.iter().copied().fold(0.0, f32::max) as f64;
+        let even = highest.max(weather.mixed_to) + 400.0;
+        let levels = Grid::levels(0.0, thickness as f32, even as f32, even as f32 + 2200.0);
+        let grid = Grid::new(region.n, region.width() as f32, levels);
+        let open = Openings::new(&grid, &relief);
+        let background = weather.background(&grid, region.middle().0);
+        let ground = Ground::even(&grid, 0.0, 0.05);
+        let mut flow = Flow::new(grid, open, background, ground);
+        // Something uneven, from which thermals can grow.
+        let nz = flow.grid.nz;
+        for c in 0..region.n * region.n {
+            let first = flow.open.first[c] as usize;
+            for k in first..(first + 6).min(nz) {
+                flow.now.t[c * nz + k] += ((c * 7919 + k * 104_729) % 1009) as f32 / 1009.0 * 0.2 - 0.1;
+            }
+        }
+        let mut air = Self { region, flow, weather, covers, began, sunned: f64::MIN };
+        air.shine();
+        air
+    }
+
+    /// The same air on a finer grid. `region` must be the one this one was made coarser from.
+    fn refined(&self, region: Region, thickness: f64) -> Self {
+        let mut fine = Self::new(region, self.weather.clone(), thickness, self.began);
+        let ground = Ground::even(&fine.flow.grid, 0.0, 0.05);
+        let open = Openings::new(&fine.flow.grid, &fine.region.survey().0);
+        let (grid, background) = (fine.flow.grid.clone(), fine.flow.background.clone());
+        fine.flow = self.flow.refined(grid, open, background, ground);
+        fine.sunned = f64::MIN;
+        fine.shine();
+        fine
+    }
+
+    /// Hour of the day, UTC.
+    pub fn hour(&self) -> f64 {
+        self.began + self.flow.time / 3600.0
+    }
+
+    fn shine(&mut self) {
+        if self.flow.time - self.sunned < 120.0 {
+            return;
+        }
+        self.sunned = self.flow.time;
+        let (lat, lon) = self.region.middle();
+        let flow = &mut self.flow;
+        heat(
+            &mut flow.ground,
+            &flow.grid,
+            &flow.open,
+            &self.covers,
+            sun(self.weather.day, self.began + flow.time / 3600.0, lat, lon),
+        );
+        let columns = flow.ground.heat.len() as f32;
+        let mean = flow.ground.heat.iter().sum::<f32>() / columns;
+        let ground = flow.open.height.iter().sum::<f32>() / columns;
+        let depth = (self.weather.mixed_to as f32 - ground).max(200.0);
+        flow.gusts = (GRAVITY / REFERENCE * (mean / 1200.0).max(0.0) * depth).cbrt();
+    }
+
+    /// Strength of thermals to expect, m/s (Deardorff's convective velocity scale).
+    pub fn convective_velocity(&self) -> f32 {
+        self.flow.gusts
+    }
+
+    /// Writes the state of the air, so that the same day can start without a warm-up.
+    fn save(&self, path: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        let part = path.with_extension("part");
+        let mut file = BufWriter::new(File::create(&part)?);
+        file.write_all(&self.flow.time.to_le_bytes())?;
+        for corner in self.region.corner {
+            file.write_all(&corner.to_le_bytes())?;
+        }
+        let now = &self.flow.now;
+        let mut bytes = Vec::new();
+        for field in [&now.u, &now.v, &now.w, &now.t] {
+            for values in field.chunks(1 << 16) {
+                bytes.clear();
+                bytes.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+                file.write_all(&bytes)?;
+            }
+        }
+        file.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        std::fs::rename(part, path)
+    }
+
+    fn load(path: &Path, mut region: Region, weather: Weather, thickness: f64, began: f64) -> Option<Self> {
+        let bytes = std::fs::read(path).ok()?;
+        let word = |i: usize| Some(<[u8; 8]>::try_from(bytes.get(i * 8..i * 8 + 8)?).unwrap());
+        let time = f64::from_le_bytes(word(0)?);
+        region.corner = [i64::from_le_bytes(word(1)?), i64::from_le_bytes(word(2)?)];
+        let mut air = Self::new(region, weather, thickness, began);
+        let (cells, fields) = (air.flow.grid.cells(), bytes.get(24..)?);
+        if fields.len() != cells * 16 {
+            return None;
+        }
+        let now = &mut air.flow.now;
+        for (field, bytes) in
+            [&mut now.u, &mut now.v, &mut now.w, &mut now.t].into_iter().zip(fields.chunks(cells * 4))
+        {
+            for (value, b) in field.iter_mut().zip(bytes.as_chunks().0) {
+                *value = f32::from_le_bytes(*b);
+            }
+        }
+        air.flow.time = time;
+        air.sunned = f64::MIN;
+        air.shine();
+        Some(air)
+    }
+
+    pub fn step(&mut self, place: Geodetic) -> f32 {
+        if self.region.follow(place, 4) {
+            let (relief, covers) = self.region.survey();
+            self.covers = covers;
+            let mut grid = self.flow.grid.clone();
+            grid.dx = self.region.width() as f32;
+            self.flow.reshape(grid.dx, Openings::new(&grid, &relief));
+            self.sunned = f64::MIN;
+        }
+        self.shine();
+        self.flow.step()
+    }
+}
+
+impl Weather {
+    fn background(&self, grid: &Grid, lat: f64) -> Background {
+        let (sin, cos) = self.wind_from.to_radians().sin_cos();
+        let nz = grid.nz;
+        let top = grid.faces[nz] as f64;
+        let warmth = |z: f64| {
+            let over = z - self.mixed_to;
+            // The jump is spread over 150 m, as soundings show it.
+            if over < 0.0 { 0.0 } else { self.inversion * (over / 150.0).min(1.0) + self.stability * over }
+        };
+        let each =
+            |f: &dyn Fn(f64) -> f64| grid.centres.iter().map(|&z| f(z as f64) as f32).collect::<Vec<_>>();
+        Background {
+            u: vec![(-self.wind_speed * sin) as f32; nz],
+            v: vec![(-self.wind_speed * cos) as f32; nz],
+            t: each(&warmth),
+            coriolis: (2.0 * 7.2921e-5 * lat.sin()) as f32,
+            sponge: each(&|z| 0.02 * ((z - top + 1200.0) / 1200.0).clamp(0.0, 1.0).powi(2)),
+        }
+    }
+}
+
+/// Cells along the side of the part handed to the glider.
+const SIDE: usize = 48;
+
+/// The wind around the glider at one instant.
+pub struct Patch {
+    pub time: f64,
+    corner: [i64; 2],
+    /// Cells around the earth, and the width of one, metres.
+    around: i64,
+    width: f32,
+    centres: Vec<f32>,
+    faces: Vec<f32>,
+    /// East, north, up, and the cube root of the dissipation.
+    values: Vec<[f32; 4]>,
+    height: Vec<f32>,
+    roughness: Vec<f32>,
+}
+
+/// The scheme itself also wears eddies out. Measured in `examples/convection.rs`: the model sees 0.3
+/// where aircraft found about 0.5 (Kaimal and others 1976, Caughey and Palmer 1979).
+const HIDDEN_DISSIPATION: f32 = 1.6;
+
+impl Patch {
+    pub fn new(air: &Atmosphere, place: Geodetic) -> Self {
+        let (flow, region) = (&air.flow, &air.region);
+        let (n, nz) = (region.n, flow.grid.nz);
+        let corner = region.cells(place).map(|c| c.round() as i64 - SIDE as i64 / 2);
+        let side = SIDE.min(n);
+        let mut patch = Self {
+            time: flow.time,
+            corner,
+            around: region.around(),
+            width: flow.grid.dx,
+            centres: flow.grid.centres.clone(),
+            faces: flow.grid.faces[..nz].to_vec(),
+            values: Vec::with_capacity(side * side * nz),
+            height: Vec::with_capacity(side * side),
+            roughness: Vec::with_capacity(side * side),
+        };
+        let wrap = |a: i64| a.rem_euclid(n as i64) as usize;
+        for j in 0..SIDE as i64 {
+            for i in 0..SIDE as i64 {
+                let c = wrap(corner[1] + j) * n + wrap(corner[0] + i);
+                patch.height.push(flow.open.height[c]);
+                patch.roughness.push(flow.ground.roughness[c]);
+                for k in 0..nz {
+                    let a = c * nz + k;
+                    let fading = (HIDDEN_DISSIPATION * flow.dissipation(c, k)).cbrt();
+                    patch.values.push([flow.now.u[a], flow.now.v[a], flow.now.w[a], fading]);
+                }
+            }
+        }
+        patch
+    }
+
+    /// Middle of the patch, at sea level.
+    pub fn frame(&self) -> Frame {
+        let [x, y] = self.corner.map(|c| (c as f64 + SIDE as f64 / 2.0) / self.around as f64);
+        let (lat, lon) = geo::from_square(x, 1.0 - y);
+        Frame::at(Geodetic { lat, lon, height: 0.0 })
+    }
+
+    /// A sparse set of places and the wind there, to draw them: east, up, south of `frame`, then
+    /// the wind towards east, north and up. `glider` is the height around which to look.
+    pub fn arrows(&self, glider: f32) -> impl Iterator<Item = ([f32; 3], [f32; 3])> {
+        const APART: usize = 2;
+        let (nz, width) = (self.centres.len(), self.width);
+        (0..SIDE / APART * (SIDE / APART)).flat_map(move |c| {
+            let (i, j) = (c % (SIDE / APART) * APART, c / (SIDE / APART) * APART);
+            let column = (j * SIDE + i) * nz;
+            let ground = self.height[j * SIDE + i];
+            (0..nz).step_by(3).filter_map(move |k| {
+                let z = self.centres[k];
+                let near = z > ground + 30.0 && (z - glider).abs() < 700.0;
+                let middle = SIDE as f32 / 2.0;
+                let at = [(i as f32 + 0.5 - middle) * width, z, -(j as f32 + 0.5 - middle) * width];
+                let [east, north, up, _] = self.values[column + k];
+                near.then_some((at, [east, north, up]))
+            })
+        })
+    }
+
+    /// Wind and gust strength at a position in cells of the whole earth and a height, metres.
+    fn at(&self, cells: [f64; 2], z: f32) -> [f32; 4] {
+        let nz = self.centres.len();
+        let x = (cells[0] - self.corner[0] as f64) as f32;
+        let y = (cells[1] - self.corner[1] as f64) as f32;
+        let split = |a: f32| {
+            let a = a.clamp(0.0, SIDE as f32 - 1.001);
+            (a as usize, a - a.floor())
+        };
+        let level = |of: &[f32], z: f32| {
+            let k = of.partition_point(|&f| f <= z).clamp(1, nz - 1) - 1;
+            (k, ((z - of[k]) / (of[k + 1] - of[k])).clamp(0.0, 1.0))
+        };
+        let blend = |(i, fx): (usize, f32), (j, fy): (usize, f32), (k, fz): (usize, f32), which: usize| {
+            let column = |i: usize, j: usize| {
+                let a = (j * SIDE + i) * nz + k;
+                self.values[a][which] * (1.0 - fz) + self.values[a + 1][which] * fz
+            };
+            (column(i, j) * (1.0 - fx) + column(i + 1, j) * fx) * (1.0 - fy)
+                + (column(i, j + 1) * (1.0 - fx) + column(i + 1, j + 1) * fx) * fy
+        };
+        let flat = |of: &[f32], (i, fx): (usize, f32), (j, fy): (usize, f32)| {
+            (of[j * SIDE + i] * (1.0 - fx) + of[j * SIDE + i + 1] * fx) * (1.0 - fy)
+                + (of[(j + 1) * SIDE + i] * (1.0 - fx) + of[(j + 1) * SIDE + i + 1] * fx) * fy
+        };
+        // West faces are half a cell west of the centres, and so on.
+        let (on_face, on_centre) = ((split(x), split(y)), (split(x - 0.5), split(y - 0.5)));
+        let (faces, centres) = (level(&self.faces, z), level(&self.centres, z));
+        let mut wind = [
+            blend(on_face.0, on_centre.1, centres, 0),
+            blend(on_centre.0, on_face.1, centres, 1),
+            blend(on_centre.0, on_centre.1, faces, 2),
+            blend(on_centre.0, on_centre.1, centres, 3),
+        ];
+        // Below the first cells, the wind fades towards the ground as the logarithm of height.
+        let above = z - flat(&self.height, on_centre.0, on_centre.1);
+        let known = self.centres[1] - self.centres[0];
+        if above < known {
+            let rough = flat(&self.roughness, on_centre.0, on_centre.1).max(1e-4);
+            let part = ((above.max(rough) / rough).ln() / (known / rough).ln()).clamp(0.0, 1.0);
+            wind[0] *= part;
+            wind[1] *= part;
+            wind[2] *= (above / known).clamp(0.0, 1.0);
+        }
+        wind
+    }
+}
+
+/// Turns patches into wind, with the small gusts added.
+pub struct Wind {
+    gusts: Gusts,
+    /// Width of a cell when the flight started. Constant, or the gusts would jump.
+    width: f64,
+    /// Speed at which gusts drift, eastwards and northwards, m/s.
+    drift: [f64; 2],
+}
+
+impl Wind {
+    /// `width` is the width of a cell, metres.
+    pub fn new(weather: &Weather, width: f64) -> Self {
+        let (sin, cos) = weather.wind_from.to_radians().sin_cos();
+        // The scheme blurs eddies shorter than about seven cells (Skamarock 2004).
+        Self {
+            gusts: Gusts::new(7.0 * width),
+            width,
+            drift: [-weather.wind_speed * sin, -weather.wind_speed * cos],
+        }
+    }
+
+    /// The wind around `place` at `time`, which should lie between the times of the two patches.
+    pub fn near(&self, patches: [Arc<Patch>; 2], time: f64, place: Geodetic) -> Nearby<'_> {
+        let length = (patches[1].time - patches[0].time).max(1e-3);
+        let around = patches[1].around as f64;
+        let (x, y) = geo::square(place.lat, place.lon);
+        Nearby {
+            wind: self,
+            frame: Frame::at(place),
+            cells: [x * around, (1.0 - y) * around],
+            height: place.height,
+            width: patches[1].width as f64,
+            drift: self.drift.map(|d| d * time),
+            part: ((time - patches[0].time) / length).clamp(0.0, 1.0) as f32,
+            patches,
+        }
+    }
+}
+
+/// The wind around one place at one time, ready to be asked at many points.
+pub struct Nearby<'a> {
+    wind: &'a Wind,
+    frame: Frame,
+    cells: [f64; 2],
+    height: f64,
+    width: f64,
+    drift: [f64; 2],
+    patches: [Arc<Patch>; 2],
+    part: f32,
+}
+
+impl Air for Nearby<'_> {
+    fn velocity(&self, position: DVec3) -> DVec3 {
+        let l = self.frame.to_local(position);
+        let cells = [self.cells[0] + l.x / self.width, self.cells[1] - l.z / self.width];
+        let z = self.height + l.y;
+        let (a, b) = (self.patches[0].at(cells, z as f32), self.patches[1].at(cells, z as f32));
+        let wind: [f32; 4] = std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part);
+        let steady = self.wind.width;
+        let small =
+            self.wind.gusts.at([cells[0] * steady - self.drift[0], cells[1] * steady - self.drift[1], z]);
+        let [east, north, up] = [0, 1, 2].map(|i| (wind[i] + wind[3] * small[i]) as f64);
+        self.frame.axes * DVec3::new(east, up, -north)
+    }
+}
+
+struct Shared {
+    state: Mutex<State>,
+    news: Condvar,
+}
+
+struct State {
+    /// How far the glider is, in simulated seconds, and where.
+    wanted: f64,
+    place: Geodetic,
+    patches: [Option<Arc<Patch>>; 2],
+    progress: f32,
+    hour: f64,
+    convection: f32,
+    stop: bool,
+}
+
+/// Air that keeps itself simulated around the glider.
+pub struct LiveAir {
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+    wind: Wind,
+    clock: f64,
+}
+
+/// Minutes simulated before the flight: roughly, then in full detail. Thermals turn the air over
+/// in about ten minutes; after four times that, they have forgotten how they started.
+const WARM_UP: (f64, f64) = (40.0, 4.0);
+/// Change it when saved air is no longer valid, because the physics or the file has changed.
+const SAVED_VERSION: u32 = 1;
+/// Prepared skies kept on disk, about 90 MB each.
+const SAVED_SKIES: usize = 6;
+
+impl LiveAir {
+    pub fn start(tiles: Arc<Tileset>, weather: Weather, detail: Detail, place: Geodetic) -> Self {
+        let state = State {
+            wanted: 0.0,
+            place,
+            patches: [None, None],
+            progress: 0.0,
+            hour: weather.hour,
+            convection: 0.0,
+            stop: false,
+        };
+        let shared = Arc::new(Shared { state: Mutex::new(state), news: Condvar::new() });
+        let region = Region::new(tiles, place, detail.cells, detail.width);
+        let wind = Wind::new(&weather, region.width());
+        let work = shared.clone();
+        let thread = std::thread::Builder::new()
+            .name("air".into())
+            .spawn(move || run(&work, region, weather, &detail, place))
+            .expect("cannot start a thread");
+        Self { shared, thread: Some(thread), wind, clock: 0.0 }
+    }
+
+    /// Part of the warm-up already done, 1 when the glider can fly.
+    pub fn progress(&self) -> f32 {
+        self.shared.state.lock().unwrap().progress
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.shared.state.lock().unwrap().patches[1].is_some()
+    }
+
+    /// Hour of the day, UTC, and strength of the thermals to expect, m/s.
+    pub fn conditions(&self) -> (f64, f32) {
+        let state = self.shared.state.lock().unwrap();
+        (state.hour, state.convection)
+    }
+
+    /// The latest wind around the glider, and the height of the glider.
+    pub fn patch(&self) -> Option<(Arc<Patch>, f32)> {
+        let state = self.shared.state.lock().unwrap();
+        state.patches[1].clone().map(|p| (p, state.place.height as f32))
+    }
+
+    /// Lets time pass and returns the wind around `place`, or nothing during the warm-up.
+    ///
+    /// If the computer cannot keep up, the air slows down and the glider flies on.
+    pub fn advance(&mut self, seconds: f64, place: Geodetic) -> Option<Nearby<'_>> {
+        let patches = {
+            let mut state = self.shared.state.lock().unwrap();
+            let [Some(a), Some(b)] = &state.patches else { return None };
+            let patches = [a.clone(), b.clone()];
+            self.clock = (self.clock + seconds).max(a.time).min(b.time);
+            state.wanted = self.clock;
+            state.place = place;
+            patches
+        };
+        self.shared.news.notify_all();
+        Some(self.wind.near(patches, self.clock, place))
+    }
+}
+
+impl Drop for LiveAir {
+    fn drop(&mut self) {
+        self.shared.state.lock().unwrap().stop = true;
+        self.shared.news.notify_all();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn pool(threads: usize) -> rayon::ThreadPool {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .thread_name(|i| format!("air {i}"))
+        .build()
+        .expect("cannot start threads")
+}
+
+/// Warms the air up on a coarse grid, then on the full one. Stops early if `tell` returns false.
+pub fn prepare(
+    region: Region,
+    weather: Weather,
+    detail: &Detail,
+    place: Geodetic,
+    mut tell: impl FnMut(f32) -> bool,
+) -> Option<Atmosphere> {
+    let (rough, full) = (WARM_UP.0 * 60.0, WARM_UP.1 * 60.0);
+    let began = weather.hour - (rough + full) / 3600.0;
+    let saved = detail.saved.as_ref().map(|folder| {
+        let mut hash = DefaultHasher::new();
+        let size = (detail.cells, detail.width, detail.thickness);
+        format!("{SAVED_VERSION} {WARM_UP:?} {weather:?} {size:?} {:?}", region.corner).hash(&mut hash);
+        folder.join(format!("{:016x}.air", hash.finish()))
+    });
+    if let Some(path) = saved.as_ref().filter(|p| p.exists()) {
+        let same = region.like();
+        if let Some(air) = Atmosphere::load(path, same, weather.clone(), detail.thickness, began) {
+            return Some(air);
+        }
+    }
+    let mut coarse = Atmosphere::new(region.coarser(), weather, 2.0 * detail.thickness, began);
+    // A coarse minute costs about sixteen times less than a full one.
+    let whole = rough / 16.0 + full;
+    while coarse.flow.time < rough {
+        coarse.step(place);
+        if !tell((coarse.flow.time / 16.0 / whole) as f32) {
+            return None;
+        }
+    }
+    let mut air = coarse.refined(region, detail.thickness);
+    while air.flow.time < rough + full {
+        air.step(place);
+        if !tell(((rough / 16.0 + air.flow.time - rough) / whole) as f32) {
+            return None;
+        }
+    }
+    if let Some(path) = saved {
+        // Only saves time later: a full disk must not stop the flight.
+        let _ = air.save(&path).and_then(|()| tidy(path.parent().unwrap()));
+    }
+    Some(air)
+}
+
+/// Deletes the oldest prepared skies.
+fn tidy(folder: &Path) -> std::io::Result<()> {
+    let mut files: Vec<_> = std::fs::read_dir(folder)?
+        .flatten()
+        .filter(|f| f.path().extension().is_some_and(|e| e == "air"))
+        .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path())))
+        .collect();
+    files.sort();
+    for (_, path) in files.iter().rev().skip(SAVED_SKIES) {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place: Geodetic) {
+    let all = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let tell = |done: f32| {
+        let mut state = shared.state.lock().unwrap();
+        state.progress = done.min(0.99);
+        !state.stop
+    };
+    let air = pool(all.saturating_sub(2).max(1)).install(|| prepare(region, weather, detail, place, tell));
+    let Some(mut air) = air else { return };
+    let pool = pool(detail.threads.clamp(1, all));
+    let mut place = place;
+    let mut last = Arc::new(Patch::new(&air, place));
+    shared.state.lock().unwrap().wanted = last.time;
+    loop {
+        pool.install(|| air.step(place));
+        let next = Arc::new(Patch::new(&air, place));
+        let mut state = shared.state.lock().unwrap();
+        // Hand it over once the glider has used up the one before.
+        while state.patches[1].as_ref().is_some_and(|b| state.wanted < b.time) && !state.stop {
+            state = shared.news.wait(state).unwrap();
+        }
+        if state.stop {
+            return;
+        }
+        state.patches = [Some(last), Some(next.clone())];
+        state.progress = 1.0;
+        state.hour = air.hour();
+        state.convection = air.convective_velocity();
+        place = state.place;
+        last = next;
+    }
+}
