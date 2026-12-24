@@ -15,6 +15,7 @@ var settings: Settings
 var gliders: GliderPage
 var weather: WeatherPanel
 var starts: StartPage
+var rig_page := ControlsPage.new()
 ## Pages by name, and the way back from each.
 var _pages := {}
 var _trail: Array[String] = []
@@ -26,7 +27,7 @@ var _credits := _text("")
 
 
 ## Builds the pages. `flight` answers questions about gliders and weather.
-func build(new_settings: Settings, flight: GliderFlight, station: float, runways: Array) -> void:
+func build(new_settings: Settings, flight: GliderFlight, station: float, runways: Array, rig: Rig) -> void:
 	settings = new_settings
 	layer = 5
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -43,7 +44,11 @@ func build(new_settings: Settings, flight: GliderFlight, station: float, runways
 	weather.station = station
 	starts.build(settings, runways)
 	_pages.settings = _framed("Settings", _scrolled(SettingsPage.new().build(settings)), 900)
-	_pages.controls = _framed("Controls", _controls, 1000)
+	var controls := TabContainer.new()
+	for part: Array in [["Stick, pedals and levers", _scrolled(rig_page.build(rig, settings))], ["Keys and mouse", _scrolled(_controls)]]:
+		part[1].name = part[0]
+		controls.add_child(part[1])
+	_pages.controls = _framed("Controls", controls, 1100)
 	_pages.credits = _framed("Credits", _credits, 1000)
 	_pages.pause = _pause_page()
 	for page: Control in _pages.values():
@@ -83,6 +88,8 @@ func close() -> void:
 
 ## Goes back by one page. Returns false when there is nowhere to go.
 func back() -> bool:
+	if rig_page.cancel():
+		return true
 	if _trail.size() < 2:
 		return false
 	_trail.pop_back()
@@ -107,7 +114,7 @@ func _show() -> void:
 
 static func _first_button(page: Control) -> Button:
 	for button: Button in page.find_children("*", "Button", true, false):
-		if button.has_meta("first"):
+		if button.has_meta("first") and not button.disabled:
 			return button
 	return null
 

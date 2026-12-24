@@ -19,6 +19,6 @@ func _draw() -> void:
 	draw_line(Vector2(0, 50 + pilot.trim * 50), Vector2(12, 50 + pilot.trim * 50), Color(0.4, 0.9, 0.5), 4)
 	draw_circle(Vector2(50, 50) + pilot.stick * 50, 6, Color.WHITE)
 	draw_rect(Rect2(0, 108, 100, 12), back)
-	draw_circle(Vector2(50 + pilot.rudder * 50, 114), 6, Color(0.4, 0.9, 0.5) if pilot.automatic_pedals else Color.WHITE)
+	draw_circle(Vector2(50 + pilot.rudder * 50, 114), 6, Color(0.4, 0.9, 0.5) if pilot.coordinates() else Color.WHITE)
 	draw_rect(Rect2(108, 0, 12, 100), back)
 	draw_rect(Rect2(108, 0, 12, 100 * pilot.airbrakes), Color(0.4, 0.7, 1.0))

@@ -23,7 +23,9 @@ Both were discussed, and neither was chosen.
 
 **Decided, 2026-12-24:** several platforms, with VR. Reason: project owner's choice.
 
-**Decided, 2026-12-24:** VR is on hold. Reason: the project owner has no headset for now. It stays a requirement, so nothing may rule it out.
+**Decided, 2026-12-24:** VR is on hold. Reason: there is no headset to try it with. It stays a requirement, so nothing may rule it out.
+
+**Changed, 2026-12-24:** VR can start (question 22).
 
 **Proposed:** desktop, on Linux and Windows first. Firefox has no desktop WebXR, and VR in Chrome on Linux could not be confirmed.
 
@@ -388,3 +390,23 @@ The French has not been read by anybody but its author, which is a program. A gl
 - **Wings bend** by an amount estimated from photographs. It is only drawn: the flight model has stiff wings.
 
 Checks: the areas of the tails that were drawn, compared with the wing, fall in the usual range (0.38 to 0.84) for every type, which would not happen if the proportions were far off. Pictures of all types were looked at from the side, and of some from other angles and beside photographs.
+
+## 22. How are real controls connected?
+
+**Decided, 2026-12-24:** a page in the menu to set up stick, pedals and airbrake lever. Reason: project owner's request, to fly from a real cockpit.
+
+**Proposed, 2026-12-24:** the player moves each control when asked, and the simulator finds out which device and axis it is, which way it goes and how far. Nobody has to know the number of an axis or to leave the seat.
+
+- **Which axis:** the one that goes to both sides of its rest as the control does, not the one that moves most. Otherwise the toe brakes of pedals would be taken for the pedals.
+- **Levers are silent** until they first move. Godot then says 0, which would be half open, so a silent lever counts as closed.
+- **Equal boards** are told apart by their order. When one of two is missing, neither is used until it is back, rather than taking the airbrakes for the stick. Already in flight, the other goes on working.
+- **Unplugged stick:** the simulated hands of the arrow keys hold the glider.
+- **Trimming** with a button moves the trim at once, but the pull it replaces fades only as the hand lets go, so the nose doesn't jump.
+
+Checked with a simulated cockpit whose sensors tremble, work backwards or use half their range: `godot --headless --path game -s tests/controls.gd`. It has not been tried with a real device yet.
+
+Still open:
+
+- **Forces.** The stick doesn't get heavier with speed. That needs a stick with motors.
+- **Television and headset.** The game draws its own cockpit, which the real one makes useless. The width of the view should follow the size of the television and its distance. VR comes after that.
+- **Operating system** of the simulator. The game has only run on Linux.

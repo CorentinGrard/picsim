@@ -9,6 +9,8 @@ const USUAL := {
 	language = "",
 	fullscreen = false, vsync = true, interface = 1.0, render_scale = 1.0, msaa = 1, clouds = 0.5, trees = 2000.0,
 	volume = 0.8, vario_sound = true,
+	# What the real stick, pedals and levers do (see rig.gd), and how far they move before anything happens.
+	rig = {}, slack = 0.04,
 	automatic_pedals = true, automatic_flaps = true, mouse = 1.0, numbers = true, help = true,
 	# The last flight.
 	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", runway = "",

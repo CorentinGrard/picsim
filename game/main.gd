@@ -21,8 +21,8 @@ const HELP := "Arrows: bank, and nose up or down   {S} {W}: open, close airbrake
 Right button: look around   {C}: outside view   Space: pause   Escape: menu and all controls   {H}: hide this"
 const CONTROLS := "FLYING
 Arrow keys: bank, and nose up or down. The glider stays as you leave it.
-Or click, then the mouse is the stick. Or a joystick, which takes over as soon as it moves.
-{A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse)
+Or click, then the mouse is the stick. Or a joystick, best set up on the other tab.
+{A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse or a stick)
 {S} {W}: open and close the airbrakes. Fully open, they pull the wheel brake.
 {Q} {E}: flaps up and down, on gliders that have some    {R}: flaps by themselves again    {G}: wheel up or down
 Page up, page down: pressure set on the altimeter
@@ -37,6 +37,7 @@ SHOWING
 Space: pause    Enter: same flight again    Escape: menu"
 ## Nothing in a glider warns of it, except this in most of them.
 const WHEEL_WARNING := "Airbrakes open with the wheel up"
+const UNPLUGGED := "A control is unplugged. The keyboard replaces it."
 const COCKPIT_FOV := 65.0
 
 @onready var terrain: Terrain = $Terrain
@@ -50,6 +51,7 @@ const COCKPIT_FOV := 65.0
 
 var settings: Settings
 var menu := Menu.new()
+var rig := Rig.new()
 var flight := GliderFlight.new()
 var start: Dictionary
 var view := View.OUTSIDE
@@ -100,8 +102,11 @@ func _ready() -> void:
 			_credits.append(info[key])
 	_credits.append_array(CREDITS)
 	Words.speak(settings.value("language"))
+	add_child(rig)
+	rig.use(settings)
+	pilot.rig = rig
 	add_child(menu)
-	menu.build(settings, flight, flight.ground_height(start.lat, start.lon), runways)
+	menu.build(settings, flight, flight.ground_height(start.lat, start.lon), runways, rig)
 	menu.fly.connect(_fly)
 	menu.resumed.connect(_resume)
 	menu.restarted.connect(_same_again)
@@ -291,6 +296,7 @@ func _show(new_view: View) -> void:
 	var free := view == View.FREE
 	var playing := not menu.is_open()
 	camera.controlled = free and playing
+	rig.playing = playing
 	pilot.set_process_unhandled_input(not free and playing)
 	$Controls.visible = not free and playing and settings.value("numbers")
 	$Info.visible = playing and (free or settings.value("numbers"))
@@ -440,7 +446,7 @@ func _tell_landing() -> void:
 	var landing := flight.landing()
 	if landing.is_empty():
 		var forgotten: bool = flight.wheel_folds() and flight.wheel_up and flight.airbrakes > 0.05
-		$Message.text = WHEEL_WARNING if forgotten else ""
+		$Message.text = WHEEL_WARNING if forgotten else UNPLUGGED if not rig.unplugged.is_empty() else ""
 		return
 	var lines := []
 	if landing.broken != "":

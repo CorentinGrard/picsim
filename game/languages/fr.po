@@ -19,6 +19,62 @@ msgstr "TRAIN RENTRÉ"
 msgid "WHEEL DOWN"
 msgstr "TRAIN SORTI"
 
+#: controls_page.gd
+msgid "Set up stick, pedals and airbrakes"
+msgstr "Régler le manche, le palonnier et les aérofreins"
+
+#: controls_page.gd
+msgid "Slack in the middle"
+msgstr "Jeu au milieu"
+
+#: controls_page.gd
+msgid "Buttons"
+msgstr "Boutons"
+
+#: controls_page.gd
+msgid "Reverse"
+msgstr "Inverser"
+
+#: controls_page.gd
+msgid "Clear"
+msgstr "Effacer"
+
+#: controls_page.gd
+msgid "Assign"
+msgstr "Attribuer"
+
+#: controls_page.gd
+msgid "I don't have this one"
+msgstr "Je n'ai pas cette commande"
+
+#: controls_page.gd
+msgid "Cancel"
+msgstr "Annuler"
+
+#: controls_page.gd
+msgid "Nothing is plugged in. A joystick, pedals or levers appear here as soon as they are."
+msgstr "Rien n'est branché. Un joystick, un palonnier ou des leviers apparaissent ici dès qu'ils le sont."
+
+#: controls_page.gd
+msgid "Plugged in: %s"
+msgstr "Branché : %s"
+
+#: controls_page.gd
+msgid "not assigned"
+msgstr "non attribué"
+
+#: controls_page.gd
+msgid "%d of %d"
+msgstr "%d sur %d"
+
+#: controls_page.gd
+msgid "Press the button for it"
+msgstr "Appuyez sur le bouton voulu"
+
+#: controls_page.gd
+msgid "Hold it there until the bar is full"
+msgstr "Tenez la position jusqu'à ce que la barre soit pleine"
+
 #: glider_page.gd
 msgid "All"
 msgstr "Tous"
@@ -119,6 +175,10 @@ msgstr "Sans volets"
 msgid "wheel folds away"
 msgstr "train rentrant"
 
+#: glider_page.gd, start_page.gd
+msgid "fixed wheel"
+msgstr "train fixe"
+
 #: glider_page.gd
 msgid "Shape measured on a drawing"
 msgstr "Forme mesurée sur un plan"
@@ -126,14 +186,6 @@ msgstr "Forme mesurée sur un plan"
 #: glider_page.gd
 msgid "Shape estimated from photographs"
 msgstr "Forme estimée d'après des photos"
-
-#: main.gd
-msgid "Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs."
-msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par Andrew Watson (CC BY 4.0), CambridgePerson et NiD.29 (CC BY-SA 4.0), Kaboldy et Bob Kuykendall (CC BY-SA 3.0) et Frank Murmann (CC BY 3.0), sinon estimées d'après des photos."
-
-#: glider_page.gd, start_page.gd
-msgid "fixed wheel"
-msgstr "train fixe"
 
 #: instrument_panel.gd
 msgid "Never exceed %d   Rough air %d km/h   Max %d kg"
@@ -155,8 +207,8 @@ msgstr ""
 msgid ""
 "FLYING\n"
 "Arrow keys: bank, and nose up or down. The glider stays as you leave it.\n"
-"Or click, then the mouse is the stick. Or a joystick, which takes over as soon as it moves.\n"
-"{A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse)\n"
+"Or click, then the mouse is the stick. Or a joystick, best set up on the other tab.\n"
+"{A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse or a stick)\n"
 "{S} {W}: open and close the airbrakes. Fully open, they pull the wheel brake.\n"
 "{Q} {E}: flaps up and down, on gliders that have some    {R}: flaps by themselves again    {G}: wheel up or down\n"
 "Page up, page down: pressure set on the altimeter\n"
@@ -172,8 +224,8 @@ msgid ""
 msgstr ""
 "PILOTER\n"
 "Flèches : incliner, monter ou baisser le nez. Le planeur reste comme vous le laissez.\n"
-"Ou cliquez, et la souris devient le manche. Ou un joystick, qui prend la main dès qu'il bouge.\n"
-"{A} {D} : palonnier    {P} : palonnier automatique, ou non    {T} : compenser à cette vitesse (à la souris)\n"
+"Ou cliquez : la souris devient le manche. Ou un joystick, à régler de préférence dans l'autre onglet.\n"
+"{A} {D} : palonnier    {P} : palonnier automatique, ou non    {T} : compenser à cette vitesse (avec la souris ou un manche)\n"
 "{S} {W} : sortir et rentrer les aérofreins. Sortis à fond, ils serrent le frein de roue.\n"
 "{Q} {E} : volets vers le haut et vers le bas, s'il y en a    {R} : volets de nouveau automatiques    {G} : rentrer ou sortir le train\n"
 "Page précédente, page suivante : calage de l'altimètre\n"
@@ -192,6 +244,10 @@ msgid "Airbrakes open with the wheel up"
 msgstr "Aérofreins sortis, train rentré"
 
 #: main.gd
+msgid "A control is unplugged. The keyboard replaces it."
+msgstr "Une commande est débranchée. Le clavier la remplace."
+
+#: main.gd
 msgid ""
 "No terrain in %s\n"
 "See the README to download and build it."
@@ -200,12 +256,16 @@ msgstr ""
 "Le README explique comment le télécharger et le préparer."
 
 #: main.gd
+msgid "Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty."
+msgstr "Soaring Sim est un logiciel libre, sous licence publique générale GNU (GPL), version 3 ou ultérieure. Il est fourni sans aucune garantie."
+
+#: main.gd
 msgid "Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv."
 msgstr "Planeurs : performances publiées par les constructeurs, d'après Wikipédia. Les chiffres de chacun sont dans data/gliders.csv."
 
 #: main.gd
-msgid "Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty."
-msgstr "Soaring Sim est un logiciel libre, sous licence publique générale GNU (GPL), version 3 ou ultérieure. Il est fourni sans aucune garantie."
+msgid "Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs."
+msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par Andrew Watson (CC BY 4.0), CambridgePerson et NiD.29 (CC BY-SA 4.0), Kaboldy et Bob Kuykendall (CC BY-SA 3.0) et Frank Murmann (CC BY 3.0), sinon estimées d'après des photos."
 
 #: main.gd
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
@@ -276,6 +336,14 @@ msgid "Settings"
 msgstr "Réglages"
 
 #: menu.gd
+msgid "Stick, pedals and levers"
+msgstr "Manche, palonnier et leviers"
+
+#: menu.gd
+msgid "Keys and mouse"
+msgstr "Clavier et souris"
+
+#: menu.gd
 msgid "Controls"
 msgstr "Commandes"
 
@@ -303,7 +371,7 @@ msgstr "Quitter"
 msgid "Resume"
 msgstr "Reprendre"
 
-#: menu.gd
+#: rig.gd
 msgid "Same flight again"
 msgstr "Refaire le même vol"
 
@@ -334,6 +402,134 @@ msgstr "Retour"
 #: polar_chart.gd
 msgid "sink in m/s, speed in km/h"
 msgstr "chute en m/s, vitesse en km/h"
+
+#: rig.gd
+msgid "Stick, left and right"
+msgstr "Manche, gauche et droite"
+
+#: rig.gd
+msgid "Stick fully to the right"
+msgstr "Manche à fond à droite"
+
+#: rig.gd
+msgid "Stick fully to the left"
+msgstr "Manche à fond à gauche"
+
+#: rig.gd
+msgid "Stick, forward and back"
+msgstr "Manche, avant et arrière"
+
+#: rig.gd
+msgid "Stick fully back"
+msgstr "Manche à fond en arrière"
+
+#: rig.gd
+msgid "Stick fully forward"
+msgstr "Manche à fond en avant"
+
+#: rig.gd
+msgid "Pedals"
+msgstr "Palonnier"
+
+#: rig.gd
+msgid "Right pedal fully forward"
+msgstr "Pied droit à fond"
+
+#: rig.gd
+msgid "Left pedal fully forward"
+msgstr "Pied gauche à fond"
+
+#: rig.gd
+msgid "Airbrakes"
+msgstr "Aérofreins"
+
+#: rig.gd
+msgid "Airbrakes fully open, up to the wheel brake"
+msgstr "Aérofreins sortis à fond, jusqu'au frein de roue"
+
+#: rig.gd
+msgid "Airbrakes closed and locked"
+msgstr "Aérofreins rentrés et verrouillés"
+
+#: rig.gd
+msgid "Trim lever"
+msgstr "Levier de compensateur"
+
+#: rig.gd
+msgid "Trim fully back, nose up"
+msgstr "Compensateur à fond en arrière, à cabrer"
+
+#: rig.gd
+msgid "Trim fully forward, nose down"
+msgstr "Compensateur à fond en avant, à piquer"
+
+#: rig.gd
+msgid "Flap lever"
+msgstr "Levier de volets"
+
+#: rig.gd
+msgid "Flaps fully down, as for landing"
+msgstr "Volets à fond en positif, comme pour atterrir"
+
+#: rig.gd
+msgid "Flaps fully up, as for flying fast"
+msgstr "Volets à fond en négatif, comme pour voler vite"
+
+#: rig.gd
+msgid "Trim for this speed"
+msgstr "Compenser à cette vitesse"
+
+#: rig.gd
+msgid "Wheel up or down"
+msgstr "Rentrer ou sortir le train"
+
+#: rig.gd
+msgid "Flaps up"
+msgstr "Volets vers le négatif"
+
+#: rig.gd
+msgid "Flaps down"
+msgstr "Volets vers le positif"
+
+#: rig.gd
+msgid "Closer to the instruments"
+msgstr "Plus près des instruments"
+
+#: rig.gd
+msgid "Variometer sound"
+msgstr "Son du variomètre"
+
+#: rig.gd
+msgid "Outside view"
+msgstr "Vue extérieure"
+
+#: rig.gd
+msgid "Pause"
+msgstr "Pause"
+
+#: rig.gd
+msgid "Menu"
+msgstr "Menu"
+
+#: rig.gd
+msgid "Not plugged in: %s"
+msgstr "Débranché : %s"
+
+#: rig.gd
+msgid "%s, axis %d"
+msgstr "%s, axe %d"
+
+#: rig.gd
+msgid "%s, button %d"
+msgstr "%s, bouton %d"
+
+#: rig_guide.gd
+msgid "Leave everything at rest: stick and pedals in the middle, airbrakes closed"
+msgstr "Laissez tout au repos : manche et palonnier au milieu, aérofreins rentrés"
+
+#: rig_guide.gd
+msgid "Stick and pedals in the middle"
+msgstr "Manche et palonnier au milieu"
 
 #: settings_page.gd
 msgid "As the computer"

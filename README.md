@@ -108,7 +108,14 @@ To land, fly the final approach at about 95 km/h with the airbrakes half open, r
 | Pause | Space |
 | Menu | Escape |
 
-A joystick takes over as soon as it moves. Its third axis works the pedals.
+**Stick, pedals and levers.** Plug them in, open Controls in the menu and choose "Set up stick, pedals and airbrakes". The screen asks for one movement after another, and goes on by itself once you hold each still, so you can stay in the cockpit. They may be on several devices and wired either way round. A trim lever, a flap lever and buttons can be added one by one. The same page shows what each control does now, and can reverse it. The setup is kept for next time.
+
+- With real pedals, turns are no longer coordinated for you.
+- An airbrake lever counts as closed until it first moves, because it says nothing before.
+- If a control is unplugged in flight, the keyboard replaces it and a message says so.
+- Two boards of the same model can only be told apart when both are plugged in, by their order. If they ever swap, set them up again.
+
+Until you set anything up, a single joystick takes over as soon as it moves, and its third axis works the pedals.
 
 **Arrow keys** say where the wings and the nose should go, not where the stick should be. Hold one and the glider keeps banking or pitching; let go and it stays there. It also holds its attitude from the start, before you touch anything. A second of the right arrow gives about 22 degrees of bank, a tap a few. Below 2 degrees the wings level themselves. Simulated hands move the stick, with the same controls as anybody. They lower the nose as a turn gets steeper and stay clear of the stall, but holding the down arrow still stalls it. Close to the stall they also bank more slowly: gain speed first to turn steeply. The mouse and the joystick move the stick itself, without any help.
 
@@ -124,6 +131,7 @@ To measure performance, run `godot --path game -- --benchmark`. The options are 
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
+| `game/tests` | Tests the controls with a simulated cockpit: `godot --headless --path game -s tests/controls.gd` |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 
 ## Documents
