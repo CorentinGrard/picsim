@@ -11,7 +11,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | ID | Requirement |
 | --- | --- |
 | G1 | It is a glider simulator, comparable in purpose to Condor. |
-| G2 | It is open source. |
+| G2 | It is open source, under the GNU General Public License, version 3 or later. |
 | G3 | It aims to be better than Condor in some areas. |
 | G4 | It is as realistic as possible. |
 | G5 | It is mainly for teaching. |

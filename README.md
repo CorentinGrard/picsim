@@ -131,4 +131,12 @@ To measure performance, run `godot --path game -- --benchmark`. The options are 
 - [Requirements](docs/requirements.md): what the simulator must do
 - [Open questions](docs/open-questions.md): what is still to be decided
 
+## Licence
+
+Copyright 2026, the authors of Soaring Sim.
+
+Soaring Sim is free software: you can redistribute it and modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, version 3 or, at your option, any later version. It comes without any warranty.
+
+The data that the terrain tools download is not covered by it and keeps its own licences, [listed here](tools/terrain/README.md). Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
+
 This project is not affiliated with Condor.

@@ -21,4 +21,4 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 - This project stands alone. Don't link it to other projects on this computer unless asked.
 - Record each decision in `docs/open-questions.md` with its date and reason, and update the requirements it affects.
 - Keep requirements about what the simulator does, not how it is built.
-- Only use data that may be redistributed, and credit its source.
+- The licence is GPL 3 or later. Only use code, models and data that may be redistributed with it, and credit their source.

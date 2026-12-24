@@ -68,7 +68,15 @@ Sources: [Godot VR setup](https://docs.godotengine.org/en/4.8/tutorials/xr/setti
 
 ## 5. Which licence?
 
-Until a licence is added, the project is not open source, even if the code is public. The main choice is whether modified versions must stay open too. The licence of the code does not cover the data: IGN's is under Etalab 2.0, and `landmarks.csv`, from OpenStreetMap, must stay under the ODbL (question 18).
+**Decided, 2026-12-24:** GNU General Public License, version 3 or later. The project owner chose the GPL and left the version open. Anyone who distributes a modified version must share its source under the same licence.
+
+Why version 3 rather than 2:
+
+- Some gliders were measured on drawings under CC BY-SA 4.0, whose terms can be combined with version 3 of the GPL only.
+- It still allows code and models under "GPL 2 or later", such as those of FlightGear.
+- The libraries used (MIT, Apache 2.0, MPL 2.0) and Godot (MIT) allow it.
+
+The licence of the code does not cover the data: IGN's is under Etalab 2.0, and `landmarks.csv`, from OpenStreetMap, must stay under the ODbL (question 18).
 
 ## 6. Which glider first?
 
@@ -375,7 +383,7 @@ The French has not been read by anybody but its author, which is a program. A gl
 
 - **"Exactly" is not reached** for the estimated ones. Each has the right character: position of the wing and tail, canopy, proportions. But parts may be wrong by some centimetres, and sister types share a hull. The glider page says which kind each one is.
 - **To improve one,** measure a drawing and change its line in the table. No code changes.
-- **Ready-made models** exist, for example in FlightGear, under the GPL. Using them would decide the licence (question 5), and they cover few of these types.
+- **Ready-made models** exist, for example in FlightGear, under the GPL. The licence (question 5) now allows them, if theirs is "2 or later" or 3. They cover few of these types.
 - **Colours** are typical ones. The letters on the fin are invented.
 - **Wings bend** by an amount estimated from photographs. It is only drawn: the flight model has stiff wings.
 

@@ -204,6 +204,10 @@ msgid "Gliders: performance as published by their makers, from Wikipedia. How ea
 msgstr "Planeurs : performances publiées par les constructeurs, d'après Wikipédia. Les chiffres de chacun sont dans data/gliders.csv."
 
 #: main.gd
+msgid "Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty."
+msgstr "Soaring Sim est un logiciel libre, sous licence publique générale GNU (GPL), version 3 ou ultérieure. Il est fourni sans aucune garantie."
+
+#: main.gd
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d'aéronomie."
 
