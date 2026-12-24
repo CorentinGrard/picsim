@@ -31,7 +31,7 @@ func build(new_settings: Settings) -> void:
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = 360
 	add_child(left)
-	_search.placeholder_text = "Search %d gliders" % _all.size()
+	_search.placeholder_text = Words.say("Search %d gliders", _all.size())
 	_search.clear_button_enabled = true
 	_search.text_changed.connect(func(_t: String) -> void: _fill())
 	left.add_child(_search)
@@ -78,6 +78,13 @@ func build(new_settings: Settings) -> void:
 		_glider = _all[0]
 	_fill()
 	_choose(_glider)
+
+
+## The language has changed.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _people:
+		_search.placeholder_text = Words.say("Search %d gliders", _all.size())
+		_describe()
 
 
 func summary() -> String:
@@ -151,7 +158,7 @@ func _choose(glider: Dictionary) -> void:
 	_preview.choose(glider.id, _people.value, 0.0)
 	_model.build(_preview, false)
 	var size := maxf(glider.span * 0.5, glider.length)
-	_camera.position = Vector3(0, 0.36, 1.0).normalized() * size * 2.9
+	_camera.position = Vector3(0, 0.36, 1.0).normalized() * size * 2.1
 	_camera.look_at_from_position(_camera.position, Vector3(0, 0, 0))
 	_describe()
 	changed.emit()
@@ -168,14 +175,15 @@ func _describe() -> void:
 		return
 	var made: String = {wood = "Wood and fabric", metal = "Metal", glass = "Glass fibre", late = "Glass and carbon fibre"}[g.build]
 	var lines := [
-		"%s, %s" % [made, "one seat" if g.seats == 1 else "two seats"],
-		"Span %.1f m, wing area %.1f m²" % [g.span, g.area],
-		"Best glide %.0f at %d km/h" % [p.glide, p.glide_speed],
-		"Lowest sink %.2f m/s at %d km/h" % [p.sink, p.sink_speed],
-		"Slowest %d km/h, never above %d km/h" % [p.slowest, p.never_exceed],
-		"Mass %d kg, at most %d kg%s" % [p.mass, g.most, "  TOO HEAVY" if p.mass > g.most + 0.5 else ""],
-		"%.1f kg on each m² of wing" % p.loading,
-		", ".join((["Flaps"] if g.flaps else ["No flaps"]) + (["wheel folds away"] if g.folds else ["fixed wheel"])),
+		"%s, %s" % [Words.say(made), Words.say("one seat" if g.seats == 1 else "two seats")],
+		Words.say("Span %.1f m, wing area %.1f m²", [g.span, g.area]),
+		Words.say("Best glide %.0f at %d km/h", [p.glide, p.glide_speed]),
+		Words.say("Lowest sink %.2f m/s at %d km/h", [p.sink, p.sink_speed]),
+		Words.say("Slowest %d km/h, never above %d km/h", [p.slowest, p.never_exceed]),
+		Words.say("Mass %d kg, at most %d kg", [p.mass, g.most]) + ("  " + Words.say("TOO HEAVY") if p.mass > g.most + 0.5 else ""),
+		Words.say("%.1f kg on each m² of wing", p.loading),
+		", ".join([Words.say("Flaps" if g.flaps else "No flaps"), Words.say("wheel folds away" if g.folds else "fixed wheel")]),
 	]
+	lines.append(Words.say("Shape measured on a drawing" if _preview.look().measured else "Shape estimated from photographs"))
 	_facts.text = "\n".join(lines)
 	_chart.show_polar(p)

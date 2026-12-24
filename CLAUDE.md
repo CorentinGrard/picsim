@@ -4,7 +4,7 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 
 ## Current state
 
-- Prototype: 108 gliders soar in simulated air, under simulated cumulus and in mountain waves, over the terrain around LFNL, and land. Godot 4.8 for display, Rust for the simulation, Python for terrain preparation. `README.md` explains how to build and run it.
+- Prototype: 108 gliders soar in simulated air, under simulated cumulus and in mountain waves with rotors, over the terrain around LFNL, and land. Godot 4.8 for display, Rust for the simulation, Python for terrain preparation. `README.md` explains how to build and run it.
 - **The stack is on trial.** It is final only if the prototype passes the test in `docs/open-questions.md`, question 4. Discuss any other engine, language or large dependency with the project owner first.
 - Only the requirements listed as "Confirmed" come from the project owner. The others are proposals: don't present them as decisions.
 
@@ -14,7 +14,8 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 - Positions are earth-centred and in double precision. Nothing may assume a single area.
 - Glider data gives its source, or says "estimated". Behaviour such as adverse yaw must come from the physics, never from a special case.
 - Lift and clouds are never placed by hand: they come from the simulated air in `crates/soaring-core/src/atmosphere`. After changing its physics, raise `SAVED_VERSION` in `live.rs`, or old saved air will be used.
-- Published figures of gliders are in `crates/soaring-core/data/gliders.csv`. After changing them or the drag of the wing, replace `fitted.csv` with what the `fit` example prints.
+- Published figures of gliders are in `crates/soaring-core/data/gliders.csv`, and their shapes in `shapes.csv`, for both the flight model and the drawing. After changing them or the drag of the wing, replace `fitted.csv` with what the `fit` example prints.
+- Words shown to the player go through `Words.say`, with their translation in `game/languages`. After changing any, run `python3 tools/words.py`: it must find nothing.
 - OpenStreetMap data stays in `landmarks.csv`, apart from the rest, because of its licence.
 - After changing the flight model, glider data or air, run `cargo test --release -p soaring-core`: it compares the glider with its published polar, and the air with theory and measurements.
 - This project stands alone. Don't link it to other projects on this computer unless asked.

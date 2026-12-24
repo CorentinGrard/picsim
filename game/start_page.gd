@@ -27,7 +27,7 @@ func build(new_settings: Settings, new_runways: Array) -> void:
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_list)
 	for r in runways:
-		_list.add_item("%s    %d m of %s, %d m wide" % [r.name, length_of(r), r.surface, r.width])
+		_list.add_item(_line(r))
 	var last := 0
 	for i in runways.size():
 		if runways[i].name == settings.value("runway"):
@@ -47,8 +47,20 @@ func build(new_settings: Settings, new_runways: Array) -> void:
 	row.add_child(_begin)
 
 
+## The language has changed.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		for i in _list.item_count:
+			_list.set_item_text(i, _line(runways[i]))
+		changed.emit()
+
+
+static func _line(r: Dictionary) -> String:
+	return "%s    %s" % [r.name, Words.say("%d m of %s, %d m wide", [length_of(r), Words.say(r.surface), r.width])]
+
+
 func summary() -> String:
-	return "%s, %s" % [runway().get("name", ""), BEGINNINGS[begin()].title.to_lower()]
+	return "%s, %s" % [runway().get("name", ""), Words.say(BEGINNINGS[begin()].title).to_lower()]
 
 
 func runway() -> Dictionary:

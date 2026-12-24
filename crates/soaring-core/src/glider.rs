@@ -4,6 +4,7 @@
 //! from the datum, the wing's leading edge at the root.
 
 use crate::gear::{Skid, Wheel};
+use crate::looks::Look;
 
 /// A point along the half wing, from the root outwards.
 #[derive(Clone, Debug)]
@@ -94,6 +95,7 @@ pub struct Glider {
     pub build: Build,
     pub shape: Shape,
     pub hull: Hull,
+    pub look: Look,
     /// Mass in flight, kg.
     pub mass: f64,
     /// Without anybody, and at most, kg.
@@ -106,8 +108,8 @@ pub struct Glider {
     pub inertia: [f64; 3],
     pub wing: Vec<Station>,
     pub section: Section,
-    /// Degrees, from the root to the tip.
-    pub dihedral: f64,
+    /// Dihedral: from this distance out on, this many degrees.
+    pub rise: Vec<[f64; 2]>,
     pub aileron_span: (f64, f64),
     pub aileron_effect: f64,
     /// Upward and downward travel, degrees.
@@ -159,6 +161,7 @@ pub fn twin_iii() -> Glider {
         build: Build::Late,
         shape: Shape::T,
         hull: Hull { nose: -2.42, tail: 5.60, middle: 0.03, wide: 0.36, high: 0.51 }, // Drawing in [J].
+        look: Look::of("twin3", None).expect("its shape"),
         mass: 579.0,                       // [J], mass of the published polar.
         empty: 421.0,                      // [J]
         most: 600.0,                       // [E]
@@ -188,7 +191,7 @@ pub fn twin_iii() -> Glider {
             drag_above: 0.16,
             moment: -0.09,
         },
-        dihedral: 3.5,                // Drawing in [J].
+        rise: vec![[0.0, 3.5]],       // Drawing in [J].
         aileron_span: (4.6, 8.7),     // Drawing in [J].
         aileron_effect: 0.48,         // From the hinge radius [F] and chord, thin aerofoil theory, less 15%.
         aileron_travel: (20.1, 13.4), // [F], converted from distance and radius.
@@ -272,5 +275,22 @@ pub fn twin_iii() -> Glider {
         stall: 70.0,         // [J]
         never_exceed: 260.0, // [E]
         manoeuvring: 175.0,  // [E]
+    }
+}
+
+impl Glider {
+    /// Height of the wing above its root at this distance out, metres.
+    pub fn height_at(&self, out: f64) -> f64 {
+        let ends = self.rise.iter().skip(1).map(|r| r[0]).chain([f64::INFINITY]);
+        self.rise
+            .iter()
+            .zip(ends)
+            .map(|(r, end)| (out.min(end) - r[0]).max(0.0) * r[1].to_radians().tan())
+            .sum()
+    }
+
+    /// Its dihedral there, degrees.
+    pub fn rise_at(&self, out: f64) -> f64 {
+        self.rise.iter().rev().find(|r| r[0] <= out).map_or(0.0, |r| r[1])
     }
 }

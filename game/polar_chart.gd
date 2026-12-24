@@ -32,7 +32,7 @@ func _draw() -> void:
 		var x: float = at.call(Vector2(speed, 0)).x
 		draw_line(Vector2(x, room.position.y), Vector2(x, room.end.y), FAINT)
 		draw_string(font, Vector2(x - 20, 15), str(speed), HORIZONTAL_ALIGNMENT_CENTER, 40, 13, INK)
-	draw_string(font, Vector2(room.position.x + 4, room.end.y - 6), "sink in m/s, speed in km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.5))
+	draw_string(font, Vector2(room.position.x + 4, room.end.y - 6), Words.say("sink in m/s, speed in km/h"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.5))
 	var steepest := minf(fastest / _best.x, deepest / _best.y)
 	draw_line(at.call(Vector2.ZERO), at.call(_best * steepest), Color(0.55, 0.75, 1.0, 0.55), 1.5, true)
 	var line: PackedVector2Array = []

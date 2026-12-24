@@ -69,6 +69,7 @@ var runways: Array = []
 ## The one the flight starts from.
 var runway := {}
 var _windsocks: Array[Windsock] = []
+var _credits: Array[String] = []
 ## Height of the view in the cockpit, degrees, and how far the pilot leans towards the board, from 0 to 1.
 var _fov := COCKPIT_FOV
 var _lean := 0.0
@@ -80,7 +81,7 @@ func _ready() -> void:
 	var description := folder.path_join("tileset.json")
 	var info = JSON.parse_string(FileAccess.get_file_as_string(description)) if FileAccess.file_exists(description) else null
 	if info == null:
-		$Info.text = "No terrain in %s\nSee the README to download and build it." % folder
+		$Info.text = Words.say("No terrain in %s\nSee the README to download and build it.", folder)
 		set_process(false)
 		return
 	start = info.start
@@ -94,12 +95,11 @@ func _ready() -> void:
 	runways.append_array(flight.more_runways())
 	for place in flight.windsocks():
 		_add_windsock(place[0], place[1])
-	var letters := {}
-	for key in [KEY_A, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_M, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_V, KEY_W, KEY_X]:
-		letters[OS.get_keycode_string(key)] = _letter(key)
-	$Help.text = HELP.format(letters)
-	menu.controls_text = CONTROLS.format(letters)
-	menu.credits_text = "\n\n".join(["credits", "scenery_credits", "landmark_credits", "land_credits"].filter(func(key: String) -> bool: return info.has(key)).map(func(key: String) -> String: return info[key])) + "\n\n" + CREDITS
+	for key: String in ["credits", "scenery_credits", "landmark_credits", "land_credits"]:
+		if info.has(key):
+			_credits.append(info[key])
+	_credits.append_array(CREDITS)
+	Words.speak(settings.value("language"))
 	add_child(menu)
 	menu.build(settings, flight, flight.ground_height(start.lat, start.lon), runways)
 	menu.fly.connect(_fly)
@@ -107,7 +107,7 @@ func _ready() -> void:
 	menu.restarted.connect(_same_again)
 	menu.left.connect(_leave)
 	settings.changed.connect(_apply)
-	for key in ["fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "trees", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
+	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "trees", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
 		_apply(key)
 
 	camera.global_position = Vector3(0, 1000, 0)
@@ -154,13 +154,18 @@ func _ready() -> void:
 			_open_menu("main")
 
 
-const CREDITS := "Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.\n\nMagnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
+const CREDITS: Array[String] = [
+	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
+	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs.",
+	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
+]
 
 
 ## Follows a setting that has just changed.
 func _apply(key: String) -> void:
 	var value: Variant = settings.value(key)
 	match key:
+		"language": _speak(value)
 		"fullscreen": get_window().mode = Window.MODE_FULLSCREEN if value else Window.MODE_WINDOWED
 		"vsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value else DisplayServer.VSYNC_DISABLED)
 		"interface": get_window().content_scale_factor = value
@@ -174,6 +179,15 @@ func _apply(key: String) -> void:
 		"automatic_flaps": flight.automatic_flaps = value
 		"mouse": pilot.mouse = value
 		"help", "numbers": _show(view)
+
+
+func _speak(language: String) -> void:
+	Words.speak(language)
+	var letters := {}
+	for key in [KEY_A, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_M, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_V, KEY_W, KEY_X]:
+		letters[OS.get_keycode_string(key)] = _letter(key)
+	$Help.text = Words.say(HELP).format(letters)
+	menu.reword(Words.say(CONTROLS).format(letters), "\n\n".join(_credits.map(func(line: String) -> String: return Words.say(line))))
 
 
 func _open_menu(page: String) -> void:
@@ -357,7 +371,7 @@ func _process(delta: float) -> void:
 		placed = true
 	if waiting and placed:
 		var done := flight.air_progress()
-		$Message.text = "Preparing the air: %d%%" % (done * 100)
+		$Message.text = Words.say("Preparing the air: %d%%", done * 100)
 		if done >= 1.0:
 			waiting = false
 			_restart()
@@ -429,7 +443,7 @@ func _tell_landing() -> void:
 		return
 	var lines := []
 	if landing.broken != "":
-		lines.append("Crash: the %s broke against %s" % [landing.broken, landing.against])
+		lines.append(Words.say("Crash: the %s broke against %s", [Words.say(landing.broken), Words.say(landing.against, [], "against")]))
 		if not landing.has("stopped"):
 			$Message.text = lines[0]
 			return
@@ -437,13 +451,13 @@ func _tell_landing() -> void:
 		$Message.text = ""
 		return
 	elif landing.sink > landing.firm:
-		lines.append("Hard landing: the glider needs an inspection")
+		lines.append(Words.say("Hard landing: the glider needs an inspection"))
 	else:
-		lines.append("Smooth landing" if landing.sink < 0.8 else "Landed")
-	lines.append("Touched at %d km/h, sinking at %.1f m/s, %.1f g at most" % [landing.airspeed, maxf(landing.sink, 0.0), landing.hardest])
+		lines.append(Words.say("Smooth landing" if landing.sink < 0.8 else "Landed"))
+	lines.append(Words.say("Touched at %d km/h, sinking at %.1f m/s, %.1f g at most", [landing.airspeed, maxf(landing.sink, 0.0), landing.hardest]))
 	if landing.stopped:
-		lines.append("Rolled %d m, stopped on %s" % [landing.distance, landing.on])
-	lines.append("Press Enter to fly again")
+		lines.append(Words.say("Rolled %d m, stopped on %s", [landing.distance, Words.say(landing.on, [], "against")]))
+	lines.append(Words.say("Press Enter to fly again"))
 	$Message.text = "\n".join(lines)
 
 
@@ -453,27 +467,29 @@ func _write_info(readings: Dictionary) -> void:
 	var lines := ["%d fps" % Engine.get_frames_per_second()]
 	if view == View.FREE:
 		lines.append("%.5f, %.5f" % [place[0], place[1]])
-		lines.append("Altitude %d m, %d m above ground" % [place[2], place[2] - ground if not is_nan(ground) else 0.0])
-		lines.append("Speed %d km/h (mouse wheel)" % (camera.speed * 3.6))
+		lines.append(Words.say("Altitude %d m, %d m above ground", [place[2], place[2] - ground if not is_nan(ground) else 0.0]))
+		lines.append(Words.say("Speed %d km/h (mouse wheel)", camera.speed * 3.6))
 	else:
-		lines.append("%d km/h   %+.1f m/s" % [readings.airspeed, readings.vario])
+		lines.append(Words.say("%d km/h   %+.1f m/s", [readings.airspeed, readings.vario]))
 		if is_finite(readings.clearance):
-			lines.append("Altitude %d m, %d m above ground" % [readings.height, maxf(readings.clearance, 0.0)])
+			lines.append(Words.say("Altitude %d m, %d m above ground", [readings.height, maxf(readings.clearance, 0.0)]))
 		else:
-			lines.append("Altitude %d m" % readings.height)
+			lines.append(Words.say("Altitude %d m", readings.height))
 		if readings.wind_speed > 1.0:
-			lines.append("Wind %d km/h from %03d°" % [readings.wind_speed, roundi(readings.wind_from / 10.0) * 10 % 360])
+			lines.append(Words.say("Wind %d km/h from %03d°", [readings.wind_speed, roundi(readings.wind_from / 10.0) * 10 % 360]))
 		if air.visible:
-			lines.append("Air here %+.1f m/s" % readings.lift)
+			lines.append(Words.say("Air here %+.1f m/s", readings.lift))
 		if readings.airspeed > readings.never_exceed:
-			lines.append("ABOVE NEVER-EXCEED SPEED")
+			lines.append(Words.say("ABOVE NEVER-EXCEED SPEED"))
 	if paused and not menu.is_open():
-		lines.append("Paused")
+		lines.append(Words.say("Paused"))
 	$Info.text = "\n".join(lines)
 
 
 static func _letter(key: Key) -> String:
-	return OS.get_keycode_string(DisplayServer.keyboard_get_label_from_physical(key))
+	var label := DisplayServer.keyboard_get_label_from_physical(key)
+	# The sign itself rather than its English name, such as "Comma".
+	return String.chr(label) if label > KEY_SPACE and label < KEY_SPECIAL else OS.get_keycode_string(label)
 
 
 static func option(prefix: String, fallback: String) -> String:

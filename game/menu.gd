@@ -15,15 +15,14 @@ var settings: Settings
 var gliders: GliderPage
 var weather: WeatherPanel
 var starts: StartPage
-## Letters in brackets are replaced by those printed on the player's keyboard.
-var controls_text := ""
-var credits_text := ""
 ## Pages by name, and the way back from each.
 var _pages := {}
 var _trail: Array[String] = []
 var _root := Control.new()
 var _summary := Label.new()
 var _tabs := TabContainer.new()
+var _controls := _text("")
+var _credits := _text("")
 
 
 ## Builds the pages. `flight` answers questions about gliders and weather.
@@ -44,8 +43,8 @@ func build(new_settings: Settings, flight: GliderFlight, station: float, runways
 	weather.station = station
 	starts.build(settings, runways)
 	_pages.settings = _framed("Settings", _scrolled(SettingsPage.new().build(settings)), 900)
-	_pages.controls = _framed("Controls", _text(controls_text), 1000)
-	_pages.credits = _framed("Credits", _text(credits_text), 1000)
+	_pages.controls = _framed("Controls", _controls, 1000)
+	_pages.credits = _framed("Credits", _credits, 1000)
 	_pages.pause = _pause_page()
 	for page: Control in _pages.values():
 		page.visible = false
@@ -55,6 +54,16 @@ func build(new_settings: Settings, flight: GliderFlight, station: float, runways
 		part.changed.connect(_sum_up)
 	_sum_up()
 	visible = false
+
+
+## Gives the long texts, and finds the words again that depend on numbers, when the language changes.
+func reword(controls: String, credits: String) -> void:
+	_controls.text = controls
+	_credits.text = credits
+	for bar: HSlider in _root.find_children("*", "HSlider", true, false):
+		if bar.has_meta("label"):
+			bar.get_meta("label").text = bar.get_meta("shown").call(bar.value)
+	_sum_up()
 
 
 func is_open() -> bool:
@@ -194,7 +203,7 @@ static func _scrolled(inside: Control) -> Control:
 	return scroll
 
 
-static func _text(words: String) -> Control:
+static func _text(words: String) -> Label:
 	var label := Label.new()
 	label.text = words
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -78,8 +78,8 @@ struct Guide {
     usual: Vec<[f32; 2]>,
 }
 
-/// Pull towards the waves above the thermals, 1/s: slower than a stable atmosphere reacts (about 0.012).
-const PULL: f32 = 0.01;
+/// Pull towards the waves above the thermals, 1/s: twice as fast as the wind crosses them, or they would be weaker.
+const PULL: f32 = 0.02;
 /// How far above the inversion, and above the ground, it starts, and over how much it grows, metres.
 const FREE: (f32, f32, f32) = (300.0, 500.0, 400.0);
 
@@ -562,6 +562,7 @@ impl Wind {
             height: place.height,
             width: patches[1].width as f64,
             drift: self.drift.map(|d| d * time),
+            breaking: patches[1].waves.roughness((x, y), place.height),
             part: ((time - patches[0].time) / length).clamp(0.0, 1.0) as f32,
             patches,
         }
@@ -581,6 +582,8 @@ pub struct Nearby<'a> {
     lower: f32,
     width: f64,
     drift: [f64; 2],
+    /// How rough breaking waves make the air here (see `Waves::roughness`).
+    breaking: f32,
     patches: [Arc<Patch>; 2],
     part: f32,
 }
@@ -608,6 +611,7 @@ impl Air for Nearby<'_> {
             wind[1] += (usual[1] as f32 + moves[1]) * above;
             wind[2] += moves[2] * above;
         }
+        let rough = wind[3].max(self.breaking);
         let steady = self.wind.width;
         let small =
             self.wind.gusts.at([cells[0] * steady - self.drift[0], cells[1] * steady - self.drift[1], z]);
@@ -615,7 +619,7 @@ impl Air for Nearby<'_> {
         // Kolmogorov's spectrum, speeds follow the cube root of size.
         let room = (TALLEST * wind[4] / (EDDIES * steady as f32)).clamp(0.0, 1.0).cbrt();
         let [east, north, up] =
-            [(0, 1.0), (1, 1.0), (2, room)].map(|(i, part)| (wind[i] + wind[3] * small[i] * part) as f64);
+            [(0, 1.0), (1, 1.0), (2, room)].map(|(i, part)| (wind[i] + rough * small[i] * part) as f64);
         self.frame.axes * DVec3::new(east, up, -north)
     }
 
@@ -656,7 +660,7 @@ pub struct LiveAir {
 /// in about ten minutes; after four times that, they have forgotten how they started.
 const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 3;
+const SAVED_VERSION: u32 = 4;
 /// Prepared skies kept on disk, about 130 MB each.
 const SAVED_SKIES: usize = 6;
 
@@ -871,5 +875,75 @@ fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place
         state.convection = air.convective_velocity();
         place = state.place;
         last = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Air under the waves of a ridge upwind, over flat grass. Returns the pressure of the waves on the low air
+    /// compared with the friction of the wind, and how much its slowest part is slowed: 1 stops it.
+    fn under_waves(ridge: f64) -> [f64; 2] {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = Geodetic::from_degrees(44.0, 3.8, 0.0);
+        let weather = Weather {
+            day: 75.0,
+            wind_from: 270.0,
+            wind_speed: 11.0,
+            wind_aloft: 25.0,
+            mixed_to: 900.0,
+            inversion: 5.0,
+            temperature: 12.0,
+            dew_point: 0.0,
+            station: 0.0,
+            ..Weather::default()
+        };
+        let waves = Arc::new(Waves::behind_a_ridge(&weather, place, ridge));
+        let region = Region::new(nowhere, place, 96, 100.0);
+        // In the evening, without thermals.
+        let mut air = Atmosphere::within(region, weather, 60.0, 16.5, waves);
+        let (n, nz) = (air.region.n, air.flow.grid.nz);
+        let half = air.flow.grid.centres.partition_point(|z| *z < 450.0);
+        // Along the wind, averaged across it: the lowest wind, and that of the middle of the mixed air.
+        let mut winds = vec![[0.0f64; 2]; n];
+        let mut samples = 0.0;
+        while air.flow.time < 1500.0 {
+            air.step(place);
+            if air.flow.time > 900.0 {
+                samples += n as f64;
+                for c in 0..n * n {
+                    let wind = &mut winds[c % n];
+                    wind[0] += air.flow.now.u[c * nz] as f64;
+                    wind[1] += air.flow.now.u[c * nz + half] as f64;
+                }
+            }
+        }
+        let [low, middle] = [0, 1].map(|which| {
+            let of = || winds.iter().map(|w| w[which] / samples);
+            [of().fold(f64::MAX, f64::min), of().sum::<f64>() / n as f64, of().fold(f64::MIN, f64::max)]
+        });
+        // The logarithm that holds over even ground.
+        let (roughness, z) = (air.flow.ground.roughness[0] as f64, air.flow.grid.centres[0] as f64);
+        let friction = 0.4 * low[1] / (z / roughness).ln();
+        // Bernoulli's law. The pressure hardly changes with height in the mixed air.
+        let pressure = middle[1] * (middle[2] - middle[0]) / 2.0;
+        let (ratio, slowed) = (pressure / friction.powi(2), 1.0 - low[0] / low[1]);
+        println!(
+            "ridge of {ridge} m: pressure {pressure:.0} m²/s², friction velocity {friction:.2} m/s, ratio {ratio:.0}, slowed {slowed:.2}"
+        );
+        [ratio, slowed]
+    }
+
+    /// Vosper, Sheridan and Brown (2006, Q. J. R. Meteorol. Soc. 132) found that the wind turns back under the
+    /// crests when this ratio passes 130 to 160 in their simulations, and 220 in theory, for waves 200,000 times
+    /// longer than the roughness. Theirs is the wind at 10 m, here 30 m, which needs a little more.
+    #[test]
+    fn rotors_form_under_strong_waves_only() {
+        let [[weak, slowed], [strong, turned]] = [1000.0, 1500.0].map(under_waves);
+        assert!(slowed < 1.0 && turned > 1.0);
+        let critical = weak + (1.0 - slowed) / (turned - slowed) * (strong - weak);
+        println!("the wind turns back from a ratio of {critical:.0}");
+        assert!((130.0..300.0).contains(&critical));
     }
 }

@@ -1,41 +1,51 @@
 class_name GliderModel
 extends Node3D
-## Draws any glider from the same dimensions as the simulation, seen from outside and from the front seat.
+## Draws any glider from `data/shapes.csv`, the same shapes that the simulation flies, seen from outside and from
+## the front seat.
 ##
 ## Built around the datum (wing leading edge at the root): x to the right, y up, z to the rear.
-## The simulation gives the span, chords, length and tail; the lines of the hull are those of the Twin III
-## (drawing in R. H. Johnson's test report), or an estimated outline of a single-seater, stretched to fit.
 
-## Distance aft, height of the middle, half width, half height.
-const TWO_SEATS := [
-	[-2.42, -0.16, 0.01, 0.01], [-2.32, -0.155, 0.10, 0.11], [-2.10, -0.12, 0.20, 0.23], [-1.70, -0.05, 0.30, 0.38],
-	[-1.10, 0.01, 0.355, 0.49], [-0.40, 0.03, 0.36, 0.51], [0.30, 0.05, 0.34, 0.45], [1.00, 0.06, 0.25, 0.33],
-	[1.80, 0.07, 0.17, 0.22], [3.00, 0.10, 0.12, 0.16], [4.40, 0.14, 0.09, 0.13], [5.60, 0.16, 0.03, 0.09]]
-const ONE_SEAT := [
-	[-1.95, -0.12, 0.01, 0.01], [-1.87, -0.115, 0.09, 0.09], [-1.68, -0.09, 0.18, 0.185], [-1.35, -0.04, 0.262, 0.30],
-	[-0.85, 0.02, 0.305, 0.395], [-0.25, 0.03, 0.31, 0.41], [0.35, 0.05, 0.28, 0.35], [0.95, 0.07, 0.19, 0.24],
-	[1.70, 0.09, 0.12, 0.155], [2.80, 0.11, 0.09, 0.115], [3.90, 0.14, 0.065, 0.09], [4.80, 0.16, 0.02, 0.07]]
 const AIRBRAKE_HEIGHT := 0.127
-const PAINTS := {
-	wood = [Color(0.79, 0.70, 0.52), 0.45], metal = [Color(0.68, 0.69, 0.71), 0.35],
-	glass = [Color(0.80, 0.80, 0.79), 0.35], late = [Color(0.82, 0.82, 0.82), 0.25],
+const COLOURS := {
+	white = Color(0.87, 0.87, 0.86), cream = Color(0.83, 0.76, 0.58), red = Color(0.60, 0.045, 0.035), blue = Color(0.035, 0.10, 0.36),
+	yellow = Color(0.90, 0.62, 0.02), orange = Color(0.86, 0.27, 0.015), silver = Color(0.70, 0.71, 0.73), grey = Color(0.50, 0.51, 0.51),
+	wood = Color(0.50, 0.29, 0.12),
 }
+## How dull the paint is.
+const ROUGH := {wood = 0.45, metal = 0.38, glass = 0.24, late = 0.18}
 ## Thickness of the wing compared with its chord.
 const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
-const ACCENTS: Array[Color] = [Color(0.72, 0.06, 0.05), Color(0.05, 0.14, 0.45), Color(0.85, 0.30, 0.02), Color(0.03, 0.30, 0.16)]
+## Where ailerons, flaps and elevators start, compared with the chord.
+const HINGE := {wood = 0.76, metal = 0.78, glass = 0.82, late = 0.85}
+const ELEVATOR := {wood = 0.55, metal = 0.6, glass = 0.7, late = 0.74}
+## How far the tips of a 15 m glider rise when it flies level, metres: estimated from photographs.
+const SOFT := {wood = 0.12, metal = 0.12, glass = 0.36, late = 0.30}
+const SHADER := preload("res://glider.gdshader")
 
 var cockpit: Cockpit
 var _eye := Vector3.ZERO
 var _yaw_string: Node3D
-var _airbrakes: Array[MeshInstance3D] = []
 var _body: Node3D
-var _wheels: Array[MeshInstance3D] = []
-var _head: MeshInstance3D
+## The person whose eyes are used, and what surrounds them, for those who look from outside.
+var _pilot: Node3D
+## Where the pieces of a person go.
+var _person: Node3D
+var _wheels: Array[Node3D] = []
+var _doors: Node3D
 var _shape: Dictionary
-var _hull := []
-## Where the glass starts and ends, and the height of its lower edge.
-var _canopy := Vector2.ZERO
-var _sill := 0.0
+var _look: Dictionary
+var _rings: PackedVector4Array
+var _half := 7.5
+var _bends := 0.0
+var _bend := 0.0
+var _bending: Array[ShaderMaterial] = []
+var _brakes: Array[ShaderMaterial] = []
+var _brake_plates: Array[MeshInstance3D] = []
+## Parts that turn on a hinge: material, and how many radians for the full travel.
+var _ailerons: Array[Array] = []
+var _flaps: Array[Array] = []
+var _elevators: Array[Array] = []
+var _rudder: Array = []
 ## How far the main wheel is folded away, from 0 to 1.
 var _folded := 0.0
 
@@ -44,50 +54,34 @@ var _folded := 0.0
 func build(flight: GliderFlight, with_cockpit := true) -> void:
 	if _body:
 		_body.free()
-	_airbrakes.clear()
-	_wheels.clear()
+	for list: Array in [_wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
+		list.clear()
 	cockpit = null
+	_doors = null
 	_shape = flight.shape()
+	_look = flight.look()
+	_rings = _look.rings
 	_body = Node3D.new()
 	_body.position = flight.datum()
 	add_child(_body)
-	_fit_hull()
-
-	var look: Array = PAINTS[_shape.build]
-	var paint := _paint(look[0], look[1])
-	if _shape.build == "metal":
-		paint.metallic = 0.6
-	var accent := _paint(ACCENTS[absi(hash(_shape.id)) % ACCENTS.size()], look[1])
-	var inside := _paint(Color(0.20, 0.205, 0.21), 0.95)
-	inside.cull_mode = BaseMaterial3D.CULL_FRONT
-	# Only its outer face is drawn, so the pilot sees through it perfectly.
-	var glass := _paint(Color(0.10, 0.14, 0.18, 0.55), 0.05)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var hull := _fuselage(false)
-	_add(hull, paint)
-	_add(hull, inside)
-	_add(_fuselage(true), glass)
-	_add_wings(flight, paint, accent)
-	_add_tail(paint, accent)
+	_place_eye()
+	_add_hull()
+	_add_wings(flight)
+	_add_tail()
 	_add_wheels(flight)
-
-	_head = MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.11
-	ball.height = 0.26
-	_head.mesh = ball
-	_head.material_override = _paint(Color(0.86, 0.84, 0.78), 0.9)
-	_head.position = _eye + Vector3(0, -0.02, 0.06)
-	_body.add_child(_head)
+	_add_people()
 	if with_cockpit:
 		cockpit = Cockpit.new()
 		_body.add_child(cockpit)
+		cockpit.position.x = _eye.x
 		cockpit.build(flight, self)
 		_add_yaw_string()
 	# Lit by its own sun, which clouds dim where the glider is.
 	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
 		part.layers = 2
 	_folded = 1.0 if flight.wheel_up else 0.0
+	_bend = 0.7 * _bends
+	_show_controls(flight)
 
 
 ## Transform of the pilot's eye, before looking around, relative to the centre of gravity.
@@ -95,32 +89,65 @@ func eye() -> Vector3:
 	return _body.position + _eye
 
 
-## The same from the datum.
+## The same from the datum, for the cockpit, which has its own middle where two sit side by side.
 func seat() -> Vector3:
-	return _eye
+	return Vector3(0, _eye.y, _eye.z)
+
+
+## How far the board is from the eye, forwards, and how far below it its middle lies, metres.
+func board_from_eye() -> Vector2:
+	if _look.open:
+		# Behind the windshield.
+		var ahead := clampf(_eye.z - _look.glass[0].x - 0.05, 0.38, 0.60)
+		return Vector2(ahead, _eye.y - _ring(_eye.z - ahead).y + 0.09)
+	return Vector2(0.60, 0.335)
 
 
 ## Whether the camera is in the pilot's head.
 func set_inside(is_inside: bool) -> void:
-	_head.visible = not is_inside
+	_pilot.visible = not is_inside
 	if cockpit:
 		cockpit.set_shown(is_inside)
 
 
 ## Middle, half width and half height of the hull at a distance aft of the datum.
 func hull_at(aft: float) -> Vector3:
-	for i in _hull.size() - 1:
-		var a: Array = _hull[i]
-		var b: Array = _hull[i + 1]
-		if aft <= b[0]:
-			var t := clampf(inverse_lerp(a[0], b[0], aft), 0.0, 1.0)
-			return Vector3(lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), lerpf(a[3], b[3], t))
-	return Vector3(_hull[-1][1], _hull[-1][2], _hull[-1][3])
+	var r := _ring(aft)
+	return Vector3((r.y + r.z) / 2.0, r.w, (r.y - r.z) / 2.0)
 
 
-## Ends and height of the lower edge of the canopy.
-func canopy() -> Vector3:
-	return Vector3(_canopy.x, _canopy.y, _sill)
+## The same around the pilot's seat only.
+func room_at(aft: float) -> Vector3:
+	return hull_at(aft) - Vector3(0, absf(_eye.x), 0)
+
+
+## Height of the lower edge of the canopy, or of the opening.
+func sill_at(aft: float) -> float:
+	var glass: PackedVector2Array = _look.glass
+	if _look.open:
+		return _ring(aft).y - 0.11 * smoothstep(glass[0].x, glass[0].x + 0.08, aft) * (1.0 - smoothstep(glass[1].x - 0.08, glass[1].x, aft))
+	for i in glass.size() - 1:
+		if aft <= glass[i + 1].x:
+			return lerpf(glass[i].y, glass[i + 1].y, clampf(inverse_lerp(glass[i].x, glass[i + 1].x, aft), 0.0, 1.0))
+	return glass[-1].y
+
+
+## Lower edge of the canopy.
+func edge() -> PackedVector2Array:
+	return _look.glass
+
+
+## Half the width of the hull at this height.
+func half_width_at(aft: float, height: float) -> float:
+	var here := hull_at(aft)
+	var power := _power(aft)
+	var up := clampf(absf(height - here.x) / maxf(here.z, 0.001), 0.0, 1.0)
+	return here.y * pow(1.0 - pow(up, power), 1.0 / power)
+
+
+## Sections of the hull are round (2) at the nose, then as flat as this hull is.
+func _power(aft: float) -> float:
+	return 2.15 + 4.5 * _look.boxy * smoothstep(0.0, 0.9, aft - _rings[0].x)
 
 
 func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight, delta: float) -> void:
@@ -132,226 +159,876 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight,
 		_yaw_string.rotation.y = -deg_to_rad(clampf(readings.sideslip * 1.5, -80, 80)) * blown
 	var pushed := flight.wheels_pushed()
 	_folded = move_toward(_folded, 1.0 if flight.wheel_up else 0.0, delta / 1.5)
+	var on_wheels := false
 	for i in _wheels.size():
 		var wheel: Dictionary = _wheels[i].get_meta("wheel")
-		_wheels[i].position.y = wheel.middle.y + (pushed[i] if i < pushed.size() else 0.0)
+		var up: float = pushed[i] if i < pushed.size() else 0.0
+		on_wheels = on_wheels or up > 0.001
+		_wheels[i].position.y = wheel.middle.y + up
 		_wheels[i].rotation.y = -deg_to_rad(wheel.steering * flight.rudder)
-	if not _wheels.is_empty() and _shape.folds:
+	if _shape.folds:
 		_wheels[0].position.y += _folded * 0.36
 		_wheels[0].visible = _folded < 0.95
-	var airbrakes: float = flight.airbrakes
-	for brake in _airbrakes:
-		brake.position.y = brake.get_meta("surface") + AIRBRAKE_HEIGHT * (airbrakes - 0.5)
-		brake.visible = airbrakes > 0.01
+		if _doors:
+			_doors.visible = _folded < 0.95
+	# Wings carry the glider, or hang from it when it stands.
+	var carried: float = minf(pow(readings.airspeed / 70.0, 2.0), 1.0) if on_wheels else readings.load
+	_bend = lerpf(_bend, (clampf(carried, -2.0, 5.0) - 0.3) * _bends, 1.0 - exp(-delta * 9.0))
+	_show_controls(flight)
 
 
-## Stretches the outline to the length, width and height of this glider.
-func _fit_hull() -> void:
-	var two: bool = _shape.seats > 1
-	var outline: Array = TWO_SEATS if two else ONE_SEAT
-	var widest := 0.36 if two else 0.31
-	var highest := 0.51 if two else 0.41
-	var lift: float = _shape.middle - 0.03
-	_hull = []
-	for ring in outline:
-		var along: float = ring[0] * _shape.nose / outline[0][0] if ring[0] < 0.0 else ring[0] * _shape.tail / outline[-1][0]
-		# Under a high wing, the tail boom still leaves at the height of the wing.
-		var lifted := lift * (1.0 - smoothstep(0.3, 2.5, along))
-		_hull.append([along, ring[1] + lifted, ring[2] * _shape.wide / widest, ring[3] * _shape.high / highest])
-	_canopy = Vector2(-2.05, 0.28) if two else Vector2(-1.62, 0.02)
-	if _shape.middle < -0.1:
-		_canopy.y = minf(_canopy.y, -0.05)
-	_sill = _shape.middle + (0.09 if two else 0.07)
-	var back := -1.0 if two else -0.66
-	var here := hull_at(back)
-	_eye = Vector3(0, here.x + here.z - (0.15 if two else 0.125), back)
+func _show_controls(flight: GliderFlight) -> void:
+	for material in _bending:
+		material.set_shader_parameter("bend", _bend)
+	var droop := deg_to_rad(flight.flaps)
+	for part in _flaps:
+		part[0].set_shader_parameter("turned", -droop)
+	for part in _ailerons:
+		# The one that rises moves further than the one that goes down.
+		var up: float = flight.aileron * part[1]
+		part[0].set_shader_parameter("turned", deg_to_rad(20.0 if up > 0.0 else 13.0) * up - 0.6 * droop)
+	for part in _elevators:
+		part[0].set_shader_parameter("turned", part[1] * flight.elevator)
+	if not _rudder.is_empty():
+		_rudder[0].set_shader_parameter("turned", -deg_to_rad(28.0) * flight.rudder)
+	for material in _brakes:
+		material.set_shader_parameter("moved", Vector3(0, AIRBRAKE_HEIGHT * flight.airbrakes, 0))
+	for plate in _brake_plates:
+		plate.visible = flight.airbrakes > 0.01
 
 
-func _add_wings(flight: GliderFlight, paint: Material, accent: Material) -> void:
+func _place_eye() -> void:
+	var glass: PackedVector2Array = _look.glass
+	var last := glass[-1].x
+	if _look.open:
+		_eye = Vector3(-_side_by_side(), _ring(last).y + 0.17, last - 0.10)
+	else:
+		var back := last - 0.34
+		var beside := _side_by_side()
+		if _shape.seats > 1 and beside == 0.0:
+			back -= 1.08
+		# Room for the board and the legs.
+		back = maxf(back, glass[0].x + 0.72)
+		_eye = Vector3(-beside, _ring(back).y - (0.15 if _shape.seats > 1 else 0.125), back)
+
+
+## Distance of each seat from the middle where two people sit side by side: in the widest hulls.
+func _side_by_side() -> float:
+	var wide := 0.0
+	for r in _rings:
+		wide = maxf(wide, r.w)
+	return 0.25 if _shape.seats > 1 and wide > 0.45 else 0.0
+
+
+# --- Hull -----------------------------------------------------------------------------------------------
+
+## Distance aft, top, bottom and half width.
+func _ring(aft: float) -> Vector4:
+	var low := 0
+	var high := _rings.size() - 1
+	if aft <= _rings[0].x:
+		return _rings[0]
+	if aft >= _rings[high].x:
+		return _rings[high]
+	while high - low > 1:
+		var middle := (low + high) >> 1
+		if _rings[middle].x <= aft:
+			low = middle
+		else:
+			high = middle
+	return _rings[low].lerp(_rings[high], inverse_lerp(_rings[low].x, _rings[high].x, aft))
+
+
+## Where the hull ends and the rudder starts.
+func _stern() -> float:
+	var fin: PackedVector2Array = _look.fin
+	if fin.size() < 4 or _rudder_on_top():
+		return _rings[-1].x
+	# Half way up the hull, where the hinge may already lean back.
+	var foot := _hinge_foot()
+	var top := fin[2].lerp(fin[1], _look.rudder)
+	var r := _ring(foot.x)
+	return minf(lerpf(foot.x, top.x, inverse_lerp(foot.y, top.y, (r.y + r.z) / 2.0)) + 0.01, _rings[-1].x)
+
+
+## Whether the rudder stands on the hull, which then goes on below it.
+func _rudder_on_top() -> bool:
+	var heel: Vector2 = _look.fin[3]
+	return heel.y > _ring(heel.x).y - 0.10
+
+
+func _hinge_foot() -> Vector2:
+	var fin: PackedVector2Array = _look.fin
+	var aft: float = lerpf(fin[3].x, fin[0].x, _look.rudder)
+	return Vector2(aft, fin[3].y - 0.02 if _rudder_on_top() else minf(fin[3].y, _ring(aft).z + 0.02))
+
+
+func _add_hull() -> void:
+	var glass: PackedVector2Array = _look.glass
+	var from := glass[0].x
+	var to := glass[-1].x
+	# Rings, closer where the edge of the canopy moves fast.
+	var at: Array[float] = []
+	var stern := _stern()
+	for r in _rings:
+		if r.x < stern - 0.01:
+			at.append(r.x)
+	at.append(stern)
+	for i in glass.size() - 1:
+		var steps := clampi(ceili(maxf(glass[i + 1].x - glass[i].x, absf(glass[i + 1].y - glass[i].y)) / 0.03), 4, 24)
+		for k in steps + 1:
+			at.append(lerpf(glass[i].x, glass[i + 1].x, k / float(steps)))
+	var posts: PackedFloat64Array = _look.posts
+	for post in posts:
+		at.append(post - 0.022)
+		at.append(post + 0.022)
+	if _look.open:
+		for k in 9:
+			at.append(from + 0.01 * k)
+			at.append(to - 0.01 * k)
+	at.sort()
+	var rings: Array[float] = [at[0]]
+	for aft in at:
+		if aft - rings[-1] > 0.0015:
+			rings.append(aft)
+
+	var shell := Shell.new()
+	var panes := Shell.new()
+	var long := rings[-1] - rings[0]
+	for i in rings.size():
+		var aft := rings[i]
+		var glazed := aft >= from - 0.0005 and aft <= to + 0.0005
+		_add_ring(shell, aft, sill_at(aft) if glazed else INF, false, (aft - rings[0]) / long)
+		if i > 0:
+			shell.join_last_two()
+	shell.close(Vector3.BACK)
+	if not _look.open:
+		var before := -1.0
+		for aft in rings:
+			if aft < from - 0.0005 or aft > to + 0.0005:
+				continue
+			var framed := false
+			for post in posts:
+				framed = framed or absf((aft + before) / 2.0 - post) < 0.022
+			if before > -99.0 and before >= from - 0.0005:
+				var skin := shell if framed else panes
+				for ring: float in [before, aft]:
+					_add_ring(skin, ring, sill_at(ring), true, (ring - rings[0]) / long)
+				skin.join_last_two()
+			before = aft
+	var paint := _painted(_look.paint[0])
+	paint.set_shader_parameter("seam_at", 0.03)
+	if "n" in _look.trim:
+		paint.set_shader_parameter("nose_to", from - 0.03 if not _look.open else rings[0] + 0.35)
+		paint.set_shader_parameter("nose_top", _ring(from).y)
+	paint.set_shader_parameter("stripe", "s" in _look.trim)
+	var mesh := shell.commit()
+	_add(mesh, paint)
+	var inside := _plain(Color(0.20, 0.205, 0.21) if _shape.build != "wood" else Color(0.30, 0.22, 0.13), 0.95)
+	inside.cull_mode = BaseMaterial3D.CULL_FRONT
+	_add(mesh, inside)
+	# Only its outer face is drawn, so the pilot sees through it perfectly.
+	var clear := _plain(Color(0.10, 0.14, 0.18, 0.42), 0.04)
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if _look.open:
+		_add_windshield(clear)
+	else:
+		_add(panes.commit(), clear)
+	# A wall behind the seats.
+	var wall := Shell.new()
+	_add_ring(wall, to - 0.01, INF, false, 0.0)
+	wall.close(Vector3.FORWARD)
+	_add(wall.commit(true), _plain(Color(0.16, 0.165, 0.17), 0.95))
+
+
+## Points around the hull. `above`: from one edge of the canopy over the top to the other; else, below it.
+func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) -> void:
+	var parts := 20 if above else 44
+	var r := _ring(aft)
+	var ahead := _ring(aft - 0.01)
+	var behind := _ring(aft + 0.01)
+	var step := maxf(behind.x - ahead.x, 0.001)
+	var middle := (r.y + r.z) / 2.0
+	var tall := maxf((r.y - r.z) / 2.0, 0.0005)
+	var wide := maxf(r.w, 0.0005)
+	var rises := ((behind.y + behind.z) - (ahead.y + ahead.z)) / 2.0 / step
+	var grows := ((behind.y - behind.z) - (ahead.y - ahead.z)) / 2.0 / step
+	var widens := (behind.w - ahead.w) / step
+	var power := _power(aft)
+	var edge := PI / 2.0
+	if sill < r.y:
+		var up := clampf((sill - middle) / tall, -1.0, 1.0)
+		edge = asin(pow(absf(up), power / 2.0) * signf(up))
+	skin.start()
+	for k in parts + 1:
+		var part := k / float(parts)
+		var angle := lerpf(edge, PI - edge, part) if above else lerpf(PI - edge, TAU + edge, part)
+		var c := cos(angle)
+		var s := sin(angle)
+		c = signf(c) * pow(absf(c), 2.0 / power)
+		s = signf(s) * pow(absf(s), 2.0 / power)
+		var out := signf(c) * pow(absf(c), power - 1.0) / wide
+		var up := signf(s) * pow(absf(s), power - 1.0) / tall
+		var normal := Vector3(out, up, -(out * c * widens + up * (rises + s * grows)))
+		var height := middle + s * tall
+		# Without a canopy, nowhere near its edge.
+		var below := sill - height if sill < r.y + 0.001 and not above else 1.0
+		skin.add(Vector3(c * wide, height, aft), normal.normalized(), Vector2(along, (height - r.z) / maxf(r.y - r.z, 0.01)), Vector2(below, 0))
+
+
+func _add_windshield(material: Material) -> void:
+	var glass: PackedVector2Array = _look.glass
+	var skin := Shell.new()
+	for row in 7:
+		var up := row / 6.0
+		skin.start()
+		for k in 17:
+			var turn := lerpf(-1.25, 1.25, k / 16.0)
+			var foot := glass[0].x + 0.20 - 0.20 * cos(turn)
+			var r := _ring(foot)
+			var across := sin(turn) * r.w * 0.80
+			var base := (r.y + r.z) / 2.0 + (r.y - r.z) / 2.0 * sqrt(maxf(1.0 - 0.6 * pow(sin(turn), 4.0), 0.0))
+			skin.add(Vector3(across * (1.0 - 0.18 * up), base - 0.01 + 0.24 * up * (0.45 + 0.55 * cos(turn)), foot + 0.20 * up),
+				Vector3(sin(turn), 0.5, -cos(turn)).normalized(), Vector2.ZERO, Vector2.ONE)
+		if row > 0:
+			skin.join_last_two()
+	var pane: StandardMaterial3D = material.duplicate()
+	pane.albedo_color.a = 0.10
+	pane.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_add(skin.commit(), pane)
+
+
+# --- Wings ----------------------------------------------------------------------------------------------
+
+func _add_wings(flight: GliderFlight) -> void:
 	var wing := flight.wing_shape()
+	_half = wing[-1].x
 	var thick: float = THICK[_shape.build]
-	var rise := tan(deg_to_rad(_shape.dihedral))
-	var half: float = wing[-1].x
-	var at := func(span: float) -> Vector4:
-		for i in wing.size() - 1:
-			if span <= wing[i + 1].x:
-				return wing[i].lerp(wing[i + 1], inverse_lerp(wing[i].x, wing[i + 1].x, span))
-		return wing[-1]
-	# Tips in a bright colour, so that others see the glider.
-	var painted := half - 0.05 * half
-	for side: float in [-1.0, 1.0]:
-		var section := func(s: Vector4) -> Array:
-			return [Vector3(side * s.x, s.x * rise, s.z), s.y, thick, s.w]
-		var inner := []
-		for s in wing:
-			if s.x < painted:
-				inner.append(section.call(s))
-		inner.append(section.call(at.call(painted)))
-		_add(_surface(inner, Vector3.UP), paint)
-		_add(_surface([section.call(at.call(painted)), section.call(wing[-1])], Vector3.UP), accent)
-		var from: float = _shape.airbrakes.x
-		var to: float = _shape.airbrakes.y
-		var middle: Vector4 = at.call((from + to) / 2.0)
-		var brake := MeshInstance3D.new()
-		var plate := BoxMesh.new()
-		plate.size = Vector3(to - from, AIRBRAKE_HEIGHT, 0.015)
-		brake.mesh = plate
-		brake.material_override = _paint(Color(0.75, 0.75, 0.75), 0.5)
-		brake.position = Vector3(side * middle.x, 0, middle.z + 0.55 * middle.y)
-		brake.rotation.z = side * deg_to_rad(_shape.dihedral)
-		brake.set_meta("surface", middle.x * rise + 0.44 * thick * middle.y)
-		_body.add_child(brake)
-		_airbrakes.append(brake)
+	var hinge: float = HINGE[_shape.build]
+	var rises: PackedVector2Array = _look.rises
+	var braced: bool = not _look.strut.is_empty()
+	_bends = 0.0 if braced else SOFT[_shape.build] * pow(_half / 7.5, 3.0)
+	var height := func(out: float) -> float:
+		for i in rises.size() - 1:
+			if out <= rises[i + 1].x:
+				return lerpf(rises[i].y, rises[i + 1].y, inverse_lerp(rises[i].x, rises[i + 1].x, out))
+		return rises[-1].y
+	# On top of the hull, or through its sides.
+	var over := 0.5 * thick * wing[0].y > _ring(0.35 * wing[0].y).y - 0.03
+	var root := 0.0 if over else 0.86 * _ring(wing[0].y).w
+	var side := 0.0 if over else _ring(0.25 * wing[0].y).w
+	var tip := _half * (0.955 if _look.round_tips else 0.992)
+
+	# Sections at every place where something starts or ends, and enough others to bend smoothly.
+	var ailerons: Vector2 = _shape.ailerons
+	var brakes: Vector2 = _shape.airbrakes
+	var places: Array[float] = [root, ailerons.x, ailerons.y, brakes.x, brakes.y, tip]
+	for w in wing:
+		places.append(w.x)
+	for r in rises:
+		places.append(r.x)
+	for i in 25:
+		places.append(lerpf(root, tip, i / 24.0))
+	if not over:
+		for i in 6:
+			places.append(side + 0.03 * i)
+	for i in 7:
+		places.append(lerpf(tip, _half, sin(i / 6.0 * PI / 2.0)))
+	places.sort()
+
+	for hand: float in [-1.0, 1.0]:
+		var section := func(out: float) -> Section:
+			var w := wing[-1]
+			for i in wing.size() - 1:
+				if out <= wing[i + 1].x:
+					w = wing[i].lerp(wing[i + 1], inverse_lerp(wing[i].x, wing[i + 1].x, out))
+					break
+			var s := Section.new()
+			s.chord = w.y
+			s.thick = thick * lerpf(1.0, 0.85, out / _half)
+			s.camber = 0.03
+			var edge := w.z
+			if not over:
+				# Rounds off the corner with the hull.
+				var near := pow(1.0 - clampf((out - side) / 0.15, 0.0, 1.0), 2.0)
+				edge -= 0.035 * w.y * near
+				s.chord *= 1.0 + 0.11 * near
+				s.thick *= 1.0 + 0.22 * near
+			if out > tip:
+				# Rounded ends, more or less.
+				var left := sqrt(maxf(1.0 - pow((out - tip) / (_half - tip), 2.0), 0.0))
+				var kept := lerpf(0.10 if _look.round_tips else 0.80, 1.0, left)
+				edge += 0.45 * s.chord * (1.0 - kept)
+				s.chord *= kept
+				s.thick *= lerpf(0.25, 1.0, left)
+			s.at = Vector3(hand * out, height.call(out), edge)
+			s.up = Vector3.UP
+			s.pitch = deg_to_rad(w.w)
+			return s
+		var paint := func(cut: bool) -> ShaderMaterial:
+			var material := _painted(_look.paint[1])
+			if "t" in _look.trim:
+				material.set_shader_parameter("tips_from", 0.945 * _half)
+			material.set_shader_parameter("half_span", _half)
+			material.set_shader_parameter("seam_at", 0.0 if cut else -1.0)
+			_bending.append(material)
+			return material
+		var between := func(from: float, to: float) -> Array[Section]:
+			var found: Array[Section] = [section.call(from)]
+			for out in places:
+				if out > from + 0.002 and out < to - 0.002:
+					found.append(section.call(out))
+			found.append(section.call(to))
+			return found
+		var flapped: bool = not flight.flap_settings().is_empty()
+		var flaps_from := side + 0.12
+		var fixed: ShaderMaterial = paint.call(true)
+		var skin := Shell.new()
+		var parts := [[root, ailerons.x, 1.0], [ailerons.x, ailerons.y, hinge], [ailerons.y, _half, 1.0]]
+		if flapped:
+			parts = [[root, flaps_from, 1.0], [flaps_from, ailerons.x, hinge], [ailerons.x, ailerons.y, hinge], [ailerons.y, _half, 1.0]]
+		for part: Array in parts:
+			_add_foil(skin, between.call(part[0], part[1]), 0.0, part[2])
+		if _look.winglet > 0.0:
+			_add_foil(skin, _winglet(section.call(_half), hand), 0.0, 1.0)
+		_add(skin.commit(), fixed)
+		var moving := [[ailerons.x + 0.004, ailerons.y - 0.004, _ailerons, hand]]
+		if flapped:
+			moving.append([flaps_from + 0.004, ailerons.x - 0.004, _flaps, 1.0])
+		for part: Array in moving:
+			var material: ShaderMaterial = paint.call(true)
+			var sections: Array[Section] = between.call(part[0], part[1])
+			var piece := Shell.new()
+			_add_foil(piece, sections, hinge, 1.0)
+			_add(piece.commit(), material)
+			_hang(material, sections[0].point(hinge, 0.5), sections[-1].point(hinge, 0.5), hand)
+			part[2].append([material, part[3]])
+		_add_airbrake(between.call(brakes.x, brakes.y), paint)
+		if braced:
+			_add_strut(section, hand)
 
 
-func _add_tail(paint: Material, accent: Material) -> void:
-	var flat: Vector4 = _shape.flat
-	var upright: Vector4 = _shape.upright
-	var boom := hull_at(_shape.tail - 0.8)
-	var chord := flat.x / flat.y
-	if _shape.tail_shape == "V":
-		# Two surfaces do the work of three.
-		var length := 0.62 * flat.y
-		var mean := (flat.x + 0.8 * upright.x) / (2.0 * length)
-		for side: float in [-1.0, 1.0]:
-			var out := Vector3(side, 0.95, 0).normalized()
-			var foot := Vector3(0, boom.x, flat.z - 0.3 * mean)
-			_add(_surface([[foot, 1.25 * mean, 0.12, 0.0], [foot + out * length + Vector3(0, 0, 0.35 * mean), 0.7 * mean, 0.10, 0.0]],
-				Vector3(-out.y * side, out.x * side, 0)), paint)
+func _winglet(tip: Section, hand: float) -> Array[Section]:
+	var found: Array[Section] = [tip]
+	var tall: float = _look.winglet
+	for i in range(1, 8):
+		var t := i / 7.0
+		var s := Section.new()
+		# Curves up, then stands almost upright, leaning out and back.
+		var lean := deg_to_rad(80.0) * smoothstep(0.0, 0.5, t)
+		var before := found[-1]
+		var step := tall / 6.4
+		s.at = before.at + Vector3(hand * cos(lean), sin(lean), 0.55) * step
+		s.up = Vector3(-hand * sin(lean), cos(lean), 0)
+		s.chord = tip.chord * lerpf(1.0, 0.38, t)
+		s.thick = 0.11 if i < 7 else 0.03
+		s.pitch = tip.pitch * (1.0 - t)
+		found.append(s)
+	return found
+
+
+func _add_airbrake(sections: Array[Section], paint: Callable) -> void:
+	var steps := sections.size()
+	# A cap level with the skin of the wing, on a plate that hides inside.
+	for piece: Array in [[0.026, 0.0035, -0.004, true], [0.005, 0.0, -0.10, false]]:
+		var skin := Shell.new()
+		var corners := [Vector2(-piece[0], piece[2]), Vector2(-piece[0], piece[1]), Vector2(piece[0], piece[1]), Vector2(piece[0], piece[2])]
+		for face in 3:
+			for i in steps:
+				var s := sections[i]
+				var at := s.point(0.52, 1.0)
+				skin.start()
+				for corner: Vector2 in [corners[face], corners[face + 1]]:
+					var normal: Vector3 = [Vector3.FORWARD, Vector3.UP, Vector3.BACK][face]
+					skin.add(at + Vector3(0, corner.y, corner.x), normal, Vector2.ZERO, Vector2(0.026 - absf(corner.x) if piece[3] else 1.0, 0))
+				if i > 0:
+					skin.join_last_two()
+		var material: ShaderMaterial = paint.call(false) if piece[3] else _painted("grey")
+		material.set_shader_parameter("seam_at", 0.0 if piece[3] else -1.0)
+		material.set_shader_parameter("half_span", _half)
+		if not piece[3]:
+			_bending.append(material)
+		_brakes.append(material)
+		var node := _add(skin.commit(true), material)
+		if not piece[3]:
+			_brake_plates.append(node)
+
+
+func _add_strut(section: Callable, hand: float) -> void:
+	var strut: PackedFloat64Array = _look.strut
+	var end: Section = section.call(strut[2] * _half)
+	var ends: Array[Section] = []
+	for at: Vector3 in [Vector3(hand * _ring(strut[0]).w * 0.92, strut[1], strut[0] - 0.04), end.point(0.25, 0.0) + Vector3(0, 0.01, -0.04)]:
+		var s := Section.new()
+		s.at = at
+		s.up = Vector3.UP
+		s.chord = 0.09
+		s.thick = 0.36
+		ends.append(s)
+	var skin := Shell.new()
+	_add_foil(skin, ends, 0.0, 1.0)
+	_add(skin.commit(), _painted(_look.paint[1]))
+
+
+# --- Tail -----------------------------------------------------------------------------------------------
+
+func _add_tail() -> void:
+	var fin: PackedVector2Array = _look.fin
+	var hinge: float = ELEVATOR[_shape.build]
+	var size: PackedFloat64Array = _look.stabiliser
+	var root := size[0]
+	var tip := size[1]
+	var half := size[2]
+	var sweep := size[3]
+	var slope := deg_to_rad(size[4])
+	var front: Vector2 = _look.stabiliser_at
+	var old: bool = _shape.build in ["wood", "metal"]
+	for hand: float in [-1.0, 1.0]:
+		var sections: Array[Section] = []
+		var outward := Vector3(hand * cos(slope), sin(slope), 0)
+		# On the hull, from its side.
+		var from := 0.0
+		for i in 15:
+			var t := i / 14.0 if i < 8 else lerpf(0.5, 1.0, sin((i - 7) / 7.0 * PI / 2.0))
+			var s := Section.new()
+			var kept := 1.0
+			var round_from := 0.78 if old else 0.93
+			if t > round_from:
+				kept = lerpf(0.30 if old else 0.72, 1.0, sqrt(maxf(1.0 - pow((t - round_from) / (1.0 - round_from), 2.0), 0.0)))
+			var chord := lerpf(root, tip, t)
+			s.chord = chord * kept
+			s.at = Vector3(0, front.y, front.x + sweep * t + 0.5 * chord * (1.0 - kept)) + outward * lerpf(from, half, t)
+			s.up = Vector3(-hand * sin(slope), cos(slope), 0)
+			s.thick = 0.11 * (1.0 if t < 1.0 else 0.5)
+			sections.append(s)
+		var travel := deg_to_rad(22.0)
+		if _look.flying:
+			var whole := _painted(_look.paint[1])
+			var skin := Shell.new()
+			_add_foil(skin, sections, 0.0, 1.0)
+			_add(skin.commit(), whole)
+			var axis := sections[0].point(0.28, 0.5)
+			_hang(whole, axis, axis + outward, hand)
+			_elevators.append([whole, 0.45 * travel])
+		else:
+			var fixed := Shell.new()
+			_add_foil(fixed, sections, 0.0, hinge)
+			_add(fixed.commit(), _painted(_look.paint[1]))
+			var material := _painted(_look.paint[1])
+			var moving := Shell.new()
+			_add_foil(moving, sections, hinge, 1.0)
+			_add(moving.commit(), material)
+			_hang(material, sections[0].point(hinge, 0.5), sections[7].point(hinge, 0.5), hand)
+			_elevators.append([material, travel])
+	if fin.size() < 4:
 		return
-	for side: float in [-1.0, 1.0]:
-		var edge := flat.z - 0.28 * chord
-		var tip := side * flat.y / 2.0
-		_add(_surface([[Vector3(0, flat.w, edge), 1.22 * chord, 0.12, 0.0], [Vector3(tip * 0.84, flat.w, edge + 0.12 * chord), 0.92 * chord, 0.12, 0.0],
-			[Vector3(tip, flat.w, edge + 0.32 * chord), 0.6 * chord, 0.11, 0.0]], Vector3.UP), paint)
-	var foot := boom.x + 0.3 * boom.z
-	var top := flat.w if _shape.tail_shape == "T" else foot + maxf(upright.y, 0.9)
-	var mean := upright.x / (top - foot)
-	var root := Vector3(0, foot, upright.z - 0.42 * mean)
-	var head := Vector3(0, top, upright.z - 0.05 * mean)
-	_add(_surface([[root, 1.32 * mean, 0.12, 0.0], [root.lerp(head, 0.72), lerpf(1.32, 0.78, 0.72) * mean, 0.12, 0.0]], Vector3.RIGHT), paint)
-	_add(_surface([[root.lerp(head, 0.72), lerpf(1.32, 0.78, 0.72) * mean, 0.12, 0.0], [head, 0.78 * mean, 0.12, 0.0]], Vector3.RIGHT), accent)
 
+	var foot := _hinge_foot()
+	var hinge_top := fin[2].lerp(fin[1], _look.rudder)
+	var top := fin[1].y
+	# Front, hinge and rear of the fin at this height.
+	var across := func(up: float) -> Vector3:
+		var t := inverse_lerp(fin[0].y, maxf(top, fin[2].y), up)
+		var lead := lerpf(fin[0].x, fin[1].x, inverse_lerp(fin[0].y, top, up))
+		# Runs smoothly into the hull.
+		lead -= 0.16 * pow(clampf(1.0 - (up - fin[0].y) / 0.16, 0.0, 1.0), 2.0) if up >= fin[0].y else 0.16
+		var line := lerpf(foot.x, hinge_top.x, inverse_lerp(foot.y, hinge_top.y, up))
+		var rear := lerpf(fin[3].x, fin[2].x, inverse_lerp(fin[3].y, fin[2].y, up))
+		var bend := 0.80 if old else 0.93
+		if t > bend and _shape.tail_shape != "T":
+			var kept := lerpf(0.45 if old else 0.8, 1.0, sqrt(maxf(1.0 - pow((t - bend) / (1.0 - bend), 2.0), 0.0)))
+			lead = lerpf(line, lead, kept)
+			rear = lerpf(line, rear, kept)
+		var low := inverse_lerp(foot.y, foot.y + 0.30, up)
+		if old and low < 1.0:
+			rear = lerpf(line, rear, lerpf(0.45, 1.0, sqrt(maxf(1.0 - pow(1.0 - low, 2.0), 0.0))))
+		return Vector3(lead, line, rear)
+	var upright := func(from: float, to: float, moving: bool) -> Mesh:
+		var skin := Shell.new()
+		var sections: Array[Section] = []
+		var cuts: Array[float] = []
+		for i in 19:
+			var t := i / 18.0
+			var up := lerpf(from, to, t * 0.8 if i < 10 else lerpf(0.4, 1.0, sin((i - 9) / 9.0 * PI / 2.0)))
+			var lines: Vector3 = across.call(up)
+			var s := Section.new()
+			s.at = Vector3(0, up, lines.x)
+			s.up = Vector3.RIGHT
+			s.chord = maxf(lines.z - lines.x, 0.02)
+			s.thick = 0.115
+			sections.append(s)
+			cuts.append(clampf((lines.y - lines.x) / s.chord, 0.05, 0.95))
+		if moving:
+			_add_foil(skin, sections, 0.0, 1.0, cuts, [])
+		else:
+			_add_foil(skin, sections, 0.0, 1.0, [], cuts)
+		return skin.commit()
+	var highest := maxf(top, fin[2].y)
+	_add(upright.call(fin[0].y - 0.10, highest, false), _painted(_look.paint[0]))
+	var rudder := _painted(_look.paint[2] if "r" in _look.trim else _look.paint[0])
+	_add(upright.call(foot.y, highest, true), rudder)
+	_hang(rudder, Vector3(0, foot.y, foot.x), Vector3(0, hinge_top.y, hinge_top.x), 1.0)
+	_rudder = [rudder]
+	_add_letters(across, fin[0].y, top)
+
+
+## Letters of the glider on its fin, as in competitions. Invented.
+func _add_letters(across: Callable, foot: float, top: float) -> void:
+	var number := absi(hash(_shape.id))
+	var letters := String.chr(65 + number % 26) + String.chr(65 + (number / 26) % 26)
+	var up := lerpf(foot, top, 0.52)
+	var lines: Vector3 = across.call(up)
+	var tall := minf(0.30, 0.62 * (lines.y - lines.x))
+	for hand: float in [-1.0, 1.0]:
+		var label := Label3D.new()
+		label.text = letters
+		label.font_size = 96
+		label.outline_size = 0
+		label.pixel_size = tall / 96.0
+		label.modulate = COLOURS[_look.paint[2]] if _look.paint[0] != _look.paint[2] else COLOURS.white
+		label.shaded = true
+		label.double_sided = false
+		label.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
+		label.position = Vector3(hand * (0.058 * (lines.z - lines.x) + 0.006), up, lerpf(lines.x, lines.y, 0.56))
+		label.rotation.y = hand * PI / 2.0
+		_body.add_child(label)
+
+
+# --- Wheels and people ------------------------------------------------------------------------------------
 
 func _add_wheels(flight: GliderFlight) -> void:
 	for wheel in flight.wheels():
-		var tyre := MeshInstance3D.new()
-		var shape := CylinderMesh.new()
-		shape.top_radius = wheel.radius
-		shape.bottom_radius = wheel.radius
-		shape.height = wheel.radius * 0.65
-		tyre.mesh = shape
-		tyre.material_override = _paint(Color(0.05, 0.05, 0.05), 0.9)
-		tyre.position = wheel.middle
-		tyre.rotation.z = PI / 2
-		tyre.set_meta("wheel", wheel)
-		_body.add_child(tyre)
-		_wheels.append(tyre)
+		var holder := Node3D.new()
+		holder.position = wheel.middle
+		holder.set_meta("wheel", wheel)
+		var tyre := TorusMesh.new()
+		tyre.outer_radius = wheel.radius
+		tyre.inner_radius = wheel.radius * 0.50
+		tyre.rings = 32
+		var hub := CylinderMesh.new()
+		hub.top_radius = wheel.radius * 0.62
+		hub.bottom_radius = hub.top_radius
+		hub.height = wheel.radius * 0.30
+		for part: Array in [[tyre, _plain(Color(0.03, 0.03, 0.03), 0.9)], [hub, _plain(Color(0.55, 0.56, 0.57), 0.45)]]:
+			var node := MeshInstance3D.new()
+			node.mesh = part[0]
+			node.material_override = part[1]
+			node.rotation.z = PI / 2
+			holder.add_child(node)
+		_body.add_child(holder)
+		_wheels.append(holder)
+	var main: Dictionary = _wheels[0].get_meta("wheel")
+	var belly := _ring(main.middle.z).z
+	if _shape.folds:
+		# Doors hang on both sides of the wheel.
+		_doors = Node3D.new()
+		_body.add_child(_doors)
+		for hand: float in [-1.0, 1.0]:
+			var plate := BoxMesh.new()
+			plate.size = Vector3(0.006, 0.13, 0.56)
+			var door := MeshInstance3D.new()
+			door.mesh = plate
+			door.material_override = _plain(COLOURS[_look.paint[0]], 0.3)
+			door.position = Vector3(hand * 0.135, belly - 0.045, main.middle.z - 0.03)
+			door.rotation.z = hand * 0.12
+			_doors.add_child(door)
+	if _shape.skid:
+		var skin := Shell.new()
+		var from := _rings[0].x + 0.30
+		var to: float = main.middle.z - main.radius - 0.03
+		for face in 2:
+			for i in 13:
+				var t := i / 12.0
+				var aft := lerpf(from, to, t)
+				var low := _ring(aft).z - 0.055 * sin(minf(t * 3.0, 1.0) * PI / 2.0) - 0.025 * face
+				skin.start()
+				for hand: float in [-1.0, 1.0]:
+					skin.add(Vector3(hand * 0.05, low, aft), Vector3.UP if face == 0 else Vector3.DOWN, Vector2.ZERO, Vector2.ONE)
+				if i > 0:
+					skin.join_last_two()
+		_add(skin.commit(true), _plain(Color(0.36, 0.22, 0.10), 0.7))
 
 
-func _add(mesh: Mesh, material: Material) -> void:
+## One person in each seat, with a hat against the sun, and what one sees around them through the canopy.
+func _add_people() -> void:
+	var beside := _side_by_side()
+	var seats: Array[Vector3] = [_eye]
+	if _shape.seats > 1:
+		seats.append(Vector3(-_eye.x, _eye.y, _eye.z) if beside > 0.0 else _eye + Vector3(0, 0, maxf(_look.glass[-1].x - 0.34 - _eye.z, 0.95)))
+	var shirts: Array[Color] = [Color(0.10, 0.20, 0.42), Color(0.55, 0.55, 0.50), Color(0.42, 0.10, 0.08), Color(0.12, 0.30, 0.20)]
+	for i in seats.size():
+		_person = Node3D.new()
+		_body.add_child(_person)
+		if i == 0:
+			_pilot = _person
+		var at := seats[i]
+		var r := _ring(at.z)
+		var top := r.y - 0.035 if not _look.open else at.y + 0.14
+		var head := Vector3(at.x, top - 0.135, at.z + 0.07)
+		var floor_at := r.z + 0.10
+		var shirt := shirts[(absi(hash(_shape.id)) + i) % shirts.size()]
+		var skin_colour := Color(0.62, 0.42, 0.30)
+		_blob(head, Vector3(0.155, 0.22, 0.20), skin_colour)
+		# Hat with its brim, and dark glasses.
+		_blob(head + Vector3(0, 0.055, 0.005), Vector3(0.185, 0.15, 0.215), Color(0.85, 0.84, 0.78))
+		_blob(head + Vector3(0, 0.035, -0.01), Vector3(0.29, 0.03, 0.32), Color(0.85, 0.84, 0.78))
+		_blob(head + Vector3(0, 0.0, -0.085), Vector3(0.13, 0.035, 0.05), Color(0.02, 0.02, 0.025))
+		var neck := head + Vector3(0, -0.14, 0.03)
+		var hip := Vector3(at.x, floor_at + 0.12, at.z - 0.20)
+		_limb(neck + Vector3(0, -0.10, 0.01), hip, 0.135, shirt)
+		for hand: float in [-1.0, 1.0]:
+			var shoulder := neck + Vector3(hand * 0.17, -0.07, 0.0)
+			var elbow := Vector3(at.x + hand * 0.21, lerpf(shoulder.y, hip.y, 0.75), at.z - 0.12)
+			_limb(shoulder, elbow, 0.048, shirt)
+			_limb(elbow, Vector3(at.x + hand * 0.07, hip.y + 0.12, at.z - 0.40), 0.038, skin_colour)
+			_limb(hip + Vector3(hand * 0.09, 0, 0), Vector3(at.x + hand * 0.13, hip.y + 0.13, at.z - 0.60), 0.075, Color(0.09, 0.11, 0.18))
+		# Seat, and the board with its hood.
+		var back := (neck.y - floor_at) * 0.95
+		_block(Vector3(0.40, back, 0.05), Vector3(at.x, floor_at + 0.55 * back, at.z + 0.19), Color(0.10, 0.10, 0.11), 0.42)
+		if i == 0 or beside == 0.0:
+			var board := Vector3(at.x if beside == 0.0 else 0.0, at.y - 0.27, at.z - 0.64)
+			if _look.open:
+				board = Vector3(0.0, _ring(_look.glass[0].x).y - 0.10, _look.glass[0].x - 0.02)
+			_block(Vector3(0.36 if beside == 0.0 else 0.7, 0.24, 0.10), board, Color(0.045, 0.045, 0.05), -0.25)
+
+
+func _blob(at: Vector3, box: Vector3, colour: Color) -> void:
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 1.0
+	ball.radial_segments = 24
+	ball.rings = 12
+	var node := _add(ball, _plain(colour, 0.85), _person)
+	node.position = at
+	node.scale = box
+
+
+func _block(box: Vector3, at: Vector3, colour: Color, lean: float) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = box
+	var node := _add(mesh, _plain(colour, 0.9), _person)
+	node.position = at
+	node.rotation.x = lean
+
+
+func _limb(from: Vector3, to: Vector3, radius: float, colour: Color) -> void:
+	var limb := CapsuleMesh.new()
+	limb.radius = radius
+	limb.height = from.distance_to(to) + 2.0 * radius
+	limb.radial_segments = 16
+	limb.rings = 4
+	var node := _add(limb, _plain(colour, 0.95), _person)
+	node.position = (from + to) / 2.0
+	node.basis = Basis(Quaternion(Vector3.UP, (to - from).normalized()))
+
+
+# --- Pieces ---------------------------------------------------------------------------------------------
+
+func _add(mesh: Mesh, material: Material, parent: Node3D = _body) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
-	_body.add_child(node)
+	# Shaders move the wings further than their meshes say.
+	node.extra_cull_margin = 3.0
+	parent.add_child(node)
+	return node
 
 
-static func _paint(color: Color, roughness: float) -> StandardMaterial3D:
+static func _plain(colour: Color, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_color = color
+	material.albedo_color = colour
 	material.roughness = roughness
 	return material
 
 
-## Either the painted shell, open where the canopy is, or the canopy.
-func _fuselage(glazing: bool) -> Mesh:
-	var rings := []
-	for i in _hull.size() - 1:
-		for step in 6:
-			rings.append(_ring(i, step / 6.0))
-	rings.append(_hull[-1])
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in rings.size() - 1:
-		var a: Array = rings[i]
-		var b: Array = rings[i + 1]
-		var glazed: bool = a[0] >= _canopy.x and b[0] <= _canopy.y
-		if not glazing:
-			_strip(tool, a, b, false)
-		if glazing == glazed:
-			_strip(tool, a, b, true)
-	tool.generate_normals()
-	return tool.commit()
+func _painted(colour: String) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SHADER
+	material.set_shader_parameter("paint", COLOURS[colour])
+	material.set_shader_parameter("trim", COLOURS[_look.paint[2]])
+	material.set_shader_parameter("rough", ROUGH[_shape.build])
+	material.set_shader_parameter("metal", 0.65 if colour == "silver" else 0.0)
+	material.set_shader_parameter("skin", {wood = 1, metal = 2}.get(_shape.build, 0))
+	return material
 
 
-func _ring(i: int, weight: float) -> Array:
-	var before: Array = _hull[maxi(i - 1, 0)]
-	var after: Array = _hull[mini(i + 2, _hull.size() - 1)]
-	var ring := [lerpf(_hull[i][0], _hull[i + 1][0], weight)]
-	for k in [1, 2, 3]:
-		ring.append(cubic_interpolate(_hull[i][k], _hull[i + 1][k], before[k], after[k], weight))
-	return ring
+## Lets a part turn around the line from `a` to `b`. A positive angle raises the rear edge, or moves it to the right.
+static func _hang(material: ShaderMaterial, a: Vector3, b: Vector3, hand: float) -> void:
+	material.set_shader_parameter("hinge_at", a)
+	material.set_shader_parameter("hinge_along", (b - a).normalized() * -hand)
 
 
-## Joins two rings, either above the canopy sill or below it.
-func _strip(tool: SurfaceTool, a: Array, b: Array, above: bool) -> void:
-	const PARTS := 16
-	for k in PARTS:
-		var points := []
-		for ring in [a, b]:
-			for part in [k, k + 1]:
-				var sill := asin(clampf((_sill - ring[1]) / maxf(ring[3], 0.01), -1, 1))
-				var angle: float = lerpf(sill, PI - sill, part / float(PARTS)) if above else lerpf(PI - sill, TAU + sill, part / float(PARTS))
-				points.append(Vector3(cos(angle) * ring[2], ring[1] + sin(angle) * ring[3], ring[0]))
-		for index in [0, 2, 1, 1, 2, 3]:
-			tool.add_vertex(points[index])
-
-
-## A wing-like surface through sections given as [leading edge, chord, thickness, incidence in degrees].
-func _surface(sections: Array, normal: Vector3) -> Mesh:
-	const POINTS := 14
-	var outlines := []
-	for s in sections:
-		var outline: PackedVector3Array = []
-		var rear := Vector3.BACK * cos(deg_to_rad(s[3])) - normal * sin(deg_to_rad(s[3]))
+## A wing, or the part of it between two places along its chord. `starts` and `ends` give them for each section instead.
+static func _add_foil(skin: Shell, sections: Array[Section], from: float, to: float, starts: Array[float] = [], ends: Array[float] = []) -> void:
+	const POINTS := 15
+	for i in sections.size():
+		var s := sections[i]
+		var a := from if starts.is_empty() else starts[i]
+		var b := to if ends.is_empty() else ends[i]
+		var next := sections[mini(i + 1, sections.size() - 1)]
+		var last := sections[maxi(i - 1, 0)]
+		skin.start()
+		# Along the lower side to the front, then back along the upper side.
 		for k in range(-POINTS, POINTS + 1):
-			var x := pow(absf(k) / POINTS, 1.6)
-			var half: float = 5.0 * s[2] * (0.2969 * sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4)
-			outline.append(s[0] + rear * (x * s[1]) + normal * (half * s[1] * signf(k)))
-		outlines.append(outline)
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var flip: bool = (sections[1][0] - sections[0][0]).cross(Vector3.BACK).dot(normal) > 0.0
-	for i in outlines.size() - 1:
-		for k in 2 * POINTS:
-			var quad := [outlines[i][k], outlines[i + 1][k], outlines[i][k + 1], outlines[i + 1][k + 1]]
-			for index in ([0, 1, 2, 2, 1, 3] if flip else [0, 2, 1, 1, 2, 3]):
-				tool.add_vertex(quad[index])
-	# Closes the outer end.
-	var last: PackedVector3Array = outlines[-1]
-	for k in 2 * POINTS:
-		var end := [last[0], last[k], last[k + 1]]
-		for index in ([0, 1, 2] if flip else [0, 2, 1]):
-			tool.add_vertex(end[index])
-	tool.generate_normals()
-	return tool.commit()
+			# Closer to each other at the front, where it curves most.
+			var t := pow(absf(k) / POINTS, 1.7)
+			var x := lerpf(a, b, t)
+			var above := signf(k)
+			var at := s.at + s.along(x) + s.up * (s.surface(x, above) * s.chord)
+			if a > 0.0:
+				# Rounded, so that it does not open a gap when it turns.
+				var deep := s.surface(a, 1.0) - s.surface(a, 0.0)
+				at.z -= deep * s.chord * sqrt(maxf(1.0 - pow(minf(absf(k) / 3.0, 1.0), 2.0), 0.0))
+				if absi(k) < 3:
+					at = s.at + s.along(a) - Vector3(0, 0, deep * s.chord * cos(k / 3.0 * PI / 2.0)) \
+						+ s.up * ((s.surface(a, 0.0) + deep * sin(k / 3.0 * PI / 2.0)) * s.chord)
+			var tangent := (s.along(x + 0.005) + s.up * (s.surface(minf(x + 0.005, 1.0), above) * s.chord)) - (s.along(maxf(x - 0.005, 0.0)) + s.up * (s.surface(maxf(x - 0.005, 0.0), above) * s.chord))
+			var outwards := (next.at + next.along(x) + next.up * next.surface(x, above) * next.chord) - (last.at + last.along(x) + last.up * last.surface(x, above) * last.chord)
+			var normal := outwards.cross(tangent).normalized()
+			if normal.dot(s.up) * above < 0.0 or (k == 0 and normal.z > 0.0):
+				normal = -normal
+			if k == 0 or (a > 0.0 and absi(k) < 3):
+				normal = (Vector3(0, 0, -1) + s.up * (k / 3.0)).normalized()
+			var cut := 1.0
+			if b < 0.999:
+				cut = (b - x) * s.chord
+			elif a > 0.0:
+				cut = (x - a) * s.chord
+			skin.add(at, normal, Vector2(x, 0), Vector2(cut, 0))
+		if i > 0:
+			skin.join_last_two()
+	skin.close((sections[-1].at - sections[0].at).normalized())
+	skin.close_first((sections[0].at - sections[-1].at).normalized())
+	skin.shut()
+
+
+## Where a wing is cut along its chord, and what it looks like there.
+class Section:
+	## Leading edge.
+	var at := Vector3.ZERO
+	var up := Vector3.UP
+	var chord := 1.0
+	var thick := 0.12
+	var camber := 0.0
+	## Nose up, radians.
+	var pitch := 0.0
+
+	func along(x: float) -> Vector3:
+		return (Vector3(0, 0, cos(pitch)) - up * sin(pitch)) * (x * chord)
+
+	## Height of the upper side (1), lower side (-1) or middle (0) above the chord, compared with it.
+	func surface(x: float, side: float) -> float:
+		var half := 5.0 * thick * (0.2969 * sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1026 * x * x * x * x)
+		return 4.0 * camber * x * (1.0 - x) + side * half
+
+	## A point between the lower side (0) and the upper one (1).
+	func point(x: float, height: float) -> Vector3:
+		return at + along(x) + up * (surface(x, height * 2.0 - 1.0) * chord)
+
+
+## Collects rows of points and joins them.
+class Shell:
+	var points: PackedVector3Array = []
+	var normals: PackedVector3Array = []
+	var places: PackedVector2Array = []
+	var edges: PackedVector2Array = []
+	var indices: PackedInt32Array = []
+	var _rows: PackedInt32Array = []
+	var _first := 0
+
+	func start() -> void:
+		_rows.append(points.size())
+
+	func add(point: Vector3, normal: Vector3, place: Vector2, edge: Vector2) -> void:
+		points.append(point)
+		normals.append(normal)
+		places.append(place)
+		edges.append(edge)
+
+	func join_last_two() -> void:
+		var a := _rows[-2]
+		var b := _rows[-1]
+		for k in b - a - 1:
+			_triangle(a + k, b + k, a + k + 1)
+			_triangle(a + k + 1, b + k, b + k + 1)
+
+	## Faces the side that the normals say.
+	func _triangle(a: int, b: int, c: int) -> void:
+		var face := (points[c] - points[a]).cross(points[b] - points[a])
+		if face.dot(normals[a] + normals[b] + normals[c]) >= 0.0:
+			indices.append_array([a, b, c])
+		else:
+			indices.append_array([a, c, b])
+
+	## Closes the last row with a flat end.
+	func close(normal: Vector3) -> void:
+		_cap(_rows[-1], points.size() - _rows[-1], normal)
+
+	func close_first(normal: Vector3) -> void:
+		_cap(_first_row(), _rows[_first + 1] - _rows[_first], normal)
+
+	## What follows is a separate piece.
+	func shut() -> void:
+		_first = _rows.size()
+
+	func _first_row() -> int:
+		return _rows[_first]
+
+	func _cap(from: int, count: int, normal: Vector3) -> void:
+		var start_at := points.size()
+		for k in count:
+			add(points[from + k], normal, places[from + k], Vector2.ONE)
+		# Between the two ends of the row, so that thin sections stay clean.
+		var a := start_at
+		var b := start_at + count - 1
+		while b - a > 1:
+			_triangle(a, a + 1, b)
+			if b - a > 2:
+				_triangle(a + 1, b - 1, b)
+			a += 1
+			b -= 1
+
+	func commit(both_sides := false) -> ArrayMesh:
+		if both_sides:
+			for i in range(0, indices.size(), 3):
+				indices.append_array([indices[i], indices[i + 2], indices[i + 1]])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = places
+		arrays[Mesh.ARRAY_TEX_UV2] = edges
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
 
 
 func _add_yaw_string() -> void:
 	var tilt := Node3D.new()
 	# On the glass, in front of the eyes.
 	var ahead := _eye.z - 0.68
-	var here := hull_at(ahead)
-	tilt.position = Vector3(0, here.x + here.z + 0.004, ahead)
-	var slope := hull_at(ahead + 0.1)
-	tilt.rotation.x = -atan2(slope.x + slope.z - here.x - here.z, 0.1)
+	# Where two sit side by side, each has one.
+	var top := func(aft: float) -> float:
+		var here := hull_at(aft)
+		var power := _power(aft)
+		return here.x + here.z * pow(1.0 - pow(absf(_eye.x) / here.y, power), 1.0 / power)
+	if _look.open:
+		# On top of the windshield.
+		tilt.position = Vector3(_eye.x, _ring(_look.glass[0].x).y + 0.235, _look.glass[0].x + 0.20)
+	else:
+		# Where it shows above the compass.
+		while top.call(ahead) < _eye.y - 0.06 * (_eye.z - ahead) and ahead < _eye.z - 0.35:
+			ahead += 0.02
+		tilt.position = Vector3(_eye.x, top.call(ahead) + 0.004, ahead)
+		tilt.rotation.x = -atan2(top.call(ahead + 0.1) - top.call(ahead), 0.1)
 	_yaw_string = Node3D.new()
 	var thread := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = Vector3(0.004, 0.002, 0.13)
 	thread.mesh = shape
 	thread.position.z = 0.065
-	var red := _paint(Color(0.85, 0.05, 0.05), 1.0)
+	var red := _plain(Color(0.85, 0.05, 0.05), 1.0)
 	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	thread.material_override = red
 	_yaw_string.add_child(thread)

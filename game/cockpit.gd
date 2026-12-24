@@ -11,8 +11,6 @@ const YELLOW := Color(0.85, 0.62, 0.02)
 const RED := Color(0.65, 0.03, 0.02)
 const BLACK := Color(0.025, 0.025, 0.028)
 const GREY := Color(0.33, 0.335, 0.34)
-## Distance from the eye to the board, forwards, and from the eye down to its middle, metres.
-const BOARD := Vector2(0.60, 0.335)
 const LEAN := -14.0
 ## Half the outline of the board from its top to its foot, in metres from its middle.
 const OUTLINE: Array[Vector2] = [
@@ -48,11 +46,11 @@ func build(flight: GliderFlight, model: GliderModel) -> void:
 	for known in GliderFlight.gliders():
 		if known.id == shape.id:
 			panel.describe(flight.speed_marks(), known.name, known.most)
-	_add_board(eye)
-	_add_compass(eye)
+	_add_board(eye, model.board_from_eye())
+	_add_compass(eye, model.board_from_eye())
 	_add_rail(model)
 	var floor_at := func(aft: float) -> float:
-		var here := model.hull_at(aft)
+		var here := model.room_at(aft)
 		return here.x - here.z * 0.86
 	_add_stick(Vector3(0, floor_at.call(eye.z - 0.30), eye.z - 0.30))
 	_add_pedals_and_legs(eye, floor_at)
@@ -73,8 +71,8 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight)
 		_began = readings.time
 	var words: PackedStringArray = []
 	if not _settings.is_empty():
-		words.append("FLAPS %+d°" % roundi(flight.flaps))
-	words.append("WHEEL %s" % ("UP" if flight.wheel_up else "DOWN") if _folds else "WHEEL FIXED")
+		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps)))
+	words.append(Words.say("WHEEL FIXED" if not _folds else "WHEEL UP" if flight.wheel_up else "WHEEL DOWN"))
 	panel.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "     ".join(words)})
 	_stick.rotation = Vector3(deg_to_rad(14.0 * flight.elevator), 0, deg_to_rad(-15.0 * flight.aileron))
 	for i in 2:
@@ -88,9 +86,10 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight)
 	_card.rotation.y = deg_to_rad(instruments.compass)
 
 
-func _add_board(eye: Vector3) -> void:
+## `from_eye`: how far the board is, forwards, and how far below the eye its middle lies, metres.
+func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 	var board := Node3D.new()
-	board.position = eye + Vector3(0, -BOARD.y, -BOARD.x)
+	board.position = eye + Vector3(0, -from_eye.y, -from_eye.x)
 	board.rotation.x = deg_to_rad(LEAN)
 	add_child(board)
 	var edge: Array[Vector2] = []
@@ -157,8 +156,8 @@ static func _plank(tool: SurfaceTool, a: Vector3, b: Vector3, near: float, far: 
 
 
 ## A card that floats in liquid. Its far side carries the heading, so numbers run backwards.
-func _add_compass(eye: Vector3) -> void:
-	var at := eye + Vector3(0, -BOARD.y + 0.228, -BOARD.x - 0.075)
+func _add_compass(eye: Vector3, from_eye: Vector2) -> void:
+	var at := eye + Vector3(0, -from_eye.y + 0.228, -from_eye.x - 0.075)
 	const RADIUS := 0.031
 	const TALL := 0.026
 	var strip := SubViewport.new()
@@ -207,20 +206,20 @@ func _add_compass(eye: Vector3) -> void:
 
 ## The frame that the canopy closes on.
 func _add_rail(model: GliderModel) -> void:
-	var c := model.canopy()
+	var glass: PackedVector2Array = model.edge()
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const PARTS := 28
+	const PARTS := 40
 	for side: float in [-1.0, 1.0]:
 		var before := []
 		for i in PARTS + 1:
-			var aft := lerpf(c.x, c.y, i / float(PARTS))
+			var aft := lerpf(glass[0].x, glass[-1].x, i / float(PARTS))
 			var here := model.hull_at(aft)
-			var up := clampf((c.z - here.x) / maxf(here.z, 0.01), -1.0, 1.0)
-			var out := here.y * sqrt(maxf(1.0 - up * up, 0.0))
+			var sill := model.sill_at(aft)
+			var out := model.half_width_at(aft, sill)
 			var corners := []
-			for p: Vector2 in [Vector2(0.004, 0.012), Vector2(-0.030, 0.012), Vector2(-0.034, -0.022), Vector2(0.004, -0.022)]:
-				corners.append(Vector3(side * maxf(out + p.x, 0.0), c.z + p.y, aft))
+			for p: Vector2 in [Vector2(0.002, 0.012), Vector2(-0.030, 0.012), Vector2(-0.034, -0.022), Vector2(0.002, -0.022)]:
+				corners.append(Vector3(side * maxf(out + p.x, 0.0) - position.x, minf(sill + p.y, here.x + here.z), aft))
 			if not before.is_empty():
 				for k in 4:
 					var quad := [before[k], corners[k], before[(k + 1) % 4], corners[(k + 1) % 4]]
@@ -274,10 +273,9 @@ func _add_pedals_and_legs(eye: Vector3, floor_at: Callable) -> void:
 
 func _add_levers(eye: Vector3, model: GliderModel) -> void:
 	var wall := func(aft: float, height: float) -> float:
-		var here := model.hull_at(aft)
-		var up := clampf((height - here.x) / here.z, -1.0, 1.0)
-		return here.y * sqrt(1.0 - up * up) - 0.030
-	var sill := model.canopy().z
+		var here := model.room_at(aft)
+		return model.half_width_at(aft, height) - (model.hull_at(aft).y - here.y) - 0.030
+	var sill := model.sill_at(eye.z - 0.40)
 	# Airbrakes: pulled to open.
 	var at := eye.z - 0.42
 	var high := sill - 0.075

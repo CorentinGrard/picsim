@@ -2,8 +2,9 @@
 //!
 //! Drawings and weights of each part are known for the Twin III only. The others are built from the
 //! figures that their makers publish (`data/gliders.csv`): span, area, length, masses, best glide, lowest
-//! sink and speeds. The rest follows from what gliders have in common: plan of the wing, size of the
-//! tail for that wing, how mass is spread. The drag that gives each one its published glide and sink is
+//! sink and speeds. Their shape comes from `data/shapes.csv`, measured on drawings or estimated from
+//! photographs. The rest follows from what gliders have in common: size of the tail for that wing, how mass
+//! is spread. The drag that gives each one its published glide and sink is
 //! found by the `fit` example and kept in `data/fitted.csv`; `tests/gliders.rs` checks the result.
 //!
 //! So each performs as published, and heavy long wings roll slowly as they should, but finer habits,
@@ -13,6 +14,7 @@ use crate::aero::{Airframe, Controls, Wake};
 use crate::flight::{self, Trim};
 use crate::gear::{Skid, Wheel};
 use crate::glider::{Build, Glider, Hull, Section, Shape, Station, Tail, twin_iii};
+use crate::looks::Look;
 
 /// One line of `data/gliders.csv`.
 #[derive(Clone, Debug)]
@@ -131,12 +133,6 @@ pub fn glider(id: &str) -> Option<Glider> {
 /// A pilot with a parachute, kg (90 kg is what certification rules count, CS 22.25 with 7 kg more).
 pub const PILOT: f64 = 90.0;
 
-/// Shape of the half wing compared with its span and the chord at its root: that of the Twin III, close to an
-/// ellipse as on most gliders since 1970. Older ones have a straight part, then a long taper.
-const PLAN: [[f64; 3]; 5] =
-    [[0.0, 1.0, 0.0], [0.511, 0.872, 0.025], [0.80, 0.65, 0.131], [0.944, 0.444, 0.311], [1.0, 0.257, 0.492]];
-const OLD_PLAN: [[f64; 3]; 3] = [[0.0, 1.0, 0.0], [0.42, 1.0, 0.0], [1.0, 0.42, 0.20]];
-
 impl Published {
     /// Mass of the performance figures, kg. Rarely given: then with pilots on board and no water.
     pub fn polar_mass(&self) -> f64 {
@@ -150,8 +146,9 @@ impl Published {
     /// Where nothing is said about where a number comes from, it is estimated from the Twin III or
     /// from usual values.
     pub fn design(&self, fitted: &Fitted) -> Glider {
+        let look = Look::of(self.id, self.length).unwrap_or_else(|| panic!("{} has no shape", self.id));
         let half = self.span / 2.0;
-        let plan: &[[f64; 3]] = if self.old() { &OLD_PLAN } else { &PLAN };
+        let plan = &look.plan;
         let covered: f64 = plan.windows(2).map(|w| (w[0][1] + w[1][1]) * (w[1][0] - w[0][0])).sum();
         let root = self.area / (covered * half);
         let wing: Vec<Station> = plan
@@ -178,30 +175,30 @@ impl Published {
         let (chord, edge) = (chord / area, edge / area);
         let cg_aft = edge + 0.29 * chord;
 
-        let two = self.seats > 1;
-        let length = self.length.unwrap_or(if two { 8.6 } else { 6.6 });
-        // The pilot sits in front of the wing, so the nose is where the cockpit ends.
-        let ahead = if two { 2.42 } else { 1.95 };
-        let (wide, high) = match (two, self.old()) {
-            (true, _) => (0.36, 0.51),
-            (false, true) => (0.30, 0.48),
-            (false, false) => (0.31, 0.41),
+        let hull = {
+            let over =
+                |pick: fn(f64, f64) -> f64, k: usize| look.outline.iter().map(|r| r[k]).reduce(pick).unwrap();
+            let (top, bottom) = (over(f64::max, 1), over(f64::min, 2));
+            Hull {
+                nose: look.nose(),
+                tail: look.tail(),
+                middle: (top + bottom) / 2.0,
+                wide: over(f64::max, 3),
+                high: (top - bottom) / 2.0,
+            }
         };
-        let middle = if self.high_wing { 0.12 - high } else { 0.03 };
-        let hull = Hull { nose: -ahead, tail: length - ahead, middle, wide, high };
+        let length = hull.tail - hull.nose;
         let cg_below = if self.high_wing { 0.35 } else { 0.15 };
 
-        // Tail volumes of the Twin III: area times distance, compared with the wing.
-        let tail_aft = 0.93 * length - ahead;
-        let arm = tail_aft - cg_aft;
-        let flat = 0.51 * self.area * chord / arm;
-        let fin_aft = tail_aft - 0.25;
-        let upright = 0.0189 * self.area * self.span / (fin_aft - cg_aft);
-        let above = match self.shape {
-            Shape::T => 1.05,
-            Shape::Cross => 0.35,
-            Shape::V => 0.45,
+        // Tail volumes of the Twin III: area times distance, compared with the wing. The places come from the shape.
+        let [tail_aft, tail_height] = look.stabiliser.quarter();
+        let flat = 0.51 * self.area * chord / (tail_aft - cg_aft);
+        let (fin_aft, fin_height) = match look.fin_middle() {
+            Some((mean, [aft, up])) => (aft + 0.25 * mean, up),
+            None => (tail_aft, tail_height),
         };
+        let upright = 0.0189 * self.area * self.span / (fin_aft - cg_aft);
+        let above = look.fin.map_or(tail_height + 0.4, |f| f[1][1].max(f[2][1]));
         let tall = (1.25 * upright).sqrt();
 
         // Wings are about half of the empty mass, and turn like those of the Twin III.
@@ -211,10 +208,11 @@ impl Published {
         let heavy = self.most / 600.0;
 
         let up = self.folding_wheel;
-        let radius = if two || heavy > 0.9 { 0.20 } else { 0.17 };
-        // Wheels that fold away hang further below the hull.
-        let below = middle - high - if up { 0.14 } else { 0.07 };
+        let radius = if self.seats > 1 || heavy > 0.9 { 0.20 } else { 0.17 };
+        // Wheels that fold away hang further below the hull: 0.24 m on the drawing of the Discus, against 0.12 m
+        // for the fixed one of the ASK 21.
         let main_aft = if self.other == "tail" { cg_aft - 0.28 } else { cg_aft + 0.10 };
+        let below = look.ring(main_aft)[1] - if up { 0.24 } else { 0.10 };
         let main = Wheel {
             name: "main wheel",
             height: below + radius,
@@ -226,7 +224,7 @@ impl Published {
             steering: 0.0,
             brake: 0.35,
         };
-        let boom = middle + 0.12;
+        let boom = look.ring(hull.tail - 0.55)[1];
         let tail_wheel = |height: f64, turns: f64| Wheel {
             name: "tail wheel",
             height,
@@ -243,7 +241,8 @@ impl Published {
             let aft = hull.nose + 0.75;
             wheels.push(Wheel {
                 name: "nose wheel",
-                height: below + 0.13 - 0.02,
+                // Shows 0.14 m below the hull, as on the drawing of the ASK 21.
+                height: (look.ring(aft)[1] - 0.14).max(below - 0.02) + 0.13,
                 aft,
                 radius: 0.13,
                 stiffness: 70_000.0,
@@ -255,20 +254,27 @@ impl Published {
         }
         wheels.push(match self.other {
             // Sits on it, so it must not be too low, or the wing would lift too soon.
-            "tail" => tail_wheel((boom - 0.12).max(below + 0.30), 25.0),
-            _ => tail_wheel(boom - 0.08, 0.0),
+            "tail" => tail_wheel((boom + 0.04).max(below + 0.30), 25.0),
+            _ => tail_wheel(boom + 0.06, 0.0),
         });
 
-        let rise: f64 = 3.0;
+        let rise: Vec<[f64; 2]> = look.rise.iter().map(|r| [r[0] * half, r[1]]).collect();
         let tip = half - 0.05;
-        let tip_height = tip * rise.to_radians().tan() - 0.03;
         let mut skids = vec![
-            Skid { name: "left wing", at: [-tip, tip_height, 0.4 * root], strength: 4_000.0 },
-            Skid { name: "right wing", at: [tip, tip_height, 0.4 * root], strength: 4_000.0 },
-            Skid { name: "nose", at: [0.0, middle - 0.25 * high, hull.nose + 0.1], strength: 9_000.0 },
-            Skid { name: "belly", at: [0.0, middle - high, 0.0], strength: 20_000.0 },
-            Skid { name: "canopy", at: [0.0, middle + high, 0.3 * hull.nose], strength: 1_000.0 },
-            Skid { name: "tail", at: [0.0, middle + above, hull.tail - 0.1], strength: 2_000.0 },
+            Skid { name: "left wing", at: [-tip, 0.0, 0.4 * root], strength: 4_000.0 },
+            Skid { name: "right wing", at: [tip, 0.0, 0.4 * root], strength: 4_000.0 },
+            Skid {
+                name: "nose",
+                at: [0.0, look.ring(hull.nose + 0.15)[1], hull.nose + 0.15],
+                strength: 9_000.0,
+            },
+            Skid { name: "belly", at: [0.0, look.ring(0.0)[1], 0.0], strength: 20_000.0 },
+            Skid {
+                name: "canopy",
+                at: [0.0, look.ring(0.3 * hull.nose)[0], 0.3 * hull.nose],
+                strength: 1_000.0,
+            },
+            Skid { name: "tail", at: [0.0, above, hull.tail - 0.1], strength: 2_000.0 },
         ];
         if self.other == "skid" {
             // Made to slide on, unlike the rest of the hull.
@@ -286,14 +292,15 @@ impl Published {
             Build::Glass => (0.45, 0.0060),
             Build::Late => (0.35, 0.0050),
         };
-        let volume = 2.3 * (length / 8.02) * (wide * high) / (0.36 * 0.51);
-        let glider = Glider {
+        let (volume, side) = look.size();
+        let mut glider = Glider {
             id: self.id,
             name: self.name,
             seats: self.seats,
             build: self.build,
             shape: self.shape,
             hull,
+            look,
             mass,
             empty: self.empty,
             most: self.most,
@@ -313,7 +320,7 @@ impl Published {
                 drag_above: 0.16,
                 moment: -0.09,
             },
-            dihedral: rise,
+            rise,
             aileron_span: (0.52 * half, 0.97 * half),
             aileron_effect: 0.48,
             aileron_travel: (20.0, 13.0),
@@ -324,7 +331,7 @@ impl Published {
                 area: flat,
                 span: (6.1 * flat).sqrt(),
                 aft: tail_aft,
-                height: middle + above,
+                height: tail_height,
                 effective_aspect: 6.1,
                 incidence: 0.0,
                 effect: 0.55,
@@ -334,7 +341,7 @@ impl Published {
                 area: upright,
                 span: tall,
                 aft: fin_aft,
-                height: middle + 0.5 * tall,
+                height: fin_height,
                 effective_aspect: if self.shape == Shape::T { 2.2 } else { 1.8 },
                 incidence: 0.0,
                 effect: 0.62,
@@ -344,7 +351,7 @@ impl Published {
             // The hull and the tail make about a third of the drag that does not come from lift.
             body_drag: 0.5 * fitted.drag * self.area,
             body_volume: volume,
-            body_side: 4.5 * length / 8.02 * high / 0.51,
+            body_side: side,
             wheels,
             skids,
             wheel_drag: up.then_some(0.010),
@@ -358,6 +365,8 @@ impl Published {
             never_exceed: self.never_exceed.unwrap_or(if self.old() { 190.0 } else { 250.0 }),
             manoeuvring: 0.0,
         };
+        let up = glider.height_at(tip) - 0.03;
+        glider.skids.iter_mut().filter(|s| s.name.ends_with("wing")).for_each(|s| s.at[1] = up);
         // Rules ask for at least 2.3 times the stall speed for gliders made for 5.3 g (CS 22.335).
         let manoeuvring = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
         Glider { manoeuvring, ..glider }

@@ -15,6 +15,7 @@ pub mod ground;
 pub mod hands;
 pub mod instruments;
 pub mod landmarks;
+pub mod looks;
 pub mod magnetism;
 pub mod mesh;
 pub mod models;

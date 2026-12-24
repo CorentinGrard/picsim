@@ -16,13 +16,18 @@ func build(settings: Settings) -> SettingsPage:
 		for option: Array in options:
 			button.add_item(option[0])
 			button.set_item_metadata(-1, option[1])
-			if is_equal_approx(option[1], settings.value(key)):
+			var now: Variant = settings.value(key)
+			if now == option[1] or (now is float and is_equal_approx(option[1], now)):
 				button.select(button.item_count - 1)
 		button.item_selected.connect(func(i: int) -> void: settings.store(key, button.get_item_metadata(i)))
 		Menu.row(self, words, 340).add_child(button)
 	var bar := func(words: String, key: String, limits: Array) -> void:
 		Menu.slider(self, words, limits, settings.value(key), percent, func(v: float) -> void: settings.store(key, v), 340.0)
 
+	var languages := [["As the computer", ""]]
+	for code: String in Words.LANGUAGES:
+		languages.append([Words.LANGUAGES[code], code])
+	choice.call("Language", "language", languages)
 	_title("Picture")
 	tick.call("Full screen", "fullscreen")
 	tick.call("Wait for the screen (no tearing)", "vsync")

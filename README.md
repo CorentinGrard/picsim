@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** prototype. You can soar in 108 gliders over the real relief around LFNL (Saint-Martin-de-Londres), on ridges, in thermals under cumulus and in mountain waves, and land. Trees, buildings, power lines and windsocks stand where they really are. The air and the clouds are simulated, not placed by hand. The cockpit instruments have the delays and errors of real ones. There is no take-off yet. The prototype also decides whether Godot is kept.
+> **Status, 2026-12-24:** prototype. You can soar in 108 gliders over the real relief around LFNL (Saint-Martin-de-Londres), on ridges, in thermals under cumulus and in mountain waves, and land. Trees, buildings, power lines and windsocks stand where they really are. The air and the clouds are simulated, not placed by hand. The cockpit instruments have the delays and errors of real ones. It speaks French and English. There is no take-off yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -72,11 +72,15 @@ godot --path game
 
 Press Fly, then choose a glider, the weather and where to start: high above an airfield, in the circuit, or on the final approach facing the wind. The menu remembers your last choice. The first time, preparing the air takes a minute or two; the same weather then starts in a few seconds.
 
-**Gliders.** From the Grunau Baby to the eta, each with its polar as the simulator flies it. Load water in those that carry some. Flaps follow the speed by themselves until you move them.
+**Gliders.** From the Grunau Baby to the eta, each with its polar as the simulator flies it. Load water in those that carry some. Flaps follow the speed by themselves until you move them. Each has its own shape and colours. The page says whether the shape was measured on a drawing or estimated from photographs. Press C to look at it from outside.
+
+**Language.** The simulator starts in the language of your computer if it knows it, else in English. You can change it in the settings.
 
 With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The weather page shows it.
 
 **Mountain wave.** Choose the day of that name and start 2,500 m above the airfield. Fly north-west until the variometer rises, then turn into the wind and tack across it, like a boat, to stay in the same place over the ground. Smooth lens-shaped clouds mark the crests, higher than the cumulus.
+
+**Rotor.** On the "Wave and rotor" day, the wind under the crests turns back near the ground and the air is rough up to about 1,000 m. Look for torn clouds below the smooth ones. Fly through it with speed in hand, and expect sudden sink. Real rotors can be much more violent.
 
 **Instruments.** Airspeed, vane variometer, altimeter, electronic variometer with sound and its mean over 20 s, load factor, clock, slip ball, compass, outside temperature. As in a real glider, the vane variometer is about 3 seconds late, the altimeter shows the height above sea level only if you set today's pressure, and the compass is wrong in turns. Hold X to lean towards the panel. The figures in the corner are exact; turn them off in the settings to fly by the instruments.
 
@@ -116,9 +120,10 @@ To measure performance, run `godot --path game -- --benchmark`. The options are 
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, and let automatic pilots soar. Gliders are in `data/gliders.csv`; after changing one, run the `fit` example. |
+| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
+| `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 
 ## Documents

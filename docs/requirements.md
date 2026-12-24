@@ -27,6 +27,9 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G15 | There are as many gliders as possible. |
 | G16 | There is a real game menu. |
 | G17 | OpenStreetMap completes the other data where it helps. |
+| G18 | It can be used in several languages, starting with French and English. |
+| G19 | Rotors are simulated under mountain waves. |
+| G20 | Each glider looks like the real one, as exactly as possible. |
 
 Everything below is **proposed**.
 
@@ -44,6 +47,8 @@ Everything below is **proposed**.
 | F8 | Winch launch and aerotow are available. | 2 |
 | F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 1 |
 | F10 | A new glider can be added from published figures, without changing the simulator. In flight, its best glide stays within 3% of them and its lowest sink within 8%. See G15. | 1 |
+| F11 | What is drawn and what flies have the same wing, hull and tail. The simulator says which shapes were measured on drawings and which are estimated. See G20. | 1 |
+| F12 | Seen from outside, control surfaces, airbrakes and wheel move, and the wings bend with the load. See G20. | 2 |
 
 ## Air
 
@@ -58,6 +63,7 @@ Everything below is **proposed**.
 | A7 | The weather of a real day can be loaded. | 3 |
 | A8 | The simulated lift can be compared with recorded flights from the same day. | 3 |
 | A9 | Mountain waves come from the real relief, the wind and the temperature at each height. Smooth clouds mark their crests when the air is moist. See G13. | 1 |
+| A10 | Under strong waves, rotors form by themselves near the ground: rough air, sink, and wind that turns back. High waves that break are rough too. See G19. | 1 |
 
 ## World
 
@@ -115,4 +121,4 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | Q4 | Flight and air behaviour are tested automatically, without a display. | 1 |
 | Q5 | It works offline once its data is there. | 2 |
 | Q6 | No account and no tracking. | 1 |
-| Q7 | The interface is in French and English. | 2 |
+| Q7 | The interface is in French and English, and follows the computer's language unless told otherwise. Another language can be added without changing the simulator. See G18. | 1 |

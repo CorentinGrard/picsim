@@ -7,6 +7,7 @@ use soaring_core::air::StillAir;
 use soaring_core::flight::Flight;
 use soaring_core::geo::Geodetic;
 use soaring_core::gliders::{PILOT, all, glide_at, glider, performance, published, slowest};
+use soaring_core::ground::{Plain, SHORT_GRASS};
 use soaring_core::hands::{Hands, feet};
 
 /// Their published glide and sink cannot both be true at one mass: the sources quote different masses, or a
@@ -197,6 +198,34 @@ fn turning_slowly_spins_no_glider() {
                 }
             }
             None
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Wheels, skids and hull come from the shape of each: let down gently, it must roll and stop unharmed.
+#[test]
+fn every_glider_settles_on_grass() {
+    const DT: f64 = 1.0 / 60.0;
+    let wrong: Vec<String> = all()
+        .collect::<Vec<_>>()
+        .par_iter()
+        .filter_map(|(id, _)| {
+            let g = glider(id).unwrap();
+            let (speed, place) = (1.2 * g.stall / 3.6, Geodetic::from_degrees(43.8, 3.78, 181.6));
+            let mut f = Flight::new(g, place, 0.0, speed, &StillAir);
+            f.ground = Some(Box::new(Plain { height: 180.0, surface: SHORT_GRASS }));
+            f.controls.airbrakes = 1.0;
+            let mut hands = Hands::new(&f);
+            for _ in 0..60 * 40 {
+                let [right, back] = hands.stick([0.0, 0.0], &f, DT);
+                (f.controls.aileron, f.controls.elevator) = (right, back);
+                f.controls.rudder = feet(right, &f);
+                f.advance(DT, &StillAir);
+            }
+            let landing = f.landing.unwrap();
+            let good = landing.stopped && landing.hardest < 4.5 && f.damage().is_none();
+            (!good).then(|| format!("{id}: {landing:?} {:?}", f.damage()))
         })
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -39,6 +39,12 @@ func _ready() -> void:
 	add_child(_needles)
 
 
+## The language has changed.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		queue_redraw()
+
+
 ## `speeds` are those of `GliderFlight.speed_marks`.
 func describe(speeds: Dictionary, name_of_glider: String, most: float) -> void:
 	marks = speeds
@@ -81,7 +87,7 @@ func _draw() -> void:
 	draw_rect(plate, Color(0.70, 0.70, 0.68))
 	var dark := Color(0.05, 0.05, 0.05)
 	_centred(plate.position + Vector2(plate.size.x / 2, 38), glider, 30, dark, plate.size.x)
-	_centred(plate.position + Vector2(plate.size.x / 2, 74), "Never exceed %d   Rough air %d km/h   Max %d kg" % [marks.never, marks.rough, heaviest], 16, dark, plate.size.x)
+	_centred(plate.position + Vector2(plate.size.x / 2, 74), Words.say("Never exceed %d   Rough air %d km/h   Max %d kg", [marks.never, marks.rough, heaviest]), 16, dark, plate.size.x)
 
 
 func _face(dial: Vector3) -> void:
@@ -218,7 +224,7 @@ func _draw_moving() -> void:
 	var screen := _on_board(SCREEN)
 	var flown := int(v.flown)
 	var left := screen.position + Vector2(12, 0)
-	var line := "OUTSIDE %+d °C     FLIGHT %d:%02d:%02d" % [roundi(v.temperature), flown / 3600, flown / 60 % 60, flown % 60]
+	var line := Words.say("OUTSIDE %+d °C     FLIGHT %d:%02d:%02d", [roundi(v.temperature), flown / 3600, flown / 60 % 60, flown % 60])
 	_text(left + Vector2(0, 44), line, 25, GLOW)
 	_text(left + Vector2(0, 92), v.settings, 25, GLOW)
 

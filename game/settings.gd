@@ -5,6 +5,8 @@ extends RefCounted
 signal changed(key: String)
 
 const USUAL := {
+	# Empty: that of the computer.
+	language = "",
 	fullscreen = false, vsync = true, interface = 1.0, render_scale = 1.0, msaa = 1, clouds = 0.5, trees = 2000.0,
 	volume = 0.8, vario_sound = true,
 	automatic_pedals = true, automatic_flaps = true, mouse = 1.0, numbers = true, help = true,

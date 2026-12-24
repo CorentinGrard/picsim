@@ -259,7 +259,7 @@ Sources: [IGN LiDAR HD](https://geoservices.ign.fr/lidarhd), [BD TOPO](https://g
 
 **Proposed, 2026-12-24:** one table of published figures, `crates/soaring-core/data/gliders.csv`, with 107 gliders besides the Twin III, from the Grunau Baby to the eta. Reason: detailed data like that of the Twin III is not public for most types, while span, wing area, length, masses, best glide, lowest sink and speeds are.
 
-Each glider is flown by the same equations as the Twin III. Its shape comes from the table where it is known, and otherwise from the Twin III in proportion. The `fit` example then adjusts drag, the range of speeds with little drag, and the stall until the simulated glider has the published glide, sink and slowest speed.
+Each glider is flown by the same equations as the Twin III. Its shape comes from a second table (question 21), and what is unknown from the Twin III in proportion. The `fit` example then adjusts drag, the range of speeds with little drag, and the stall until the simulated glider has the published glide, sink and slowest speed.
 
 | Check, for every glider | Result |
 | --- | --- |
@@ -270,7 +270,7 @@ Each glider is flown by the same equations as the Twin III. Its shape comes from
 | Turning with arrow keys, down to 1.15 times the slowest speed | No wing drops |
 
 - **Flaps, wheel and water** work on those that have them. Heavier, a glider glides as well but faster.
-- **Not known one by one:** how fast each rolls, how heavy its controls are, how it stalls, what its cockpit looks like. These are those of the Twin III in proportion. Pilots of each type will notice.
+- **Not known one by one:** how fast each rolls, how heavy its controls are, how it stalls. These are those of the Twin III in proportion. Pilots of each type will notice.
 - **Published figures** are often a little optimistic, and the table keeps them as they are.
 
 Sources: English and German Wikipedia articles on each type, which quote manufacturers and Idaflieg flight tests. Only figures were taken, no text. To reproduce it: `cargo test --release -p soaring-core --test gliders`.
@@ -298,7 +298,7 @@ Sources: [Winter variometers](https://www.cumulus-soaring.com/store/winter-vario
 
 ## 17. How are mountain waves made?
 
-**Decided, 2026-12-24:** simulate them. Reason: project owner's request.
+**Decided, 2026-12-24:** simulate them, then their rotors too. Reason: project owner's requests.
 
 They are too large for the simulated air, whose square is 10 km wide and stops a little above the thermals.
 
@@ -313,12 +313,25 @@ They are too large for the simulated air, whose square is 10 km wide and stops a
 | Automatic pilot tacking in a wave with a Twin III (tried once, not kept as a test) | From 2,200 to 4,300 m in 14 minutes |
 | Lens clouds in that weather | At 4,100 to 4,750 m, still, over 3% of the sky |
 
+**Rotors, proposed, 2026-12-24.** Nothing places them. Under waves, the pressure at the ground rises and falls. Where it rises enough, the slow wind near the ground stops and turns back, and rough air forms above it. The simulated air does this by itself once it follows the waves closely enough, so it is now drawn towards them twice as fast (over about 50 s instead of 100 s). Higher up, where the waves themselves get too steep to stay smooth, they break: the change of wind with height becomes too strong for the layering of the air (Richardson number below 0.25; Miles, Howard, 1961), and the air is made rough there.
+
+| Check | Result |
+| --- | --- |
+| Waves needed before the wind at the ground turns back, as pressure change over ground friction | 229; published 130 to 160 in simulations, 220 in theory |
+| Without waves, or under low ones | No rotor |
+| Roughness in rotors (cube root of the dissipation rate) | 0.15 to 0.3 m^(2/3)/s; aircraft measured 0.25 in breaking waves and 0.5 to 0.77 in strong rotors behind higher mountains |
+| "Wave and rotor" day, 21 places along 12 km of wind through LFNL, 200 to 700 m above ground, 2 s in each | From 0.55 to 1.31 g, climb changing by up to 5 m/s, sink of up to 5 m/s |
+
+The last line varies a lot from place to place: much of that air is only bumpy. With less wind (30 km/h, 80 at 5,000 m) it stays between 0.76 and 1.22 g. The strongest rotors of high mountains are rougher than anything here, so nobody should learn from it how bad a rotor can be.
+
 What it does not do yet, or not well:
 
-- **Rotor and breaking waves.** Linear equations have none, so the air under a strong wave is much too smooth. This matters for teaching: rotor is the main danger of wave flying.
+- **Violent rotors,** as above. Eddies smaller than a cell of the simulated air are only added as gusts.
 - **Changes during the flight.** Waves stay as they are, as does the wind that makes them.
 - **Mountains further away** than about 95 km, such as the Alps and most of the Massif Central, are left out.
 - **Shade** of lens clouds on the ground.
+
+Sources for rotors: [Vosper, Sheridan and Brown 2006](https://www.chem.pmf.hr/_download/repository/Vosper_QJ2006_separation_rotor.pdf) for when they form, and [Strauss and others 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4810356) for measurements by aircraft. To reproduce it: `cargo test --release -p soaring-core --lib rotors`, then the same with `waves_break`.
 
 Sources: Vosper 2003 (Q. J. R. Meteorol. Soc. 129) and [Sheridan and Vosper 2006](https://www.atmos.albany.edu/facstaff/rfovell/NWP/sheridan-vosper-2006.pdf) for the method, and [a comparison of 3DVOM with measurements](https://www.mdpi.com/2073-4433/8/1/24/htm). To reproduce it: the `wave` example of `soaring-core`.
 
@@ -334,4 +347,36 @@ It adds, around LFNL: 8 windsocks, 7 runways, 742 masts, 116 water towers, 32 wi
 
 ## 19. What does the menu offer?
 
-**Decided, 2026-12-24:** a real game menu. Reason: project owner's request. It has pages for the glider with its polar and load, the weather, the airfield and start, settings, controls and credits, and a pause menu. It works with the keyboard or the mouse. French is still missing (Q7).
+**Decided, 2026-12-24:** a real game menu. Reason: project owner's request. It has pages for the glider with its polar and load, the weather, the airfield and start, settings, controls and credits, and a pause menu. It works with the keyboard or the mouse. It exists in French and English (question 20).
+
+## 20. How are languages prepared?
+
+**Decided, 2026-12-24:** prepare the simulator for several languages. Reason: project owner's request.
+
+**Proposed, 2026-12-24:** the words are in English in the code, and each other language is one file, `game/languages/<code>.po`. This is the format of gettext, which Godot reads and which free tools such as Poedit and Weblate can edit. French is complete. The first time, the simulator takes the language of the computer; it can be changed at once in the settings.
+
+- **Adding one:** `python3 tools/words.py new de` writes a file with every word to translate.
+- **Checking:** `python3 tools/words.py` lists the words that are missing or no longer used in each language. It must find nothing.
+- **The dials** keep their usual marks, as real ones do.
+
+The French has not been read by anybody but its author, which is a program. A glider pilot should check its terms.
+
+## 21. Where do the looks of gliders come from?
+
+**Decided, 2026-12-24:** each glider should look exactly like the real one. Reason: project owner's request; until then, all had the outline of the Twin III or of a made-up single-seater.
+
+**Proposed, 2026-12-24:** one table, `crates/soaring-core/data/shapes.csv`, holds the plan of the wing, the outline of the hull from above and from the side, the canopy, the tail, the dihedral, the winglets and typical colours of each type. The game builds the model from it, and the flight model takes the same wing, hull and tail. After this change every glider still has its published glide, sink and slowest speed (question 15).
+
+| How the shape was found | Gliders |
+| --- | --- |
+| Measured on a three-view drawing with a free licence | ASK 21, Discus, Foka 4, Grunau Baby, Squale, Bijave, SGS 2-33, SparrowHawk and Twin III |
+| Hull measured on a drawing of a close relative | H 301 Libelle (from the H 201), Twin Astir and Twin II (from the Twin III) |
+| Estimated from photographs and general appearance | All the others |
+
+- **"Exactly" is not reached** for the estimated ones. Each has the right character: position of the wing and tail, canopy, proportions. But parts may be wrong by some centimetres, and sister types share a hull. The glider page says which kind each one is.
+- **To improve one,** measure a drawing and change its line in the table. No code changes.
+- **Ready-made models** exist, for example in FlightGear, under the GPL. Using them would decide the licence (question 5), and they cover few of these types.
+- **Colours** are typical ones. The letters on the fin are invented.
+- **Wings bend** by an amount estimated from photographs. It is only drawn: the flight model has stiff wings.
+
+Checks: the areas of the tails that were drawn, compared with the wing, fall in the usual range (0.38 to 0.84) for every type, which would not happen if the proportions were far off. Pictures of all types were looked at from the side, and of some from other angles and beside photographs.

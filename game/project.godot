@@ -12,6 +12,11 @@ window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/aspect="expand"
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://languages/fr.po")
+locale/fallback="en"
+
 [rendering]
 
 renderer/rendering_method="mobile"

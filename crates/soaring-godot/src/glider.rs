@@ -13,6 +13,7 @@ use soaring_core::glider::{Build, Glider, Shape, twin_iii};
 use soaring_core::gliders::{self, PILOT};
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
 use soaring_core::hands::{self, Hands};
+use soaring_core::looks::Tip;
 use soaring_core::tileset::Tileset;
 use std::path::Path;
 use std::sync::Arc;
@@ -453,33 +454,65 @@ impl GliderFlight {
             .collect()
     }
 
-    /// Dimensions for drawing the rest, in metres from the datum: tips of the hull `nose` and `tail`, height of
-    /// its `middle`, half its width (`wide`) and height (`high`); `tail_shape` is T, cross or V; `flat` and
-    /// `upright` are the tail surfaces: area, span, distance aft of the quarter chord, and height. Then
-    /// `dihedral` in degrees, `seats`, `build`, the spans taken by `ailerons` and `airbrakes`, and `folds`.
+    /// What the flight model knows of the rest: `tail_shape` is T, cross or V, `seats`, `build`, the distances out
+    /// between which `ailerons` and `airbrakes` lie, `folds` if the wheel does, and `skid` if it lands on one.
     #[func]
     fn shape(&self) -> VarDictionary {
         let g = &self.glider;
-        let tail = |t: &soaring_core::glider::Tail| {
-            Vector4::new(t.area as f32, t.span as f32, t.aft as f32, t.height as f32)
-        };
         let span = |s: (f64, f64)| Vector2::new(s.0 as f32, s.1 as f32);
         vdict! {
             "id" => g.id,
-            "nose" => g.hull.nose,
-            "tail" => g.hull.tail,
-            "middle" => g.hull.middle,
-            "wide" => g.hull.wide,
-            "high" => g.hull.high,
             "tail_shape" => match g.shape { Shape::T => "T", Shape::Cross => "cross", Shape::V => "V" },
-            "flat" => tail(&g.tailplane),
-            "upright" => tail(&g.fin),
-            "dihedral" => g.dihedral,
             "seats" => g.seats as i64,
             "build" => build(g),
             "ailerons" => span(g.aileron_span),
             "airbrakes" => span(g.airbrake_span),
             "folds" => g.wheel_drag.is_some(),
+            "skid" => g.skids.iter().any(|s| s.name == "nose skid"),
+        }
+    }
+
+    /// How it looks (see `Look` in soaring-core), in metres aft of the datum and above it. `measured` tells whether
+    /// that comes from a drawing. `rings` follow the hull:
+    /// aft, top, bottom, half width. `glass` is the lower edge of the canopy, `posts` the frames across it. `fin` has
+    /// four corners, or none with a V tail. `rises` gives the height of the wing at some distances out.
+    #[func]
+    fn look(&self) -> VarDictionary {
+        const RINGS: usize = 90;
+        let g = &self.glider;
+        let l = &g.look;
+        let place = |p: &[f64; 2]| Vector2::new(p[0] as f32, p[1] as f32);
+        let (from, to) = (l.nose(), l.outline.last().unwrap()[0]);
+        let rings: PackedVector4Array = (0..=RINGS)
+            .map(|i| {
+                // Closer to each other near the nose.
+                let aft = from + (to - from) * (i as f64 / RINGS as f64).powf(1.5);
+                let [top, bottom, wide] = l.ring(aft);
+                Vector4::new(aft as f32, top as f32, bottom as f32, wide as f32)
+            })
+            .collect();
+        let half = g.wing.last().unwrap().span;
+        let rises: PackedVector2Array =
+            g.rise.iter().map(|r| r[0]).chain([half]).map(|out| place(&[out, g.height_at(out)])).collect();
+        let s = &l.stabiliser;
+        vdict! {
+            "measured" => l.measured,
+            "rings" => &rings,
+            "boxy" => l.boxy,
+            "glass" => &l.glass.iter().map(place).collect::<PackedVector2Array>(),
+            "open" => l.open,
+            "posts" => &l.posts.iter().copied().collect::<PackedFloat64Array>(),
+            "fin" => &l.fin.iter().flatten().map(place).collect::<PackedVector2Array>(),
+            "rudder" => l.rudder,
+            "stabiliser_at" => place(&s.front),
+            "stabiliser" => &[s.root, s.tip, s.half, s.sweep, s.slope].into_iter().collect::<PackedFloat64Array>(),
+            "flying" => l.flying,
+            "strut" => &l.strut.into_iter().flatten().collect::<PackedFloat64Array>(),
+            "rises" => &rises,
+            "round_tips" => l.tip == Tip::Round,
+            "winglet" => if let Tip::Winglet(height) = l.tip { height } else { 0.0 },
+            "paint" => &l.paint.iter().map(|p| GString::from(*p)).collect::<PackedStringArray>(),
+            "trim" => l.trim,
         }
     }
 

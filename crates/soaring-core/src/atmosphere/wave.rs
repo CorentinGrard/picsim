@@ -10,8 +10,10 @@
 //!   (Vosper 2003, Q. J. R. Meteorol. Soc. 129).
 //! - At the top, waves leave upwards and none comes back. Where the wind grows with height or the air above is
 //!   less stable, they are reflected on the way and stay trapped, in long trains behind the mountain.
-//! - Linear theory holds for small waves. It has no rotor and no breaking wave; `Waves::at` limits the
-//!   movement where it would turn the wind around, which is where real waves break.
+//! - Linear theory holds for small waves. `Waves::at` limits the movement where it would turn the wind around,
+//!   and `Waves::roughness` tells where the waves are so steep that they break into turbulence.
+//! - Rotors, the rough air that turns back under the crests, are not here: they grow by themselves in the
+//!   simulated air, which these waves press on from above (see `live.rs`).
 
 use super::weather::{Sounding, Weather};
 use crate::geo::{self, EQUATOR, Geodetic, TileId};
@@ -34,6 +36,13 @@ const APART: f64 = 2.0 * STEP;
 const LOSS: f64 = 2.5e-4;
 /// Waves shorter than this belong to the simulated air, which knows the relief better, metres.
 const SHORTEST: f64 = 2200.0;
+/// Stable air becomes turbulent where the wind changes too fast with height: stability divided by the square of
+/// that change, under this (Miles 1961, Howard 1961).
+const BREAKS: f32 = 0.25;
+/// Size of the eddies it then has, metres. Estimated: free air is usually given 30 to 150 m. With this, waves
+/// that just turn over get as rough as those measured behind the Medicine Bow Mountains, 0.25 m^(2/3)/s
+/// (Strauss and others 2015, Q. J. R. Meteorol. Soc. 141).
+const EDDY: f32 = 50.0;
 /// Waves so oblique that the wind hardly crosses them are left out, m/s.
 const CROSSING: f64 = 2.5;
 
@@ -156,6 +165,8 @@ pub struct Waves {
     speed: Vec<f32>,
     /// East, north and up, m/s, then how far the air is above its usual height, metres. Level by level.
     values: Vec<[f32; 4]>,
+    /// Cube root of the energy that turbulence takes from breaking waves, m^(2/3)/s. Level by level.
+    rough: Vec<f32>,
     /// Clouds in the crests, if some air is moist enough.
     pub clouds: Option<WaveClouds>,
 }
@@ -277,8 +288,26 @@ impl Waves {
                 }
             }
         });
-        let speed = (0..KEPT).map(|j| air[2 * j].wind[0].hypot(air[2 * j].wind[1]) as f32).collect();
-        Self { middle: (0.5, 0.5), cell: 1.0, base: 0.0, speed, values, clouds: None }
+        let speed: Vec<f32> =
+            (0..KEPT).map(|j| air[2 * j].wind[0].hypot(air[2 * j].wind[1]) as f32).collect();
+        let rough = breaking(&air, &values);
+        Self { middle: (0.5, 0.5), cell: 1.0, base: 0.0, speed, values, rough, clouds: None }
+    }
+
+    /// Waves at `place`, in the train behind a long ridge that stands 16 km to the west, over flat land.
+    #[cfg(test)]
+    pub fn behind_a_ridge(weather: &Weather, place: Geodetic, height: f64) -> Self {
+        let relief: Vec<f64> = (0..N * N)
+            .map(|c| {
+                let x = ((c % N) as f64 - N as f64 / 2.0) * WIDTH + 16_000.0;
+                height / (1.0 + (x / 1500.0).powi(2))
+            })
+            .collect();
+        let sounding = weather.sounding();
+        let mut waves = Self::over(&relief, |z| weather.upstream(&sounding, z), LOSS);
+        waves.middle = geo::square(place.lat, place.lon);
+        waves.cell = WIDTH / (EQUATOR * place.lat.cos());
+        waves
     }
 
     /// Whether a place is so far from the middle that waves should be worked out again around it.
@@ -288,17 +317,38 @@ impl Waves {
         away > 0.2 * N as f64 * self.cell
     }
 
-    /// Movement added to the wind at a place of the whole earth's square and a height above sea level: east,
-    /// north and up, m/s, then how far the air is above its usual height, metres.
-    pub fn at(&self, (x, y): (f64, f64), height: f64) -> [f32; 4] {
+    /// Column and row of a place of the whole earth's square, and level of a height above sea level. Nothing
+    /// outside of the square.
+    fn cells(&self, (x, y): (f64, f64), height: f64) -> Option<[f64; 3]> {
         let half = N as f64 / 2.0;
         // Rows go north, while `y` goes south.
         let column = (x - self.middle.0) / self.cell + half - 0.5;
         let row = (self.middle.1 - y) / self.cell + half - 0.5;
-        if !(2.0..N as f64 - 3.0).contains(&column) || !(2.0..N as f64 - 3.0).contains(&row) {
-            return [0.0; 4];
-        }
+        let inside = 2.0..N as f64 - 3.0;
         let level = ((height - self.base) / APART).clamp(0.0, KEPT as f64 - 1.001);
+        (inside.contains(&column) && inside.contains(&row)).then_some([column, row, level])
+    }
+
+    /// How rough breaking waves make the air at a place: cube root of the energy that small eddies lose,
+    /// m^(2/3)/s. Pilots call 0.1 light, 0.3 moderate and 0.5 severe.
+    pub fn roughness(&self, place: (f64, f64), height: f64) -> f32 {
+        let Some(at) = self.cells(place, height) else { return 0.0 };
+        (0..8usize)
+            .map(|corner| {
+                let index = |axis: usize| at[axis] as usize + (corner >> axis & 1);
+                let part = |axis: usize| {
+                    let part = at[axis].fract() as f32;
+                    if corner >> axis & 1 == 1 { part } else { 1.0 - part }
+                };
+                self.rough[(index(2) * N + index(1)) * N + index(0)] * part(0) * part(1) * part(2)
+            })
+            .sum()
+    }
+
+    /// Movement added to the wind at a place of the whole earth's square and a height above sea level: east,
+    /// north and up, m/s, then how far the air is above its usual height, metres.
+    pub fn at(&self, place: (f64, f64), height: f64) -> [f32; 4] {
+        let Some([column, row, level]) = self.cells(place, height) else { return [0.0; 4] };
         // The ground of the model is the mean height: below it, waves fade.
         let near = ((height - self.base + 200.0) / 200.0).clamp(0.0, 1.0) as f32;
         let (i, j, k) = (column as usize, row as usize, level as usize);
@@ -326,13 +376,52 @@ impl Waves {
                 }
             }
         }
-        // A wave cannot stop the wind: it breaks before.
         let speed = self.speed[k] * (1.0 - up) + self.speed[k + 1] * up;
-        let most = (0.8 * speed).max(0.1);
-        let part = sum[0].hypot(sum[1]) / most;
-        let limit = near / (1.0 + part.powi(4)).sqrt().sqrt();
-        sum.map(|v| v * limit)
+        limited(sum, speed).map(|v| v * near)
     }
+}
+
+/// A wave cannot stop the wind, whose speed is given: it breaks before.
+fn limited(moves: [f32; 4], speed: f32) -> [f32; 4] {
+    let part = moves[0].hypot(moves[1]) / (0.8 * speed).max(0.1);
+    let limit = 1.0 / (1.0 + part.powi(4)).sqrt().sqrt();
+    moves.map(|v| v * limit)
+}
+
+/// Turbulence of breaking waves (see `Waves::rough`), from the movement at each level kept: that which the waves
+/// would have if nothing limited them, so that what they lose becomes turbulence.
+fn breaking(air: &[Upstream], values: &[[f32; 4]]) -> Vec<f32> {
+    let mut rough = vec![0.0; values.len()];
+    // Stability where the air at a level comes from.
+    let stability = |level: f32| {
+        let at = level.clamp(0.0, air.len() as f32 - 1.001);
+        let of = |j: usize| air[j].stability as f32;
+        of(at as usize) * (1.0 - at.fract()) + of(at as usize + 1) * at.fract()
+    };
+    rough.par_chunks_mut(N * N).enumerate().for_each(|(level, rough)| {
+        if level == 0 || level == KEPT - 1 {
+            return;
+        }
+        for (c, rough) in rough.iter_mut().enumerate() {
+            let [below, here, above] = [level - 1, level, level + 1].map(|l| values[l * N * N + c]);
+            let from = stability(2.0 * level as f32 - here[3] / STEP as f32);
+            // Thermals and rotors belong to the simulated air.
+            if from < 1e-5 {
+                continue;
+            }
+            let over = 2.0 * APART as f32;
+            let wind = |axis: usize| {
+                let usual = air[2 * level + 2].wind[axis] - air[2 * level - 2].wind[axis];
+                (usual as f32 + above[axis] - below[axis]) / over
+            };
+            // Layers that waves pull apart are less stable, and turn over where they are steepest.
+            let stable = from * (1.0 - (above[3] - below[3]) / over);
+            let change = wind(0).powi(2) + wind(1).powi(2);
+            // As fast as eddies of that size take energy from the wind and from the weight of the air (Lilly 1962).
+            *rough = (EDDY * EDDY).cbrt() * (change - stable / BREAKS).max(0.0).sqrt();
+        }
+    });
+    rough
 }
 
 /// One wave: horizontal numbers `k` and `l`, 1/m, over hills of height `hills`. For each level kept, up and
@@ -549,6 +638,22 @@ mod tests {
         );
         assert!((clouds.low..clouds.high).contains(&4300.0) && above > 100.0);
         assert!(climbs.abs() < 0.2 * strongest as f64);
+    }
+
+    /// Under an even wind, waves turn over when the mountain is higher than 0.85 times the wind divided by the
+    /// frequency of the air (Miles and Huppert 1969). Linear theory, which does not steepen them, needs more.
+    #[test]
+    fn waves_break_behind_high_mountains_only() {
+        let (u, n) = (10.0, 0.01);
+        let air = |_| Upstream { wind: [u, 0.0], stability: n * n, density: 1.2 };
+        let roughest = |steepness: f64| {
+            let waves = Waves::over(&ridge(steepness * u / n, 10_000.0, N / 2), air, 2e-5);
+            let rough = waves.rough.iter().copied().fold(0.0, f32::max);
+            println!("height {steepness} times wind over frequency: up to {rough:.2} m^(2/3)/s");
+            rough
+        };
+        assert_eq!(roughest(0.8), 0.0);
+        assert!((0.1..0.6).contains(&roughest(2.0)));
     }
 
     /// Air is neither made nor lost.

@@ -17,6 +17,7 @@ const DAYS := {
 	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400},
 	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, pressure = 1014},
 	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, pressure = 1010},
+	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, pressure = 1012},
 	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, pressure = 1022},
 }
 
@@ -43,24 +44,24 @@ func build(new_settings: Settings) -> void:
 	for day: String in DAYS:
 		Menu._button(days, day, func() -> void: _set_day(DAYS[day])).custom_minimum_size.y = 38
 	add_child(Menu._gap(4))
-	var degrees := func(v: float) -> String: return "%d° (%s)" % [v, COMPASS[roundi(v / 45.0) % 8]]
+	var degrees := func(v: float) -> String: return "%d° (%s)" % [v, Words.say(COMPASS[roundi(v / 45.0) % 8], [], "compass")]
 	var speed := func(v: float) -> String: return "%d km/h" % v
 	var celsius := func(v: float) -> String: return "%d °C" % v
 	_slider("wind_from", "Wind from", [0, 350, 10], degrees)
 	_slider("wind_speed", "Wind above the thermals", [0, 70, 5], speed)
 	_slider("wind_aloft", "Wind at 5,000 m", [0, 140, 5], speed)
-	_slider("month", "Month", [1, 12, 1], func(v: float) -> String: return MONTHS[int(v) - 1])
+	_slider("month", "Month", [1, 12, 1], func(v: float) -> String: return Words.say(MONTHS[int(v) - 1]))
 	_slider("hour", "Start, UTC", [7, 19, 0.5], func(v: float) -> String: return "%02d:%02d" % [int(v), roundi(fmod(v, 1.0) * 60)])
 	_slider("temperature", "Temperature", [0, 40, 1], celsius)
 	_slider("dew_point", "Dew point", [-10, 25, 1], celsius)
 	_slider("mixed_to", "Thermals stop at", [600, 4000, 100], func(v: float) -> String: return "%d m" % v)
-	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return "none" if v < 1.0 else "%d m" % v)
+	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return Words.say("none", [], "moist air") if v < 1.0 else "%d m" % v)
 	_slider("pressure", "Pressure at sea level", [985, 1040, 1], func(v: float) -> String: return "%d hPa" % v)
 	_forecast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_forecast_label.custom_minimum_size.y = 60
 	_forecast_label.add_theme_color_override("font_color", Menu.ACCENT)
 	add_child(_forecast_label)
-	var row := Menu.row(self, "Detail of the air")
+	var row := Menu.row(self, "Detail of the air", 290.0)
 	for text: String in DETAILS:
 		_detail.add_item(text)
 		if DETAILS[text] == settings.value("detail"):
@@ -69,8 +70,14 @@ func build(new_settings: Settings) -> void:
 	_forecast()
 
 
+## The language has changed.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_forecast()
+
+
 func summary() -> String:
-	return "wind %d° %d km/h, %d °C" % [_sliders.wind_from.value, _sliders.wind_speed.value, _sliders.temperature.value]
+	return Words.say("wind %d° %d km/h, %d °C", [_sliders.wind_from.value, _sliders.wind_speed.value, _sliders.temperature.value])
 
 
 func detail() -> float:
@@ -104,19 +111,22 @@ func _forecast() -> void:
 	var base := flight.cloud_base(w)
 	var lines := []
 	if base >= w.mixed_to:
-		lines.append("Blue sky, dry thermals up to about %d m." % w.mixed_to)
+		lines.append(Words.say("Blue sky, dry thermals up to about %d m.", w.mixed_to))
 	else:
-		lines.append("Cumulus from about %d m, up to %d m." % [roundi(base / 50.0) * 50, w.mixed_to])
+		lines.append(Words.say("Cumulus from about %d m, up to %d m.", [roundi(base / 50.0) * 50, w.mixed_to]))
 	if w.wind_speed >= 25.0:
-		lines.append("Slopes that face the wind lift.")
-	if w.wind_speed >= 40.0 and w.wind_aloft >= 0.9 * w.wind_speed:
-		lines.append("Mountain waves behind the hills, well above the thermals.")
+		lines.append(Words.say("Slopes that face the wind lift."))
+	if w.wind_speed >= 30.0 and w.wind_aloft >= 0.9 * w.wind_speed:
+		lines.append(Words.say("Mountain waves behind the hills, well above the thermals."))
+		# The lower the thermals stop and the more the wind grows with height, the more waves slow the low wind.
+		if w.mixed_to <= 1100.0 and w.wind_aloft >= 1.5 * w.wind_speed:
+			lines.append(Words.say("Rotors under their crests: rough air, and sudden sink."))
 	if w.moist_at >= 1.0 and w.moist_at < w.mixed_to + 550.0:
-		lines.append("The moist layer is too close to the thermals to show wave clouds.")
+		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))
 	_forecast_label.text = "  ".join(lines)
 	changed.emit()
 
 
 func _slider(key: String, words: String, limits: Array, shown: Callable) -> void:
 	var last: Dictionary = settings.value("weather")
-	_sliders[key] = Menu.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _forecast())
+	_sliders[key] = Menu.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _forecast(), 290.0)

@@ -106,7 +106,7 @@ impl Airframe {
         // Narrow slices near the tips, where lift changes fastest.
         let edge = |i: usize| -tip * (PI * i as f64 / SLICES as f64).cos();
         let middle = |i: usize| -tip * (PI * (i as f64 + 0.5) / SLICES as f64).cos();
-        let rise = glider.dihedral.to_radians();
+        let height = |x: f64| glider.cg_below + glider.height_at(x.abs());
         let tail =
             DVec3::new(0.0, glider.tailplane.height + glider.cg_below, glider.tailplane.aft - glider.cg_aft);
 
@@ -115,8 +115,8 @@ impl Airframe {
                 let (left, right, x) = (edge(i), edge(i + 1), middle(i));
                 let s = station(&glider.wing, x.abs());
                 let incidence = s.incidence.to_radians();
-                let height = glider.cg_below + x.abs() * rise.tan();
-                let at = DVec3::new(x, height, s.leading_edge + s.chord / 4.0 - glider.cg_aft);
+                let rise = glider.rise_at(x.abs()).to_radians();
+                let at = DVec3::new(x, height(x), s.leading_edge + s.chord / 4.0 - glider.cg_aft);
                 // Nose-up incidence tilts the chord's rear end down.
                 let rearward = DVec3::new(0.0, -incidence.sin(), incidence.cos());
                 let square = DVec3::new(-x.signum() * rise.sin(), rise.cos(), 0.0);
@@ -131,7 +131,7 @@ impl Airframe {
                 let own = 0.5 * s.chord * glider.section.lift_slope / (PI * (right - left));
                 Slice {
                     at,
-                    ends: [left, right].map(|x| DVec3::new(x, glider.cg_below + x.abs() * rise.tan(), at.z)),
+                    ends: [left, right].map(|x| DVec3::new(x, height(x), at.z)),
                     chord: s.chord,
                     width: right - left,
                     rearward,

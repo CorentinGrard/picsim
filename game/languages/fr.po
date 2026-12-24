@@ -1,0 +1,824 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#: cockpit.gd
+msgid "FLAPS %+d°"
+msgstr "VOLETS %+d°"
+
+#: cockpit.gd
+msgid "WHEEL FIXED"
+msgstr "TRAIN FIXE"
+
+#: cockpit.gd
+msgid "WHEEL UP"
+msgstr "TRAIN RENTRÉ"
+
+#: cockpit.gd
+msgid "WHEEL DOWN"
+msgstr "TRAIN SORTI"
+
+#: glider_page.gd
+msgid "All"
+msgstr "Tous"
+
+#: glider_page.gd
+msgid "One seat"
+msgstr "Monoplaces"
+
+#: glider_page.gd
+msgid "Two seats"
+msgstr "Biplaces"
+
+#: glider_page.gd
+msgid "Wood"
+msgstr "Bois"
+
+#: glider_page.gd
+msgid "Metal"
+msgstr "Métal"
+
+#: glider_page.gd
+msgid "15 m class with flaps"
+msgstr "Classe 15 m à volets"
+
+#: glider_page.gd
+msgid "Open class (over 20 m)"
+msgstr "Classe libre (plus de 20 m)"
+
+#: glider_page.gd
+msgid "Search %d gliders"
+msgstr "Chercher parmi %d planeurs"
+
+#: glider_page.gd
+msgid "Pilots and luggage"
+msgstr "Pilotes et bagages"
+
+#: glider_page.gd
+msgid "Water"
+msgstr "Eau"
+
+#: glider_page.gd
+msgid "Wood and fabric"
+msgstr "Bois et toile"
+
+#: glider_page.gd
+msgid "Glass fibre"
+msgstr "Fibre de verre"
+
+#: glider_page.gd
+msgid "Glass and carbon fibre"
+msgstr "Fibres de verre et de carbone"
+
+#: glider_page.gd, start_page.gd
+msgid "one seat"
+msgstr "une place"
+
+#: glider_page.gd, start_page.gd
+msgid "two seats"
+msgstr "deux places"
+
+#: glider_page.gd
+msgid "Span %.1f m, wing area %.1f m²"
+msgstr "Envergure %.1f m, surface %.1f m²"
+
+#: glider_page.gd
+msgid "Best glide %.0f at %d km/h"
+msgstr "Finesse max %.0f à %d km/h"
+
+#: glider_page.gd
+msgid "Lowest sink %.2f m/s at %d km/h"
+msgstr "Chute mini %.2f m/s à %d km/h"
+
+#: glider_page.gd
+msgid "Slowest %d km/h, never above %d km/h"
+msgstr "Décrochage %d km/h, VNE %d km/h"
+
+#: glider_page.gd
+msgid "Mass %d kg, at most %d kg"
+msgstr "Masse %d kg, maximum %d kg"
+
+#: glider_page.gd
+msgid "TOO HEAVY"
+msgstr "TROP LOURD"
+
+#: glider_page.gd
+msgid "%.1f kg on each m² of wing"
+msgstr "Charge alaire %.1f kg/m²"
+
+#: glider_page.gd
+msgid "Flaps"
+msgstr "Volets"
+
+#: glider_page.gd
+msgid "No flaps"
+msgstr "Sans volets"
+
+#: glider_page.gd, start_page.gd
+msgid "wheel folds away"
+msgstr "train rentrant"
+
+#: glider_page.gd
+msgid "Shape measured on a drawing"
+msgstr "Forme mesurée sur un plan"
+
+#: glider_page.gd
+msgid "Shape estimated from photographs"
+msgstr "Forme estimée d'après des photos"
+
+#: main.gd
+msgid "Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs."
+msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par Andrew Watson (CC BY 4.0), CambridgePerson et NiD.29 (CC BY-SA 4.0), Kaboldy et Bob Kuykendall (CC BY-SA 3.0) et Frank Murmann (CC BY 3.0), sinon estimées d'après des photos."
+
+#: glider_page.gd, start_page.gd
+msgid "fixed wheel"
+msgstr "train fixe"
+
+#: instrument_panel.gd
+msgid "Never exceed %d   Rough air %d km/h   Max %d kg"
+msgstr "VNE %d   Air agité %d km/h   Max %d kg"
+
+#: instrument_panel.gd
+msgid "OUTSIDE %+d °C     FLIGHT %d:%02d:%02d"
+msgstr "DEHORS %+d °C     VOL %d:%02d:%02d"
+
+#: main.gd
+msgid ""
+"Arrows: bank, and nose up or down   {S} {W}: open, close airbrakes (fully open: wheel brake)   {X}: closer to the instruments\n"
+"Right button: look around   {C}: outside view   Space: pause   Escape: menu and all controls   {H}: hide this"
+msgstr ""
+"Flèches : incliner, monter ou baisser le nez   {S} {W} : sortir, rentrer les aérofreins (à fond : frein de roue)   {X} : se pencher vers les instruments\n"
+"Bouton droit : regarder autour   {C} : vue extérieure   Espace : pause   Échap : menu et toutes les commandes   {H} : cacher ceci"
+
+#: main.gd
+msgid ""
+"FLYING\n"
+"Arrow keys: bank, and nose up or down. The glider stays as you leave it.\n"
+"Or click, then the mouse is the stick. Or a joystick, which takes over as soon as it moves.\n"
+"{A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse)\n"
+"{S} {W}: open and close the airbrakes. Fully open, they pull the wheel brake.\n"
+"{Q} {E}: flaps up and down, on gliders that have some    {R}: flaps by themselves again    {G}: wheel up or down\n"
+"Page up, page down: pressure set on the altimeter\n"
+"\n"
+"LOOKING\n"
+"Right mouse button: look around    Mouse wheel: narrower or wider view    {X}: closer to the instruments\n"
+"{C}: outside view    {F}: free camera ({W} {A} {S} {D}, {Q} {E}, Shift to go faster)\n"
+"\n"
+"SHOWING\n"
+"{V}: show the air (red rises, blue sinks)    {M}: variometer sound    {H}: hide the keys\n"
+"\n"
+"Space: pause    Enter: same flight again    Escape: menu"
+msgstr ""
+"PILOTER\n"
+"Flèches : incliner, monter ou baisser le nez. Le planeur reste comme vous le laissez.\n"
+"Ou cliquez, et la souris devient le manche. Ou un joystick, qui prend la main dès qu'il bouge.\n"
+"{A} {D} : palonnier    {P} : palonnier automatique, ou non    {T} : compenser à cette vitesse (à la souris)\n"
+"{S} {W} : sortir et rentrer les aérofreins. Sortis à fond, ils serrent le frein de roue.\n"
+"{Q} {E} : volets vers le haut et vers le bas, s'il y en a    {R} : volets de nouveau automatiques    {G} : rentrer ou sortir le train\n"
+"Page précédente, page suivante : calage de l'altimètre\n"
+"\n"
+"REGARDER\n"
+"Bouton droit de la souris : regarder autour    Molette : vue plus étroite ou plus large    {X} : se pencher vers les instruments\n"
+"{C} : vue extérieure    {F} : caméra libre ({W} {A} {S} {D}, {Q} {E}, Maj pour aller plus vite)\n"
+"\n"
+"AFFICHER\n"
+"{V} : montrer l'air (rouge monte, bleu descend)    {M} : son du variomètre    {H} : cacher les touches\n"
+"\n"
+"Espace : pause    Entrée : refaire le même vol    Échap : menu"
+
+#: main.gd
+msgid "Airbrakes open with the wheel up"
+msgstr "Aérofreins sortis, train rentré"
+
+#: main.gd
+msgid ""
+"No terrain in %s\n"
+"See the README to download and build it."
+msgstr ""
+"Pas de terrain dans %s\n"
+"Le README explique comment le télécharger et le préparer."
+
+#: main.gd
+msgid "Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv."
+msgstr "Planeurs : performances publiées par les constructeurs, d'après Wikipédia. Les chiffres de chacun sont dans data/gliders.csv."
+
+#: main.gd
+msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
+msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d'aéronomie."
+
+#: main.gd
+msgid "Preparing the air: %d%%"
+msgstr "Préparation de l'air : %d%%"
+
+#: main.gd
+msgid "Crash: the %s broke against %s"
+msgstr "Accident : %s a cassé contre %s"
+
+#: main.gd
+msgid "Hard landing: the glider needs an inspection"
+msgstr "Atterrissage dur : le planeur doit être inspecté"
+
+#: main.gd
+msgid "Smooth landing"
+msgstr "Atterrissage en douceur"
+
+#: main.gd
+msgid "Landed"
+msgstr "Posé"
+
+#: main.gd
+msgid "Touched at %d km/h, sinking at %.1f m/s, %.1f g at most"
+msgstr "Toucher à %d km/h, chute de %.1f m/s, %.1f g au plus"
+
+#: main.gd
+msgid "Rolled %d m, stopped on %s"
+msgstr "Arrêt après %d m, sur %s"
+
+#: main.gd
+msgid "Press Enter to fly again"
+msgstr "Entrée pour revoler"
+
+#: main.gd
+msgid "Altitude %d m, %d m above ground"
+msgstr "Altitude %d m, %d m au-dessus du sol"
+
+#: main.gd
+msgid "Speed %d km/h (mouse wheel)"
+msgstr "Vitesse %d km/h (molette)"
+
+#: main.gd
+msgid "Altitude %d m"
+msgstr "Altitude %d m"
+
+#: main.gd
+msgid "Wind %d km/h from %03d°"
+msgstr "Vent %d km/h du %03d°"
+
+#: main.gd
+msgid "Air here %+.1f m/s"
+msgstr "Air ici %+.1f m/s"
+
+#: main.gd
+msgid "ABOVE NEVER-EXCEED SPEED"
+msgstr "AU-DESSUS DE LA VNE"
+
+#: menu.gd
+msgid "Paused"
+msgstr "Pause"
+
+#: menu.gd
+msgid "Settings"
+msgstr "Réglages"
+
+#: menu.gd
+msgid "Controls"
+msgstr "Commandes"
+
+#: menu.gd
+msgid "Credits"
+msgstr "Crédits"
+
+#: menu.gd
+msgid "Soaring Sim"
+msgstr "Soaring Sim"
+
+#: menu.gd
+msgid "Gliding in simulated air"
+msgstr "Planer dans un air simulé"
+
+#: menu.gd
+msgid "Fly"
+msgstr "Voler"
+
+#: menu.gd
+msgid "Quit"
+msgstr "Quitter"
+
+#: menu.gd
+msgid "Resume"
+msgstr "Reprendre"
+
+#: menu.gd
+msgid "Same flight again"
+msgstr "Refaire le même vol"
+
+#: menu.gd
+msgid "Another flight"
+msgstr "Un autre vol"
+
+#: menu.gd
+msgid "Main menu"
+msgstr "Menu principal"
+
+#: menu.gd
+msgid "Glider"
+msgstr "Planeur"
+
+#: menu.gd
+msgid "Weather"
+msgstr "Météo"
+
+#: menu.gd
+msgid "Start"
+msgstr "Départ"
+
+#: menu.gd
+msgid "Back"
+msgstr "Retour"
+
+#: polar_chart.gd
+msgid "sink in m/s, speed in km/h"
+msgstr "chute en m/s, vitesse en km/h"
+
+#: settings_page.gd
+msgid "As the computer"
+msgstr "Celle de l'ordinateur"
+
+#: settings_page.gd
+msgid "Language"
+msgstr "Langue"
+
+#: settings_page.gd
+msgid "Picture"
+msgstr "Image"
+
+#: settings_page.gd
+msgid "Full screen"
+msgstr "Plein écran"
+
+#: settings_page.gd
+msgid "Wait for the screen (no tearing)"
+msgstr "Attendre l'écran (image sans coupure)"
+
+#: settings_page.gd
+msgid "Smooth edges"
+msgstr "Bords lissés"
+
+#: settings_page.gd
+msgid "Off"
+msgstr "Non"
+
+#: settings_page.gd
+msgid "Twice"
+msgstr "Deux fois"
+
+#: settings_page.gd
+msgid "Four times"
+msgstr "Quatre fois"
+
+#: settings_page.gd
+msgid "Trees up to"
+msgstr "Arbres jusqu'à"
+
+#: settings_page.gd
+msgid "Clouds"
+msgstr "Nuages"
+
+#: settings_page.gd
+msgid "Coarse"
+msgstr "Grossiers"
+
+#: settings_page.gd
+msgid "Medium"
+msgstr "Moyens"
+
+#: settings_page.gd
+msgid "Fine"
+msgstr "Fins"
+
+#: settings_page.gd
+msgid "Sharpness of the landscape"
+msgstr "Netteté du paysage"
+
+#: settings_page.gd
+msgid "Size of words"
+msgstr "Taille des textes"
+
+#: settings_page.gd
+msgid "Sound"
+msgstr "Son"
+
+#: settings_page.gd
+msgid "Volume"
+msgstr "Volume"
+
+#: settings_page.gd
+msgid "Variometer beeps"
+msgstr "Bips du variomètre"
+
+#: settings_page.gd
+msgid "Flying"
+msgstr "Pilotage"
+
+#: settings_page.gd
+msgid "Pedals coordinate turns by themselves"
+msgstr "Palonnier automatique dans les virages"
+
+#: settings_page.gd
+msgid "Flaps follow the speed by themselves"
+msgstr "Volets automatiques selon la vitesse"
+
+#: settings_page.gd
+msgid "Speed of the mouse"
+msgstr "Vitesse de la souris"
+
+#: settings_page.gd
+msgid "Numbers in the corner"
+msgstr "Chiffres dans le coin"
+
+#: settings_page.gd
+msgid "Keys on the screen"
+msgstr "Touches à l'écran"
+
+#: start_page.gd
+msgid "900 m above the airfield"
+msgstr "900 m au-dessus du terrain"
+
+#: start_page.gd
+msgid "2,500 m above the airfield"
+msgstr "2 500 m au-dessus du terrain"
+
+#: start_page.gd
+msgid "Circuit: downwind, 250 m"
+msgstr "Circuit : vent arrière, 250 m"
+
+#: start_page.gd
+msgid "Final approach, 130 m"
+msgstr "Finale, 130 m"
+
+#: start_page.gd
+msgid "Airfield"
+msgstr "Terrain"
+
+#: start_page.gd
+msgid "Begin"
+msgstr "Commencer"
+
+#: start_page.gd
+msgid "%d m of %s, %d m wide"
+msgstr "%d m en %s, %d m de large"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "N"
+msgstr "N"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "NE"
+msgstr "NE"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "E"
+msgstr "E"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "SE"
+msgstr "SE"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "S"
+msgstr "S"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "SW"
+msgstr "SO"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "W"
+msgstr "O"
+
+#: weather_panel.gd
+msgctxt "compass"
+msgid "NW"
+msgstr "NO"
+
+#: weather_panel.gd
+msgctxt "moist air"
+msgid "none"
+msgstr "aucun"
+
+#: weather_panel.gd
+msgid "Fast (60 m cells)"
+msgstr "Rapide (mailles de 60 m)"
+
+#: weather_panel.gd
+msgid "Medium (40 m cells)"
+msgstr "Moyen (mailles de 40 m)"
+
+#: weather_panel.gd
+msgid "Fine (32 m cells)"
+msgstr "Fin (mailles de 32 m)"
+
+#: weather_panel.gd
+msgid "January"
+msgstr "janvier"
+
+#: weather_panel.gd
+msgid "February"
+msgstr "février"
+
+#: weather_panel.gd
+msgid "March"
+msgstr "mars"
+
+#: weather_panel.gd
+msgid "April"
+msgstr "avril"
+
+#: weather_panel.gd
+msgid "May"
+msgstr "mai"
+
+#: weather_panel.gd
+msgid "June"
+msgstr "juin"
+
+#: weather_panel.gd
+msgid "July"
+msgstr "juillet"
+
+#: weather_panel.gd
+msgid "August"
+msgstr "août"
+
+#: weather_panel.gd
+msgid "September"
+msgstr "septembre"
+
+#: weather_panel.gd
+msgid "October"
+msgstr "octobre"
+
+#: weather_panel.gd
+msgid "November"
+msgstr "novembre"
+
+#: weather_panel.gd
+msgid "December"
+msgstr "décembre"
+
+#: weather_panel.gd
+msgid "Cumulus"
+msgstr "Cumulus"
+
+#: weather_panel.gd
+msgid "Blue thermals"
+msgstr "Thermiques bleus"
+
+#: weather_panel.gd
+msgid "High summer clouds"
+msgstr "Hauts cumulus d'été"
+
+#: weather_panel.gd
+msgid "Strong wind on the ridges"
+msgstr "Vent fort sur les pentes"
+
+#: weather_panel.gd
+msgid "Mountain wave"
+msgstr "Onde"
+
+#: weather_panel.gd
+msgid "Wave and rotor"
+msgstr "Onde et rotor"
+
+#: weather_panel.gd
+msgid "Calm evening"
+msgstr "Soirée calme"
+
+#: weather_panel.gd
+msgid "Wind from"
+msgstr "Vent du"
+
+#: weather_panel.gd
+msgid "Wind above the thermals"
+msgstr "Vent au-dessus des thermiques"
+
+#: weather_panel.gd
+msgid "Wind at 5,000 m"
+msgstr "Vent à 5 000 m"
+
+#: weather_panel.gd
+msgid "Month"
+msgstr "Mois"
+
+#: weather_panel.gd
+msgid "Start, UTC"
+msgstr "Heure UTC"
+
+#: weather_panel.gd
+msgid "Temperature"
+msgstr "Température"
+
+#: weather_panel.gd
+msgid "Dew point"
+msgstr "Point de rosée"
+
+#: weather_panel.gd
+msgid "Thermals stop at"
+msgstr "Plafond des thermiques"
+
+#: weather_panel.gd
+msgid "Moist air for wave clouds"
+msgstr "Air humide, pour les lenticulaires"
+
+#: weather_panel.gd
+msgid "Pressure at sea level"
+msgstr "Pression au niveau de la mer (QNH)"
+
+#: weather_panel.gd
+msgid "Detail of the air"
+msgstr "Finesse de l'air simulé"
+
+#: weather_panel.gd
+msgid "wind %d° %d km/h, %d °C"
+msgstr "vent %d° %d km/h, %d °C"
+
+#: weather_panel.gd
+msgid "Blue sky, dry thermals up to about %d m."
+msgstr "Ciel bleu, thermiques secs jusque vers %d m."
+
+#: weather_panel.gd
+msgid "Cumulus from about %d m, up to %d m."
+msgstr "Cumulus à partir d'environ %d m, jusqu'à %d m."
+
+#: weather_panel.gd
+msgid "Slopes that face the wind lift."
+msgstr "Les pentes au vent portent."
+
+#: weather_panel.gd
+msgid "Mountain waves behind the hills, well above the thermals."
+msgstr "Onde sous le vent des reliefs, bien au-dessus des thermiques."
+
+#: weather_panel.gd
+msgid "Rotors under their crests: rough air, and sudden sink."
+msgstr "Rotors sous leurs crêtes : air agité, fortes descendances soudaines."
+
+#: weather_panel.gd
+msgid "The moist layer is too close to the thermals to show wave clouds."
+msgstr "La couche humide est trop près des thermiques pour montrer des lenticulaires."
+
+#: glider_page.gd, start_page.gd
+msgid "grass"
+msgstr "herbe"
+
+#: glider_page.gd, start_page.gd
+msgid "asphalt"
+msgstr "dur"
+
+#: gliders.rs
+msgid "main wheel"
+msgstr "la roue principale"
+
+#: gliders.rs
+msgid "nose wheel"
+msgstr "la roue avant"
+
+#: gliders.rs
+msgid "tail wheel"
+msgstr "la roulette de queue"
+
+#: gliders.rs
+msgid "left wing"
+msgstr "l'aile gauche"
+
+#: gliders.rs
+msgid "right wing"
+msgstr "l'aile droite"
+
+#: gliders.rs
+msgid "nose"
+msgstr "le nez"
+
+#: gliders.rs
+msgid "belly"
+msgstr "le ventre"
+
+#: gliders.rs
+msgid "canopy"
+msgstr "la verrière"
+
+#: gliders.rs
+msgid "tail"
+msgstr "la queue"
+
+#: gliders.rs
+msgid "nose skid"
+msgstr "le patin avant"
+
+#: ground.rs
+msgctxt "against"
+msgid "asphalt"
+msgstr "le dur"
+
+#: ground.rs
+msgctxt "against"
+msgid "grass"
+msgstr "l'herbe"
+
+#: ground.rs
+msgctxt "against"
+msgid "a meadow"
+msgstr "un pré"
+
+#: ground.rs
+msgctxt "against"
+msgid "a field"
+msgstr "un champ"
+
+#: ground.rs
+msgctxt "against"
+msgid "bare ground"
+msgstr "de la terre nue"
+
+#: ground.rs
+msgctxt "against"
+msgid "scrub"
+msgstr "des broussailles"
+
+#: ground.rs
+msgctxt "against"
+msgid "the undergrowth"
+msgstr "le sous-bois"
+
+#: ground.rs
+msgctxt "against"
+msgid "the trees"
+msgstr "les arbres"
+
+#: ground.rs
+msgctxt "against"
+msgid "the water"
+msgstr "l'eau"
+
+#: ground.rs
+msgctxt "against"
+msgid "a tree"
+msgstr "un arbre"
+
+#: ground.rs
+msgctxt "against"
+msgid "a building"
+msgstr "un bâtiment"
+
+#: ground.rs
+msgctxt "against"
+msgid "a power line"
+msgstr "une ligne électrique"
+
+#: ground.rs
+msgctxt "against"
+msgid "a pole"
+msgstr "un poteau"
+
+#: ground.rs
+msgctxt "against"
+msgid "a pylon"
+msgstr "un pylône"
+
+#: scenery.rs
+msgctxt "against"
+msgid "a mast"
+msgstr "un mât"
+
+#: scenery.rs
+msgctxt "against"
+msgid "a water tower"
+msgstr "un château d'eau"
+
+#: scenery.rs
+msgctxt "against"
+msgid "a chimney"
+msgstr "une cheminée"
+
+#: scenery.rs
+msgctxt "against"
+msgid "a windmill"
+msgstr "un moulin"
+
+#: scenery.rs
+msgctxt "against"
+msgid "a wind turbine"
+msgstr "une éolienne"
+
+#: landmarks.py
+msgid "Windsocks, runways, masts and small power lines: © OpenStreetMap contributors, Open Database Licence 1.0."
+msgstr "Manches à air, pistes, pylônes et petites lignes électriques : © les contributeurs d'OpenStreetMap, Open Database Licence 1.0."
+
+#: scenery.py
+msgid "Trees, buildings and power lines: IGN LiDAR HD and BD TOPO. Etalab 2.0 open licence."
+msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD et BD TOPO. Licence ouverte Etalab 2.0."
+
+#: terrain.py
+msgid "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."
+msgstr "Relief : IGN LiDAR HD et RGE ALTI. Images : IGN BD ORTHO. Licence ouverte Etalab 2.0."
+
+#: terrain.py
+msgid "Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium, CC BY 4.0."
+msgstr "Couverture du sol : © projet ESA WorldCover 2021, contient des données Copernicus Sentinel modifiées (2021), traitées par le consortium ESA WorldCover, CC BY 4.0."
