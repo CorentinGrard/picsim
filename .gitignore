@@ -14,5 +14,6 @@
 
 # Build output and Godot cache
 /target/
+/dist/
 /game/.godot/
 __pycache__/

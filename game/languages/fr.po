@@ -596,6 +596,42 @@ msgid "Size of words"
 msgstr "Taille des textes"
 
 #: settings_page.gd
+msgid "View from the cockpit"
+msgstr "Vue du poste de pilotage"
+
+#: settings_page.gd
+msgid "Instruments"
+msgstr "Instruments"
+
+#: settings_page.gd
+msgid "In the drawn cockpit"
+msgstr "Dans le poste dessiné"
+
+#: settings_page.gd
+msgid "Large, at the bottom, for a real cockpit"
+msgstr "Grands, en bas, pour un vrai poste"
+
+#: settings_page.gd
+msgid "Large, at the top, for a real cockpit"
+msgstr "Grands, en haut, pour un vrai poste"
+
+#: settings_page.gd
+msgid "Screen"
+msgstr "Écran"
+
+#: settings_page.gd
+msgid "%d inches"
+msgstr "%d pouces"
+
+#: settings_page.gd
+msgid "From your eyes to the screen"
+msgstr "Des yeux à l'écran"
+
+#: settings_page.gd
+msgid "Height of the view (mouse wheel)"
+msgstr "Hauteur de la vue (molette)"
+
+#: settings_page.gd
 msgid "Sound"
 msgstr "Son"
 
@@ -630,6 +666,18 @@ msgstr "Chiffres dans le coin"
 #: settings_page.gd
 msgid "Keys on the screen"
 msgstr "Touches à l'écran"
+
+#: settings_page.gd
+msgid "Everything looks as large as in life"
+msgstr "Tout paraît grandeur nature"
+
+#: settings_page.gd
+msgid "Everything looks %.1f times larger than in life"
+msgstr "Tout paraît %.1f fois plus grand que nature"
+
+#: settings_page.gd
+msgid "Everything looks %.1f times smaller than in life; life size would be %d°"
+msgstr "Tout paraît %.1f fois plus petit que nature ; grandeur nature : %d°"
 
 #: start_page.gd
 msgid "900 m above the airfield"

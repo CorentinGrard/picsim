@@ -8,6 +8,10 @@ const USUAL := {
 	# Empty: that of the computer.
 	language = "",
 	fullscreen = false, vsync = true, interface = 1.0, render_scale = 1.0, msaa = 1, clouds = 0.5, trees = 2000.0,
+	# Height of the view from the cockpit, degrees, the screen in inches and how far it is, metres.
+	view = 65.0, screen = 24.0, distance = 0.6,
+	# Where the dials are: in the drawn cockpit, or across the "bottom" or the "top" of the picture.
+	dials = "cockpit",
 	volume = 0.8, vario_sound = true,
 	# What the real stick, pedals and levers do (see rig.gd), and how far they move before anything happens.
 	rig = {}, slack = 0.04,

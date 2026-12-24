@@ -19,6 +19,8 @@ const OUTLINE: Array[Vector2] = [
 
 var panel := InstrumentPanel.new()
 var _view := SubViewport.new()
+## Whether only the dials are used, elsewhere on the screen.
+var _dials_only := false
 var _stick: Node3D
 var _pedals: Array[Node3D] = []
 var _brake: Node3D
@@ -58,14 +60,22 @@ func build(flight: GliderFlight, model: GliderModel) -> void:
 	_add_seat(eye, floor_at)
 
 
-## Saves the drawing of the dials when nobody sees them.
-func set_shown(shown: bool) -> void:
-	visible = shown
+## Saves the drawing of the dials when nobody sees them. For `dials_only`, they are twice as fine.
+func set_shown(shown: bool, dials_only := false) -> void:
+	visible = shown and not dials_only
+	_dials_only = shown and dials_only
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	_view.size = InstrumentPanel.SIZE * (2 if _dials_only else 1)
+	_view.size_2d_override = InstrumentPanel.SIZE
+	_view.size_2d_override_stretch = true
+
+
+func dials() -> Texture2D:
+	return _view.get_texture()
 
 
 func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight) -> void:
-	if not visible:
+	if not visible and not _dials_only:
 		return
 	if is_nan(_began):
 		_began = readings.time

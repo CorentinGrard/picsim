@@ -38,7 +38,8 @@ Space: pause    Enter: same flight again    Escape: menu"
 ## Nothing in a glider warns of it, except this in most of them.
 const WHEEL_WARNING := "Airbrakes open with the wheel up"
 const UNPLUGGED := "A control is unplugged. The keyboard replaces it."
-const COCKPIT_FOV := 65.0
+## Heights of the view from the cockpit that make sense, degrees.
+const VIEWS: Array[float] = [15.0, 85.0]
 
 @onready var terrain: Terrain = $Terrain
 @onready var scenery: SceneryView = $Scenery
@@ -72,14 +73,15 @@ var runways: Array = []
 var runway := {}
 var _windsocks: Array[Windsock] = []
 var _credits: Array[String] = []
-## Height of the view in the cockpit, degrees, and how far the pilot leans towards the board, from 0 to 1.
-var _fov := COCKPIT_FOV
+## Large dials for those who sit in a real cockpit.
+var _dials := DialStrip.new()
+## How far the pilot leans towards the board, from 0 to 1.
 var _lean := 0.0
 
 
 func _ready() -> void:
 	settings = Settings.new(option("--settings=", ProjectSettings.globalize_path("user://settings.cfg")))
-	folder = option("--terrain=", ProjectSettings.globalize_path("res://").path_join("../data/terrain/lfnl"))
+	folder = option("--terrain=", usual_terrain())
 	var description := folder.path_join("tileset.json")
 	var info = JSON.parse_string(FileAccess.get_file_as_string(description)) if FileAccess.file_exists(description) else null
 	if info == null:
@@ -104,6 +106,8 @@ func _ready() -> void:
 	Words.speak(settings.value("language"))
 	add_child(rig)
 	rig.use(settings)
+	add_child(_dials)
+	move_child(_dials, $Controls.get_index())
 	pilot.rig = rig
 	add_child(menu)
 	menu.build(settings, flight, flight.ground_height(start.lat, start.lon), runways, rig)
@@ -184,7 +188,7 @@ func _apply(key: String) -> void:
 		"automatic_pedals": pilot.automatic_pedals = value
 		"automatic_flaps": flight.automatic_flaps = value
 		"mouse": pilot.mouse = value
-		"help", "numbers": _show(view)
+		"help", "numbers", "dials": _show(view)
 
 
 func _speak(language: String) -> void:
@@ -262,8 +266,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			MOUSE_BUTTON_WHEEL_UP: _fov = maxf(_fov - 4.0, 20.0)
-			MOUSE_BUTTON_WHEEL_DOWN: _fov = minf(_fov + 4.0, 85.0)
+			MOUSE_BUTTON_WHEEL_UP: settings.store("view", maxf(settings.value("view") - 5.0, VIEWS[0]))
+			MOUSE_BUTTON_WHEEL_DOWN: settings.store("view", minf(settings.value("view") + 5.0, VIEWS[1]))
 	elif event is InputEventKey and event.pressed:
 		match event.physical_keycode:
 			KEY_PAGEUP: flight.subscale = minf(flight.subscale + 1.0, 1050.0)
@@ -302,7 +306,12 @@ func _show(new_view: View) -> void:
 	$Info.visible = playing and (free or settings.value("numbers"))
 	$Help.visible = playing and settings.value("help")
 	$Message.visible = playing
-	model.set_inside(view == View.COCKPIT)
+	var real_cockpit: bool = settings.value("dials") != "cockpit"
+	model.set_inside(view == View.COCKPIT, real_cockpit)
+	_dials.visible = view == View.COCKPIT and real_cockpit and playing
+	_dials.on_top = settings.value("dials") == "top"
+	for text: Label in [$Info, $Help]:
+		text.offset_top = 12.0 + (_dials.height() if _dials.visible and _dials.on_top else 0.0)
 	if free:
 		camera.rotation.z = 0.0
 		camera.fov = 60.0
@@ -398,7 +407,10 @@ func _process(delta: float) -> void:
 	model.global_transform = flight.placement(terrain)
 
 	var readings := flight.readings()
-	model.update(readings, flight.instruments(), flight, delta)
+	var instruments := flight.instruments()
+	model.update(readings, instruments, flight, delta)
+	if _dials.visible:
+		_dials.update(model.cockpit.dials(), instruments.compass)
 	_show_windsocks(delta)
 	air.update(flight, terrain, delta)
 	sky.update(flight, terrain, camera, model.global_position)
@@ -410,12 +422,14 @@ func _process(delta: float) -> void:
 
 func _place_camera(delta: float) -> void:
 	if view == View.COCKPIT:
-		var closer := Input.is_physical_key_pressed(KEY_X) and not menu.is_open()
+		var dials: String = settings.value("dials")
+		var closer := Input.is_physical_key_pressed(KEY_X) and not menu.is_open() and dials == "cockpit"
 		_lean = move_toward(_lean, 1.0 if closer else 0.0, 5.0 * delta)
 		var near := smoothstep(0.0, 1.0, _lean)
-		var head := Basis.from_euler(Vector3(lerpf(pilot.look.y - 0.10, -0.50, near), -pilot.look.x, 0))
+		var head := Basis.from_euler(Vector3(lerpf(pilot.look.y + (0.10 if dials == "top" else -0.10), -0.50, near), -pilot.look.x, 0))
 		camera.global_transform = model.global_transform * Transform3D(head, model.eye() + Vector3(0, -0.05, -0.10) * near)
-		camera.fov = lerpf(_fov, minf(_fov, 42.0), near)
+		var tall: float = settings.value("view")
+		camera.fov = lerpf(tall, minf(tall, 42.0), near)
 	elif view == View.OUTSIDE:
 		camera.fov = 60.0
 		if menu.is_open() and not flying:
@@ -497,6 +511,12 @@ static func _letter(key: Key) -> String:
 	var label := DisplayServer.keyboard_get_label_from_physical(key)
 	# The sign itself rather than its English name, such as "Comma".
 	return String.chr(label) if label > KEY_SPACE and label < KEY_SPECIAL else OS.get_keycode_string(label)
+
+
+## Next to the program once it is packaged, else next to the project.
+static func usual_terrain() -> String:
+	var near := OS.get_executable_path().get_base_dir().path_join("data/terrain/lfnl")
+	return near if DirAccess.dir_exists_absolute(near) else ProjectSettings.globalize_path("res://").path_join("../data/terrain/lfnl")
 
 
 static func option(prefix: String, fallback: String) -> String:

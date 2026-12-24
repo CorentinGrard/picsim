@@ -40,7 +40,7 @@ If the last point fails and tuning doesn't fix it, stop and rethink before addin
 
 ## Running the prototype
 
-You need [Godot 4.8](https://godotengine.org/download), Rust 1.94 or later, and Python 3 with NumPy and Pillow. It has only been run on Linux so far.
+You need [Godot 4.8](https://godotengine.org/download), Rust 1.94 or later, and Python 3 with NumPy and Pillow. This way of running it is for Linux; for Windows, see below.
 
 Prepare the terrain once. This downloads several GB from IGN. The third line adds the land cover, and also needs GDAL with its Python module. The next two add trees, buildings and power lines, and the last two add windsocks, other runways, masts and small power lines from OpenStreetMap. Without these four the ground is flat but everything else works:
 
@@ -119,9 +119,21 @@ Until you set anything up, a single joystick takes over as soon as it moves, and
 
 **Arrow keys** say where the wings and the nose should go, not where the stick should be. Hold one and the glider keeps banking or pitching; let go and it stays there. It also holds its attitude from the start, before you touch anything. A second of the right arrow gives about 22 degrees of bank, a tap a few. Below 2 degrees the wings level themselves. Simulated hands move the stick, with the same controls as anybody. They lower the nose as a turn gets steeper and stay clear of the stall, but holding the down arrow still stalls it. Close to the stall they also bank more slowly: gain speed first to turn steeply. The mouse and the joystick move the stick itself, without any help.
 
+**In front of a real cockpit.** In the settings, under "View from the cockpit", choose large instruments at the bottom or the top of the picture: the drawn cockpit disappears. Give the size of the screen and its distance, and the page says how much smaller than life things look. Turn the mouse wheel in flight to change the height of the view. Around 45 degrees is a good start on a television.
+
 **Pedals.** A turn made with the ailerons alone slips a lot, as in a real glider. So the pedals follow the yaw string by themselves while you fly, and keep the glider straight on the ground. Their mark is then green. A and D take over while you hold them, a joystick's pedals take over for good, and P turns the help on or off.
 
 To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the menu, and `-- --still` flies in still air. With either, `--glider=ls8`, `--day="Mountain wave"` and `--start=final` choose the glider, the weather and the start. All options are listed in `game/main.gd`. `-- --photos=<folder>` takes pictures of the sky; its options are in `game/photos.gd`.
+
+## Making a version for other computers
+
+```
+python3 tools/package.py windows --zip
+```
+
+This makes `dist/soaring-sim-windows`, a folder that runs without installing anything, and the same in one file. It takes about 5 GB, nearly all of it terrain. On the other computer, unpack it and start `soaring-sim.exe`. Windows may warn that it doesn't know the program: choose "More info", then "Run anyway". The file is larger than 4 GB, so a USB stick must be in exFAT or NTFS.
+
+It needs Godot's export templates and, on Linux, podman or docker. `linux` instead of `windows` makes the Linux version, and `test-windows` runs the tests as Windows programs. The Windows version has been tested under Wine, but not on a real Windows computer yet.
 
 ## Code
 
@@ -131,6 +143,7 @@ To measure performance, run `godot --path game -- --benchmark`. The options are 
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
+| `tools/package.py` | Makes the versions for Windows and Linux |
 | `game/tests` | Tests the controls with a simulated cockpit: `godot --headless --path game -s tests/controls.gd` |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 

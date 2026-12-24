@@ -1,0 +1,6 @@
+# Builds the simulation for Windows on Linux, and runs its tests as Windows programs. See tools/package.py.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf -y --setopt=install_weak_deps=False install rust cargo rust-std-static-x86_64-pc-windows-gnu \
+    mingw64-gcc mingw64-winpthreads-static wine-core.x86_64 && dnf clean all
+# Without it, the first start of Wine looks for a missing file for ever.
+RUN dnf -y --setopt=install_weak_deps=False install wine-common && dnf clean all

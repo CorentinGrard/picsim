@@ -19,6 +19,7 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 - After changing how controls are read (`rig.gd`, `rig_guide.gd`, `pilot.gd`), run `godot --headless --path game -s tests/controls.gd`.
 - OpenStreetMap data stays in `landmarks.csv`, apart from the rest, because of its licence.
 - After changing the flight model, glider data or air, run `cargo test --release -p soaring-core`: it compares the glider with its published polar, and the air with theory and measurements.
+- Linux and Windows are both supported. After changing how files are read or a dependency, run `python3 tools/package.py test-windows`.
 - This project stands alone. Don't link it to other projects on this computer unless asked.
 - Record each decision in `docs/open-questions.md` with its date and reason, and update the requirements it affects.
 - Keep requirements about what the simulator does, not how it is built.

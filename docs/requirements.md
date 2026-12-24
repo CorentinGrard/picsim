@@ -17,7 +17,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G5 | It is mainly for teaching. |
 | G6 | The terrain matches the real place. The first area is LFNL (Saint-Martin-de-Londres) and its surroundings. |
 | G7 | It can later grow to the whole of France, and possibly the world, so nothing may tie it to a single area. |
-| G8 | It runs on several platforms. Which ones, beyond Linux and Windows (Q1, Q2), is still open. |
+| G8 | It runs on Linux and on Windows. Whether others follow is still open. |
 | G9 | It supports VR. |
 | G10 | The first glider is the Grob G 103 C Twin III. |
 | G11 | Flight, weather and air are as realistic as possible, based on published research where it exists. |
@@ -94,6 +94,7 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | C2 | The vario has sound. | 1 |
 | C3 | It can be flown with a joystick, or with keyboard and mouse. A keyboard alone is enough to circle in a thermal and to land. Without pedals, turns can be coordinated automatically. | 1 |
 | C4 | You can look around freely, including into the turn. | 1 |
+| C9 | In front of a real cockpit, the picture shows no other cockpit, but dials large enough to read from the seat. The player knows how large things look compared with life. See G21. | 1 |
 | C5 | Stick, pedals, levers and buttons can be assigned and calibrated from the seat of a cockpit, without a keyboard, even if they are on several devices. A control that is unplugged or silent never makes the glider do something unexpected. See G21. | 1 |
 | C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |
 | C8 | Instruments work from what real ones measure: pressures, the earth's field, acceleration. Exact figures can be hidden. See G14. | 1 |
@@ -117,7 +118,8 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | Q1 | It runs on Linux. | 1 |
-| Q2 | It also runs on Windows. | 2 |
+| Q2 | It also runs on Windows. Both are tested before each version. | 1 |
+| Q8 | It can be copied to a computer as a folder, and starts without installing anything. | 1 |
 | Q3 | It stays at 60 frames per second or more on a mid-range gaming laptop. | 2 |
 | Q4 | Flight and air behaviour are tested automatically, without a display. | 1 |
 | Q5 | It works offline once its data is there. | 2 |

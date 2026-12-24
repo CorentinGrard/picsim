@@ -25,6 +25,8 @@ const SHADER := preload("res://glider.gdshader")
 var cockpit: Cockpit
 var _eye := Vector3.ZERO
 var _yaw_string: Node3D
+## Everything except the wings and the yaw string: what a real cockpit replaces.
+var _hull: Array[GeometryInstance3D] = []
 var _body: Node3D
 ## The person whose eyes are used, and what surrounds them, for those who look from outside.
 var _pilot: Node3D
@@ -66,10 +68,18 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 	add_child(_body)
 	_place_eye()
 	_add_hull()
+	var before := _body.get_child_count()
 	_add_wings(flight)
+	var wings := _body.get_children().slice(before)
 	_add_tail()
 	_add_wheels(flight)
 	_add_people()
+	_hull.clear()
+	for part in _body.get_children():
+		if not wings.has(part):
+			_hull.append_array(part.find_children("*", "GeometryInstance3D", true, false))
+			if part is GeometryInstance3D:
+				_hull.append(part)
 	if with_cockpit:
 		cockpit = Cockpit.new()
 		_body.add_child(cockpit)
@@ -103,11 +113,14 @@ func board_from_eye() -> Vector2:
 	return Vector2(0.60, 0.335)
 
 
-## Whether the camera is in the pilot's head.
-func set_inside(is_inside: bool) -> void:
+## Whether the camera is in the pilot's head, and whether that head sits in a real cockpit, which needs no other
+## around it. The hull then only throws its shadow.
+func set_inside(is_inside: bool, real_cockpit := false) -> void:
 	_pilot.visible = not is_inside
+	for part in _hull:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if cockpit:
-		cockpit.set_shown(is_inside)
+		cockpit.set_shown(is_inside, real_cockpit)
 
 
 ## Middle, half width and half height of the hull at a distance aft of the datum.

@@ -36,6 +36,23 @@ func build(settings: Settings) -> SettingsPage:
 	choice.call("Clouds", "clouds", [["Coarse", 0.33], ["Medium", 0.5], ["Fine", 0.75]])
 	bar.call("Sharpness of the landscape", "render_scale", [0.5, 1.5, 0.05])
 	bar.call("Size of words", "interface", [0.7, 2.0, 0.05])
+	_title("View from the cockpit")
+	choice.call("Instruments", "dials", [["In the drawn cockpit", "cockpit"], ["Large, at the bottom, for a real cockpit", "bottom"], ["Large, at the top, for a real cockpit", "top"]])
+	var life := Label.new()
+	var tell := func() -> void: life.text = _against_life(settings)
+	Menu.slider(self, "Screen", [15.0, 120.0, 1.0], settings.value("screen"),
+		func(v: float) -> String: return Words.say("%d inches", v), func(v: float) -> void: settings.store("screen", v), 340.0)
+	Menu.slider(self, "From your eyes to the screen", [0.3, 5.0, 0.1], settings.value("distance"),
+		func(v: float) -> String: return Words.say("%.1f m", v), func(v: float) -> void: settings.store("distance", v), 340.0)
+	var tall := Menu.slider(self, "Height of the view (mouse wheel)", [15.0, 85.0, 1.0], settings.value("view"),
+		func(v: float) -> String: return "%d°" % roundi(v), func(v: float) -> void: settings.store("view", v), 340.0)
+	Menu.row(self, "", 340).add_child(life)
+	settings.changed.connect(func(key: String) -> void:
+		if key == "view":
+			tall.value = settings.value("view")
+		if key in ["screen", "distance", "view", "language"]:
+			tell.call())
+	tell.call()
 	_title("Sound")
 	bar.call("Volume", "volume", [0.0, 1.0, 0.05])
 	tick.call("Variometer beeps", "vario_sound")
@@ -46,6 +63,20 @@ func build(settings: Settings) -> SettingsPage:
 	tick.call("Numbers in the corner", "numbers")
 	tick.call("Keys on the screen", "help")
 	return self
+
+
+## How large things look on this screen compared with life.
+static func _against_life(settings: Settings) -> String:
+	const INCH := 0.0254
+	# Screens are 16 wide for 9 high.
+	var half: float = settings.value("screen") * INCH * 9.0 / sqrt(16.0 * 16.0 + 9.0 * 9.0) / 2.0
+	var there := half / float(settings.value("distance"))
+	var smaller := tan(deg_to_rad(settings.value("view")) / 2.0) / there
+	if absf(smaller - 1.0) < 0.05:
+		return Words.say("Everything looks as large as in life")
+	if smaller < 1.0:
+		return Words.say("Everything looks %.1f times larger than in life", 1.0 / smaller)
+	return Words.say("Everything looks %.1f times smaller than in life; life size would be %d°", [smaller, roundi(2.0 * rad_to_deg(atan(there)))])
 
 
 func _title(words: String) -> void:

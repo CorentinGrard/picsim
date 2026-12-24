@@ -408,5 +408,30 @@ Checked with a simulated cockpit whose sensors tremble, work backwards or use ha
 Still open:
 
 - **Forces.** The stick doesn't get heavier with speed. That needs a stick with motors.
-- **Television and headset.** The game draws its own cockpit, which the real one makes useless. The width of the view should follow the size of the television and its distance. VR comes after that.
-- **Operating system** of the simulator. The game has only run on Linux.
+- **Identical boards** that swap places after being plugged in differently: only the player can notice.
+
+## 23. What does a television in front of a real cockpit show?
+
+**Proposed, 2026-12-24:** the landscape without the drawn cockpit, with the yaw string, and a row of large dials across the bottom or the top: airspeed, two variometers, altimeter, compass and slip ball. Reason: the dials of a real cockpit usually don't work on the ground, and a drawn cockpit inside a real one is confusing. A dial takes 24% of the height of the picture. On a large television across a room, it looks like a small real dial, 57 mm wide, on the board.
+
+**The view cannot be both life size and wide.** Such a television covers only about 18 degrees of what the pilot sees from top to bottom, and 32 across. In life size, a runway looks as far as it is, but almost nothing shows to the sides. At 45 degrees, there is more to see, but everything looks 2.6 times smaller, so further away. The settings page shows this figure for any screen, and the player chooses. Only VR gives both.
+
+## 24. How does it run on Windows, and in VR?
+
+**Decided, 2026-12-24:** Linux and Windows are both supported. Reason: project owner's choice.
+
+**Proposed, 2026-12-24:** `tools/package.py` makes a folder with the program, the simulation and the terrain. It is built on Linux, in a container, with no need of a Windows computer. The tests of the simulation and of the controls also run there as Windows programs, under Wine.
+
+| Checked under Wine | Result |
+| --- | --- |
+| 97 tests of the simulation, built for Windows | All pass |
+| Controls test in Godot for Windows | Passes |
+| Preparing the air over the real terrain, then flying | Works |
+
+**Not checked:** a real Windows computer, its graphics driver, and real devices there.
+
+For VR, what is known so far:
+
+- Microsoft removed Windows Mixed Reality, which some headsets need, from Windows 11 version 24H2. Up to 23H2, and on Windows 10, it still works where it was already set up, but its support ended on 1 November 2026.
+- From 24H2 on, the free [Oasis driver](https://store.steampowered.com/app/3824490/Oasis_Driver_for_Windows_Mixed_Reality) makes these headsets work with SteamVR. It needs an NVIDIA card or a recent AMD one.
+- Microsoft's own OpenXR only accepts DirectX, while the game uses Vulkan. SteamVR accepts Vulkan, and works in both cases above.
