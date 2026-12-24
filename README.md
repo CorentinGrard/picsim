@@ -77,6 +77,7 @@ To land, fly the final approach at about 95 km/h with the airbrakes half open, r
 | --- | --- |
 | Stick | Click, then move the mouse; or arrow keys |
 | Pedals | A and D (Q and D on a French keyboard) |
+| Automatic pedals on or off | P |
 | Airbrakes, and wheel brake when fully open | S opens, W closes (S and Z) |
 | Trim for the current speed | T |
 | Look around | Hold the right mouse button |
@@ -88,6 +89,8 @@ To land, fly the final approach at about 95 km/h with the airbrakes half open, r
 | Pause, release the mouse | Space, Escape |
 
 A joystick takes over as soon as it moves. Its third axis works the pedals.
+
+Without pedals, a turn made with the ailerons alone slips a lot, as in a real glider. So the pedals follow the yaw string by themselves while you fly. Their mark is then green. A and D take over while you hold them, a joystick's pedals take over for good, and P turns the help on or off. On the ground, keeping straight is up to you.
 
 To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the weather, `-- --still` flies in still air, and `--start=final` or `--start=circuit` starts near the runway. `-- --photos=<folder>` takes pictures of the sky; its options are in `game/photos.gd`.
 

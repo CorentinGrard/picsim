@@ -189,3 +189,11 @@ What it does not do yet:
 Sources: [CS-22](https://regulatorylibrary.caa.co.uk/2018-1976/Content/CS/CS%2022%20473%20Ground%20load%20conditions.htm) for the loads; the [Twin II manual](https://esgc.co.uk/wp-content/uploads/2014/01/Grob103_Flight_Manual.pdf) for wheels, brake and speeds; the [type certificate of the Twin III](https://www.easa.europa.eu/en/downloads/7216/en); [Wieselsberger 1922](https://ntrs.nasa.gov/citations/19930081293); Pacejka, *Tire and Vehicle Dynamics*, for tyres.
 
 To reproduce it: `cargo test --release -p soaring-core --test landing`.
+
+## 13. How is it flown without pedals?
+
+The project owner found the flight "a bit weird" on a keyboard on 2026-12-24. Measurements in still air put most of it down to the controls. Rolling with the arrow keys alone at 100 km/h made the glider slip by up to 25 degrees, with the nose swinging 11 degrees the wrong way first. A real glider does this too when nobody uses the pedals. With the pedals used well, the same flight model slips by 6 degrees and the nose goes the right way.
+
+**Proposed, 2026-12-24:** when no pedals are used, they follow the yaw string by themselves, as a trained pilot's feet do. The flight model is not changed. P turns this off, because coordinating turns is one of the first things to learn. The arrow keys also move the stick back and forth more gently.
+
+Still open: what a pilot of the Twin III thinks of it with a real stick and pedals (question 8).

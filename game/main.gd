@@ -21,7 +21,7 @@ const STARTS := {
 	final = {title = "Final approach, 130 m", before = 1100.0, left = 0.0, height = 130.0, turned = 0.0},
 }
 ## Letters in brackets are replaced by those printed on the player's keyboard.
-const HELP := "Click: take the stick   Mouse or arrows: stick   Right button: look around   {A} {D}: pedals   {S} {W}: open, close airbrakes (fully open: wheel brake)
+const HELP := "Click: take the stick   Mouse or arrows: stick   Right button: look around   {A} {D}: pedals   P: automatic pedals   {S} {W}: open, close airbrakes (fully open: wheel brake)
 T: trim for this speed   C: outside view   V: show the air   M: variometer sound   F: free camera   Space: pause   Enter: same flight again   N: new weather   Escape: release the mouse   H: hide this"
 
 @onready var terrain: Terrain = $Terrain

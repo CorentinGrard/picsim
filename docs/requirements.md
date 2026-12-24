@@ -74,7 +74,7 @@ Sources found for France, both from IGN under the Etalab 2.0 open licence:
 | --- | --- | --- |
 | C1 | Airspeed, altitude, vario and wind are readable. | 1 |
 | C2 | The vario has sound. | 1 |
-| C3 | It can be flown with a joystick, or with keyboard and mouse. | 1 |
+| C3 | It can be flown with a joystick, or with keyboard and mouse. Without pedals, turns can be coordinated automatically. | 1 |
 | C4 | You can look around freely, including into the turn. | 1 |
 | C5 | Joystick and pedals can be assigned and calibrated. | 2 |
 | C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |
