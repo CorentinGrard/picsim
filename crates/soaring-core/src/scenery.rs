@@ -1,0 +1,330 @@
+//! What stands on the ground: trees, buildings and power lines, as written by `tools/terrain/scenery.py`.
+
+use crate::aero::Load;
+use crate::gear::{Damage, Skid};
+use glam::{DMat3, DVec3};
+use std::io::{Error, ErrorKind, Result};
+
+/// One file covers one tile of this zoom.
+pub const SCENERY_ZOOM: u32 = 16;
+
+/// Places are parts of the tile, from its north-west corner: to the east, then to the south. Heights are
+/// in metres above the ground right there. Colours are as photographed, from 0 to 255.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tree {
+    pub at: [f32; 2],
+    pub height: f32,
+    /// Of the crown, metres.
+    pub radius: f32,
+    pub colour: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    House,
+    /// Hangars, barns, factories and shops.
+    Hall,
+    Greenhouse,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Building {
+    /// Seen from above, one after the other. With four corners the ridge runs along the first side.
+    pub corners: Vec<[f32; 2]>,
+    /// Heights of the roof at its edge and at its ridge. The same for a flat roof.
+    pub eaves: f32,
+    pub ridge: f32,
+    pub kind: Kind,
+    pub colour: [u8; 3],
+}
+
+impl Building {
+    /// Where the ground counts for its height.
+    pub fn middle(&self) -> [f32; 2] {
+        let n = self.corners.len().max(1) as f32;
+        let sum = self.corners.iter().fold([0.0; 2], |s, c| [s[0] + c[0], s[1] + c[1]]);
+        [sum[0] / n, sum[1] / n]
+    }
+}
+
+/// A straight piece of cable. Long spans are made of several, so that they sag.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cable {
+    pub ends: [[f32; 2]; 2],
+    pub heights: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pylon {
+    pub at: [f32; 2],
+    pub height: f32,
+    /// Where the line goes, radians clockwise from north.
+    pub heading: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scenery {
+    pub trees: Vec<Tree>,
+    pub buildings: Vec<Building>,
+    pub cables: Vec<Cable>,
+    pub pylons: Vec<Pylon>,
+}
+
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn take<const N: usize>(&mut self) -> Result<[u8; N]> {
+        let (first, rest) = self
+            .0
+            .split_first_chunk::<N>()
+            .ok_or_else(|| Error::new(ErrorKind::InvalidData, "scenery file too short"))?;
+        self.0 = rest;
+        Ok(*first)
+    }
+
+    fn byte(&mut self) -> Result<u8> {
+        Ok(self.take::<1>()?[0])
+    }
+
+    fn short(&mut self) -> Result<u16> {
+        Ok(u16::from_le_bytes(self.take()?))
+    }
+
+    fn count(&mut self) -> Result<usize> {
+        Ok(u32::from_le_bytes(self.take()?) as usize)
+    }
+
+    /// May lie a little outside the tile.
+    fn place(&mut self) -> Result<[f32; 2]> {
+        let x = i16::from_le_bytes(self.take()?);
+        let y = i16::from_le_bytes(self.take()?);
+        Ok([x as f32 / 8192.0, y as f32 / 8192.0])
+    }
+
+    fn metres(&mut self) -> Result<f32> {
+        Ok(self.short()? as f32 / 10.0)
+    }
+
+    /// Five bits of red, six of green and five of blue.
+    fn colour(&mut self) -> Result<[u8; 3]> {
+        let c = self.short()? as u32;
+        let wide = |v: u32, most: u32| ((v * 255 + most / 2) / most) as u8;
+        Ok([wide(c >> 11, 31), wide(c >> 5 & 63, 63), wide(c & 31, 31)])
+    }
+
+    fn many<T>(&mut self, count: usize, read: impl Fn(&mut Self) -> Result<T>) -> Result<Vec<T>> {
+        (0..count).map(|_| read(self)).collect()
+    }
+}
+
+impl Scenery {
+    pub fn parse(bytes: &[u8]) -> Result<Self> {
+        let mut r = Reader(bytes);
+        if r.take::<4>()? != *b"SSO1" {
+            return Err(Error::new(ErrorKind::InvalidData, "not a scenery file"));
+        }
+        let counts = [r.count()?, r.count()?, r.count()?, r.count()?];
+        Ok(Self {
+            trees: r.many(counts[0], |r| {
+                let at = [r.short()? as f32 / 65536.0, r.short()? as f32 / 65536.0];
+                let (height, radius) = (r.byte()? as f32 / 4.0, r.byte()? as f32 / 10.0);
+                Ok(Tree { at, height, radius, colour: r.colour()? })
+            })?,
+            buildings: r.many(counts[1], |r| {
+                let corners = r.byte()? as usize;
+                let kind = match r.byte()? {
+                    0 => Kind::House,
+                    1 => Kind::Hall,
+                    _ => Kind::Greenhouse,
+                };
+                let (eaves, ridge, colour) = (r.metres()?, r.metres()?, r.colour()?);
+                Ok(Building { corners: r.many(corners, Reader::place)?, eaves, ridge, kind, colour })
+            })?,
+            cables: r.many(counts[2], |r| {
+                Ok(Cable { ends: [r.place()?, r.place()?], heights: [r.metres()?, r.metres()?] })
+            })?,
+            pylons: r.many(counts[3], |r| {
+                let (at, height) = (r.place()?, r.metres()?);
+                Ok(Pylon { at, height, heading: r.short()? as f32 / 65536.0 * std::f32::consts::TAU })
+            })?,
+        })
+    }
+}
+
+/// Something to run into, in local axes: x east, y up, z south.
+#[derive(Clone, Debug)]
+pub enum Shape {
+    /// The crown of a tree: a ball stretched upwards.
+    Crown { middle: DVec3, radius: f64, half_height: f64 },
+    /// Everything between the ground and a roof. `corners` are east and south.
+    Block { corners: Vec<[f64; 2]>, eaves: f64, ridge: f64 },
+    /// A straight piece of cable, or a mast.
+    Line { from: DVec3, to: DVec3, radius: f64 },
+}
+
+#[derive(Clone, Debug)]
+pub struct Obstacle {
+    pub name: &'static str,
+    pub shape: Shape,
+}
+
+/// Speed above which an obstacle breaks the glider, m/s, and how it holds a metre of glider back: newtons,
+/// newtons per m/s and per m/s squared. Estimated: a glider that lands in the trees at 80 km/h stops
+/// within some 30 metres, and one that meets a wall crumples over a few metres.
+struct Hold {
+    safe_speed: f64,
+    drag: [f64; 3],
+}
+
+impl Obstacle {
+    fn hold(&self) -> Hold {
+        match self.shape {
+            Shape::Crown { .. } => Hold { safe_speed: 5.0, drag: [0.0, 5.0, 0.5] },
+            Shape::Block { .. } => Hold { safe_speed: 1.0, drag: [2500.0, 50.0, 0.0] },
+            Shape::Line { .. } => Hold { safe_speed: 3.0, drag: [3000.0, 0.0, 0.0] },
+        }
+    }
+
+    /// Whether a short straight part of the glider touches it.
+    pub fn touches(&self, from: DVec3, to: DVec3) -> bool {
+        let at = (from + to) / 2.0;
+        match &self.shape {
+            Shape::Crown { middle, radius, half_height } => {
+                let d = at - *middle;
+                (d.x * d.x + d.z * d.z) / (radius * radius) + (d.y / half_height).powi(2) < 1.0
+            }
+            Shape::Block { corners, eaves, ridge } => {
+                let highest = at.y < ridge.max(*eaves);
+                highest && inside(corners, [at.x, at.z]) && at.y < roof(corners, *eaves, *ridge, [at.x, at.z])
+            }
+            Shape::Line { from: a, to: b, radius } => apart(from, to, *a, *b) < *radius,
+        }
+    }
+}
+
+/// Whether a point is inside a closed shape: a line drawn from it crosses the edge an odd number of times.
+fn inside(corners: &[[f64; 2]], at: [f64; 2]) -> bool {
+    let mut odd = false;
+    let mut last = corners.len().wrapping_sub(1);
+    for (i, a) in corners.iter().enumerate() {
+        let b = corners[last];
+        if (a[1] > at[1]) != (b[1] > at[1]) && at[0] < (b[0] - a[0]) * (at[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            odd = !odd;
+        }
+        last = i;
+    }
+    odd
+}
+
+/// Height of a roof above a point of it.
+fn roof(corners: &[[f64; 2]], eaves: f64, ridge: f64, at: [f64; 2]) -> f64 {
+    let [a, b, _, d] = corners else { return eaves };
+    let along = [b[0] - a[0], b[1] - a[1]];
+    let from_side = |p: &[f64; 2]| (p[0] - a[0]) * along[1] - (p[1] - a[1]) * along[0];
+    let part = from_side(&at) / from_side(d);
+    eaves + (ridge - eaves) * (1.0 - (2.0 * part - 1.0).abs()).max(0.0)
+}
+
+/// Smallest distance between two straight lines with ends.
+fn apart(a: DVec3, b: DVec3, c: DVec3, d: DVec3) -> f64 {
+    let (u, v, w) = (b - a, d - c, a - c);
+    let (uu, uv, vv, uw, vw) = (u.dot(u), u.dot(v), v.dot(v), u.dot(w), v.dot(w));
+    let across = uu * vv - uv * uv;
+    let s = if across > 1e-9 { ((uv * vw - vv * uw) / across).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if vv > 0.0 { ((uv * s + vw) / vv).clamp(0.0, 1.0) } else { 0.0 };
+    let s = if uu > 0.0 { ((uv * t - uw) / uu).clamp(0.0, 1.0) } else { 0.0 };
+    (w + u * s - v * t).length()
+}
+
+/// The glider among obstacles, in local axes.
+pub struct Moving {
+    /// Turns body axes into local ones.
+    pub attitude: DMat3,
+    /// Centre of gravity, its velocity and the turn rate.
+    pub position: DVec3,
+    pub velocity: DVec3,
+    pub rotation: DVec3,
+}
+
+/// Forces and moments from the obstacles, about the centre of gravity and in body axes. The glider is made
+/// of straight lines between its datum and the ends listed in `skids`.
+pub fn collide(
+    obstacles: &[Obstacle],
+    skids: &[Skid],
+    datum: DVec3,
+    m: &Moving,
+    damage: &mut Option<Damage>,
+) -> Load {
+    let mut load = Load::default();
+    let back = m.attitude.transpose();
+    for skid in skids {
+        let end = DVec3::from(skid.at);
+        let pieces = end.length().ceil().max(1.0);
+        let point = |i: f64| m.attitude * (datum + end * (i / pieces));
+        for i in 0..pieces as usize {
+            let (from, to) = (point(i as f64), point(i as f64 + 1.0));
+            let Some(hit) = obstacles.iter().find(|o| o.touches(m.position + from, m.position + to)) else {
+                continue;
+            };
+            let at = (from + to) / 2.0;
+            let velocity = m.velocity + m.rotation.cross(at);
+            let speed = velocity.length();
+            let hold = hit.hold();
+            // Fades when it stops, or it would shake.
+            let force =
+                (hold.drag[0] + (hold.drag[1] + hold.drag[2] * speed) * speed) * (speed / 0.5).min(1.0);
+            load.add(back * at, back * (velocity * (-force / speed.max(1e-6))));
+            if damage.is_none() && speed > hold.safe_speed {
+                *damage = Some(Damage { part: skid.name, on: hit.name });
+            }
+        }
+    }
+    load
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_tool_writes() {
+        let mut b = b"SSO1".to_vec();
+        for n in [1u32, 1, 1, 1] {
+            b.extend(n.to_le_bytes());
+        }
+        b.extend([0, 128, 0, 64, 40, 35, 0xe0, 0x07]); // tree
+        b.extend([3, 1, 55, 0, 75, 0, 0x1f, 0x00]); // building
+        for v in [0i16, 0, 8192, 0, -4096, 8192] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend([0, 0, 0, 0, 0, 32, 0, 0, 200, 0, 250, 0]); // cable
+        b.extend([0, 32, 0, 32, 44, 1, 0, 64]); // pylon
+        let s = Scenery::parse(&b).unwrap();
+        assert_eq!(s.trees, [Tree { at: [0.5, 0.25], height: 10.0, radius: 3.5, colour: [0, 255, 0] }]);
+        let house = &s.buildings[0];
+        assert_eq!(house.corners, [[0.0, 0.0], [1.0, 0.0], [-0.5, 1.0]]);
+        assert_eq!((house.eaves, house.ridge, house.kind), (5.5, 7.5, Kind::Hall));
+        assert_eq!(s.cables, [Cable { ends: [[0.0, 0.0], [1.0, 0.0]], heights: [20.0, 25.0] }]);
+        assert_eq!((s.pylons[0].height, s.pylons[0].heading), (30.0, std::f32::consts::FRAC_PI_2));
+        assert!(Scenery::parse(&b[..b.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn touches_only_what_is_there() {
+        let near = |shape: Shape, x: f64, y: f64, z: f64| {
+            let at = DVec3::new(x, y, z);
+            Obstacle { name: "it", shape }.touches(at - DVec3::X * 0.5, at + DVec3::X * 0.5)
+        };
+        let tree = Shape::Crown { middle: DVec3::new(0.0, 6.0, 0.0), radius: 3.0, half_height: 4.0 };
+        assert!(near(tree.clone(), 2.0, 6.0, 0.0) && near(tree.clone(), 0.0, 9.5, 0.0));
+        assert!(!near(tree.clone(), 3.5, 6.0, 0.0) && !near(tree, 2.0, 9.0, 0.0));
+        // Ten metres long, six wide: the ridge runs along x.
+        let corners = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]];
+        let house = Shape::Block { corners, eaves: 4.0, ridge: 6.0 };
+        assert!(near(house.clone(), 5.0, 5.8, 3.0) && !near(house.clone(), 5.0, 5.8, 1.0));
+        assert!(near(house.clone(), 5.0, 3.0, 0.2) && !near(house, 5.0, 3.0, -0.2));
+        let cable =
+            Shape::Line { from: DVec3::new(0.0, 20.0, -50.0), to: DVec3::new(0.0, 20.0, 50.0), radius: 0.2 };
+        assert!(near(cable.clone(), 0.3, 20.1, 7.0) && !near(cable, 0.3, 20.3, 7.0));
+    }
+}

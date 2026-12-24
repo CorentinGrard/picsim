@@ -18,6 +18,16 @@ python3 tools/terrain/terrain.py describe tools/terrain/areas/lfnl.json
 - `land` adds the land cover (woods, garrigue, crops, water, and so on), which decides how much the ground heats the air and what a glider lands on. It also needs GDAL with its Python module, and covers the whole world. Without it, everything counts as grass.
 - `describe` only copies the name, the start position and the runways, after changing them. `build` and `land` do it too.
 
+Then what stands on the ground, with `scenery.py`:
+
+```
+python3 tools/terrain/scenery.py download tools/terrain/areas/lfnl.json
+python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
+```
+
+- `download` fetches the height of everything above the ground, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 600 MB.
+- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. It takes colours from the images, so run `terrain.py build` first.
+
 Nothing in `data/` is committed.
 
 ## Adding an area
@@ -55,6 +65,8 @@ The [OurAirports](https://ourairports.com/data/) list (public domain) helps to f
 | --- | --- | --- |
 | Relief | IGN LiDAR HD terrain model; IGN RGE ALTI where it has gaps | Etalab 2.0 |
 | Images | IGN BD ORTHO, 20 cm | Etalab 2.0 |
+| Trees | IGN LiDAR HD, height model (MNH) | Etalab 2.0 |
+| Buildings, power lines | IGN BD TOPO; roof heights from LiDAR HD | Etalab 2.0 |
 | Land cover | [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221), 10 m | CC BY 4.0 |
 
 Where neither source has relief, the height is set to 0 (sea).
@@ -82,3 +94,12 @@ Tiles use the world-wide Web Mercator grid of online maps, so all areas share on
 Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 
 `land/12/<x>/<y>.land`: 256 rows of 256 bytes from the north-west corner, each a WorldCover class (10 trees, 20 shrubs, 30 grass, 40 crops, 50 buildings, 60 bare ground, 80 water, and so on).
+
+`scenery/16/<x>/<y>.scenery`: `SSO1`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
+
+| Thing | Content |
+| --- | --- |
+| Tree, 8 bytes | place (u16 each, in 1/65536 of the tile), height (u8, 1/4 m), crown radius (u8, 1/10 m), colour (u16) |
+| Building | number of corners (u8), kind (u8: 0 house, 1 hall, 2 greenhouse), height of the edge of the roof and of its ridge (u16 each, 1/10 m), colour of the roof (u16), corners (places). With four corners and a higher ridge, the ridge runs along the first side. |
+| Cable, 12 bytes | both ends (places), their heights (u16 each, 1/10 m). A long span is made of several pieces. |
+| Pylon, 8 bytes | place, height (u16, 1/10 m), direction of the line (u16, in 1/65536 of a turn clockwise from north) |

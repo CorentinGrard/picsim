@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** prototype. You can soar in a Grob Twin III over the real relief around LFNL (Saint-Martin-de-Londres), on ridges and in thermals, under cumulus, and land. The air and the clouds are simulated, not placed by hand. There is no take-off yet. The prototype also decides whether Godot is kept.
+> **Status, 2026-12-24:** prototype. You can soar in a Grob Twin III over the real relief around LFNL (Saint-Martin-de-Londres), on ridges and in thermals, under cumulus, and land. Trees, buildings and power lines stand where they really are. The air and the clouds are simulated, not placed by hand. There is no take-off yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -43,12 +43,14 @@ If the last point fails and tuning doesn't fix it, stop and rethink before addin
 
 You need [Godot 4.8](https://godotengine.org/download), Rust 1.94 or later, and Python 3 with NumPy and Pillow. It has only been run on Linux so far.
 
-Prepare the terrain once. This downloads several GB from IGN. The last line adds the land cover, and also needs GDAL with its Python module:
+Prepare the terrain once. This downloads several GB from IGN. The third line adds the land cover, and also needs GDAL with its Python module. The last two add trees, buildings and power lines; without them the ground is flat but everything else works:
 
 ```
 python3 tools/terrain/terrain.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py build tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py land tools/terrain/areas/lfnl.json
+python3 tools/terrain/scenery.py download tools/terrain/areas/lfnl.json
+python3 tools/terrain/scenery.py build tools/terrain/areas/lfnl.json
 ```
 
 Build the code and import the project:
@@ -71,15 +73,16 @@ Choose the weather and press Fly. The first time, preparing the air takes a minu
 
 With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The panel shows it.
 
-To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, trees, water or a hard touch will break the glider.
+To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, water or a hard touch will break the glider, and so will any tree, building or cable that it touches on the way.
 
 | Control | Mouse and keyboard |
 | --- | --- |
-| Stick | Click, then move the mouse; or arrow keys |
+| Stick, with the mouse | Click, then move the mouse |
+| Wings and nose, with the keyboard | Arrow keys: left and right bank, down raises the nose, up lowers it |
 | Pedals | A and D (Q and D on a French keyboard) |
 | Automatic pedals on or off | P |
 | Airbrakes, and wheel brake when fully open | S opens, W closes (S and Z) |
-| Trim for the current speed | T |
+| Trim for the current speed, with the mouse or a joystick | T |
 | Look around | Hold the right mouse button |
 | Outside view, free camera | C, F |
 | Show the air | V |
@@ -90,7 +93,9 @@ To land, fly the final approach at about 95 km/h with the airbrakes half open, r
 
 A joystick takes over as soon as it moves. Its third axis works the pedals.
 
-Without pedals, a turn made with the ailerons alone slips a lot, as in a real glider. So the pedals follow the yaw string by themselves while you fly. Their mark is then green. A and D take over while you hold them, a joystick's pedals take over for good, and P turns the help on or off. On the ground, keeping straight is up to you.
+**Arrow keys** say where the wings and the nose should go, not where the stick should be. Hold one and the glider keeps banking or pitching; let go and it stays there. It also holds its attitude from the start, before you touch anything. A second of the right arrow gives about 22 degrees of bank, a tap a few. Below 2 degrees the wings level themselves. Simulated hands move the stick, with the same controls as anybody. Left alone, they lower the nose before the glider gets too slow, but holding the down arrow still stalls it. The mouse and the joystick move the stick itself, without any help.
+
+**Pedals.** A turn made with the ailerons alone slips a lot, as in a real glider. So the pedals follow the yaw string by themselves while you fly, and keep the glider straight on the ground. Their mark is then green. A and D take over while you hold them, a joystick's pedals take over for good, and P turns the help on or off.
 
 To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the weather, `-- --still` flies in still air, and `--start=final` or `--start=circuit` starts near the runway. `-- --photos=<folder>` takes pictures of the sky; its options are in `game/photos.gd`.
 
@@ -98,10 +103,10 @@ To measure performance, run `godot --path game -- --benchmark`. The options are 
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, landing, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, and let automatic pilots soar. |
+| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, and let automatic pilots soar. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
-| `tools/terrain` | [Terrain preparation](tools/terrain/README.md) |
+| `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 
 ## Documents
 

@@ -8,6 +8,8 @@ extends Node3D
 ## Size of the picture of the clouds, compared with the screen.
 const SCALE := 0.5
 const NOON := 1.1
+## Aerial images are taken under a blue sky, and already corrected for it: more blue would tint them twice.
+const SHADE := Color(0.80, 0.78, 0.73)
 
 var view := CloudView.new()
 var _picture := SubViewport.new()
@@ -61,6 +63,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, glider: Ve
 	var bright := pow(clampf(sun.strength, 0.0, 1.0), 0.5)
 	_environment.background_energy_multiplier = bright
 	_environment.fog_light_energy = bright
+	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)
 
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var cloudy := not clouds.is_empty()

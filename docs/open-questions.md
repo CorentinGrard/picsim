@@ -60,7 +60,9 @@ Not examined in depth: O3DE, which is open source and has an OpenXR module.
 | Default | 1.9 ms | 7.2 ms | 1.7 GB |
 | Full relief, sharper images | 4.5 ms | 9.7 ms | 2.2 GB |
 
-This leaves out the headset's own work, the cockpit, trees, clouds, and the flight and air simulation. To reproduce it: `godot --path game -- --benchmark --headset=2064x2208`, adding `--step=1 --error=1.0` for the second row.
+With trees, buildings and power lines (question 14), on the same path at 80 m above the ridge, the default settings take 10.4 ms, 13.2 ms at worst. That is still enough for 72 Hz, but not for 90 Hz: trees would have to stop nearer than 2 km.
+
+This leaves out the headset's own work, the cockpit, clouds, and the flight and air simulation. To reproduce it: `godot --path game -- --benchmark --headset=2064x2208`, adding `--step=1 --error=1.0` for the second row.
 
 Sources: [Godot VR setup](https://docs.godotengine.org/en/4.8/tutorials/xr/setting_up_xr.html), [Unreal OpenXR](https://dev.epicgames.com/documentation/unreal-engine/developing-for-headmounted-experiences-with-openxr-in-unreal-engine), [Unreal 5.9 licence changes](https://www.unrealengine.com/news/whats-changing-in-the-unreal-engine-eula-with-5-9), [FlightGear VR](https://wiki.flightgear.org/VR), [FlightGear soaring](https://wiki.flightgear.org/Soaring), [Bevy OpenXR](https://github.com/awtterpip/bevy_oxr).
 
@@ -161,7 +163,7 @@ To reproduce it: the `cumulus` example of `soaring-core`.
 
 - **Ground effect** comes from the vortices of the wing, mirrored below the ground.
 - **Wheels** push back like springs with dampers, roll, brake, and slip sideways like tyres. The nose wheel turns with the pedals. The wheel brake is at the end of the airbrake lever, as in the Twin II manual.
-- **Ground cover** decides how much the wheels are slowed and held. Trees and water break the glider at any speed, scrub above 30 km/h.
+- **Ground cover** decides how much the wheels are slowed and held. Water breaks the glider at any speed, scrub and undergrowth above 30 km/h. Trees and buildings are solid: see question 14.
 - **Damage** depends on the load on each part. The glider then slides on its hull.
 - **Runways** are described with each area, by their ends, width and surface.
 
@@ -182,7 +184,6 @@ What needs a pilot's judgement, because no published value was found: how stiff 
 
 What it does not do yet:
 
-- **Trees and buildings** have no height, so the glider hits them only at ground level.
 - **Slope and bumps** come from the relief, which has no ditches, fences or furrows smaller than about 1 m.
 - **Take-off**, by winch or aerotow. Postponed by the project owner on 2026-12-24: how the glider feels in flight comes first.
 
@@ -194,6 +195,53 @@ To reproduce it: `cargo test --release -p soaring-core --test landing`.
 
 The project owner found the flight "a bit weird" on a keyboard on 2026-12-24. Measurements in still air put most of it down to the controls. Rolling with the arrow keys alone at 100 km/h made the glider slip by up to 25 degrees, with the nose swinging 11 degrees the wrong way first. A real glider does this too when nobody uses the pedals. With the pedals used well, the same flight model slips by 6 degrees and the nose goes the right way.
 
-**Proposed, 2026-12-24:** when no pedals are used, they follow the yaw string by themselves, as a trained pilot's feet do. The flight model is not changed. P turns this off, because coordinating turns is one of the first things to learn. The arrow keys also move the stick back and forth more gently.
+**Proposed, 2026-12-24:** when no pedals are used, they follow the yaw string by themselves, as a trained pilot's feet do. The flight model is not changed. P turns this off, because coordinating turns is one of the first things to learn.
 
-Still open: what a pilot of the Twin III thinks of it with a real stick and pedals (question 8).
+That was not enough: the project owner then called the keyboard "super weird and unflyable". A key is pressed or not, while a stick needs small, continuous movements, so the glider never stayed where it was put.
+
+**Proposed, 2026-12-24:** arrow keys say where the wings and the nose should go, and simulated hands (`crates/soaring-core/src/hands.rs`) move the stick to bring them there and keep them there. Reason: a trained pilot does this without thinking, and a keyboard leaves no way to do it. The hands use the ordinary controls and the flight model knows nothing about them. The mouse and the joystick still move the stick itself.
+
+The tests use a pretend person who sees everything a quarter of a second late and can only press or release:
+
+| Check | Result |
+| --- | --- |
+| Right arrow for 0.5, 1 and 1.5 s | 11, 23 and 34 degrees of bank; nearly all of it by the time the key is released |
+| One second of right arrow, then nothing for a minute | Still 22 degrees of bank, at the same speed |
+| Circling at 40 degrees in rough air | Bank within 4 degrees on average, nose within 1; a key is down 2% of the time |
+| Nose pulled well up, then nothing | Slows to 66 km/h, then recovers by itself |
+| Down arrow held | Stalls, as it should |
+| Landing with four keys, in still air and in a gusty side wind of 11 km/h | Sinks at 0.6 m/s |
+| Landing in the game with real key presses, usual weather | Sinks at 1.5 m/s, nothing breaks |
+
+To reproduce them: `cargo test --release -p soaring-core --test hands`.
+
+Still open: whether the project owner finds it flyable now, and what a pilot of the Twin III thinks of the glider with a real stick and pedals (question 8).
+
+## 14. Where do trees and buildings come from?
+
+**Decided, 2026-12-24:** trees come from the French LiDAR survey. Reason: the project owner asked for trees at low altitude and suggested it. IGN publishes the height of everything above the ground, every 50 cm, under the same open licence as the relief.
+
+**Proposed, 2026-12-24:** buildings and high-voltage lines come from IGN's BD TOPO, which gives outlines, pylons and heights. Roofs are shaped with the LiDAR.
+
+- **Trees.** The canopy is split into crowns: each point belongs to the treetop reached by always climbing. Each tree keeps its place, height, crown width and colour on the aerial image. On cliffs, where the height above the ground is partly that of the cliff, trees that look too high are left out. The area has 16.5 million of them, 475,000 buildings and 1,600 pylons, in 180 MB.
+- **Drawing.** Trees have leaves up to 350 m, a simpler shape up to 2 km, then only the image. The measured height is real; the shape of the crown is not.
+- **Hitting them.** A tree holds the glider back and breaks it, a building stops it, and a cable breaks it. A broken wing no longer carries. How strongly each holds it back is estimated.
+
+| Check | Result |
+| --- | --- |
+| Trees found around the airfield, over the aerial image | Each on its own crown, hedges included |
+| Flying 10 m above a wood | Exactly the same flight as without it |
+| Flying into a wood at 95 km/h | Stops after about 50 m |
+| One wing tip in a tree | The wing breaks and the glider falls to that side |
+| Frame time at 1600 × 900 on an RTX 3060 laptop, 80 m above the ridge | 3.7 ms, 6.3 ms at worst |
+
+What it does not do yet:
+
+- **Kinds of tree.** All are leafy and round. Firs and cypresses need the national forest inventory (BD Forêt).
+- **Roofs** have two slopes only on rectangular buildings; the others are flat. Windows are invented.
+- **Low-voltage and telephone lines** are missing. They are the ones that matter most when landing in a field, but no open data gives them all.
+- **Bushes under 2 m**, vines included, stay flat.
+- **Shadows** are those of the aerial image.
+- **Wind** does not yet feel single trees or buildings, only the land cover.
+
+Sources: [IGN LiDAR HD](https://geoservices.ign.fr/lidarhd), [BD TOPO](https://geoservices.ign.fr/bdtopo). To reproduce it: `tools/terrain/scenery.py`, then `cargo test --release -p soaring-core --test obstacles`.

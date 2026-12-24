@@ -21,6 +21,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G9 | It supports VR. On hold until a headset is available. |
 | G10 | The first glider is the Grob G 103 C Twin III. |
 | G11 | Flight, weather and air are as realistic as possible, based on published research where it exists. |
+| G12 | Trees and what else stands on the ground show at low altitude, from the French LiDAR survey if possible. |
 
 Everything below is **proposed**.
 
@@ -34,7 +35,7 @@ Everything below is **proposed**.
 | F4 | The flight behaves the same whatever the display's frame rate. | 1 |
 | F5 | Airbrakes and trim work. | 1 |
 | F6 | Stall, spin entry and spin recovery are realistic. | 2 |
-| F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard or in the wrong place. | 2 |
+| F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard, in the wrong place, or when something is hit on the way. | 2 |
 | F8 | Winch launch and aerotow are available. | 2 |
 | F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 3 |
 | F10 | A new glider can be added from documented data, without changing the simulator. | 3 |
@@ -61,12 +62,14 @@ Everything below is **proposed**.
 | W2 | Aerial images on the ground, good enough to choose a field to land in. | 2 |
 | W3 | All data may be redistributed, and its sources are credited. | 1 |
 | W4 | Adding an area is a documented process that anyone can repeat. | 2 |
-| W5 | Trees, buildings and power lines are present where they matter for landing. | 3 |
+| W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. See G12. | 2 |
 
-Sources found for France, both from IGN under the Etalab 2.0 open licence:
+Sources for France, all from IGN under the Etalab 2.0 open licence:
 
 - **Relief:** [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), 50 cm grid. Checked on 2026-12-24: data was present at all 42 points sampled within 50 km of LFNL. [RGE ALTI](https://geoservices.ign.fr/rgealti) (1 m, no longer updated since 2024) can fill any gaps.
 - **Aerial images:** [BD ORTHO](https://www.data.gouv.fr/datasets/bd-ortho-r), 20 cm.
+- **Trees:** [LiDAR HD height model](https://geoservices.ign.fr/lidarhd), 50 cm grid. It covers the whole flying area around LFNL.
+- **Buildings and high-voltage lines:** [BD TOPO](https://geoservices.ign.fr/bdtopo).
 
 ## Cockpit and controls
 
@@ -74,7 +77,7 @@ Sources found for France, both from IGN under the Etalab 2.0 open licence:
 | --- | --- | --- |
 | C1 | Airspeed, altitude, vario and wind are readable. | 1 |
 | C2 | The vario has sound. | 1 |
-| C3 | It can be flown with a joystick, or with keyboard and mouse. Without pedals, turns can be coordinated automatically. | 1 |
+| C3 | It can be flown with a joystick, or with keyboard and mouse. A keyboard alone is enough to circle in a thermal and to land. Without pedals, turns can be coordinated automatically. | 1 |
 | C4 | You can look around freely, including into the turn. | 1 |
 | C5 | Joystick and pedals can be assigned and calibrated. | 2 |
 | C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |

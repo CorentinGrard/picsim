@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://weather_panel.gd" id="weather"]
 [ext_resource type="Script" path="res://sky_view.gd" id="sky"]
 [ext_resource type="Script" path="res://windsock.gd" id="windsock"]
+[ext_resource type="Script" path="res://scenery_view.gd" id="scenery"]
 [ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
@@ -25,6 +26,7 @@ sky_material = SubResource("sky_material")
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
+ambient_light_sky_contribution = 0.3
 ambient_light_energy = 0.7
 fog_enabled = true
 fog_light_color = Color(0.68, 0.78, 0.88, 1)
@@ -55,6 +57,9 @@ sky_mode = 1
 
 [node name="Terrain" type="Terrain" parent="."]
 shader = ExtResource("ground")
+
+[node name="Scenery" type="Scenery" parent="."]
+script = ExtResource("scenery")
 
 [node name="Camera" type="Camera3D" parent="."]
 fov = 60.0
@@ -123,7 +128,7 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 16.0
-offset_top = -52.0
+offset_top = -72.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 13

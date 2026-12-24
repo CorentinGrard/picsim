@@ -3,6 +3,7 @@
 mod clouds;
 mod glider;
 mod loader;
+mod scenery;
 mod sound;
 mod terrain;
 

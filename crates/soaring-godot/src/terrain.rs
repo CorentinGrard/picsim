@@ -1,4 +1,4 @@
-use crate::loader::{Loader, Prepared};
+use crate::loader::{Loader, Prepared, prepare};
 use glam::{DMat3, DVec3};
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -64,7 +64,7 @@ pub struct Terrain {
 
 struct Source {
     tiles: Arc<Tileset>,
-    loader: Loader,
+    loader: Loader<Prepared>,
 }
 
 #[godot_api]
@@ -88,7 +88,9 @@ impl Terrain {
         self.indices = PackedInt32Array::from(mesh::indices(128 / step));
         // Leave cores free for the display and, later, the flight and air simulation.
         let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 3).clamp(1, 4));
-        self.source = Some(Source { loader: Loader::new(tiles.clone(), step, threads), tiles });
+        let read = tiles.clone();
+        let loader = Loader::new(threads, move |id| prepare(&read, id, step));
+        self.source = Some(Source { loader, tiles });
         self.frame = Frame::at(Geodetic::from_degrees(latitude, longitude, 0.0));
         true
     }

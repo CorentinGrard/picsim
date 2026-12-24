@@ -6,6 +6,7 @@ use crate::gear::{Contacts, Damage, Motion};
 use crate::geo::{Frame, Geodetic};
 use crate::glider::Glider;
 use crate::ground::Ground;
+use crate::scenery::{self, Moving, Obstacle};
 use glam::{DMat3, DQuat, DVec3};
 
 pub const GRAVITY: f64 = 9.80665;
@@ -80,6 +81,9 @@ pub struct Landing {
 /// A descent the gear must take without any damage, m/s (CS 22.473).
 pub const FIRM: f64 = 1.77;
 
+/// Nothing stands higher above the ground, metres: large pylons.
+const TALLEST: f64 = 110.0;
+
 pub struct Flight {
     pub airframe: Airframe,
     pub state: State,
@@ -93,6 +97,8 @@ pub struct Flight {
     /// When the wheels last touched, and until when the ground is known to be far.
     touched: f64,
     far_until: f64,
+    /// What stands around, and the frame it is seen from. Looked up again after some metres.
+    around: Option<(Frame, Vec<Obstacle>)>,
     wake: Wake,
     flow: Vec<DVec3>,
     near_ground: Vec<DVec3>,
@@ -133,6 +139,7 @@ impl Flight {
             landing: None,
             touched: f64::MIN,
             far_until: 0.0,
+            around: None,
             wake,
             near_ground: flow.clone(),
             flow,
@@ -166,7 +173,7 @@ impl Flight {
         self.before = (self.state.position, self.state.attitude);
         self.wake = Wake::default();
         self.contacts = Contacts::default();
-        (self.landing, self.far_until) = (None, 0.0);
+        (self.landing, self.far_until, self.around) = (None, 0.0, None);
         self.readings = Readings::default();
         self.ground = Some(ground);
     }
@@ -210,6 +217,12 @@ impl Flight {
         // A wing tip may touch long before the wheels, in a steep bank or along a slope.
         if clearance < self.airframe.span() {
             let pushed = self.touch(place, axes);
+            load.force += pushed.force;
+            load.moment += pushed.moment;
+        }
+
+        if clearance < TALLEST {
+            let pushed = self.collide(place);
             load.force += pushed.force;
             load.moment += pushed.moment;
         }
@@ -297,6 +310,33 @@ impl Flight {
         self.contacts.push(g.wheels, g.skids, DVec3::new(0.0, g.cg_below, -g.cg_aft), &motion, STEP)
     }
 
+    /// Runs into trees, buildings and cables.
+    fn collide(&mut self, place: Geodetic) -> Load {
+        /// Distance flown before looking around again, metres.
+        const AGAIN: f64 = 5.0;
+        let Some(ground) = &self.ground else { return Load::default() };
+        let (g, s) = (&self.airframe.glider, &self.state);
+        let near = |(frame, _): &(Frame, _)| (frame.origin - s.position).length() < AGAIN;
+        if !self.around.as_ref().is_some_and(near) {
+            let reach = self.airframe.span() / 2.0 + AGAIN + 1.0;
+            self.around = Some((Frame::at(place), ground.obstacles(place, reach)));
+        }
+        let (frame, obstacles) = self.around.as_ref().unwrap();
+        if obstacles.is_empty() {
+            return Load::default();
+        }
+        let local = frame.axes.transpose();
+        let attitude = local * DMat3::from_quat(s.attitude);
+        let moving = Moving {
+            attitude,
+            position: frame.to_local(s.position),
+            velocity: local * s.velocity,
+            rotation: attitude * s.rotation,
+        };
+        let datum = DVec3::new(0.0, g.cg_below, -g.cg_aft);
+        scenery::collide(obstacles, g.skids, datum, &moving, &mut self.contacts.damage)
+    }
+
     fn follow_landing(&mut self) {
         /// Longer than any bounce, shorter than any circuit, seconds.
         const AWAY: f64 = 30.0;
@@ -333,6 +373,20 @@ impl Flight {
         for (flow, point) in self.flow.iter_mut().zip(self.airframe.sample_points()) {
             let wind = air.velocity(s.position + s.attitude * point);
             *flow = back * (wind - s.velocity) - s.rotation.cross(point);
+        }
+        // The outer half of a broken wing carries nothing any more.
+        let lost = match self.contacts.damage {
+            Some(Damage { part: "left wing", .. }) => -1.0,
+            Some(Damage { part: "right wing", .. }) => 1.0,
+            _ => 0.0,
+        };
+        if lost != 0.0 {
+            let inner = self.airframe.span() / 4.0;
+            for (flow, point) in self.flow.iter_mut().zip(self.airframe.sample_points()) {
+                if point.x * lost > inner {
+                    *flow = DVec3::ZERO;
+                }
+            }
         }
         // Kept apart: the instruments and the pilot care about the air, not about the mirror.
         if let Some(mirror) = mirror {

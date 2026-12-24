@@ -19,7 +19,7 @@ pub struct Prepared {
     pub pixels: Vec<u8>,
 }
 
-pub type Loaded = (TileId, Result<Prepared, String>);
+pub type Loaded<T> = (TileId, Result<T, String>);
 
 #[derive(Default)]
 struct Queue {
@@ -29,20 +29,25 @@ struct Queue {
     stop: bool,
 }
 
-pub struct Loader {
+/// Prepares something for each tile it is asked for.
+pub struct Loader<T> {
     shared: Arc<(Mutex<Queue>, Condvar)>,
-    results: Receiver<Loaded>,
+    results: Receiver<Loaded<T>>,
     threads: Vec<JoinHandle<()>>,
 }
 
-impl Loader {
-    pub fn new(tiles: Arc<Tileset>, step: usize, threads: usize) -> Self {
+impl<T: Send + 'static> Loader<T> {
+    pub fn new(
+        threads: usize,
+        prepare: impl Fn(TileId) -> Result<T, String> + Send + Sync + 'static,
+    ) -> Self {
+        let prepare = Arc::new(prepare);
         let shared = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
         let (sender, results) = channel();
         let threads = (0..threads)
             .map(|_| {
-                let (shared, tiles, sender) = (shared.clone(), tiles.clone(), sender.clone());
-                std::thread::spawn(move || work(&shared, &tiles, step, &sender))
+                let (shared, prepare, sender) = (shared.clone(), prepare.clone(), sender.clone());
+                std::thread::spawn(move || work(&shared, &*prepare, &sender))
             })
             .collect();
         Self { shared, results, threads }
@@ -59,14 +64,14 @@ impl Loader {
         }
     }
 
-    pub fn collect(&self) -> Option<Loaded> {
+    pub fn collect(&self) -> Option<Loaded<T>> {
         let loaded = self.results.try_recv().ok()?;
         self.shared.0.lock().unwrap().busy.remove(&loaded.0);
         Some(loaded)
     }
 }
 
-impl Drop for Loader {
+impl<T> Drop for Loader<T> {
     fn drop(&mut self) {
         self.shared.0.lock().unwrap().stop = true;
         self.shared.1.notify_all();
@@ -76,7 +81,11 @@ impl Drop for Loader {
     }
 }
 
-fn work(shared: &(Mutex<Queue>, Condvar), tiles: &Tileset, step: usize, out: &Sender<Loaded>) {
+fn work<T>(
+    shared: &(Mutex<Queue>, Condvar),
+    prepare: &impl Fn(TileId) -> Result<T, String>,
+    out: &Sender<Loaded<T>>,
+) {
     loop {
         let id = {
             let mut queue = shared.0.lock().unwrap();
@@ -91,13 +100,14 @@ fn work(shared: &(Mutex<Queue>, Condvar), tiles: &Tileset, step: usize, out: &Se
                 queue = shared.1.wait(queue).unwrap();
             }
         };
-        if out.send((id, prepare(tiles, id, step))).is_err() {
+        if out.send((id, prepare(id))).is_err() {
             return;
         }
     }
 }
 
-fn prepare(tiles: &Tileset, id: TileId, step: usize) -> Result<Prepared, String> {
+/// `step` as in `mesh::build`.
+pub fn prepare(tiles: &Tileset, id: TileId, step: usize) -> Result<Prepared, String> {
     let tile = tiles.read(id).map_err(|e| e.to_string())?;
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&tile.jpeg), options);

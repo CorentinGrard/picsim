@@ -21,10 +21,11 @@ const STARTS := {
 	final = {title = "Final approach, 130 m", before = 1100.0, left = 0.0, height = 130.0, turned = 0.0},
 }
 ## Letters in brackets are replaced by those printed on the player's keyboard.
-const HELP := "Click: take the stick   Mouse or arrows: stick   Right button: look around   {A} {D}: pedals   P: automatic pedals   {S} {W}: open, close airbrakes (fully open: wheel brake)
+const HELP := "Arrows: bank, and nose up or down   Or click, then mouse: stick   Right button: look around   {A} {D}: pedals   P: automatic pedals   {S} {W}: open, close airbrakes (fully open: wheel brake)
 T: trim for this speed   C: outside view   V: show the air   M: variometer sound   F: free camera   Space: pause   Enter: same flight again   N: new weather   Escape: release the mouse   H: hide this"
 
 @onready var terrain: Terrain = $Terrain
+@onready var scenery: SceneryView = $Scenery
 @onready var camera: Camera3D = $Camera
 @onready var model: GliderModel = $Glider
 @onready var pilot: Pilot = $Pilot
@@ -62,11 +63,12 @@ func _ready() -> void:
 		return
 	start = info.start
 	runways = info.get("runways", [])
-	$Credits.text = info.credits + ("\n" + info.land_credits if info.has("land_credits") else "")
+	$Credits.text = "\n".join(["credits", "scenery_credits", "land_credits"].filter(func(key: String) -> bool: return info.has(key)).map(func(key: String) -> String: return info[key]))
 	$Help.text = HELP.format({A = _letter(KEY_A), D = _letter(KEY_D), S = _letter(KEY_S), W = _letter(KEY_W)})
 	if not terrain.open(folder, start.lat, start.lon):
 		set_process(false)
 		return
+	scenery.open(folder)
 	flight.open_ground(folder, runways)
 	windsock.visible = false
 	camera.global_position = Vector3(0, 1000, 0)
@@ -154,6 +156,8 @@ func _show(new_view: View) -> void:
 	camera.controlled = view == View.FREE
 	pilot.set_process_unhandled_input(view != View.FREE)
 	$Controls.visible = view != View.FREE
+	# They would cover the instruments.
+	$Credits.visible = view != View.COCKPIT
 	if view == View.FREE:
 		camera.rotation.z = 0.0
 
@@ -226,6 +230,7 @@ func _process(delta: float) -> void:
 	if scale_now == 0.0:
 		scale_now = get_viewport().size.y / (2.0 * tan(deg_to_rad(camera.fov) / 2.0))
 	camera.global_transform = terrain.update_view(camera.global_position, scale_now) * camera.global_transform
+	scenery.update(terrain, camera.global_position)
 	# The origin may just have moved.
 	model.global_transform = flight.placement(terrain)
 
@@ -272,6 +277,9 @@ func _tell_landing() -> void:
 	var lines := []
 	if landing.broken != "":
 		lines.append("Crash: the %s broke against %s" % [landing.broken, landing.against])
+		if not landing.has("stopped"):
+			$Message.text = lines[0]
+			return
 	elif not landing.stopped:
 		$Message.text = ""
 		return
@@ -279,7 +287,7 @@ func _tell_landing() -> void:
 		lines.append("Hard landing: the glider needs an inspection")
 	else:
 		lines.append("Smooth landing" if landing.sink < 0.8 else "Landed")
-	lines.append("Touched at %d km/h, sinking at %.1f m/s, %.1f g at most" % [landing.airspeed, landing.sink, landing.hardest])
+	lines.append("Touched at %d km/h, sinking at %.1f m/s, %.1f g at most" % [landing.airspeed, maxf(landing.sink, 0.0), landing.hardest])
 	if landing.stopped:
 		lines.append("Rolled %d m, stopped on %s" % [landing.distance, landing.on])
 	lines.append("Press Enter to fly again")

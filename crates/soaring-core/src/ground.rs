@@ -1,7 +1,9 @@
 //! The ground the glider can touch: how high it is and what it is made of.
 
 use crate::geo::{self, EQUATOR, Geodetic, TileId};
+use crate::scenery::{Obstacle, SCENERY_ZOOM, Scenery, Shape};
 use crate::tileset::{LAND_PIXELS, LAND_ZOOM, Relief, Tileset};
+use glam::DVec3;
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -27,6 +29,8 @@ const MEADOW: Surface = Surface { name: "a meadow", rolling: 0.08, grip: 0.4, sa
 const CROPS: Surface = Surface { name: "a field", rolling: 0.12, grip: 0.4, safe_speed: ALWAYS };
 const BARE: Surface = Surface { name: "bare ground", rolling: 0.05, grip: 0.5, safe_speed: ALWAYS };
 const SHRUBS: Surface = Surface { name: "scrub", rolling: 0.4, grip: 0.5, safe_speed: 8.0 };
+/// Below trees that stand by themselves.
+const UNDERGROWTH: Surface = Surface { name: "the undergrowth", rolling: 0.4, grip: 0.5, safe_speed: 8.0 };
 const TREES: Surface = Surface { name: "the trees", rolling: 1.5, grip: 0.5, safe_speed: 0.0 };
 const WATER: Surface = Surface { name: "the water", rolling: 0.8, grip: 0.1, safe_speed: 0.0 };
 
@@ -38,7 +42,7 @@ impl Surface {
             20 => SHRUBS,
             30 | 100 => MEADOW,
             40 => CROPS,
-            // Roads and yards. Buildings are not drawn, so they don't stop the glider either.
+            // Roads and yards. Buildings stop the glider by themselves.
             50 => ASPHALT,
             60 | 70 => BARE,
             90 => SHRUBS,
@@ -52,6 +56,11 @@ pub trait Ground {
     /// Height above sea level, metres, `east` and `south` metres away from `place`.
     fn height(&self, place: Geodetic, east: f64, south: f64) -> f64;
     fn surface(&self, place: Geodetic, east: f64, south: f64) -> Surface;
+
+    /// What stands within `reach` metres of a place, seen from it.
+    fn obstacles(&self, _place: Geodetic, _reach: f64) -> Vec<Obstacle> {
+        Vec::new()
+    }
 }
 
 /// The same height and the same surface everywhere.
@@ -89,6 +98,7 @@ pub struct Terrain {
     /// The last tiles used, the most recent at the end.
     reliefs: Kept<TileId, Option<Relief>>,
     lands: Kept<(u32, u32), Option<Vec<u8>>>,
+    sceneries: Kept<TileId, Scenery>,
 }
 
 const FINEST: u32 = 20;
@@ -121,7 +131,13 @@ fn recall<K: PartialEq + Copy, V, R>(
 
 impl Terrain {
     pub fn new(tiles: Arc<Tileset>, runways: Vec<Runway>) -> Self {
-        Self { tiles, runways, reliefs: RefCell::default(), lands: RefCell::default() }
+        Self {
+            tiles,
+            runways,
+            reliefs: RefCell::default(),
+            lands: RefCell::default(),
+            sceneries: RefCell::default(),
+        }
     }
 
     /// Position on the Mercator square, a few metres away from a place.
@@ -172,6 +188,97 @@ impl Ground for Terrain {
             land.as_ref().map(|l| l[pixel(y * n) * LAND_PIXELS + pixel(x * n)])
         });
         // Without land cover, any land will do.
-        class.map_or(MEADOW, Surface::of)
+        let surface = class.map_or(MEADOW, Surface::of);
+        // Land cover is only known every 10 m or so, which is too coarse beside a hedge. Where each tree is
+        // known, only the trees themselves are in the way.
+        if surface == TREES && self.knows_trees(x, y) { UNDERGROWTH } else { surface }
+    }
+
+    fn obstacles(&self, place: Geodetic, reach: f64) -> Vec<Obstacle> {
+        /// Nothing sticks out further than this from the tile that holds it, metres.
+        const OUTSIDE: f64 = 60.0;
+        let n = (1u64 << SCENERY_ZOOM) as f64;
+        let metres = EQUATOR * place.lat.cos() / n;
+        let (x, y) = Self::square(place, 0.0, 0.0);
+        let (x, y) = (x * n, y * n);
+        let around = (reach + OUTSIDE) / metres;
+        let mut found = Vec::new();
+        for ty in (y - around) as u32..=(y + around) as u32 {
+            for tx in (x - around) as u32..=(x + around) as u32 {
+                let id = TileId::new(SCENERY_ZOOM, tx, ty);
+                let read = || self.tiles.read_scenery(id).unwrap_or_default();
+                recall(&self.sceneries, id, read, |s| {
+                    let to_metres = |at: [f32; 2]| {
+                        [(at[0] as f64 + tx as f64 - x) * metres, (at[1] as f64 + ty as f64 - y) * metres]
+                    };
+                    self.gather(s, place, reach, to_metres, &mut found);
+                });
+            }
+        }
+        found
+    }
+}
+
+impl Terrain {
+    fn knows_trees(&self, x: f64, y: f64) -> bool {
+        let n = (1u64 << SCENERY_ZOOM) as f64;
+        let id = TileId::new(SCENERY_ZOOM, (x * n) as u32, (y * n) as u32);
+        let read = || self.tiles.read_scenery(id).unwrap_or_default();
+        recall(&self.sceneries, id, read, |s| !s.trees.is_empty())
+    }
+
+    fn gather(
+        &self,
+        s: &Scenery,
+        place: Geodetic,
+        reach: f64,
+        to_metres: impl Fn([f32; 2]) -> [f64; 2],
+        found: &mut Vec<Obstacle>,
+    ) {
+        let point = |at: [f32; 2], height: f64| {
+            let [east, south] = to_metres(at);
+            DVec3::new(east, self.height(place, east, south) - place.height + height, south)
+        };
+        for tree in &s.trees {
+            let [east, south] = to_metres(tree.at);
+            let (radius, height) = (tree.radius as f64, tree.height as f64);
+            if east.hypot(south) < reach + radius {
+                let shape = Shape::Crown {
+                    middle: point(tree.at, height * 0.55),
+                    radius,
+                    half_height: height * 0.45,
+                };
+                found.push(Obstacle { name: "a tree", shape });
+            }
+        }
+        for b in &s.buildings {
+            let corners: Vec<_> = b.corners.iter().map(|c| to_metres(*c)).collect();
+            let near = |axis: usize| {
+                let (low, high) = corners
+                    .iter()
+                    .fold((f64::MAX, f64::MIN), |(low, high), c| (low.min(c[axis]), high.max(c[axis])));
+                low < reach && high > -reach
+            };
+            if near(0) && near(1) {
+                let ground = point(b.middle(), 0.0).y;
+                let (eaves, ridge) = (ground + b.eaves as f64, ground + b.ridge as f64);
+                found.push(Obstacle { name: "a building", shape: Shape::Block { corners, eaves, ridge } });
+            }
+        }
+        let mut line = |name, from: DVec3, to: DVec3, radius| {
+            // Closest point to the glider, which is at zero.
+            let part = (-from.dot(to - from) / (to - from).length_squared().max(1e-9)).clamp(0.0, 1.0);
+            if from.lerp(to, part).length() < reach {
+                found.push(Obstacle { name, shape: Shape::Line { from, to, radius } });
+            }
+        };
+        for c in &s.cables {
+            // Thicker than real, so that nothing jumps over it between two steps.
+            let ends = [0, 1].map(|i| point(c.ends[i], c.heights[i] as f64));
+            line("a power line", ends[0], ends[1], 0.2);
+        }
+        for p in &s.pylons {
+            line("a pylon", point(p.at, 0.0), point(p.at, p.height as f64), 1.5);
+        }
     }
 }

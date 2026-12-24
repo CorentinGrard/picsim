@@ -1,6 +1,7 @@
 //! Terrain tiles on disk, as written by `tools/terrain/terrain.py`.
 
 use crate::geo::{Geodetic, TileId};
+use crate::scenery::Scenery;
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
@@ -76,6 +77,16 @@ impl Tileset {
         let path = self.dir.join(format!("land/{LAND_ZOOM}/{x}/{y}.land"));
         let land = std::fs::read(path)?;
         if land.len() == LAND_PIXELS * LAND_PIXELS { Ok(land) } else { Err(invalid("damaged land cover")) }
+    }
+
+    /// Trees, buildings and power lines. Nothing where there is no file.
+    pub fn read_scenery(&self, id: TileId) -> Result<Scenery> {
+        let path = self.dir.join(format!("scenery/{}/{}/{}.scenery", id.z, id.x, id.y));
+        match std::fs::read(path) {
+            Ok(bytes) => Scenery::parse(&bytes),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Scenery::default()),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn read(&self, id: TileId) -> Result<Tile> {

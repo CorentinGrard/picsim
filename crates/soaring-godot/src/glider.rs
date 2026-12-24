@@ -10,6 +10,7 @@ use soaring_core::flight::{FIRM, Flight, GRAVITY};
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::twin_iii;
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
+use soaring_core::hands::{self, Hands};
 use soaring_core::tileset::Tileset;
 use std::path::Path;
 use std::sync::Arc;
@@ -37,6 +38,8 @@ pub struct GliderFlight {
     /// Still air until `start_air` has been called.
     air: Option<LiveAir>,
     weather: Weather,
+    /// Hold the stick for people who only have keys.
+    hands: Option<Hands>,
     /// The world to land on. There is none until `open_ground` has been called.
     world: Option<(Arc<Tileset>, Vec<Runway>)>,
 }
@@ -234,6 +237,7 @@ impl GliderFlight {
             flight.ground = Some(Box::new(TerrainGround::new(tiles.clone(), runways.clone())));
         }
         self.flight = Some(flight);
+        self.hands = None;
     }
 
     #[func]
@@ -284,6 +288,28 @@ impl GliderFlight {
             .collect()
     }
 
+    /// Where to put the stick, right and back, to follow arrow keys: -1, 0 or 1 in each direction.
+    /// Keys say where the wings and the nose should go, and the glider stays there afterwards.
+    #[func]
+    fn hands(&mut self, keys: Vector2, seconds: f64) -> Vector2 {
+        let Some(flight) = &self.flight else { return Vector2::ZERO };
+        let hands = self.hands.get_or_insert_with(|| Hands::new(flight));
+        let [right, back] = hands.stick([keys.x as f64, keys.y as f64], flight, seconds);
+        Vector2::new(right as f32, back as f32)
+    }
+
+    /// Tells the hands that somebody else has the stick. Next time, they keep the glider as they find it.
+    #[func]
+    fn let_go(&mut self) {
+        self.hands = None;
+    }
+
+    /// Where to put the pedals when nobody has any.
+    #[func]
+    fn feet(&self, aileron: f64) -> f64 {
+        self.flight.as_ref().map_or(0.0, |flight| hands::feet(aileron, flight))
+    }
+
     /// The wheels: `middle` from the datum, `radius`, and whether the pedals steer it.
     #[func]
     fn wheels(&self) -> Array<VarDictionary> {
@@ -308,8 +334,12 @@ impl GliderFlight {
     /// and what is `broken`, if anything.
     #[func]
     fn landing(&self) -> VarDictionary {
-        let Some((flight, l)) = self.flight.as_ref().and_then(|f| Some((f, f.landing?))) else {
-            return VarDictionary::new();
+        let Some(flight) = &self.flight else { return VarDictionary::new() };
+        let Some(l) = flight.landing else {
+            // It may hit a tree long before the ground.
+            return flight.damage().map_or_else(VarDictionary::new, |d| {
+                vdict! { "broken" => d.part, "against" => d.on }
+            });
         };
         let place = Geodetic::from_ecef(flight.state.position);
         let surface = flight.ground.as_ref().map(|g| g.surface(place, 0.0, 0.0));
