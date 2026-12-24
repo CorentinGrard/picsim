@@ -1,0 +1,398 @@
+class_name Cockpit
+extends Node3D
+## What the pilot sees and moves inside the glider: board and dials, compass, stick, pedals, levers, legs.
+##
+## Colours of handles are those that gliders must have (CS 22.780): airbrakes blue, trim green, tow release
+## yellow, canopy release red. Where things are is estimated; no two types are alike.
+
+const BLUE := Color(0.03, 0.16, 0.55)
+const GREEN := Color(0.03, 0.38, 0.12)
+const YELLOW := Color(0.85, 0.62, 0.02)
+const RED := Color(0.65, 0.03, 0.02)
+const BLACK := Color(0.025, 0.025, 0.028)
+const GREY := Color(0.33, 0.335, 0.34)
+## Distance from the eye to the board, forwards, and from the eye down to its middle, metres.
+const BOARD := Vector2(0.60, 0.335)
+const LEAN := -14.0
+## Half the outline of the board from its top to its foot, in metres from its middle.
+const OUTLINE: Array[Vector2] = [
+	Vector2(0.0, 0.196), Vector2(0.09, 0.192), Vector2(0.150, 0.178), Vector2(0.182, 0.150), Vector2(0.190, 0.105),
+	Vector2(0.186, 0.040), Vector2(0.165, -0.030), Vector2(0.130, -0.075), Vector2(0.105, -0.115), Vector2(0.100, -0.215)]
+
+var panel := InstrumentPanel.new()
+var _view := SubViewport.new()
+var _stick: Node3D
+var _pedals: Array[Node3D] = []
+var _brake: Node3D
+var _trim: Node3D
+var _flaps: Node3D
+var _wheel: Node3D
+var _card: Node3D
+var _settings: PackedFloat64Array
+var _folds := false
+var _began := NAN
+var _model: GliderModel
+
+
+func build(flight: GliderFlight, model: GliderModel) -> void:
+	_model = model
+	var eye := model.seat()
+	_settings = flight.flap_settings()
+	_folds = flight.wheel_folds()
+	_view.size = InstrumentPanel.SIZE
+	_view.msaa_2d = Viewport.MSAA_4X
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_view.add_child(panel)
+	add_child(_view)
+	var shape := flight.shape()
+	for known in GliderFlight.gliders():
+		if known.id == shape.id:
+			panel.describe(flight.speed_marks(), known.name, known.most)
+	_add_board(eye)
+	_add_compass(eye)
+	_add_rail(model)
+	var floor_at := func(aft: float) -> float:
+		var here := model.hull_at(aft)
+		return here.x - here.z * 0.86
+	_add_stick(Vector3(0, floor_at.call(eye.z - 0.30), eye.z - 0.30))
+	_add_pedals_and_legs(eye, floor_at)
+	_add_levers(eye, model)
+	_add_seat(eye, floor_at)
+
+
+## Saves the drawing of the dials when nobody sees them.
+func set_shown(shown: bool) -> void:
+	visible = shown
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+
+
+func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight) -> void:
+	if not visible:
+		return
+	if is_nan(_began):
+		_began = readings.time
+	var words: PackedStringArray = []
+	if not _settings.is_empty():
+		words.append("FLAPS %+d°" % roundi(flight.flaps))
+	words.append("WHEEL %s" % ("UP" if flight.wheel_up else "DOWN") if _folds else "WHEEL FIXED")
+	panel.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "     ".join(words)})
+	_stick.rotation = Vector3(deg_to_rad(14.0 * flight.elevator), 0, deg_to_rad(-15.0 * flight.aileron))
+	for i in 2:
+		_pedals[i].position.z = _pedals[i].get_meta("rest") + (0.05 if i == 0 else -0.05) * flight.rudder
+	_brake.position.z = _brake.get_meta("rest") + 0.20 * flight.airbrakes
+	_trim.position.z = _trim.get_meta("rest") + 0.04 * flight.trim
+	if _flaps:
+		_flaps.position.z = _flaps.get_meta("rest") + 0.16 * inverse_lerp(_settings[0], _settings[-1], flight.flaps)
+	if _wheel:
+		_wheel.position.z = move_toward(_wheel.position.z, _wheel.get_meta("rest") + (0.0 if flight.wheel_up else -0.16), 0.004)
+	_card.rotation.y = deg_to_rad(instruments.compass)
+
+
+func _add_board(eye: Vector3) -> void:
+	var board := Node3D.new()
+	board.position = eye + Vector3(0, -BOARD.y, -BOARD.x)
+	board.rotation.x = deg_to_rad(LEAN)
+	add_child(board)
+	var edge: Array[Vector2] = []
+	edge.append_array(OUTLINE)
+	for i in range(OUTLINE.size() - 1, 0, -1):
+		edge.append(OUTLINE[i] * Vector2(-1, 1))
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in edge.size():
+		for p: Vector2 in [Vector2.ZERO, edge[i], edge[(i + 1) % edge.size()]]:
+			tool.set_normal(Vector3.BACK)
+			tool.set_uv(InstrumentPanel.pixels(p.x, p.y) / Vector2(InstrumentPanel.SIZE))
+			tool.add_vertex(Vector3(p.x, p.y, 0))
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = _view.get_texture()
+	material.roughness = 0.7
+	# Eyes adapt to the shade of the board better than a screen does.
+	material.emission_enabled = true
+	material.emission_texture = _view.get_texture()
+	material.emission_energy_multiplier = 0.35
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mesh(tool.commit(), material, Vector3.ZERO, board)
+	# Glass and rims of the dials.
+	var glass := _paint(Color(0.8, 0.85, 0.9, 0.035), 0.04)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for dial in InstrumentPanel.DIALS:
+		var rim := TorusMesh.new()
+		rim.inner_radius = dial.z * 0.99
+		rim.outer_radius = dial.z * 1.13
+		rim.rings = 48
+		rim.ring_segments = 8
+		var ring := _mesh(rim, _paint(Color(0.05, 0.05, 0.052), 0.35), Vector3(dial.x, dial.y, 0.001), board)
+		ring.rotation.x = PI / 2
+		var pane := CylinderMesh.new()
+		pane.top_radius = dial.z
+		pane.bottom_radius = dial.z
+		pane.height = 0.001
+		_mesh(pane, glass, Vector3(dial.x, dial.y, 0.004), board).rotation.x = PI / 2
+	# A lip keeps the sun off the dials.
+	var lip := SurfaceTool.new()
+	lip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const UPPER := 6
+	for i in range(-UPPER + 1, UPPER - 1):
+		var a := _outline(i)
+		var b := _outline(i + 1)
+		_plank(lip, Vector3(a.x, a.y, 0) * 1.03, Vector3(b.x, b.y, 0) * 1.03, 0.055, -0.14)
+	lip.generate_normals()
+	var matt := _paint(Color(0.035, 0.035, 0.037), 1.0)
+	matt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh(lip.commit(), matt, Vector3.ZERO, board)
+	var knob := _ball(0.013, YELLOW, Vector3(-0.150, -0.055, 0.03), board)
+	knob.scale = Vector3(1, 1, 1.5)
+
+
+## A point of the outline, counted from the top: to the right, or to the left when negative.
+static func _outline(i: int) -> Vector2:
+	return OUTLINE[absi(i)] * Vector2(-1 if i < 0 else 1, 1)
+
+
+static func _plank(tool: SurfaceTool, a: Vector3, b: Vector3, near: float, far: float) -> void:
+	var corners := [a + Vector3(0, 0, near), b + Vector3(0, 0, near), a + Vector3(0, -0.02, far), b + Vector3(0, -0.02, far)]
+	for index in [0, 2, 1, 1, 2, 3]:
+		tool.add_vertex(corners[index])
+
+
+## A card that floats in liquid. Its far side carries the heading, so numbers run backwards.
+func _add_compass(eye: Vector3) -> void:
+	var at := eye + Vector3(0, -BOARD.y + 0.228, -BOARD.x - 0.075)
+	const RADIUS := 0.031
+	const TALL := 0.026
+	var strip := SubViewport.new()
+	strip.size = Vector2i(1440, 180)
+	strip.render_target_update_mode = SubViewport.UPDATE_ONCE
+	strip.add_child(CompassCard.new())
+	add_child(strip)
+	_card = Node3D.new()
+	_card.position = at
+	add_child(_card)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 48
+	for i in SIDES:
+		var points := []
+		var places := []
+		for k in [i, i + 1]:
+			# With the card at rest, the side towards the pilot says north, and smaller numbers lie to its right.
+			var turn: float = TAU * k / SIDES
+			for up in [0.5, -0.5]:
+				points.append(Vector3(-sin(turn) * RADIUS, up * TALL, cos(turn) * RADIUS))
+				places.append(Vector2(1.0 - float(k) / SIDES, 0.5 - up))
+		for index in [0, 2, 1, 1, 2, 3]:
+			tool.set_uv(places[index])
+			tool.set_normal((points[index] * Vector3(1, 0, 1)).normalized())
+			tool.add_vertex(points[index])
+	var paper := StandardMaterial3D.new()
+	paper.albedo_texture = strip.get_texture()
+	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paper.emission_enabled = true
+	paper.emission_texture = strip.get_texture()
+	paper.emission_energy_multiplier = 0.3
+	_mesh(tool.commit(), paper, Vector3.ZERO, _card)
+	var core := CylinderMesh.new()
+	core.top_radius = RADIUS * 0.96
+	core.bottom_radius = RADIUS * 0.96
+	core.height = TALL
+	_mesh(core, _paint(BLACK, 0.9), Vector3.ZERO, _card)
+	# Its case, open towards the pilot.
+	for part: Array in [[Vector3(0.082, 0.010, 0.070), Vector3(0, 0.022, 0)], [Vector3(0.082, 0.022, 0.070), Vector3(0, -0.028, 0)],
+			[Vector3(0.012, 0.050, 0.070), Vector3(-0.036, 0, 0)], [Vector3(0.012, 0.050, 0.070), Vector3(0.036, 0, 0)],
+			[Vector3(0.082, 0.050, 0.008), Vector3(0, 0, -0.036)]]:
+		_box(part[0], BLACK, at + part[1])
+	_box(Vector3(0.0012, 0.030, 0.0012), Color(0.9, 0.35, 0.05), at + Vector3(0, 0, 0.034))
+
+
+## The frame that the canopy closes on.
+func _add_rail(model: GliderModel) -> void:
+	var c := model.canopy()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const PARTS := 28
+	for side: float in [-1.0, 1.0]:
+		var before := []
+		for i in PARTS + 1:
+			var aft := lerpf(c.x, c.y, i / float(PARTS))
+			var here := model.hull_at(aft)
+			var up := clampf((c.z - here.x) / maxf(here.z, 0.01), -1.0, 1.0)
+			var out := here.y * sqrt(maxf(1.0 - up * up, 0.0))
+			var corners := []
+			for p: Vector2 in [Vector2(0.004, 0.012), Vector2(-0.030, 0.012), Vector2(-0.034, -0.022), Vector2(0.004, -0.022)]:
+				corners.append(Vector3(side * maxf(out + p.x, 0.0), c.z + p.y, aft))
+			if not before.is_empty():
+				for k in 4:
+					var quad := [before[k], corners[k], before[(k + 1) % 4], corners[(k + 1) % 4]]
+					for index in [0, 1, 2, 2, 1, 3]:
+						tool.add_vertex(quad[index])
+			before = corners
+	tool.generate_normals()
+	var look := _paint(Color(0.62, 0.62, 0.61), 0.6)
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh(tool.commit(), look, Vector3.ZERO, self)
+
+
+func _add_stick(foot: Vector3) -> void:
+	_stick = Node3D.new()
+	_stick.position = foot
+	add_child(_stick)
+	_rod(Vector3.ZERO, Vector3(0, 0.27, 0.035), 0.011, GREY, _stick)
+	var grip := CapsuleMesh.new()
+	grip.radius = 0.019
+	grip.height = 0.125
+	var handle := _mesh(grip, _paint(BLACK, 0.85), Vector3(0, 0.325, 0.045), _stick)
+	handle.rotation.x = deg_to_rad(10)
+	_ball(0.008, RED, Vector3(0.0, 0.388, 0.050), _stick)
+	var boot := CylinderMesh.new()
+	boot.bottom_radius = 0.075
+	boot.top_radius = 0.018
+	boot.height = 0.10
+	_mesh(boot, _paint(Color(0.05, 0.045, 0.04), 0.9), foot + Vector3(0, 0.045, 0), self)
+
+
+func _add_pedals_and_legs(eye: Vector3, floor_at: Callable) -> void:
+	var reach := eye.z - 0.98
+	var jeans := Color(0.07, 0.10, 0.19)
+	for side: float in [-1.0, 1.0]:
+		var pedal := Node3D.new()
+		pedal.position = Vector3(side * 0.085, floor_at.call(reach) + 0.05, reach)
+		pedal.set_meta("rest", reach)
+		add_child(pedal)
+		var plate := _box(Vector3(0.075, 0.11, 0.012), GREY, Vector3(0, 0.05, 0), pedal)
+		plate.rotation.x = deg_to_rad(-25)
+		var shoe := _box(Vector3(0.075, 0.075, 0.20), Color(0.10, 0.07, 0.05), Vector3(0, 0.04, 0.09), pedal)
+		shoe.rotation.x = deg_to_rad(30)
+		_pedals.append(pedal)
+		# Low enough to leave the dials in sight.
+		var hip := Vector3(side * 0.11, minf(floor_at.call(eye.z) + 0.17, eye.y - 0.49), eye.z - 0.02)
+		var knee := Vector3(side * 0.165, minf(floor_at.call(eye.z - 0.45) + 0.25, eye.y - 0.445), eye.z - 0.45)
+		var ankle := Vector3(side * 0.088, floor_at.call(reach) + 0.15, reach + 0.15)
+		_limb(hip, knee, 0.078, jeans)
+		_limb(knee, ankle, 0.056, jeans)
+
+
+func _add_levers(eye: Vector3, model: GliderModel) -> void:
+	var wall := func(aft: float, height: float) -> float:
+		var here := model.hull_at(aft)
+		var up := clampf((height - here.x) / here.z, -1.0, 1.0)
+		return here.y * sqrt(1.0 - up * up) - 0.030
+	var sill := model.canopy().z
+	# Airbrakes: pulled to open.
+	var at := eye.z - 0.42
+	var high := sill - 0.075
+	_brake = _lever(Vector3(-wall.call(at + 0.1, high), high, at), BLUE, 0.075)
+	_slot(Vector3(-wall.call(at + 0.1, high) - 0.012, high - 0.012, at + 0.10), 0.26)
+	high = sill - 0.15
+	_trim = _lever(Vector3(-wall.call(eye.z - 0.36, high) + 0.005, high, eye.z - 0.36), GREEN, 0.028)
+	_slot(Vector3(-wall.call(eye.z - 0.36, high) - 0.010, high - 0.008, eye.z - 0.36), 0.12)
+	if not _settings.is_empty():
+		high = sill - 0.045
+		at = eye.z - 0.36
+		_flaps = _lever(Vector3(-wall.call(at + 0.08, high) + 0.006, high, at), BLACK, 0.05)
+		for i in _settings.size():
+			var part := inverse_lerp(_settings[0], _settings[-1], _settings[i])
+			_box(Vector3(0.004, 0.014, 0.003), Color(0.9, 0.9, 0.9), Vector3(-wall.call(at + 0.08, high) - 0.006, high + 0.022, at + 0.16 * part))
+	if _folds:
+		high = sill - 0.11
+		at = eye.z - 0.28
+		_wheel = _lever(Vector3(wall.call(at, high), high, at), BLACK, 0.06)
+		_slot(Vector3(wall.call(at, high) + 0.012, high - 0.012, at - 0.08), 0.24)
+	# Opens the canopy in an emergency.
+	_lever(Vector3(wall.call(eye.z - 0.50, sill - 0.05), sill - 0.05, eye.z - 0.50), RED, 0.05)
+
+
+func _add_seat(eye: Vector3, floor_at: Callable) -> void:
+	var low: float = floor_at.call(eye.z)
+	var cloth := Color(0.09, 0.10, 0.12)
+	_box(Vector3(0.36, 0.05, 0.42), cloth, Vector3(0, low + 0.055, eye.z - 0.10)).rotation.x = deg_to_rad(8)
+	var back := _box(Vector3(0.36, 0.62, 0.05), cloth, Vector3(0, low + 0.33, eye.z + 0.24))
+	back.rotation.x = deg_to_rad(28)
+	for side: float in [-1.0, 1.0]:
+		# Straps over the shoulders and the lap.
+		_limb(Vector3(side * 0.085, eye.y - 0.20, eye.z + 0.10), Vector3(side * 0.05, low + 0.27, eye.z - 0.13), 0.016, Color(0.05, 0.07, 0.16))
+		_limb(Vector3(side * 0.17, low + 0.16, eye.z + 0.02), Vector3(side * 0.03, low + 0.27, eye.z - 0.15), 0.016, Color(0.05, 0.07, 0.16))
+
+
+# --- Shapes ---------------------------------------------------------------------------------------------
+
+func _lever(at: Vector3, color: Color, long: float) -> Node3D:
+	var lever := Node3D.new()
+	lever.position = at
+	lever.set_meta("rest", at.z)
+	add_child(lever)
+	var inwards := -signf(at.x)
+	var handle := CapsuleMesh.new()
+	handle.radius = 0.011
+	handle.height = maxf(long, 0.023)
+	_mesh(handle, _paint(color, 0.5), Vector3(inwards * 0.022, 0.004, 0), lever)
+	_rod(Vector3(-inwards * 0.03, -0.01, 0), Vector3(inwards * 0.02, 0.0, 0), 0.005, GREY, lever)
+	return lever
+
+
+func _slot(at: Vector3, long: float) -> void:
+	_box(Vector3(0.006, 0.010, long), BLACK, at)
+
+
+func _limb(from: Vector3, to: Vector3, radius: float, color: Color) -> void:
+	var limb := CapsuleMesh.new()
+	limb.radius = radius
+	limb.height = from.distance_to(to) + 2.0 * radius
+	limb.radial_segments = 20
+	var node := _mesh(limb, _paint(color, 0.95), (from + to) / 2.0, self)
+	node.basis = Basis(Quaternion(Vector3.UP, (to - from).normalized()))
+
+
+func _rod(from: Vector3, to: Vector3, radius: float, color: Color, parent: Node3D) -> void:
+	var rod := CylinderMesh.new()
+	rod.top_radius = radius
+	rod.bottom_radius = radius
+	rod.height = from.distance_to(to)
+	var node := _mesh(rod, _paint(color, 0.4), (from + to) / 2.0, parent)
+	node.basis = Basis(Quaternion(Vector3.UP, (to - from).normalized()))
+
+
+func _ball(radius: float, color: Color, at: Vector3, parent: Node3D) -> MeshInstance3D:
+	var ball := SphereMesh.new()
+	ball.radius = radius
+	ball.height = 2.0 * radius
+	return _mesh(ball, _paint(color, 0.45), at, parent)
+
+
+func _box(box_size: Vector3, color: Color, at: Vector3, parent: Node3D = self) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = box_size
+	return _mesh(box, _paint(color, 0.7), at, parent)
+
+
+func _mesh(mesh: Mesh, material: Material, at: Vector3, parent: Node3D) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.position = at
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+
+static func _paint(color: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	return material
+
+
+## The numbers around the card of the compass.
+class CompassCard extends Control:
+	func _draw() -> void:
+		draw_rect(Rect2(0, 0, 1440, 180), Color(0.02, 0.02, 0.02))
+		var font := get_theme_default_font()
+		for degrees in range(0, 360, 10):
+			# From left to right, as numbers grow to the left.
+			var x := 1440.0 - degrees * 4.0
+			var tall := 50.0 if degrees % 30 == 0 else 32.0
+			draw_line(Vector2(x, 180), Vector2(x, 180 - tall), Color(0.95, 0.95, 0.9), 5)
+			if degrees % 30 == 0:
+				var text: String = {0: "N", 90: "E", 180: "S", 270: "W"}.get(degrees, str(degrees / 10))
+				for around in [0.0, -1440.0]:
+					draw_string(font, Vector2(x - 60 + around, 105), text, HORIZONTAL_ALIGNMENT_CENTER, 120, 92, Color(0.95, 0.95, 0.9))

@@ -30,9 +30,21 @@ uniform mat3 turn;
 uniform vec2 lens = vec2(1.0);
 uniform vec3 sun = vec3(0.0, 0.0, 1.0);
 
+/// Whether there are cumulus, and clouds in the crests of mountain waves.
+uniform bool cumulus = true;
+uniform bool lenses = false;
+// Smooth clouds: height of the middle, half thickness (negative outside), droplets in the middle, kg/m³.
+uniform sampler2D lens_map : filter_linear, repeat_disable;
+/// Where the camera is on that map, and parts of the map for a metre.
+uniform vec2 lens_place;
+uniform float lens_metre;
+uniform vec2 lens_heights;
+
 const float EARTH = 6371000.0;
 const float FAR = 60000.0;
+const float LENS_FAR = 90000.0;
 const int STEPS = 160;
+const int LENS_STEPS = 72;
 /// Part of the light that keeps going once it has bounced often enough to come from everywhere.
 const float BOUNCED = 0.80;
 
@@ -84,31 +96,78 @@ float passes(float depth) {
 	return 2.0 / (2.0 + (1.0 - forward) * depth);
 }
 
+/// The part of a ray between two heights above the sea, as distances. Empty if the second is smaller.
+vec2 between(float climb, float bottom, float top, float furthest) {
+	vec2 low = crossings(climb, bottom);
+	vec2 high = crossings(climb, top);
+	vec2 sea = crossings(climb, 0.0);
+	float from = 0.0;
+	float to = furthest;
+	if (eye.z < bottom) {
+		from = low.y;
+		to = high.y;
+	} else if (eye.z < top) {
+		to = low.x > 0.0 ? low.x : high.y;
+	} else {
+		from = high.x > 0.0 ? high.x : furthest;
+		to = low.x > 0.0 ? low.x : high.y;
+	}
+	if (sea.x > 0.0) {
+		to = min(to, sea.x);
+	}
+	return vec2(from, min(to, furthest));
+}
+
+/// Light, distance and transparency of the clouds that stand in the waves. They are smooth: no eddies.
+vec4 lens_clouds(vec3 ray, float once, float jitter) {
+	vec2 way = between(ray.z, lens_heights.x, lens_heights.y, LENS_FAR);
+	vec2 light = vec2(0.0);
+	float through = 1.0;
+	float far = 0.0;
+	float t = way.x;
+	float level = length(ray.xy);
+	for (int i = 0; i < LENS_STEPS && t < way.y && through > 0.01; i++) {
+		float height = eye.z + ray.z * t + level * level * t * t / (2.0 * EARTH);
+		vec2 uv = lens_place + vec2(ray.x, -ray.y) * t * lens_metre;
+		if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+			break;
+		}
+		vec3 c = textureLod(lens_map, uv, 0.0).xyz;
+		float off = abs(height - c.x);
+		// Its surface slopes by less than a fifth, so this never jumps over it.
+		float away = (off - c.y) / (0.22 * level + abs(ray.z));
+		float fine = 25.0 + 0.003 * t;
+		if (away > 0.0) {
+			t += max(away, fine) * (i == 0 ? 0.6 + 0.4 * jitter : 1.0);
+			continue;
+		}
+		float out_there = off / max(c.y, 1.0);
+		// Thickest in the middle, and thin at the rim.
+		float dense = c.z * (1.0 - out_there * out_there) * smoothstep(0.0, 60.0, c.y) * extinction;
+		float ahead = min(fine * 1.6, max((c.y - off) * 0.4, fine));
+		float stopped = 1.0 - exp(-dense * ahead);
+		float above = clamp(0.5 + 0.5 * (height - c.x) / max(c.y, 1.0), 0.0, 1.0);
+		float depth = c.z * extinction * (1.0 - above) * c.y * 1.3 / max(sun.z, 0.12);
+		float bounced = BOUNCED * passes(depth) * (1.0 - exp(-c.z * extinction * c.y));
+		vec2 source = vec2(bounced + once * exp(-depth), mix(0.55, 1.0, above));
+		float share = through * stopped * (1.0 - smoothstep(0.6 * LENS_FAR, LENS_FAR, t));
+		light += share * source;
+		far += share * t;
+		through -= share;
+		t += ahead;
+	}
+	return vec4(light, far / 1000.0, through);
+}
+
 void fragment() {
 	vec2 screen = (UV * 2.0 - 1.0) * vec2(1.0, -1.0) * lens;
 	vec3 ray = normalize(turn * vec3(screen, -1.0));
 	float bottom = min(blocks.x, blocks.z);
 	float top = max(blocks.x + blocks.y, blocks.z + blocks.w);
-
-	// The part of the ray between the lowest and the highest cloud, stopping at the sea.
-	vec2 low = crossings(ray.z, bottom);
-	vec2 high = crossings(ray.z, top);
-	vec2 sea = crossings(ray.z, 0.0);
-	float t = 0.0;
-	float end = FAR;
-	if (eye.z < bottom) {
-		t = low.y;
-		end = high.y;
-	} else if (eye.z < top) {
-		end = low.x > 0.0 ? low.x : high.y;
-	} else {
-		t = high.x > 0.0 ? high.x : FAR;
-		end = low.x > 0.0 ? low.x : high.y;
-	}
-	if (sea.x > 0.0) {
-		end = min(end, sea.x);
-	}
-	end = min(end, FAR);
+	// The part of the ray between the lowest and the highest cumulus.
+	vec2 way = cumulus ? between(ray.z, bottom, top, FAR) : vec2(0.0);
+	float t = way.x;
+	float end = way.y;
 
 	float pixel = 2.0 * lens.y * SCREEN_PIXEL_SIZE.y;
 	float towards = dot(ray, sun);
@@ -155,5 +214,14 @@ void fragment() {
 		through -= share;
 		t += fine;
 	}
-	COLOR = vec4(light, far / 1000.0, through);
+	vec4 low_ones = vec4(light, far / 1000.0, through);
+	if (lenses) {
+		vec4 high_ones = lens_clouds(ray, once, jitter);
+		// The nearest hides the other.
+		bool above = high_ones.z * (1.0 - low_ones.a) < low_ones.z * (1.0 - high_ones.a);
+		vec4 front = above ? high_ones : low_ones;
+		vec4 behind = above ? low_ones : high_ones;
+		low_ones = vec4(front.rgb + front.a * behind.rgb, front.a * behind.a);
+	}
+	COLOR = low_ones;
 }

@@ -22,6 +22,11 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G10 | The first glider is the Grob G 103 C Twin III. |
 | G11 | Flight, weather and air are as realistic as possible, based on published research where it exists. |
 | G12 | Trees and what else stands on the ground show at low altitude, from the French LiDAR survey if possible. |
+| G13 | Mountain wave is simulated. |
+| G14 | The cockpit is realistic. Its instruments are accurate, with the delays and errors of real ones. |
+| G15 | There are as many gliders as possible. |
+| G16 | There is a real game menu. |
+| G17 | OpenStreetMap completes the other data where it helps. |
 
 Everything below is **proposed**.
 
@@ -34,11 +39,11 @@ Everything below is **proposed**.
 | F3 | Each part of the wing feels the air around it, so a thermal lifts one wing before the other. | 1 |
 | F4 | The flight behaves the same whatever the display's frame rate. | 1 |
 | F5 | Airbrakes and trim work. | 1 |
-| F6 | Stall, spin entry and spin recovery are realistic. | 2 |
+| F6 | Stall, spin entry and spin recovery are realistic. Without orders to pull, the keyboard never leads to a spin. | 2 |
 | F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard, in the wrong place, or when something is hit on the way. | 2 |
 | F8 | Winch launch and aerotow are available. | 2 |
-| F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 3 |
-| F10 | A new glider can be added from documented data, without changing the simulator. | 3 |
+| F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 1 |
+| F10 | A new glider can be added from published figures, without changing the simulator. In flight, its best glide stays within 3% of them and its lowest sink within 8%. See G15. | 1 |
 
 ## Air
 
@@ -52,7 +57,7 @@ Everything below is **proposed**.
 | A6 | There is a wind gradient near the ground, and turbulence. | 2 |
 | A7 | The weather of a real day can be loaded. | 3 |
 | A8 | The simulated lift can be compared with recorded flights from the same day. | 3 |
-| A9 | Mountain wave is simulated. | 3 |
+| A9 | Mountain waves come from the real relief, the wind and the temperature at each height. Smooth clouds mark their crests when the air is moist. See G13. | 1 |
 
 ## World
 
@@ -63,13 +68,16 @@ Everything below is **proposed**.
 | W3 | All data may be redistributed, and its sources are credited. | 1 |
 | W4 | Adding an area is a documented process that anyone can repeat. | 2 |
 | W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. See G12. | 2 |
+| W6 | Windsocks, other airfields, masts, water towers, wind turbines and small power lines stand where OpenStreetMap has them. See G17. | 2 |
 
-Sources for France, all from IGN under the Etalab 2.0 open licence:
+Sources for France, from IGN under the Etalab 2.0 open licence:
 
 - **Relief:** [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), 50 cm grid. Checked on 2026-12-24: data was present at all 42 points sampled within 50 km of LFNL. [RGE ALTI](https://geoservices.ign.fr/rgealti) (1 m, no longer updated since 2024) can fill any gaps.
 - **Aerial images:** [BD ORTHO](https://www.data.gouv.fr/datasets/bd-ortho-r), 20 cm.
 - **Trees:** [LiDAR HD height model](https://geoservices.ign.fr/lidarhd), 50 cm grid. It covers the whole flying area around LFNL.
 - **Buildings and high-voltage lines:** [BD TOPO](https://geoservices.ign.fr/bdtopo).
+
+What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), under the Open Database Licence.
 
 ## Cockpit and controls
 
@@ -81,6 +89,7 @@ Sources for France, all from IGN under the Etalab 2.0 open licence:
 | C4 | You can look around freely, including into the turn. | 1 |
 | C5 | Joystick and pedals can be assigned and calibrated. | 2 |
 | C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |
+| C8 | Instruments work from what real ones measure: pressures, the earth's field, acceleration. Exact figures can be hidden. See G14. | 1 |
 | C7 | VR is supported (see G9). When it must be ready is still open. Head tracking without a headset is supported. | 3 |
 
 ## Flying sessions
@@ -88,6 +97,7 @@ Sources for France, all from IGN under the Etalab 2.0 open licence:
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | S1 | You can pause, restart, and start in the air or on the ground. | 1 |
+| S8 | A menu gives the choice of glider, load, weather, airfield and start, and of settings for picture, sound and controls. It works with keyboard or mouse, and remembers the last choice. See G16. | 1 |
 | S2 | Flights can be saved as IGC files. | 2 |
 | S3 | Flights can be replayed. | 2 |
 | S4 | Training exercises cover the circuit, a cable break and an outlanding, with a debrief. | 3 |

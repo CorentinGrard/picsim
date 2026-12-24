@@ -1,6 +1,7 @@
 //! Terrain tiles on disk, as written by `tools/terrain/terrain.py`.
 
 use crate::geo::{Geodetic, TileId};
+use crate::landmarks::Landmarks;
 use crate::scenery::Scenery;
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
@@ -24,12 +25,17 @@ pub struct Tileset {
     /// Lowest and highest point of each tile.
     tiles: HashMap<TileId, (f32, f32)>,
     roots: Vec<TileId>,
+    pub landmarks: Landmarks,
 }
 
 impl Tileset {
     pub fn open(dir: &Path) -> Result<Self> {
         let index = std::fs::read(dir.join("index.bin"))?;
-        Self::from_index(dir.to_path_buf(), &index)
+        let mut tiles = Self::from_index(dir.to_path_buf(), &index)?;
+        if let Ok(text) = std::fs::read_to_string(dir.join("landmarks.csv")) {
+            tiles.landmarks = Landmarks::parse(&text);
+        }
+        Ok(tiles)
     }
 
     pub fn from_index(dir: PathBuf, index: &[u8]) -> Result<Self> {
@@ -47,7 +53,7 @@ impl Tileset {
         let mut roots: Vec<_> =
             tiles.keys().copied().filter(|t| t.parent().is_none_or(|p| !tiles.contains_key(&p))).collect();
         roots.sort();
-        Ok(Self { dir, tiles, roots })
+        Ok(Self { dir, tiles, roots, landmarks: Landmarks::default() })
     }
 
     pub fn len(&self) -> usize {
@@ -82,11 +88,13 @@ impl Tileset {
     /// Trees, buildings and power lines. Nothing where there is no file.
     pub fn read_scenery(&self, id: TileId) -> Result<Scenery> {
         let path = self.dir.join(format!("scenery/{}/{}/{}.scenery", id.z, id.x, id.y));
-        match std::fs::read(path) {
-            Ok(bytes) => Scenery::parse(&bytes),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(Scenery::default()),
-            Err(e) => Err(e),
-        }
+        let mut scenery = match std::fs::read(path) {
+            Ok(bytes) => Scenery::parse(&bytes)?,
+            Err(e) if e.kind() == ErrorKind::NotFound => Scenery::default(),
+            Err(e) => return Err(e),
+        };
+        self.landmarks.add_to(id, &mut scenery);
+        Ok(scenery)
     }
 
     pub fn read(&self, id: TileId) -> Result<Tile> {

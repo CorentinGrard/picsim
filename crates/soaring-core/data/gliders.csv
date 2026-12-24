@@ -1,0 +1,119 @@
+# Published figures of gliders, one per line. An empty field was not found, and is estimated by gliders.rs.
+#
+# Sources: the English and German Wikipedia articles about each type, read on 2026-12-24, which quote
+# manufacturers and Idaflieg flight tests. Manufacturers' figures are often a little optimistic.
+# Where articles disagree, the figures kept are those that agree with each other.
+#
+# span, length: m. area: m2. empty, most: kg, empty and heaviest take-off. at: kg, mass of the performance figures.
+# glide, its speed; sink in m/s, its speed; stall and never: slowest and never-exceed speeds; speeds in km/h.
+# build: wood, metal, glass (1964-1980) or late. flaps: yes when the pilot sets them for each speed.
+# tail: T, X (low or in the middle of the fin) or V. wing: high or mid.
+# gear: wheel up or fixed, then what else touches the ground: nose wheel, nose skid or tail wheel.
+id,name,seats,span,area,length,empty,most,at,glide,glide_kmh,sink,sink_kmh,stall,never,build,flaps,tail,wing,gear
+ask21,Schleicher ASK 21,2,17,17.95,8.35,360,600,470,34,90,0.65,,65,280,late,,T,mid,fixed nose
+ask13,Schleicher ASK 13,2,16,17.5,8.18,295,480,480,27,85,0.80,,57,200,wood,,X,mid,fixed skid
+ka7,Schleicher Ka 7 Rhönadler,2,16,17.5,8.15,285,480,480,25,85,0.89,67,59,170,wood,,X,high,fixed skid
+ka8,Schleicher Ka 8 B,1,15,14.15,7.0,190,310,290,27,73,0.67,62,55,190,wood,,X,high,fixed skid
+ka6,Schleicher Ka 6 CR,1,15,12.4,6.66,185,300,300,30,85,0.65,72,,200,wood,,X,high,fixed skid
+ask18,Schleicher ASK 18,1,16,12.99,7.0,215,335,335,34,75,0.60,70,62,190,wood,,X,high,fixed skid
+ask23,Schleicher ASK 23,1,15,12.9,7.1,240,380,360,34,90,0.66,74,64,215,late,,T,mid,fixed nose
+asw15,Schleicher ASW 15,1,15,11,6.48,230,408,318,36.5,89,0.59,73,63,220,glass,,X,mid,up tail
+asw17,Schleicher ASW 17,1,20,14.84,7.55,405,610,,48,100,0.50,75,68,240,glass,yes,X,mid,up tail
+asw19,Schleicher ASW 19,1,15,11,6.82,250,454,330,38.5,95,0.62,72,67,255,glass,,T,mid,up tail
+asw20,Schleicher ASW 20,1,15,10.5,6.82,260,525,350,42.5,100,0.59,,65,265,glass,yes,T,mid,up tail
+asw22,Schleicher ASW 22 BL,1,26.58,16.7,8.1,465,750,560,62,95,0.41,,65,280,late,yes,T,mid,up tail
+asw24,Schleicher ASW 24,1,15,10,6.55,230,500,,43.5,105,0.57,,69,280,late,,T,mid,up tail
+asw27,Schleicher ASW 27,1,15,9,6.55,245,500,,48,,0.52,,70,285,late,yes,T,mid,up tail
+asw28,Schleicher ASW 28,1,15,10.5,6.59,240,525,,45,,0.56,,72,270,late,,T,mid,up tail
+asw28-18,Schleicher ASW 28-18,1,18,11.88,6.59,270,575,,47,,0.48,,71,270,late,,T,mid,up tail
+asg29,Schleicher ASG 29,1,18,10.5,6.59,280,600,,50,,0.47,,,270,late,yes,T,mid,up tail
+asg32,Schleicher ASG 32,2,20,15.7,9.07,465,850,,52,,0.60,,,270,late,yes,T,mid,up tail
+ash25,Schleicher ASH 25,2,25.6,16.46,8.97,478,750,560,60,,0.42,,65,280,late,yes,T,mid,up tail
+ash26,Schleicher ASH 26 E,1,18,11.68,7.55,360,525,,50,115,0.48,,71,270,late,yes,T,mid,up tail
+ash30,Schleicher ASH 30 Mi,2,26.5,17.17,9.33,630,850,,60,,0.41,,,270,late,yes,T,mid,up tail
+ash31,Schleicher ASH 31 Mi,1,21,13.2,7.07,430,700,,56,,0.47,,,,late,yes,T,mid,up tail
+discus,Schempp-Hirth Discus,1,15,10.58,6.68,233,525,317,42.5,100,0.59,,66,250,late,,T,mid,up tail
+discus2,Schempp-Hirth Discus-2,1,15,10.16,6.41,242,525,,42,,0.59,,,250,late,,T,mid,up tail
+duo,Schempp-Hirth Duo Discus,2,20,16.4,8.73,410,700,,44,,0.58,,,,late,,T,mid,up nose
+arcus,Schempp-Hirth Arcus,2,20,15.6,8.73,430,800,,50,,0.56,,,,late,yes,T,mid,up tail
+std-cirrus,Schempp-Hirth Standard Cirrus,1,15,10.04,6.35,215,390,,38.5,90,0.60,,62,220,glass,,T,mid,up tail
+cirrus,Schempp-Hirth Cirrus,1,17.74,12.6,7.2,260,400,,44,85,0.50,,,220,glass,,X,mid,up tail
+shk,Schempp-Hirth SHK,1,17,14.7,6.3,260,370,370,38,87,0.60,,63,200,wood,,V,mid,up tail
+mini-nimbus,Schempp-Hirth Mini-Nimbus,1,15,9.86,6.41,235,500,500,42,120,0.70,,80,250,glass,yes,T,mid,up tail
+nimbus2,Schempp-Hirth Nimbus-2,1,20.3,14.4,7.33,350,580,470,49,105,0.53,,64,270,glass,yes,T,mid,up tail
+nimbus3,Schempp-Hirth Nimbus-3,1,22.9,16.3,7.63,392,750,500,55,95,0.44,,60,270,late,yes,T,mid,up tail
+janus,Schempp-Hirth Janus C,2,20,17.4,8.62,355,700,635,43.5,110,0.60,,70,250,glass,yes,T,mid,fixed nose
+ventus,Schempp-Hirth Ventus 17.6 m,1,17.6,10.15,6.58,243,430,,49,100,0.54,,58,250,late,yes,T,mid,up tail
+ventus2,Schempp-Hirth Ventus-2,1,15,9.7,6.81,290,525,,46,,0.51,,,,late,yes,T,mid,up tail
+ls1,Rolladen-Schneider LS1-f,1,15,9.75,6.75,230,390,340,38.5,100,0.60,77,70,250,glass,,T,mid,up tail
+ls3,Rolladen-Schneider LS3,1,15,10.5,6.86,260,472,,40.7,,0.62,,,,glass,yes,T,mid,up tail
+ls4,Rolladen-Schneider LS4,1,15,10.5,6.83,238,472,,40.5,100,0.60,,68,270,late,,T,mid,up tail
+ls6,Rolladen-Schneider LS6,1,15,10.5,6.65,250,525,,44,97,0.58,85,65,270,late,yes,T,mid,up tail
+ls7,Rolladen-Schneider LS7,1,15,9.73,6.66,235,486,,43,,0.63,,,,late,,T,mid,up tail
+ls8,Rolladen-Schneider LS8,1,15,10.5,6.72,250,525,,43,,0.59,,,280,late,,T,mid,up tail
+ls8-18,Rolladen-Schneider LS8-18,1,18,11.4,6.72,285,575,,50,,0.51,,,280,late,,T,mid,up tail
+ls10,DG LS10-s,1,18,11.4,6.72,305,600,,50,,0.50,,,280,late,yes,T,mid,up tail
+dg100,Glaser-Dirks DG-100,1,15,11,7.0,230,418,,39.2,105,0.59,74,60,260,glass,,T,mid,up tail
+dg200,Glaser-Dirks DG-200,1,15,10,7.0,240,450,,42,110,0.55,72,62,270,glass,yes,T,mid,up tail
+dg300,Glaser-Dirks DG-300,1,15,10.28,6.8,245,525,341,41,96,0.60,80,65,270,late,,T,mid,up tail
+dg400,Glaser-Dirks DG-400 17 m,1,17,10.57,7.0,305,460,,45,110,0.50,,63,270,glass,yes,T,mid,up tail
+dg500,Glaser-Dirks DG-500 Trainer,2,18,16.6,8.66,390,615,,40,103,,,65,270,late,,T,mid,fixed nose
+dg600,Glaser-Dirks DG-600,1,15,10.95,6.83,255,525,,45,,0.56,,64,270,late,yes,T,mid,up tail
+dg800,DG DG-800 18 m,1,18,11.8,7.06,344,525,,50,,0.50,,,,late,yes,T,mid,up tail
+dg1000,DG DG-1000S,2,20,17.53,8.57,415,750,,46.6,120,0.61,,68,270,late,,T,mid,up tail
+libelle301,Glasflügel H 301 Libelle,1,15,9.5,6.19,180,300,300,39,,0.55,75,,,glass,yes,X,mid,up tail
+club-libelle,Glasflügel 205 Club Libelle,1,15,9.8,,200,350,,35,90,0.56,,70,200,glass,,T,mid,fixed tail
+hornet,Glasflügel 206 Hornet,1,15,9.8,6.4,227,420,,38,103,0.60,74,65,250,glass,,T,mid,up tail
+mosquito,Glasflügel 303 Mosquito,1,15,9.86,6.4,242,450,,42,100,0.61,83,,250,glass,yes,T,mid,up tail
+304,Glasflügel 304,1,15,9.88,6.45,235,450,310,42,,0.57,77,60,250,late,yes,T,mid,up tail
+604,Glasflügel 604 Kestrel,1,22,16.26,,455,650,650,49,105,0.57,82,,250,glass,yes,T,mid,up tail
+astir,Grob G 102 Astir CS,1,15,12.4,6.75,255,450,350,37,95,0.60,75,59,250,glass,,T,mid,up tail
+twin-astir,Grob G 103 Twin Astir,2,17.5,17.9,8.1,395,650,,38.5,110,0.62,,68,,glass,,T,mid,up tail
+twin2,Grob G 103 A Twin II,2,17.5,17.8,8.18,380,580,,36,105,0.64,,62,,late,,T,mid,fixed nose
+pegase,Centrair 101 Pégase,1,15,10.5,7.0,252,505,505,42.5,105,,,,250,late,,T,mid,up tail
+marianne,Centrair 201 Marianne,2,18.55,17.185,9.0,430,650,650,40,105,0.65,,67,250,late,,T,mid,fixed nose
+puchacz,SZD-50 Puchacz,2,16.67,18.16,8.38,365,570,570,30,85,0.70,75,60,215,late,,X,mid,fixed nose
+junior,SZD-51 Junior,1,15,12.51,6.69,225,380,,35,80,0.58,70,60,220,late,,T,mid,fixed tail
+szd55,SZD-55,1,15,9.6,6.85,215,500,500,44,119,0.68,100,84,255,late,,T,mid,up tail
+perkoz,SZD-54 Perkoz 20 m,2,20,17.3,8.44,379,600,,41.8,102,0.58,78,,240,late,,T,mid,fixed nose
+pirat,SZD-30 Pirat,1,15,13.8,6.86,260,370,370,31.2,83,0.70,75,60,195,wood,,T,high,fixed skid
+foka,SZD-24 Foka,1,15,12.16,7.0,245,385,,34,86,0.66,75,62,250,wood,,X,high,fixed skid
+jantar2,SZD-42 Jantar 2B,1,20.5,14.25,7.18,362,649,482,50,87,0.46,75,63,250,glass,yes,X,mid,up tail
+jantar-std,SZD-48 Jantar Standard 2,1,15,10.66,6.71,247,520,360,40,110,0.65,78,,280,glass,,T,mid,up tail
+bocian,SZD-9 Bocian,2,18.1,20,8.2,330,540,540,26.4,80,0.82,68,60,200,wood,,X,mid,fixed skid
+l13,LET L-13 Blaník,2,16.2,19.15,8.4,292,500,500,28,90,0.82,77,60,240,metal,,X,mid,up tail
+l23,LET L-23 Super Blaník,2,16.2,19.15,8.5,310,510,510,28,90,0.82,,56,255,metal,,T,mid,up tail
+l33,LET L-33 Solo,1,14.12,11,,210,340,340,33,83,0.66,,65,248,metal,,T,mid,fixed tail
+bergfalke,Scheibe Bergfalke,2,16.6,17.7,8.0,255,465,465,28,85,0.72,65,55,180,wood,,X,mid,fixed skid
+sf27,Scheibe SF-27,1,15,12,7.05,215,330,330,34,85,0.65,65,60,200,wood,,X,mid,fixed tail
+spatz,Scheibe L-Spatz 55,1,15,11.7,6.25,153,265,265,29,80,0.58,,,180,wood,,X,high,fixed skid
+meise,DFS Olympia Meise,1,15,15,7.3,160,255,255,25.5,69,0.70,59,,220,wood,,X,high,fixed skid
+weihe,DFS Weihe,1,18,18.2,8.135,195,335,335,30,70,0.60,60,55,170,wood,,X,high,fixed skid
+grunau,Schneider Grunau Baby,1,13.57,14.2,6.09,160,250,250,17,60,0.90,50,45,150,wood,,X,high,fixed skid
+rhonbussard,Schleicher Rhönbussard,1,14.3,14.1,5.8,150,245,245,19.8,67,0.88,58,50,130,wood,,X,high,fixed skid
+t21,Slingsby T.21,2,16.5,24.2,8.16,254,475,454,21,60,0.85,55,45,170,wood,,X,high,fixed skid
+dart,Slingsby Dart 17R,1,17,13.87,7.5,226,340,340,36,83,0.60,,,,wood,,X,high,up tail
+nymphale,Breguet 904 Nymphale,2,20.04,20,9.0,340,520,520,35,,0.70,,62,220,wood,,X,mid,fixed skid
+fauvette,Breguet 905 Fauvette,1,15,11.25,6.3,148,275,230,30,78,0.60,,54,200,wood,,V,high,fixed skid
+bijave,Wassmer WA-30 Bijave,2,16.85,19.2,9.0,295,500,500,27,85,0.75,75,60,200,wood,,X,high,fixed skid
+squale,Wassmer WA-26 Squale,1,15,12.6,7.65,228,353,353,38,,0.65,88,,,glass,,X,mid,fixed skid
+edelweiss,Siren C.30S Edelweiss,1,15,12.5,7.39,238,380,380,36,95,0.58,79,65,225,wood,,V,mid,fixed tail
+m200,CVT M-200,2,18.15,17.5,7.6,345,570,570,32,,0.70,,,,wood,,X,mid,fixed skid
+phoebus,Bölkow Phoebus,1,15,13.16,7.1,220,350,350,37,90,0.65,80,60,200,glass,,T,mid,fixed tail
+calif,Caproni Vizzola A-21 Calif,2,20.38,16.2,7.84,436,644,644,43,,0.60,,75,255,metal,yes,T,mid,up tail
+pik20,Eiri PIK-20 D,1,15,10,6.43,240,450,320,40.5,100,0.58,73,60,262,glass,yes,T,mid,up tail
+b4,Pilatus B4-PC11,1,15,14.05,6.57,230,350,350,35,85,0.64,75,61,240,metal,,T,mid,fixed tail
+lak12,LAK-12 Lietuva,1,20.42,14.63,7.23,360,650,450,47,95,0.48,75,65,250,glass,yes,X,mid,up tail
+lak17,LAK-17,1,15,9.06,6.53,220,500,310,44,95,0.53,,,275,late,yes,T,mid,up tail
+lak19,LAK-19,1,15,9.06,6.53,220,480,310,44,95,0.53,,,,late,,T,mid,up tail
+diana,SZD-56 Diana 2,1,15,8.64,6.88,182,500,,50,110,0.45,85,60,270,late,yes,T,mid,up tail
+sgs126,Schweizer SGS 1-26,1,12.2,14.9,6.55,202,318,318,23,84,0.88,,,,metal,,X,mid,fixed skid
+sgs134,Schweizer SGS 1-34,1,15,14,7.8,259,381,381,33,88,0.73,,,227,metal,,X,mid,fixed skid
+sgs232,Schweizer SGS 2-32,2,17.37,16.7,8.15,377,649,,34,92,0.72,82,74,252,metal,,X,mid,fixed skid
+sgs233,Schweizer SGS 2-33,2,15.54,20.39,7.85,272,472,472,22.25,83,0.95,,57,157,metal,,X,high,fixed skid
+sparrowhawk,Windward SparrowHawk,1,11,6.5,6.28,70,188,160,36,93,0.60,70,59,228,late,,T,mid,fixed tail
+antares,Lange Antares 20E,1,20,12.6,7.4,460,660,530,56,,0.49,,73,,late,yes,T,mid,up tail
+eta,eta,2,30.9,18.61,9.75,710,850,850,70,108,0.40,,,280,late,yes,T,mid,up tail
+eb28,Binder EB28,2,28,16.8,,570,850,,65,,0.40,,,275,late,yes,T,mid,up tail
+js1,Jonker JS-1C Revelation,1,18,11.2,7.17,280,600,,53,,0.50,,75,290,late,yes,T,mid,up tail
+fox,MDM-1 Fox,2,14,12.3,7.38,345,530,530,30,,1.0,,84,,late,,X,mid,fixed tail

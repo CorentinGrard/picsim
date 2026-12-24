@@ -1,14 +1,16 @@
 use crate::terrain::Terrain;
 use glam::{DMat3, DVec3};
 use godot::prelude::*;
-use soaring_core::aero::Controls;
+use soaring_core::aero::{Airframe, Controls};
 use soaring_core::air::StillAir;
 use soaring_core::atmosphere::clouds::Picture;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Weather};
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
+use soaring_core::atmosphere::wave::Waves;
 use soaring_core::flight::{FIRM, Flight, GRAVITY};
 use soaring_core::geo::{Frame, Geodetic};
-use soaring_core::glider::twin_iii;
+use soaring_core::glider::{Build, Glider, Shape, twin_iii};
+use soaring_core::gliders::{self, PILOT};
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
 use soaring_core::hands::{self, Hands};
 use soaring_core::tileset::Tileset;
@@ -34,12 +36,30 @@ pub struct GliderFlight {
     /// Nose up is positive.
     #[var]
     trim: f64,
+    /// Degrees down, one of the settings of the glider.
+    #[var]
+    flaps: f64,
+    /// Whether the flaps follow the speed by themselves.
+    #[var]
+    #[init(val = true)]
+    automatic_flaps: bool,
+    #[var]
+    wheel_up: bool,
+    /// Pressure at sea level set on the altimeter, hPa.
+    #[var]
+    #[init(val = 1013.0)]
+    subscale: f64,
+    /// The one being flown, or the next.
+    #[init(val = twin_iii())]
+    glider: Glider,
     flight: Option<Flight>,
     /// Still air until `start_air` has been called.
     air: Option<LiveAir>,
     weather: Weather,
     /// Hold the stick for people who only have keys.
     hands: Option<Hands>,
+    /// Load factor over the last two seconds or so.
+    load: f64,
     /// The world to land on. There is none until `open_ground` has been called.
     world: Option<(Arc<Tileset>, Vec<Runway>)>,
 }
@@ -47,17 +67,25 @@ pub struct GliderFlight {
 /// Weather described in Godot; anything missing is as usual.
 fn weather(numbers: &VarDictionary) -> Weather {
     let usual = Weather::default();
-    let number =
-        |key: &str, other: f64| numbers.get(key).and_then(|v| v.try_to::<f64>().ok()).unwrap_or(other);
+    // Godot keeps 330 and 330.0 apart.
+    let number = |key: &str, other: f64| {
+        let value = numbers.get(key);
+        value
+            .and_then(|v| v.try_to().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64)))
+            .unwrap_or(other)
+    };
     Weather {
         day: number("day", usual.day),
         hour: number("hour", usual.hour),
         wind_from: number("wind_from", usual.wind_from),
         wind_speed: number("wind_speed", usual.wind_speed * 3.6) / 3.6,
+        wind_aloft: number("wind_aloft", number("wind_speed", usual.wind_aloft * 3.6)) / 3.6,
         mixed_to: number("mixed_to", usual.mixed_to),
         temperature: number("temperature", usual.temperature),
         dew_point: number("dew_point", usual.dew_point),
         station: number("station", usual.station),
+        moist_at: number("moist_at", usual.moist_at),
+        pressure: number("pressure", usual.pressure),
         ..usual
     }
 }
@@ -70,6 +98,11 @@ impl GliderFlight {
             let (time, pictures) = air.clouds();
             (time, pictures, air.drift())
         })
+    }
+
+    /// The mountain waves, once the air is ready.
+    pub fn waves(&self) -> Option<Arc<Waves>> {
+        self.air.as_ref()?.waves()
     }
 
     pub fn coming_clouds(&self) -> Option<Arc<Picture>> {
@@ -107,9 +140,37 @@ impl GliderFlight {
             godot_error!("Some runways in {folder} make no sense and are left out");
         }
         match Tileset::open(Path::new(&folder.to_string())) {
-            Ok(tiles) => self.world = Some((Arc::new(tiles), strips)),
+            Ok(tiles) => {
+                let more = tiles.landmarks.runways.iter().map(|(_, runway)| runway.clone());
+                let strips = strips.into_iter().chain(more).collect();
+                self.world = Some((Arc::new(tiles), strips));
+            }
             Err(error) => godot_error!("Cannot read the ground: {error}"),
         }
+    }
+
+    /// Runways that OpenStreetMap knows, as dictionaries like those of `open_ground`, with a `name`.
+    #[func]
+    fn more_runways(&self) -> Array<VarDictionary> {
+        let Some((tiles, _)) = &self.world else { return Array::new() };
+        let one = |(name, r): &(String, Runway)| {
+            let end = |e: Geodetic| varray![e.lat.to_degrees(), e.lon.to_degrees()];
+            vdict! {
+                "name" => &GString::from(name),
+                "ends" => &varray![&end(r.ends[0]), &end(r.ends[1])],
+                "width" => r.width,
+                "surface" => if r.surface == ASPHALT { "asphalt" } else { "grass" },
+            }
+        };
+        tiles.landmarks.runways.iter().map(one).collect()
+    }
+
+    /// Latitudes and longitudes of windsocks.
+    #[func]
+    fn windsocks(&self) -> Array<PackedFloat64Array> {
+        let Some((tiles, _)) = &self.world else { return Array::new() };
+        let place = |p: &Geodetic| PackedFloat64Array::from([p.lat.to_degrees(), p.lon.to_degrees()]);
+        tiles.landmarks.windsocks.iter().map(place).collect()
     }
 
     /// Height of the ground above sea level, from the finest relief there is, whether shown or not.
@@ -122,9 +183,10 @@ impl GliderFlight {
 
     /// Starts simulating the air around a place. It takes about a minute; see `air_progress`.
     ///
-    /// `weather` may hold day (1 to 365), hour (UTC), wind_from (degrees), wind_speed (km/h), mixed_to
-    /// (height in metres of the inversion that stops thermals and clouds), temperature and dew_point
-    /// (°C near the ground) and station (height of that ground). `detail` is a cell width in metres.
+    /// `weather` may hold day (1 to 365), hour (UTC), wind_from (degrees), wind_speed and wind_aloft (km/h,
+    /// above the thermals and at 5000 m), mixed_to (height in metres of the inversion that stops thermals and
+    /// clouds), moist_at (height of moist air where waves make clouds, or 0), temperature and dew_point
+    /// (°C near the ground), station (height of that ground) and pressure (hPa at sea level). `detail` is a cell width in metres.
     /// Prepared air is kept in the folder `saved`, so that the same day starts at once next time.
     #[func]
     fn start_air(
@@ -221,34 +283,137 @@ impl GliderFlight {
         crate::terrain::placement(&terrain.bind().frame(), &patch.0.frame())
     }
 
+    /// Every glider there is: `id`, `name`, `seats`, `span` and `length` in metres, `area` in m², masses
+    /// `empty` and `most` in kg, room for `water` in kg, whether it has `flaps` and a wheel that `folds`,
+    /// and what it is made of.
+    #[func]
+    fn gliders() -> Array<VarDictionary> {
+        let one = |(id, _): (&str, &str)| {
+            let g = gliders::glider(id)?;
+            Some(vdict! {
+                "id" => g.id,
+                "name" => g.name,
+                "seats" => g.seats as i64,
+                "span" => 2.0 * g.wing.last()?.span,
+                "area" => area(&g),
+                "length" => g.hull.tail - g.hull.nose,
+                "empty" => g.empty,
+                "most" => g.most,
+                "water" => g.water_room(),
+                "flaps" => !g.flaps.is_empty(),
+                "folds" => g.wheel_drag.is_some(),
+                "build" => build(&g),
+                "estimated" => g.id != twin_iii().id,
+            })
+        };
+        gliders::all().filter_map(one).collect()
+    }
+
+    /// What a glider does with this load, in kg: best `glide` and lowest `sink` in m/s, each with its
+    /// speed in km/h, `slowest` speed, `mass`, wing `loading` in kg/m², and its `polar`, as pairs of speed and
+    /// sink. Found by flying the model.
+    #[func]
+    fn performance(id: GString, people: f64, water: f64) -> VarDictionary {
+        let Some(glider) = gliders::glider(&id.to_string()) else { return VarDictionary::new() };
+        let glider = glider.loaded(people, water);
+        let (mass, fastest) = (glider.mass, glider.never_exceed);
+        let loading = mass / area(&glider);
+        let frame = Airframe::new(glider);
+        let p = gliders::performance(&frame);
+        let polar: PackedVector2Array = (0..18)
+            .filter_map(|i| {
+                let speed = p.slowest * 1.02 + (0.95 * fastest - p.slowest) * (i as f64 / 17.0).powf(1.3);
+                gliders::glide_at(&frame, speed).map(|t| Vector2::new(speed as f32, t.sink as f32))
+            })
+            .collect();
+        vdict! {
+            "glide" => p.glide,
+            "glide_speed" => p.glide_speed,
+            "sink" => p.sink,
+            "sink_speed" => p.sink_speed,
+            "slowest" => p.slowest,
+            "never_exceed" => fastest,
+            "mass" => mass,
+            "loading" => loading,
+            "polar" => &polar,
+        }
+    }
+
+    /// Takes another glider for the next `start`, with this load of people and water, in kg.
+    #[func]
+    fn choose(&mut self, id: GString, people: f64, water: f64) {
+        match gliders::glider(&id.to_string()) {
+            Some(glider) => self.glider = glider.loaded(people.max(0.5 * PILOT), water),
+            None => godot_error!("There is no glider called {id}"),
+        }
+    }
+
+    /// Comfortable speed for this glider and load, km/h: about that of the best glide.
+    #[func]
+    fn usual_speed(&self) -> f64 {
+        1.43 * self.glider.stall
+    }
+
+    /// Settings of the flaps, in degrees down, from the fastest to the one for landing. Empty without flaps.
+    #[func]
+    fn flap_settings(&self) -> PackedFloat64Array {
+        self.glider.flaps.iter().copied().collect()
+    }
+
+    /// Whether the wheel folds away.
+    #[func]
+    fn wheel_folds(&self) -> bool {
+        self.glider.wheel_drag.is_some()
+    }
+
     /// Starts in a steady glide. Angles in degrees, height in metres above sea level, speed in km/h.
     #[func]
     fn start(&mut self, latitude: f64, longitude: f64, height: f64, heading: f64, speed: f64) {
         let place = Geodetic::from_degrees(latitude, longitude, height);
         let (heading, speed) = (heading.to_radians(), speed / 3.6);
+        let glider = self.glider.clone();
         let mut flight = match self.air.as_mut().and_then(|air| air.advance(0.0, place, None)) {
-            Some(air) => Flight::new(twin_iii(), place, heading, speed, &air),
-            None => Flight::new(twin_iii(), place, heading, speed, &StillAir),
+            Some(air) => Flight::new(glider, place, heading, speed, &air),
+            None => Flight::new(glider, place, heading, speed, &StillAir),
         };
+        flight.instruments.set(self.subscale);
         let c = flight.controls;
         (self.aileron, self.elevator, self.rudder) = (c.aileron, c.elevator, c.rudder);
         (self.airbrakes, self.trim) = (c.airbrakes, c.trim);
+        (self.flaps, self.wheel_up) = (c.flaps, c.wheel_up);
         if let Some((tiles, runways)) = &self.world {
             flight.ground = Some(Box::new(TerrainGround::new(tiles.clone(), runways.clone())));
         }
         self.flight = Some(flight);
         self.hands = None;
+        self.load = 1.0;
     }
 
     #[func]
     fn advance(&mut self, seconds: f64) {
         let Some(flight) = &mut self.flight else { return };
+        flight.instruments.subscale = self.subscale;
+        let glider = &flight.airframe.glider;
+        if self.automatic_flaps && !glider.flaps.is_empty() {
+            // Averaged, because moving the flaps changes it for a moment.
+            self.load += (flight.readings.load_factor - self.load) * (seconds / 2.0).min(1.0);
+            self.flaps = settle_flaps(flight, self.load, self.flaps, self.airbrakes);
+        }
+        // Folding it on the ground would drop the glider on its belly: a catch prevents that.
+        self.wheel_up &=
+            glider.wheel_drag.is_some() && !(flight.contacts.touching() && !flight.controls.wheel_up);
+        // A hand moves them about this fast, in degrees per second.
+        let moves = 12.0 * seconds.min(0.1);
+        let flaps = flight.controls.flaps;
+        let flaps = flaps + (self.flaps - flaps).clamp(-moves, moves);
         flight.controls = Controls {
             aileron: self.aileron.clamp(-1.0, 1.0),
             elevator: self.elevator.clamp(-1.0, 1.0),
             rudder: self.rudder.clamp(-1.0, 1.0),
             airbrakes: self.airbrakes.clamp(0.0, 1.0),
             trim: self.trim.clamp(-1.0, 1.0),
+            flaps,
+            wheel_up: self.wheel_up,
         };
         // After a long freeze, slow down rather than catch up all at once.
         let seconds = seconds.min(0.1);
@@ -274,18 +439,68 @@ impl GliderFlight {
     /// Position of the datum (wing leading edge at the root) from the centre of gravity.
     #[func]
     fn datum(&self) -> Vector3 {
-        let g = twin_iii();
+        let g = &self.glider;
         Vector3::new(0.0, g.cg_below as f32, -g.cg_aft as f32)
     }
 
     /// Right half of the wing, one entry per station: distance out, chord, leading edge aft of the datum, incidence in degrees.
     #[func]
     fn wing_shape(&self) -> PackedVector4Array {
-        twin_iii()
+        self.glider
             .wing
             .iter()
             .map(|s| Vector4::new(s.span as f32, s.chord as f32, s.leading_edge as f32, s.incidence as f32))
             .collect()
+    }
+
+    /// Dimensions for drawing the rest, in metres from the datum: tips of the hull `nose` and `tail`, height of
+    /// its `middle`, half its width (`wide`) and height (`high`); `tail_shape` is T, cross or V; `flat` and
+    /// `upright` are the tail surfaces: area, span, distance aft of the quarter chord, and height. Then
+    /// `dihedral` in degrees, `seats`, `build`, the spans taken by `ailerons` and `airbrakes`, and `folds`.
+    #[func]
+    fn shape(&self) -> VarDictionary {
+        let g = &self.glider;
+        let tail = |t: &soaring_core::glider::Tail| {
+            Vector4::new(t.area as f32, t.span as f32, t.aft as f32, t.height as f32)
+        };
+        let span = |s: (f64, f64)| Vector2::new(s.0 as f32, s.1 as f32);
+        vdict! {
+            "id" => g.id,
+            "nose" => g.hull.nose,
+            "tail" => g.hull.tail,
+            "middle" => g.hull.middle,
+            "wide" => g.hull.wide,
+            "high" => g.hull.high,
+            "tail_shape" => match g.shape { Shape::T => "T", Shape::Cross => "cross", Shape::V => "V" },
+            "flat" => tail(&g.tailplane),
+            "upright" => tail(&g.fin),
+            "dihedral" => g.dihedral,
+            "seats" => g.seats as i64,
+            "build" => build(g),
+            "ailerons" => span(g.aileron_span),
+            "airbrakes" => span(g.airbrake_span),
+            "folds" => g.wheel_drag.is_some(),
+        }
+    }
+
+    /// Marks on the airspeed indicator, km/h, as certification rules ask (CS 22.1545): `slow` (1.1 times the
+    /// stall at the heaviest), `rough` (fastest in rough air), `never`, `approach` (yellow triangle), and, with
+    /// flaps, `flaps_from` and `flaps_to` for the white arc.
+    #[func]
+    fn speed_marks(&self) -> VarDictionary {
+        let g = &self.glider;
+        let heavy = g.stall * (g.most / g.mass).sqrt();
+        let mut marks = vdict! {
+            "slow" => 1.1 * heavy,
+            "rough" => g.manoeuvring,
+            "never" => g.never_exceed,
+            "approach" => 1.35 * heavy,
+        };
+        if !g.flaps.is_empty() {
+            marks.set("flaps_from", heavy);
+            marks.set("flaps_to", 0.6 * g.never_exceed);
+        }
+        marks
     }
 
     /// Where to put the stick, right and back, to follow arrow keys: -1, 0 or 1 in each direction.
@@ -317,14 +532,14 @@ impl GliderFlight {
             let middle = Vector3::new(0.0, w.height as f32, w.aft as f32);
             vdict! { "middle" => middle, "radius" => w.radius, "steering" => w.steering }
         };
-        twin_iii().wheels.iter().map(wheel).collect()
+        self.glider.wheels.iter().map(wheel).collect()
     }
 
     /// How far each wheel is pushed up now, metres.
     #[func]
     fn wheels_pushed(&self) -> PackedFloat32Array {
         let Some(flight) = &self.flight else { return PackedFloat32Array::new() };
-        let wheels = flight.airframe.glider.wheels;
+        let wheels = &flight.airframe.glider.wheels;
         let pushed = wheels.iter().zip(flight.contacts.loads()).map(|(w, load)| (load / w.stiffness) as f32);
         pushed.collect()
     }
@@ -371,8 +586,31 @@ impl GliderFlight {
         PackedFloat64Array::from([east.hypot(north) * 3.6, from])
     }
 
-    /// Speeds in km/h, heights in metres, climb in m/s, angles in degrees. `ground_speed` is in m/s, and
-    /// `wheels` is the weight they carry compared with that of the glider.
+    /// What the instruments show, with their delays and errors: `airspeed` in km/h, `altitude` in metres,
+    /// `vane` and electronic `vario` in m/s, its `mean` over 20 s, `compass` in degrees, `ball` from -1 to 1,
+    /// `load` with its `least` and `most` in g, outside `temperature` in °C, and `subscale` in hPa.
+    #[func]
+    fn instruments(&self) -> VarDictionary {
+        let Some(flight) = &self.flight else { return VarDictionary::new() };
+        let i = &flight.instruments;
+        vdict! {
+            "airspeed" => i.airspeed * 3.6,
+            "altitude" => i.altitude,
+            "vane" => i.vane,
+            "vario" => i.vario,
+            "mean" => i.mean,
+            "compass" => i.compass,
+            "ball" => i.ball,
+            "load" => i.load,
+            "least" => i.least,
+            "most" => i.largest,
+            "temperature" => i.temperature,
+            "subscale" => i.subscale,
+        }
+    }
+
+    /// The truth. Speeds in km/h, heights in metres, climb in m/s, angles in degrees. `ground_speed` is in
+    /// m/s, and `wheels` is the weight they carry compared with that of the glider.
     #[func]
     fn readings(&self) -> VarDictionary {
         let Some(flight) = &self.flight else { return VarDictionary::new() };
@@ -389,13 +627,14 @@ impl GliderFlight {
             "never_exceed" => g.never_exceed,
             "height" => r.height,
             "climb" => r.climb,
-            "vario" => r.vario,
+            "vario" => flight.instruments.vario,
             "sideslip" => r.sideslip,
             "load" => r.load_factor,
             "clearance" => r.clearance,
             "ground_speed" => r.ground_speed,
             "wheels" => flight.contacts.loads().sum::<f64>() / (g.mass * GRAVITY),
             "hour" => hour,
+            "time" => flight.time,
             "thermals" => thermals as f64,
             "wind_speed" => wind.x.hypot(wind.z) * 3.6,
             "wind_from" => (-wind.x).atan2(wind.z).to_degrees().rem_euclid(360.0),
@@ -405,4 +644,33 @@ impl GliderFlight {
             "pitch" => nose.y.clamp(-1.0, 1.0).asin().to_degrees(),
         }
     }
+}
+
+/// Wing area, m².
+fn area(g: &Glider) -> f64 {
+    g.wing.windows(2).map(|w| (w[0].chord + w[1].chord) * (w[1].span - w[0].span)).sum()
+}
+
+fn build(g: &Glider) -> &'static str {
+    match g.build {
+        Build::Wood => "wood",
+        Build::Metal => "metal",
+        Build::Glass => "glass",
+        Build::Late => "late",
+    }
+}
+
+/// Flaps for people who leave them alone: best for the speed and load, and the landing setting once the airbrakes
+/// open near the ground. Changes only when clearly better, so that they don't move all the time.
+fn settle_flaps(flight: &Flight, load: f64, now: f64, airbrakes: f64) -> f64 {
+    let g = &flight.airframe.glider;
+    let r = &flight.readings;
+    let last = *g.flaps.last().unwrap();
+    if r.clearance < 200.0 && (airbrakes > 0.1 || now == last) {
+        return last;
+    }
+    let at = |speed: f64| g.best_flaps(speed, load.max(0.5));
+    let speed = r.indicated_airspeed;
+    let (slower, faster) = (at(0.95 * speed), at(1.05 * speed));
+    if (faster..=slower).contains(&now) { now } else { at(speed) }
 }

@@ -7,6 +7,8 @@ const CLUMPS := 9
 const CARDS := 7
 const LEAF_PICTURE := 256
 
+var _looks: Array[ShaderMaterial] = []
+
 
 func _ready() -> void:
 	var random := RandomNumberGenerator.new()
@@ -21,11 +23,20 @@ func _ready() -> void:
 	cable_material = _material(preload("res://cable.gdshader"))
 
 
+## Changes how far trees are drawn, metres.
+func show_trees_to(distance: float) -> void:
+	trees_to = distance
+	buildings_to = maxf(3500.0, distance)
+	for look: ShaderMaterial in _looks:
+		look.set_shader_parameter("trees_to", distance)
+
+
 func _material(shader: Shader) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("leaves_to", leaves_to)
 	material.set_shader_parameter("trees_to", trees_to)
+	_looks.append(material)
 	return material
 
 

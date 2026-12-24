@@ -121,8 +121,16 @@ impl Contacts {
     }
 
     /// Forces and moments from the ground about the centre of gravity, in body axes. `datum` is the
-    /// datum seen from the centre of gravity.
-    pub fn push(&mut self, wheels: &[Wheel], skids: &[Skid], datum: DVec3, m: &Motion, dt: f64) -> Load {
+    /// datum seen from the centre of gravity, and `folded` tells whether the first wheel is up.
+    pub fn push(
+        &mut self,
+        wheels: &[Wheel],
+        skids: &[Skid],
+        folded: bool,
+        datum: DVec3,
+        m: &Motion,
+        dt: f64,
+    ) -> Load {
         self.touches.resize(wheels.len() + skids.len(), Touch::default());
         let mut load = Load::default();
         let mut add = |at: DVec3, force: DVec3| {
@@ -136,7 +144,7 @@ impl Contacts {
             let middle = m.attitude * (datum + DVec3::new(0.0, wheel.height, wheel.aft));
             let (clearance, up) = m.above(middle);
             let pressed = wheel.radius - clearance;
-            if pressed <= 0.0 || broken == Some(wheel.name) {
+            if pressed <= 0.0 || broken == Some(wheel.name) || (folded && i == 0) {
                 *touch = Touch::default();
                 continue;
             }

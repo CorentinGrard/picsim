@@ -183,6 +183,60 @@ fn hands_without_orders_do_not_stall_it() {
     assert!((150.0..250.0).contains(&fastest));
 }
 
+/// Largest bank and angle of attack while someone presses `keys`, for so many seconds.
+fn worst(mut f: Flight, seconds: f64, mut keys: impl FnMut(f64) -> f64) -> (f64, f64) {
+    let mut p = Person::new(&f);
+    let mut worst = (0.0f64, 0.0f64);
+    for i in 0..(seconds * 60.0) as usize {
+        p.press([keys(i as f64 * DT), 0.0], &mut f, &StillAir);
+        worst = (worst.0.max(attitude(&f)[0].abs()), worst.1.max(f.readings.angle_of_attack));
+    }
+    worst
+}
+
+/// Into a turn and out again, down to speeds close to the stall (69 km/h): the lower wing must not
+/// stall and start a spin.
+#[test]
+fn turning_slowly_does_not_spin_it() {
+    for kmh in [76.0, 80.0, 85.0, 90.0, 95.0, 105.0] {
+        for held in [1.0, 1.5, 2.0, 2.5, 3.0] {
+            let roll = |t: f64| match t {
+                t if t < held => 1.0,
+                t if (held + 2.0..2.0 * held + 2.0).contains(&t) => -1.0,
+                _ => 0.0,
+            };
+            let (bank, attack) = worst(flying(1000.0, kmh, &StillAir), 15.0, roll);
+            println!("{kmh} km/h, {held} s: bank up to {bank:.0}, angle of attack up to {attack:.1}");
+            assert!(bank < 70.0 && attack < 9.0);
+        }
+    }
+}
+
+#[test]
+fn pressing_left_and_right_at_random_does_not_spin_it() {
+    for seed in 1..=24u64 {
+        let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut next = move || {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            random % 1000
+        };
+        let (mut key, mut until) = (0.0, 0.0);
+        let mash = |t: f64| {
+            if t >= until {
+                key = [-1.0, 0.0, 1.0][(next() % 3) as usize];
+                until = t + 0.1 + next() as f64 / 400.0;
+            }
+            key
+        };
+        let kmh = 77.0 + seed as f64 * 1.5;
+        let (bank, attack) = worst(flying(1000.0, kmh, &StillAir), 60.0, mash);
+        println!("{kmh} km/h: bank up to {bank:.0}, angle of attack up to {attack:.1}");
+        assert!(bank < 75.0 && attack < 9.5);
+    }
+}
+
 #[test]
 fn holding_the_key_still_stalls_it() {
     let mut f = flying(800.0, 95.0, &StillAir);

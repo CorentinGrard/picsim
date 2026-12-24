@@ -62,12 +62,62 @@ pub struct Pylon {
     pub heading: f32,
 }
 
+impl Pylon {
+    /// A single pole, as small lines have, rather than a frame of steel.
+    pub fn is_pole(&self) -> bool {
+        self.height < 14.0
+    }
+}
+
+/// Something tall that stands alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tower {
+    pub at: [f32; 2],
+    pub height: f32,
+    pub kind: Tall,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tall {
+    Mast,
+    WaterTower,
+    Chimney,
+    Windmill,
+    /// Its height is that of the hub.
+    Turbine,
+}
+
+impl Tall {
+    /// Half its width at the widest, metres. Estimated, like all their shapes.
+    pub fn radius(self) -> f64 {
+        match self {
+            Self::Mast => 0.6,
+            Self::WaterTower => 6.0,
+            Self::Chimney => 2.0,
+            Self::Windmill => 3.5,
+            Self::Turbine => 2.2,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mast => "a mast",
+            Self::WaterTower => "a water tower",
+            Self::Chimney => "a chimney",
+            Self::Windmill => "a windmill",
+            Self::Turbine => "a wind turbine",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scenery {
     pub trees: Vec<Tree>,
     pub buildings: Vec<Building>,
     pub cables: Vec<Cable>,
     pub pylons: Vec<Pylon>,
+    /// Not from the survey: see `landmarks.rs`.
+    pub towers: Vec<Tower>,
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -147,6 +197,7 @@ impl Scenery {
                 let (at, height) = (r.place()?, r.metres()?);
                 Ok(Pylon { at, height, heading: r.short()? as f32 / 65536.0 * std::f32::consts::TAU })
             })?,
+            towers: vec![],
         })
     }
 }

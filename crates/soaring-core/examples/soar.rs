@@ -54,7 +54,7 @@ impl Pilot {
         let bank = (-right.y).atan2(right.dot(nose.cross(DVec3::Y).normalize())).to_degrees();
         let speed = f.readings.indicated_airspeed * 3.6;
         let track = local(f.state.velocity);
-        let vario = f.readings.vario;
+        let vario = f.instruments.vario;
         self.since += dt;
         self.average += (vario - self.average) * dt / 20.0;
         let (wanted, kmh) = if self.ridge {

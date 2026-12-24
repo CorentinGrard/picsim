@@ -1,67 +1,25 @@
 //! Runs the simulation in the background, a little ahead of the glider, and tells the wind anywhere near it.
 
 use super::clouds::{Clouds, Layer, Picture};
-use super::flow::{Background, Flow, GRAVITY, Ground, REFERENCE};
+use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
 use super::region::{Region, sunlight};
 use super::surface::{Cover, sun};
-use super::vapour::{Vapour, condensation_height, from_dew_point};
+use super::wave::Waves;
+use super::weather::Sounding;
+pub use super::weather::Weather;
 use crate::air::Air;
 use crate::geo::{self, Frame, Geodetic};
 use crate::tileset::Tileset;
 use glam::DVec3;
+use rayon::prelude::*;
 use std::fs::File;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-
-/// The day to simulate.
-#[derive(Clone, Debug)]
-pub struct Weather {
-    /// Day of the year, 1 to 365.
-    pub day: f64,
-    /// Time when the flight starts, hours UTC.
-    pub hour: f64,
-    /// Wind above the thermals: where it comes from, in degrees, and its speed, m/s.
-    pub wind_from: f64,
-    pub wind_speed: f64,
-    /// Height above sea level of the inversion, the warm air that stops thermals and clouds, metres.
-    pub mixed_to: f64,
-    /// Jump in temperature there, K.
-    pub inversion: f64,
-    /// Warming with height above it, in potential temperature, K/m.
-    pub stability: f64,
-    /// Temperature and dew point near the ground, °C, and the height where they are measured, metres.
-    /// Their difference decides where clouds start.
-    pub temperature: f64,
-    pub dew_point: f64,
-    pub station: f64,
-    /// Pressure at sea level, hPa.
-    pub pressure: f64,
-}
-
-impl Default for Weather {
-    /// A good day in late spring, with the wind on the north face of Pic Saint-Loup and cumulus
-    /// from 1400 m.
-    fn default() -> Self {
-        Self {
-            day: 152.0,
-            hour: 12.5,
-            wind_from: 340.0,
-            wind_speed: 7.0,
-            mixed_to: 1900.0,
-            inversion: 3.0,
-            stability: 0.004,
-            temperature: 25.0,
-            dew_point: 15.0,
-            station: 180.0,
-            pressure: 1018.0,
-        }
-    }
-}
 
 /// Size of the simulated square and of its cells.
 #[derive(Clone, Debug)]
@@ -101,6 +59,110 @@ pub struct Atmosphere {
     light: (Vec<f32>, f32),
     /// Where to look for clouds.
     layer: Layer,
+    guide: Guide,
+}
+
+/// Mountain waves need far more room than the simulated square. So above the thermals, the air is pulled
+/// towards the waves worked out for the whole region: the usual way to run a detailed model inside a wide
+/// one (nudging). Below, only the pressure and the air pushed down or up tell the thermals about them.
+struct Guide {
+    waves: Arc<Waves>,
+    /// First level that is pulled anywhere.
+    from: usize,
+    /// How fast each level is pulled, 1/s, where the ground is low enough.
+    rate: Vec<f32>,
+    /// Movement in the waves (see `Waves::at`) for each column, from level `from` up, and where that column was.
+    moves: Vec<[f32; 4]>,
+    placed: Vec<[i64; 2]>,
+    /// Usual temperature and water every 10 m from sea level, to know those of displaced air.
+    usual: Vec<[f32; 2]>,
+}
+
+/// Pull towards the waves above the thermals, 1/s: slower than a stable atmosphere reacts (about 0.012).
+const PULL: f32 = 0.01;
+/// How far above the inversion, and above the ground, it starts, and over how much it grows, metres.
+const FREE: (f32, f32, f32) = (300.0, 500.0, 400.0);
+
+impl Guide {
+    fn new(region: &Region, flow: &Flow, weather: &Weather, waves: Arc<Waves>) -> Self {
+        let (g, b) = (&flow.grid, &flow.background);
+        let start = weather.mixed_to as f32 + FREE.0;
+        let ramp = |z: f32| ((z - start) / FREE.2).clamp(0.0, 1.0);
+        let rate: Vec<f32> = (0..g.nz).map(|k| PULL * ramp(g.centres[k]) + b.sponge[k]).collect();
+        let from = rate.iter().position(|r| *r > 0.0).unwrap_or(g.nz);
+        let usual = (0..(g.faces[g.nz] / 10.0) as usize + 200)
+            .map(|i| {
+                let z = i as f32 * 10.0;
+                let k = g.centres.partition_point(|c| *c <= z).clamp(1, g.nz - 1) - 1;
+                let part = ((z - g.centres[k]) / (g.centres[k + 1] - g.centres[k])).max(0.0);
+                [&b.t, &b.q].map(|of| of[k] + (of[k + 1] - of[k]) * part)
+            })
+            .collect();
+        let columns = region.n * region.n;
+        let moves = vec![[0.0; 4]; columns * (g.nz - from)];
+        let mut guide = Self { waves, from, rate, moves, placed: vec![[i64::MIN; 2]; columns], usual };
+        guide.follow(region, flow);
+        guide
+    }
+
+    /// Looks up the waves for columns that are somewhere else than before.
+    fn follow(&mut self, region: &Region, flow: &Flow) {
+        let (g, from, waves) = (&flow.grid, self.from, &self.waves);
+        let levels = g.nz - from;
+        if levels == 0 {
+            return;
+        }
+        let around = region.around() as f64;
+        self.moves.par_chunks_mut(levels).zip(&mut self.placed).enumerate().for_each(|(c, (moves, was))| {
+            let now = region.column(c);
+            if *was == now {
+                return;
+            }
+            *was = now;
+            let place = ((now[0] as f64 + 0.5) / around, 1.0 - (now[1] as f64 + 0.5) / around);
+            for (k, value) in moves.iter_mut().enumerate() {
+                let level = from + k;
+                *value = waves.at(place, g.centres[level] as f64);
+                value[2] = waves.at(place, g.faces[level] as f64)[2];
+            }
+        });
+    }
+
+    fn pull(&self, region: &Region, flow: &mut Flow, dt: f32) {
+        let nz = flow.grid.nz;
+        let (from, levels) = (self.from, nz - self.from);
+        if levels == 0 {
+            return;
+        }
+        let Flow { now, background: b, open, grid, .. } = flow;
+        let fields = (
+            now.u.par_chunks_mut(nz),
+            now.v.par_chunks_mut(nz),
+            now.w.par_chunks_mut(nz),
+            now.t.par_chunks_mut(nz),
+            now.q.par_chunks_mut(nz),
+        );
+        let (moves, height, centres) = (&self.moves, &open.height, &grid.centres);
+        let usual = |z: f32| self.usual[((z / 10.0).max(0.0) as usize).min(self.usual.len() - 1)];
+        fields.into_par_iter().enumerate().for_each(|(c, (u, v, w, t, q))| {
+            // The waves fade where opposite sides of the square meet.
+            let part = region.inside(c);
+            let ground = height[c] + FREE.1;
+            for (k, [east, north, up, above]) in moves[c * levels..][..levels].iter().enumerate() {
+                let k = from + k;
+                let free = ((centres[k] - ground) / FREE.2).clamp(0.0, 1.0);
+                let r = dt * self.rate[k] * free;
+                let r = r / (1.0 + r);
+                // Air that rose keeps its temperature and its water, which are those of lower down.
+                let [warm, water] = usual(centres[k] - part * above);
+                u[k] += (b.u[k] + part * east - u[k]) * r;
+                v[k] += (b.v[k] + part * north - v[k]) * r;
+                w[k] += (part * up - w[k]) * r;
+                t[k] += (warm - t[k]) * r;
+                q[k] += (water - q[k]) * r;
+            }
+        });
+    }
 }
 
 /// Seconds between two looks at the sun and at the shadows of clouds.
@@ -111,7 +173,14 @@ const SHADOWS_MOVE: f64 = 15.0;
 const GROUND_DELAY: f64 = 120.0;
 
 impl Atmosphere {
-    pub fn new(mut region: Region, weather: Weather, thickness: f64, began: f64) -> Self {
+    pub fn new(region: Region, weather: Weather, thickness: f64, began: f64) -> Self {
+        let (lat, lon) = region.middle();
+        let waves = Waves::new(region.tiles(), &weather, Geodetic { lat, lon, height: 0.0 });
+        Self::within(region, weather, thickness, began, Arc::new(waves))
+    }
+
+    /// The same when the waves are known.
+    fn within(mut region: Region, weather: Weather, thickness: f64, began: f64, waves: Arc<Waves>) -> Self {
         let (relief, covers) = region.survey();
         let highest = relief.iter().copied().fold(0.0, f32::max) as f64;
         let even = highest.max(weather.mixed_to) + 400.0;
@@ -135,6 +204,9 @@ impl Atmosphere {
         let from = g.faces.partition_point(|&z| (z as f64) < lowest).min(nz - 8);
         let even = g.faces.partition_point(|&z| (z as f64) < even).min(nz);
         let layer = Layer { from: from.min(even - 8), to: even };
+        let guide = Guide::new(&region, &flow, &weather, waves);
+        // The guide now does the work of the sponge, which would flatten the waves.
+        flow.background.sponge.fill(0.0);
         let mut air = Self {
             region,
             flow,
@@ -146,6 +218,7 @@ impl Atmosphere {
             fresh: true,
             light: (Vec::new(), 0.0),
             layer,
+            guide,
         };
         air.shine();
         air
@@ -153,7 +226,8 @@ impl Atmosphere {
 
     /// The same air on a finer grid. `region` must be the one this one was made coarser from.
     fn refined(&self, region: Region, thickness: f64) -> Self {
-        let mut fine = Self::new(region, self.weather.clone(), thickness, self.began);
+        let waves = self.guide.waves.clone();
+        let mut fine = Self::within(region, self.weather.clone(), thickness, self.began, waves);
         let ground = Ground::even(&fine.flow.grid, 0.0, 0.05);
         let open = Openings::new(&fine.flow.grid, &fine.region.survey().0);
         let (grid, background) = (fine.flow.grid.clone(), fine.flow.background.clone());
@@ -274,82 +348,17 @@ impl Atmosphere {
             grid.dx = self.region.width() as f32;
             self.flow.reshape(grid.dx, Openings::new(&grid, &relief));
             self.sunned = f64::MIN;
+            if self.guide.waves.far_from(place) {
+                let waves = Waves::new(self.region.tiles(), &self.weather, place);
+                self.guide.waves = Arc::new(waves);
+                self.guide.placed.fill([i64::MIN; 2]);
+            }
+            self.guide.follow(&self.region, &self.flow);
         }
         self.shine();
-        self.flow.step()
-    }
-}
-
-/// Warming with height between cloud base and the inversion, in potential temperature, K/m.
-/// Less than inside a cloud (about 0.005), more than below: clouds grow there but dry thermals
-/// don't. Soundings on cumulus days show 0.002 to 0.004.
-const CLOUD_LAYER: f64 = 0.003;
-/// Relative humidity just below the inversion, and above it, typical of fair weather.
-const MOIST: f64 = 0.75;
-const DRY: f64 = 0.35;
-
-impl Weather {
-    /// Height above sea level where rising air condenses, metres. Above `mixed_to`, the day is blue.
-    pub fn condensation(&self) -> f64 {
-        self.station
-            + condensation_height(
-                self.temperature + 273.15,
-                self.dew_point.min(self.temperature) + 273.15,
-                self.pressure_at_station(),
-            )
-    }
-
-    /// Pa.
-    fn pressure_at_station(&self) -> f64 {
-        let kelvin = self.temperature + 273.15;
-        self.pressure * 100.0 * (-(GRAVITY as f64) * self.station / (287.04 * kelvin)).exp()
-    }
-
-    fn background(&self, grid: &Grid, lat: f64) -> Background {
-        let (sin, cos) = self.wind_from.to_radians().sin_cos();
-        let nz = grid.nz;
-        let top = grid.faces[nz] as f64;
-        let pressure = self.pressure_at_station();
-        let ground = (self.temperature + 273.15) * (1e5 / pressure).powf(0.2857) - REFERENCE as f64;
-        let clouds = self.condensation().min(self.mixed_to);
-        let warmth = |z: f64| {
-            let over = z - self.mixed_to;
-            let below = ground + CLOUD_LAYER * (z.min(self.mixed_to) - clouds).max(0.0);
-            // The jump is spread over 150 m, as soundings show it.
-            let jump = if over < 0.0 {
-                0.0
-            } else {
-                self.inversion * (over / 150.0).min(1.0) + self.stability * over
-            };
-            below + jump
-        };
-        let each =
-            |f: &dyn Fn(f64) -> f64| grid.centres.iter().map(|&z| f(z as f64) as f32).collect::<Vec<_>>();
-        let t = each(&warmth);
-        let water = from_dew_point(self.dew_point.min(self.temperature) + 273.15, pressure);
-        let sea_level = (self.pressure * 100.0) as f32;
-        let holds = Vapour::new(grid, &t, &vec![water as f32; nz], sea_level);
-        let q = (0..nz)
-            .map(|k| {
-                let z = grid.centres[k] as f64;
-                let part = ((z - clouds) / (self.mixed_to - clouds).max(1.0)).clamp(0.0, 1.0);
-                let above = ((z - self.mixed_to) / 150.0).clamp(0.0, 1.0);
-                let most = holds.holds(k, t[k]) as f64;
-                let humidity = 1.0 + (MOIST - 1.0) * if self.mixed_to > clouds { part } else { 0.0 };
-                let below = water.min(humidity * most);
-                (below + (DRY * most - below).min(0.0) * above) as f32
-            })
-            .collect();
-        Background {
-            u: vec![(-self.wind_speed * sin) as f32; nz],
-            v: vec![(-self.wind_speed * cos) as f32; nz],
-            t,
-            q,
-            pressure: sea_level,
-            coriolis: (2.0 * 7.2921e-5 * lat.sin()) as f32,
-            sponge: each(&|z| 0.02 * ((z - top + 1200.0) / 1200.0).clamp(0.0, 1.0).powi(2)),
-            slow: None,
-        }
+        let dt = self.flow.step();
+        self.guide.pull(&self.region, &mut self.flow, dt);
+        dt
     }
 }
 
@@ -369,6 +378,7 @@ pub struct Patch {
     values: Vec<[f32; 4]>,
     height: Vec<f32>,
     roughness: Vec<f32>,
+    waves: Arc<Waves>,
 }
 
 /// The scheme itself also wears eddies out. Measured in `examples/convection.rs`: the model sees 0.3
@@ -391,6 +401,7 @@ impl Patch {
             values: Vec::with_capacity(side * side * nz),
             height: Vec::with_capacity(side * side),
             roughness: Vec::with_capacity(side * side),
+            waves: air.guide.waves.clone(),
         };
         let wrap = |a: i64| a.rem_euclid(n as i64) as usize;
         for j in 0..SIDE as i64 {
@@ -513,6 +524,8 @@ pub struct Wind {
     width: f64,
     /// Speed at which gusts drift, eastwards and northwards, m/s.
     drift: [f64; 2],
+    weather: Weather,
+    sounding: Sounding,
 }
 
 impl Wind {
@@ -523,6 +536,8 @@ impl Wind {
             gusts: Gusts::new(EDDIES as f64 * width),
             width,
             drift: [-weather.wind_speed * sin, -weather.wind_speed * cos],
+            weather: weather.clone(),
+            sounding: weather.sounding(),
         }
     }
 
@@ -553,6 +568,9 @@ impl Wind {
     }
 }
 
+/// How far below the top of the simulated air the waves alone take over, and over how much, metres.
+const HANDED_OVER: (f64, f64) = (1900.0, 600.0);
+
 /// The wind around one place at one time, ready to be asked at many points.
 pub struct Nearby<'a> {
     wind: &'a Wind,
@@ -572,8 +590,24 @@ impl Air for Nearby<'_> {
         let l = self.frame.to_local(position);
         let cells = [self.cells[0] + l.x / self.width, self.cells[1] - l.z / self.width];
         let z = self.height + l.y;
-        let [a, b] = self.patches.each_ref().map(|p| p.at(cells, z as f32, self.lower));
-        let wind: [f32; 5] = std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part);
+        let last = &self.patches[1];
+        let top = *last.centres.last().unwrap() as f64;
+        // Above the simulated air, only the waves are left.
+        let above = ((z - (top - HANDED_OVER.0)) / HANDED_OVER.1).clamp(0.0, 1.0) as f32;
+        let mut wind = [0.0f32; 5];
+        if above < 1.0 {
+            let [a, b] = self.patches.each_ref().map(|p| p.at(cells, z as f32, self.lower));
+            wind = std::array::from_fn(|i| (a[i] * (1.0 - self.part) + b[i] * self.part) * (1.0 - above));
+        }
+        if above > 0.0 {
+            let around = last.around as f64;
+            let place = (cells[0] / around, 1.0 - cells[1] / around);
+            let moves = last.waves.at(place, z);
+            let usual = self.wind.weather.wind(z);
+            wind[0] += (usual[0] as f32 + moves[0]) * above;
+            wind[1] += (usual[1] as f32 + moves[1]) * above;
+            wind[2] += moves[2] * above;
+        }
         let steady = self.wind.width;
         let small =
             self.wind.gusts.at([cells[0] * steady - self.drift[0], cells[1] * steady - self.drift[1], z]);
@@ -583,6 +617,10 @@ impl Air for Nearby<'_> {
         let [east, north, up] =
             [(0, 1.0), (1, 1.0), (2, room)].map(|(i, part)| (wind[i] + wind[3] * small[i] * part) as f64);
         self.frame.axes * DVec3::new(east, up, -north)
+    }
+
+    fn state(&self, height: f64) -> (f64, f64) {
+        self.wind.sounding.at(height)
     }
 }
 
@@ -618,7 +656,7 @@ pub struct LiveAir {
 /// in about ten minutes; after four times that, they have forgotten how they started.
 const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 2;
+const SAVED_VERSION: u32 = 3;
 /// Prepared skies kept on disk, about 130 MB each.
 const SAVED_SKIES: usize = 6;
 
@@ -669,6 +707,15 @@ impl LiveAir {
     /// The clouds that `clouds` will soon return, once they are ready, to prepare drawing them.
     pub fn coming_clouds(&self) -> Option<Arc<Picture>> {
         self.shared.state.lock().unwrap().coming.clone()
+    }
+
+    /// The mountain waves, once the air is ready.
+    pub fn waves(&self) -> Option<Arc<Waves>> {
+        self.patch().map(|(patch, _)| patch.waves.clone())
+    }
+
+    pub fn weather(&self) -> &Weather {
+        &self.wind.weather
     }
 
     /// Speed at which clouds drift, eastwards and northwards, m/s.

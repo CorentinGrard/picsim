@@ -6,6 +6,7 @@
 use crate::gear::{Skid, Wheel};
 
 /// A point along the half wing, from the root outwards.
+#[derive(Clone, Debug)]
 pub struct Station {
     pub span: f64,
     pub chord: f64,
@@ -16,6 +17,7 @@ pub struct Station {
 }
 
 /// How a slice of wing turns airflow into lift and drag.
+#[derive(Clone, Debug)]
 pub struct Section {
     /// Angle of attack without lift, radians.
     pub zero_lift: f64,
@@ -35,6 +37,7 @@ pub struct Section {
     pub moment: f64,
 }
 
+#[derive(Clone, Debug)]
 pub struct Tail {
     pub area: f64,
     pub span: f64,
@@ -51,16 +54,57 @@ pub struct Tail {
     pub travel: (f64, f64),
 }
 
+/// What the hull looks like, for drawing it and for finding what touches first.
+#[derive(Clone, Copy, Debug)]
+pub struct Hull {
+    /// Tips of the nose and of the tail, metres aft of the datum.
+    pub nose: f64,
+    pub tail: f64,
+    /// Middle of the hull above the datum, metres: about 0 for a wing in the middle, negative under a high wing.
+    pub middle: f64,
+    /// Half width and half height at the widest, metres.
+    pub wide: f64,
+    pub high: f64,
+}
+
+/// What it is made of, which mostly tells how old it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Build {
+    Wood,
+    Metal,
+    Glass,
+    Late,
+}
+
+/// How the tail surfaces are arranged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// Tailplane on top of the fin.
+    T,
+    /// Tailplane on the hull or partway up the fin.
+    Cross,
+    V,
+}
+
+#[derive(Clone, Debug)]
 pub struct Glider {
+    pub id: &'static str,
     pub name: &'static str,
+    pub seats: usize,
+    pub build: Build,
+    pub shape: Shape,
+    pub hull: Hull,
     /// Mass in flight, kg.
     pub mass: f64,
+    /// Without anybody, and at most, kg.
+    pub empty: f64,
+    pub most: f64,
     /// Centre of gravity, metres aft of the datum, and below it.
     pub cg_aft: f64,
     pub cg_below: f64,
     /// Moments of inertia about the x (pitch), y (yaw) and z (roll) axes, kg·m².
     pub inertia: [f64; 3],
-    pub wing: &'static [Station],
+    pub wing: Vec<Station>,
     pub section: Section,
     /// Degrees, from the root to the tip.
     pub dihedral: f64,
@@ -81,11 +125,16 @@ pub struct Glider {
     /// Volume, m³, and side area, m², of the fuselage.
     pub body_volume: f64,
     pub body_side: f64,
-    pub wheels: &'static [Wheel],
-    pub skids: &'static [Skid],
+    pub wheels: Vec<Wheel>,
+    pub skids: Vec<Skid>,
+    /// Drag area of the main wheel when it is down and could be up, m². None if it is fixed.
+    pub wheel_drag: Option<f64>,
+    /// Flap settings, degrees down, from the fastest to the one for landing. Empty without flaps.
+    pub flaps: Vec<f64>,
     /// Position of the airbrake lever, from 0 to 1, where it starts to pull the wheel brake.
     pub brake_from: f64,
-    /// Never-exceed and manoeuvring speeds, km/h.
+    /// Slowest steady flight at the present mass, and never-exceed and manoeuvring speeds, km/h.
+    pub stall: f64,
     pub never_exceed: f64,
     pub manoeuvring: f64,
 }
@@ -104,14 +153,21 @@ pub struct Glider {
 /// drawing or from usual values, and need the opinion of pilots who fly it.
 pub fn twin_iii() -> Glider {
     Glider {
+        id: "twin3",
         name: "Grob G 103 C Twin III",
-        mass: 579.0,                       // [J], mass of the published polar. Maximum 600 kg [E].
+        seats: 2,
+        build: Build::Late,
+        shape: Shape::T,
+        hull: Hull { nose: -2.42, tail: 5.60, middle: 0.03, wide: 0.36, high: 0.51 }, // Drawing in [J].
+        mass: 579.0,                       // [J], mass of the published polar.
+        empty: 421.0,                      // [J]
+        most: 600.0,                       // [E]
         cg_aft: 0.375,                     // Middle of the allowed range, 0.270 to 0.480 m [E].
         cg_below: 0.15,                    // Estimated.
         inertia: [1200.0, 4200.0, 3100.0], // Estimated from [J]: 103 kg per wing, 421 kg empty.
         // Shape from the drawing in [J], scaled to 18 m [E] and to the 17.5 m² implied by the
         // wing loading printed on the polar. Washout estimated.
-        wing: &[
+        wing: vec![
             Station { span: 0.0, chord: 1.220, leading_edge: 0.0, incidence: 2.5 },
             Station { span: 4.6, chord: 1.064, leading_edge: 0.03, incidence: 2.5 },
             Station { span: 7.2, chord: 0.793, leading_edge: 0.16, incidence: 2.0 },
@@ -166,7 +222,7 @@ pub fn twin_iii() -> Glider {
         // Places and sizes measured on the drawing in [T]. The main wheel is stiff enough to stop a
         // descent at 1.77 m/s, with the weight carried by the wings, within 11 cm and 4 g [C]. It
         // breaks at one and a half times that load. The others are estimated.
-        wheels: &[
+        wheels: vec![
             Wheel {
                 name: "main wheel",
                 height: -0.41,
@@ -202,7 +258,7 @@ pub fn twin_iii() -> Glider {
             },
         ],
         // Points of the outline that touch first when something goes wrong. Strengths estimated.
-        skids: &[
+        skids: vec![
             Skid { name: "left wing", at: [-8.95, 0.47, 0.75], strength: 4_000.0 },
             Skid { name: "right wing", at: [8.95, 0.47, 0.75], strength: 4_000.0 },
             Skid { name: "nose", at: [0.0, -0.25, -2.30], strength: 9_000.0 },
@@ -210,7 +266,10 @@ pub fn twin_iii() -> Glider {
             Skid { name: "canopy", at: [0.0, 0.54, -0.60], strength: 1_000.0 },
             Skid { name: "tail", at: [0.0, 1.15, 5.30], strength: 2_000.0 },
         ],
+        wheel_drag: None,
+        flaps: vec![],
         brake_from: 0.9,     // The brake is at the end of the lever's travel [T].
+        stall: 70.0,         // [J]
         never_exceed: 260.0, // [E]
         manoeuvring: 175.0,  // [E]
     }

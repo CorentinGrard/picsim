@@ -5,12 +5,12 @@ extends Node3D
 ## The clouds are drawn in a picture smaller than the screen, then put in the scene at their
 ## distance, so that hills hide them sharply.
 
-## Size of the picture of the clouds, compared with the screen.
-const SCALE := 0.5
 const NOON := 1.1
 ## Aerial images are taken under a blue sky, and already corrected for it: more blue would tint them twice.
 const SHADE := Color(0.80, 0.78, 0.73)
 
+## Size of the picture of the clouds, compared with the screen.
+var cloud_scale := 0.5
 var view := CloudView.new()
 var _picture := SubViewport.new()
 var _march := ShaderMaterial.new()
@@ -66,20 +66,32 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, glider: Ve
 	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)
 
 	var clouds := view.update(flight, terrain, camera.global_position)
-	var cloudy := not clouds.is_empty()
-	_quad.visible = cloudy
-	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if cloudy else SubViewport.UPDATE_DISABLED
-	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cloudy else 0.0)
-	if not cloudy:
+	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
+	var cumulus := not clouds.is_empty()
+	_quad.visible = cumulus or not lenses.is_empty()
+	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _quad.visible else SubViewport.UPDATE_DISABLED
+	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cumulus else 0.0)
+	if not _quad.visible:
 		return
-	_glider_sun.light_energy *= view.sunlight(terrain, glider)
-	var size := Vector2i(Vector2(camera.get_viewport().size) * SCALE)
+	_march.set_shader_parameter("cumulus", cumulus)
+	_march.set_shader_parameter("lenses", not lenses.is_empty())
+	if not lenses.is_empty():
+		_march.set_shader_parameter("lens_map", lenses.map)
+		_march.set_shader_parameter("lens_place", lenses.place)
+		_march.set_shader_parameter("lens_metre", lenses.metre)
+		_march.set_shader_parameter("lens_heights", Vector2(lenses.low, lenses.high))
+	var axis: Dictionary = clouds if cumulus else lenses
+	if cumulus:
+		_glider_sun.light_energy *= view.sunlight(terrain, glider)
+		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "eddies", "eddy_width", "range", "extinction", "forward"]:
+			_march.set_shader_parameter(key, clouds[key])
+	else:
+		_march.set_shader_parameter("eye", Vector3(0, 0, lenses.height))
+	var size := Vector2i(Vector2(camera.get_viewport().size) * cloud_scale)
 	if _picture.size != size:
 		_picture.size = size
-	for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "eddies", "eddy_width", "range", "extinction", "forward"]:
-		_march.set_shader_parameter(key, clouds[key])
 	var axes := camera.global_basis
-	var local := func(v: Vector3) -> Vector3: return Vector3(v.dot(clouds.east), v.dot(clouds.north), v.dot(clouds.up))
+	var local := func(v: Vector3) -> Vector3: return Vector3(v.dot(axis.east), v.dot(axis.north), v.dot(axis.up))
 	_march.set_shader_parameter("turn", Basis(local.call(axes.x), local.call(axes.y), local.call(axes.z)))
 	_march.set_shader_parameter("sun", local.call(direction))
 	var high := tan(deg_to_rad(camera.fov) / 2.0)
@@ -92,7 +104,9 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, glider: Ve
 	var haze := _environment.fog_light_color.srgb_to_linear() * bright
 	_layer.set_shader_parameter("haze", Vector3(haze.r, haze.g, haze.b))
 	_layer.set_shader_parameter("haze_density", _environment.fog_density)
-	_layer.set_shader_parameter("here", clouds.here)
+	_layer.set_shader_parameter("here", clouds.here if cumulus else 0.0)
+	if not cumulus:
+		return
 
 	# The ground works in the terrain's coordinates, straight from their origin.
 	var east: Vector3 = clouds.east / clouds.width / clouds.cells

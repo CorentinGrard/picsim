@@ -1,7 +1,7 @@
 //! Turns buildings and power lines into triangles and lines.
 
 use crate::geo::{Frame, Geodetic, TileId};
-use crate::scenery::{Building, Kind, Scenery};
+use crate::scenery::{Building, Kind, Scenery, Tall};
 use crate::tileset::Relief;
 use glam::{DVec2, DVec3};
 
@@ -87,6 +87,8 @@ impl Solid {
 const WALLS: [[f32; 3]; 5] =
     [[0.80, 0.72, 0.60], [0.74, 0.64, 0.50], [0.76, 0.66, 0.52], [0.84, 0.81, 0.75], [0.62, 0.59, 0.55]];
 const STEEL: ([f32; 3], Material) = ([0.45, 0.47, 0.48], Material::Metal);
+/// Poles, of wood or concrete.
+const WEATHERED: ([f32; 3], Material) = ([0.42, 0.39, 0.35], Material::Metal);
 
 pub fn build(scenery: &Scenery, plot: &Plot) -> Solid {
     let mut out = Solid::default();
@@ -99,7 +101,15 @@ pub fn build(scenery: &Scenery, plot: &Plot) -> Solid {
         }
     }
     for p in &scenery.pylons {
-        pylon(&mut out, plot.place(p.at, 0.0), p.height as f64, p.heading as f64);
+        let (foot, height, heading) = (plot.place(p.at, 0.0), p.height as f64, p.heading as f64);
+        if p.is_pole() {
+            pole(&mut out, foot, height, heading);
+        } else {
+            pylon(&mut out, foot, height, heading);
+        }
+    }
+    for t in &scenery.towers {
+        tower(&mut out, plot.place(t.at, 0.0), t.height as f64, t.kind);
     }
     out
 }
@@ -191,6 +201,76 @@ fn pylon(out: &mut Solid, foot: DVec3, height: f64, heading: f64) {
     }
 }
 
+fn pole(out: &mut Solid, foot: DVec3, height: f64, heading: f64) {
+    let across = DVec3::new(heading.cos(), 0.0, heading.sin());
+    let top = foot + DVec3::Y * height;
+    out.bar(foot, top, 0.28, WEATHERED);
+    out.bar(top - across, top + across, 0.12, STEEL);
+}
+
+fn tower(out: &mut Solid, foot: DVec3, height: f64, kind: Tall) {
+    let r = kind.radius();
+    match kind {
+        // Red and white, as those that pilots must see.
+        Tall::Mast => {
+            let parts = (height / 6.0).ceil().max(3.0) as usize;
+            for i in 0..parts {
+                let at = |i: usize| foot + DVec3::Y * (height * i as f64 / parts as f64);
+                let colour = if (parts - i) % 2 == 1 { [0.62, 0.10, 0.07] } else { [0.85, 0.85, 0.84] };
+                out.bar(at(i), at(i + 1), (0.012 * height).clamp(0.2, 0.7), (colour, Material::Metal));
+            }
+        }
+        Tall::WaterTower => {
+            let tank = height.min(20.0) * 0.32;
+            let up = height - tank;
+            let profile =
+                [(0.0, 0.42 * r), (0.8 * up, 0.36 * r), (up, r), (height - 0.6, r), (height, 0.25 * r)];
+            tube(out, foot, &profile, [0.74, 0.73, 0.70]);
+        }
+        Tall::Chimney => tube(out, foot, &[(0.0, r), (height, 0.6 * r), (height, 0.1)], [0.60, 0.52, 0.47]),
+        Tall::Windmill => {
+            tube(out, foot, &[(0.0, r), (0.78 * height, 0.85 * r)], [0.68, 0.62, 0.52]);
+            tube(out, foot, &[(0.78 * height, 0.95 * r), (height, 0.05)], [0.35, 0.30, 0.27]);
+        }
+        Tall::Turbine => {
+            let white = ([0.86, 0.87, 0.87], Material::Metal);
+            tube(out, foot, &[(0.0, r), (height, 0.6 * r)], white.0);
+            // Blades stand still, facing north-west, where most strong winds come from here.
+            let hub = foot + DVec3::Y * (height + 1.0);
+            let facing = DVec3::new(-1.0, 0.0, -1.0).normalize();
+            out.bar(hub - facing * 5.0, hub + facing * 4.0, 3.2, white);
+            let side = facing.cross(DVec3::Y);
+            for i in 0..3 {
+                let (sin, cos) = (0.4 + i as f64 * std::f64::consts::TAU / 3.0).sin_cos();
+                let along = side * sin + DVec3::Y * cos;
+                let from = hub + facing * 4.0;
+                let length = 0.42 * height;
+                out.bar(from, from + along * 0.5 * length, 1.5, white);
+                out.bar(from + along * 0.5 * length, from + along * length, 0.8, white);
+            }
+        }
+    }
+}
+
+/// A round shape given by its radius at some heights above its foot.
+fn tube(out: &mut Solid, foot: DVec3, profile: &[(f64, f64)], colour: [f32; 3]) {
+    const SIDES: usize = 12;
+    let point = |(height, radius): (f64, f64), side: usize| {
+        let (sin, cos) = (std::f64::consts::TAU * side as f64 / SIDES as f64).sin_cos();
+        foot + DVec3::new(cos * radius, height, sin * radius)
+    };
+    for w in profile.windows(2) {
+        for side in 0..SIDES {
+            let corners =
+                [point(w[0], side), point(w[0], side + 1), point(w[1], side + 1), point(w[1], side)];
+            let out_there = point((0.0, 1.0), side) + point((0.0, 1.0), side + 1) - foot * 2.0;
+            let slope = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or(out_there);
+            let normal = if slope.dot(out_there) + slope.y * 1e-3 < 0.0 { -slope } else { slope };
+            out.face(&corners.map(|c| (c, [0.0, 0.0])), normal, (colour, Material::Metal));
+        }
+    }
+}
+
 /// Twice the area, positive when the corners turn from x to y.
 fn area(p: &[DVec2]) -> f64 {
     p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.perp_dot(*b)).sum()
@@ -223,7 +303,7 @@ fn triangulate(p: &[DVec2]) -> Vec<[usize; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scenery::Pylon;
+    use crate::scenery::{Pylon, Tower};
 
     fn plot(relief: &Relief) -> Plot<'_> {
         Plot::new(TileId::new(16, 33456, 23880), relief)
@@ -266,6 +346,20 @@ mod tests {
             // Roof level with the middle of the ground, which slopes.
             let top = solid.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
             assert!((top - (0.1 + ridge)).abs() < 0.02, "{top}");
+        }
+    }
+
+    #[test]
+    fn towers_look_outwards_and_have_their_height() {
+        let relief = Relief { grid: 2, heights: vec![50.0; 4] };
+        for kind in [Tall::Mast, Tall::WaterTower, Tall::Chimney, Tall::Windmill] {
+            let towers = vec![Tower { at: [0.5, 0.5], height: 24.0, kind }];
+            let solid = build(&Scenery { towers, ..Default::default() }, &plot(&relief));
+            let top = solid.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+            assert!((23.9..24.3).contains(&top), "{kind:?} {top}");
+            for (p, n) in solid.positions.iter().zip(&solid.normals) {
+                assert!(p[0] * n[0] + p[2] * n[2] > -1.0, "{kind:?} {p:?} {n:?}");
+            }
         }
     }
 

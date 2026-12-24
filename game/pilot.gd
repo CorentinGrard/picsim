@@ -8,6 +8,8 @@ extends Node
 ## Keys go by position, so A and D are Q and D on a French keyboard.
 
 const MOUSE := 1.0 / 500.0
+## Seconds between two settings of the flaps while a key is held.
+const NOTCH := 0.35
 const LOOK := 0.003
 ## Smallest move, in part of an axis, that shows somebody holds a joystick. Some keyboards and mice pose
 ## as joysticks, with an axis stuck to one side.
@@ -23,6 +25,8 @@ var rudder := 0.0
 var airbrakes := 0.0
 var trim := 0.0
 var automatic_pedals := true
+## Speed of the mouse compared with the usual.
+var mouse := 1.0
 ## Where the pilot looks: right, up.
 var look := Vector2.ZERO
 var _joystick := -1
@@ -33,7 +37,18 @@ var _arrows := true
 var _rest := {}
 
 
+## The glider, for what a key does once.
+var _flight: GliderFlight
+## Whether the pilot has taken the flaps from the automatic hand in this flight, and time to the next notch.
+var _own_flaps := false
+var _notch := 0.0
+
+
 func reset(flight: GliderFlight) -> void:
+	_flight = flight
+	if _own_flaps:
+		flight.automatic_flaps = true
+		_own_flaps = false
 	stick = Vector2.ZERO
 	rudder = 0.0
 	airbrakes = 0.0
@@ -46,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			look += Vector2(event.relative.x, -event.relative.y) * LOOK
 			look = look.clamp(Vector2(-2.6, -1.2), Vector2(2.6, 1.4))
 		elif not _arrows or event.relative.length() > KNOCK:
-			stick = (stick + event.relative * MOUSE).clampf(-1, 1)
+			stick = (stick + event.relative * MOUSE * mouse).clampf(-1, 1)
 			_joystick = -1
 			_arrows = false
 	elif event is InputEventJoypadMotion:
@@ -58,8 +73,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_arrows = false
 		elif event.axis == JOY_AXIS_RIGHT_X and event.device == _joystick:
 			automatic_pedals = false
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P:
-		automatic_pedals = not automatic_pedals
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G and _flight:
+		if _flight.wheel_folds():
+			_flight.wheel_up = not _flight.wheel_up
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and _flight:
+		_flight.automatic_flaps = true
+		_own_flaps = false
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T and not _arrows:
 		# Like the trim release on the stick: keeps the current speed, then the stick can be let go.
 		trim = clampf(trim + stick.y * STICK_TO_TRIM, -1, 1)
@@ -84,6 +103,7 @@ func move(flight: GliderFlight, delta: float) -> void:
 		pedals = flight.feet(stick.x)
 	rudder = move_toward(rudder, pedals, 3.0 * delta)
 	airbrakes = clampf(airbrakes + _axis(KEY_W, KEY_S) * delta, 0, 1)
+	_move_flaps(flight, delta)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		look = look.lerp(Vector2.ZERO, 1.0 - exp(-6.0 * delta))
 
@@ -92,6 +112,23 @@ func move(flight: GliderFlight, delta: float) -> void:
 	flight.rudder = rudder
 	flight.airbrakes = airbrakes
 	flight.trim = trim
+
+
+## One setting at a time.
+func _move_flaps(flight: GliderFlight, delta: float) -> void:
+	var way := _axis(KEY_Q, KEY_E)
+	_notch = maxf(_notch - delta, 0.0) if way != 0.0 else 0.0
+	var choices := flight.flap_settings()
+	if way == 0.0 or _notch > 0.0 or choices.is_empty():
+		return
+	_notch = NOTCH
+	_own_flaps = _own_flaps or flight.automatic_flaps
+	flight.automatic_flaps = false
+	var now := 0
+	for i in choices.size():
+		if absf(choices[i] - flight.flaps) < absf(choices[now] - flight.flaps):
+			now = i
+	flight.flaps = choices[clampi(now + int(way), 0, choices.size() - 1)]
 
 
 static func _axis(negative: Key, positive: Key) -> float:

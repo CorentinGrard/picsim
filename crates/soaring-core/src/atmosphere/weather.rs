@@ -1,0 +1,218 @@
+//! The day: what the air is like at each height before mountains, sun and clouds change it.
+
+use super::flow::{Background, GRAVITY, REFERENCE};
+use super::grid::Grid;
+use super::vapour::{Vapour, condensation_height, from_dew_point, saturation};
+use super::wave::Upstream;
+use crate::air::density_of;
+
+/// The day to simulate.
+#[derive(Clone, Debug)]
+pub struct Weather {
+    /// Day of the year, 1 to 365.
+    pub day: f64,
+    /// Time when the flight starts, hours UTC.
+    pub hour: f64,
+    /// Wind above the thermals: where it comes from, in degrees, and its speed, m/s.
+    pub wind_from: f64,
+    pub wind_speed: f64,
+    /// Its speed at 5000 m, m/s. It changes steadily in between.
+    pub wind_aloft: f64,
+    /// Height above sea level of the inversion, the warm air that stops thermals and clouds, metres.
+    pub mixed_to: f64,
+    /// Jump in temperature there, K.
+    pub inversion: f64,
+    /// Warming with height above it, in potential temperature, K/m.
+    pub stability: f64,
+    /// Temperature and dew point near the ground, °C, and the height where they are measured, metres.
+    /// Their difference decides where clouds start.
+    pub temperature: f64,
+    pub dew_point: f64,
+    pub station: f64,
+    /// Height above sea level of a layer of moist air, where waves make smooth clouds, metres. None below 1 m.
+    pub moist_at: f64,
+    /// Pressure at sea level, hPa.
+    pub pressure: f64,
+}
+
+impl Default for Weather {
+    /// A good day in late spring, with the wind on the north face of Pic Saint-Loup and cumulus
+    /// from 1400 m.
+    fn default() -> Self {
+        Self {
+            day: 152.0,
+            hour: 12.5,
+            wind_from: 340.0,
+            wind_speed: 7.0,
+            wind_aloft: 7.0,
+            mixed_to: 1900.0,
+            inversion: 3.0,
+            stability: 0.004,
+            temperature: 25.0,
+            dew_point: 15.0,
+            station: 180.0,
+            moist_at: 0.0,
+            pressure: 1018.0,
+        }
+    }
+}
+
+/// Warming with height between cloud base and the inversion, in potential temperature, K/m.
+/// Less than inside a cloud (about 0.005), more than below: clouds grow there but dry thermals
+/// don't. Soundings on cumulus days show 0.002 to 0.004.
+const CLOUD_LAYER: f64 = 0.003;
+/// Relative humidity just below the inversion, and above it, typical of fair weather.
+const MOIST: f64 = 0.75;
+const DRY: f64 = 0.35;
+/// The same in the middle of the moist layer, and how thick that is, metres. Estimated: soundings on days with
+/// lenticular clouds show such layers a few hundred metres thick.
+const LAYER_HUMIDITY: f64 = 0.88;
+const LAYER: f64 = 700.0;
+/// The wind stops changing here, and the air becomes much more stable: the stratosphere, metres.
+const TROPOPAUSE: f64 = 11_000.0;
+const STRATOSPHERE: f64 = 0.018;
+/// Height at which `wind_aloft` is given, metres.
+const ALOFT: f64 = 5000.0;
+
+impl Weather {
+    /// Height above sea level where rising air condenses, metres. Above `mixed_to`, the day is blue.
+    pub fn condensation(&self) -> f64 {
+        self.station
+            + condensation_height(
+                self.temperature + 273.15,
+                self.dew_point.min(self.temperature) + 273.15,
+                self.pressure_at_station(),
+            )
+    }
+
+    /// Pa.
+    fn pressure_at_station(&self) -> f64 {
+        let kelvin = self.temperature + 273.15;
+        self.pressure * 100.0 * (-(GRAVITY as f64) * self.station / (287.04 * kelvin)).exp()
+    }
+
+    /// Wind towards the east and the north at a height above sea level, m/s, without thermals or relief.
+    pub fn wind(&self, z: f64) -> [f64; 2] {
+        let (sin, cos) = self.wind_from.to_radians().sin_cos();
+        let from = self.mixed_to.min(ALOFT - 1000.0);
+        let part = ((z.min(TROPOPAUSE) - from) / (ALOFT - from)).max(0.0);
+        let speed = (self.wind_speed + part * (self.wind_aloft - self.wind_speed)).max(0.5);
+        [-speed * sin, -speed * cos]
+    }
+
+    /// Potential temperature at a height above sea level, minus `REFERENCE`, K.
+    pub fn potential(&self, z: f64) -> f64 {
+        let ground =
+            (self.temperature + 273.15) * (1e5 / self.pressure_at_station()).powf(0.2857) - REFERENCE as f64;
+        let clouds = self.condensation().min(self.mixed_to);
+        let over = z - self.mixed_to;
+        let below = ground + CLOUD_LAYER * (z.min(self.mixed_to) - clouds).max(0.0);
+        // The jump is spread over 150 m, as soundings show it.
+        let jump =
+            if over < 0.0 { 0.0 } else { self.inversion * (over / 150.0).min(1.0) + self.stability * over };
+        below + jump + (STRATOSPHERE - self.stability) * (z - TROPOPAUSE).max(0.0)
+    }
+
+    /// Relative humidity above the inversion.
+    fn humidity_above(&self, z: f64) -> f64 {
+        if self.moist_at < 1.0 {
+            return DRY;
+        }
+        let off = (z - self.moist_at) / (LAYER / 2.0);
+        DRY + (LAYER_HUMIDITY - DRY) * (1.0 - off * off).max(0.0).sqrt()
+    }
+
+    /// Pressure, Pa, and temperature, K, every 100 m from sea level.
+    pub fn sounding(&self) -> Sounding {
+        const LAPSE: f64 = 0.2857;
+        let mut pressure = self.pressure * 100.0;
+        let air = (0..=200)
+            .map(|i| {
+                let potential = self.potential(i as f64 * 100.0) + REFERENCE as f64;
+                let here = (pressure, potential * (pressure / 1e5).powf(LAPSE));
+                // The weight of the next 100 m.
+                pressure *= (-(GRAVITY as f64) * 100.0 / (287.04 * here.1)).exp();
+                here
+            })
+            .collect();
+        Sounding(air)
+    }
+
+    /// What mountains meet at a height above sea level.
+    pub fn upstream(&self, sounding: &Sounding, z: f64) -> Upstream {
+        let (above, below) = (self.potential(z + 50.0), self.potential(z - 50.0));
+        // Thermals mix the lowest air: it is neutral.
+        let mean = (above + below) / 2.0 + REFERENCE as f64;
+        let stability = GRAVITY as f64 / mean * ((above - below) / 100.0).max(0.0);
+        Upstream { wind: self.wind(z), stability, density: density_of(sounding.at(z)) }
+    }
+
+    /// Bottom and top of the layer where waves make clouds, metres. Lower down, there is only the air that
+    /// cumulus form in.
+    pub fn moist_layer(&self) -> Option<(f64, f64)> {
+        let from = self.moist_at - LAYER / 2.0;
+        (self.moist_at >= 1.0 && from > self.mixed_to + 200.0).then_some((from, self.moist_at + LAYER / 2.0))
+    }
+
+    /// Where air of the moist layer condenses: how far it must rise from a height above sea level, metres.
+    pub fn rise_to_cloud(&self, sounding: &Sounding, z: f64) -> f64 {
+        let (pressure, kelvin) = sounding.at(z);
+        let water = self.humidity_above(z) * saturation(kelvin, pressure);
+        let lapse = 0.00976;
+        let (mut low, mut high) = (0.0, 4000.0);
+        for _ in 0..24 {
+            let up = 0.5 * (low + high);
+            let (p, _) = sounding.at(z + up);
+            if saturation(kelvin - lapse * up, p) > water { low = up } else { high = up }
+        }
+        low
+    }
+
+    pub fn background(&self, grid: &Grid, lat: f64) -> Background {
+        let nz = grid.nz;
+        let top = grid.faces[nz] as f64;
+        let pressure = self.pressure_at_station();
+        let clouds = self.condensation().min(self.mixed_to);
+        let each =
+            |f: &dyn Fn(f64) -> f64| grid.centres.iter().map(|&z| f(z as f64) as f32).collect::<Vec<_>>();
+        let t = each(&|z| self.potential(z));
+        let water = from_dew_point(self.dew_point.min(self.temperature) + 273.15, pressure);
+        let sea_level = (self.pressure * 100.0) as f32;
+        let holds = Vapour::new(grid, &t, &vec![water as f32; nz], sea_level);
+        let q = (0..nz)
+            .map(|k| {
+                let z = grid.centres[k] as f64;
+                let part = ((z - clouds) / (self.mixed_to - clouds).max(1.0)).clamp(0.0, 1.0);
+                let above = ((z - self.mixed_to) / 150.0).clamp(0.0, 1.0);
+                let most = holds.holds(k, t[k]) as f64;
+                let humidity = 1.0 + (MOIST - 1.0) * if self.mixed_to > clouds { part } else { 0.0 };
+                let below = water.min(humidity * most);
+                (below + (self.humidity_above(z) * most - below).min(0.0) * above) as f32
+            })
+            .collect();
+        Background {
+            u: each(&|z| self.wind(z)[0]),
+            v: each(&|z| self.wind(z)[1]),
+            t,
+            q,
+            pressure: sea_level,
+            coriolis: (2.0 * 7.2921e-5 * lat.sin()) as f32,
+            sponge: each(&|z| 0.02 * ((z - top + 1200.0) / 1200.0).clamp(0.0, 1.0).powi(2)),
+            slow: None,
+        }
+    }
+}
+
+/// Pressure and temperature of the day at each height.
+#[derive(Clone, Debug)]
+pub struct Sounding(Vec<(f64, f64)>);
+
+impl Sounding {
+    /// Pa and K at a height above sea level, metres.
+    pub fn at(&self, z: f64) -> (f64, f64) {
+        let at = (z / 100.0).clamp(0.0, self.0.len() as f64 - 1.001);
+        let (a, b) = (self.0[at as usize], self.0[at as usize + 1]);
+        let part = at.fract();
+        ((a.0.ln() * (1.0 - part) + b.0.ln() * part).exp(), a.1 * (1.0 - part) + b.1 * part)
+    }
+}

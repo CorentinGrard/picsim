@@ -1,6 +1,6 @@
 class_name Windsock
 extends Node3D
-## Shows the simulated wind beside the runway. Its place beside the strip is made up.
+## Shows the simulated wind near the ground. OpenStreetMap tells where windsocks are.
 
 const POLE := 6.0
 const LENGTH := 2.4

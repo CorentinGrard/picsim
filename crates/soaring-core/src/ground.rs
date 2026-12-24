@@ -278,7 +278,11 @@ impl Terrain {
             line("a power line", ends[0], ends[1], 0.2);
         }
         for p in &s.pylons {
-            line("a pylon", point(p.at, 0.0), point(p.at, p.height as f64), 1.5);
+            let (name, radius) = if p.is_pole() { ("a pole", 0.3) } else { ("a pylon", 1.5) };
+            line(name, point(p.at, 0.0), point(p.at, p.height as f64), radius);
+        }
+        for t in &s.towers {
+            line(t.kind.name(), point(t.at, 0.0), point(t.at, t.height as f64), t.kind.radius());
         }
     }
 }

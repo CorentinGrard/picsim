@@ -1,115 +1,122 @@
 class_name WeatherPanel
-extends PanelContainer
-## Asks for the day's weather before the flight.
+extends VBoxContainer
+## Describes the day: ready-made ones, and sliders to change them.
 
-signal chosen(weather: Dictionary, detail: float, begin: String)
+signal changed
 
 const DETAILS := {"Fast (60 m cells)": 60.0, "Medium (40 m cells)": 40.0, "Fine (32 m cells)": 32.0}
 const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const USUAL := {
+	wind_from = 340, wind_speed = 25, wind_aloft = 30, month = 6, hour = 12.5, temperature = 25, dew_point = 15,
+	mixed_to = 1900, moist_at = 0, pressure = 1018}
+## Typical days in the south of France. Whatever is not listed is as in `USUAL`.
+const DAYS := {
+	"Cumulus": {},
+	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, pressure = 1020},
+	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400},
+	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, pressure = 1014},
+	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, pressure = 1010},
+	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, pressure = 1022},
+}
 
-## Set by main: works out where clouds form, and the height of the ground where the day is described.
+## Works out where clouds form.
 var flight: GliderFlight
+## Height of the ground where the day is described.
 var station := 0.0:
 	set(value):
 		station = value
 		_forecast()
 
+var settings: Settings
 var _sliders := {}
-var _clouds := Label.new()
+var _forecast_label := Label.new()
 var _detail := OptionButton.new()
-var _start := OptionButton.new()
-var _rows := VBoxContainer.new()
 
 
-func _ready() -> void:
-	custom_minimum_size.x = 560
-	var margin := MarginContainer.new()
-	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
-	add_child(margin)
-	margin.add_child(_rows)
-	_rows.add_theme_constant_override("separation", 10)
-	var title := Label.new()
-	title.text = "Today's weather"
-	title.add_theme_font_size_override("font_size", 24)
-	_rows.add_child(title)
-	_slider("wind_from", "Wind from", 0, 350, 10, 340, func(v): return "%d° (%s)" % [v, COMPASS[roundi(v / 45.0) % 8]])
-	_slider("wind_speed", "Wind speed", 0, 60, 5, 25, func(v): return "%d km/h" % v)
-	_slider("month", "Month", 1, 12, 1, 6, func(v): return MONTHS[int(v) - 1])
-	_slider("hour", "Start, UTC", 7, 19, 0.5, 12.5, func(v): return "%02d:%02d" % [int(v), roundi(fmod(v, 1.0) * 60)])
-	_slider("temperature", "Temperature", 5, 40, 1, 25, func(v): return "%d °C" % v)
-	_slider("dew_point", "Dew point", -5, 25, 1, 15, func(v): return "%d °C" % v)
-	_slider("mixed_to", "Inversion at", 600, 4000, 100, 1900, func(v): return "%d m" % v)
-	_row("").add_child(_clouds)
-	var row := _row("Detail of the air")
-	for text in DETAILS:
+func build(new_settings: Settings) -> void:
+	settings = new_settings
+	add_theme_constant_override("separation", 7)
+	var days := HFlowContainer.new()
+	days.add_theme_constant_override("h_separation", 8)
+	add_child(days)
+	for day: String in DAYS:
+		Menu._button(days, day, func() -> void: _set_day(DAYS[day])).custom_minimum_size.y = 38
+	add_child(Menu._gap(4))
+	var degrees := func(v: float) -> String: return "%d° (%s)" % [v, COMPASS[roundi(v / 45.0) % 8]]
+	var speed := func(v: float) -> String: return "%d km/h" % v
+	var celsius := func(v: float) -> String: return "%d °C" % v
+	_slider("wind_from", "Wind from", [0, 350, 10], degrees)
+	_slider("wind_speed", "Wind above the thermals", [0, 70, 5], speed)
+	_slider("wind_aloft", "Wind at 5,000 m", [0, 140, 5], speed)
+	_slider("month", "Month", [1, 12, 1], func(v: float) -> String: return MONTHS[int(v) - 1])
+	_slider("hour", "Start, UTC", [7, 19, 0.5], func(v: float) -> String: return "%02d:%02d" % [int(v), roundi(fmod(v, 1.0) * 60)])
+	_slider("temperature", "Temperature", [0, 40, 1], celsius)
+	_slider("dew_point", "Dew point", [-10, 25, 1], celsius)
+	_slider("mixed_to", "Thermals stop at", [600, 4000, 100], func(v: float) -> String: return "%d m" % v)
+	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return "none" if v < 1.0 else "%d m" % v)
+	_slider("pressure", "Pressure at sea level", [985, 1040, 1], func(v: float) -> String: return "%d hPa" % v)
+	_forecast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_forecast_label.custom_minimum_size.y = 60
+	_forecast_label.add_theme_color_override("font_color", Menu.ACCENT)
+	add_child(_forecast_label)
+	var row := Menu.row(self, "Detail of the air")
+	for text: String in DETAILS:
 		_detail.add_item(text)
-	_detail.select(2)
+		if DETAILS[text] == settings.value("detail"):
+			_detail.select(_detail.item_count - 1)
 	row.add_child(_detail)
-	_row("Start").add_child(_start)
-	var button := Button.new()
-	button.text = "Fly"
-	button.custom_minimum_size.y = 44
-	button.pressed.connect(func(): chosen.emit(weather(), DETAILS.values()[_detail.selected], _start.get_selected_metadata()))
-	_rows.add_child(button)
-	button.grab_focus.call_deferred()
+	_forecast()
 
 
-## Where the flight may begin: names, each with a `title`.
-func set_starts(starts: Dictionary, usual: String) -> void:
-	_start.clear()
-	for key in starts:
-		_start.add_item(starts[key].title)
-		_start.set_item_metadata(-1, key)
-		if key == usual:
-			_start.select(_start.item_count - 1)
+func summary() -> String:
+	return "wind %d° %d km/h, %d °C" % [_sliders.wind_from.value, _sliders.wind_speed.value, _sliders.temperature.value]
+
+
+func detail() -> float:
+	return DETAILS.values()[_detail.selected]
 
 
 func weather() -> Dictionary:
-	return {
-		wind_from = _sliders.wind_from.value, wind_speed = _sliders.wind_speed.value, hour = _sliders.hour.value,
-		day = _sliders.month.value * 30.4 - 15.0, mixed_to = _sliders.mixed_to.value,
-		temperature = _sliders.temperature.value, dew_point = _sliders.dew_point.value, station = station,
-	}
+	var day := {station = station}
+	for key: String in _sliders:
+		day[key] = _sliders[key].value
+	day.day = day.month * 30.4 - 15.0
+	return day
+
+
+func remember() -> void:
+	var day := weather()
+	day.erase("station")
+	settings.store("weather", day)
+	settings.store("detail", detail())
+
+
+func _set_day(day: Dictionary) -> void:
+	for key: String in USUAL:
+		_sliders[key].value = day.get(key, USUAL[key])
 
 
 func _forecast() -> void:
-	if flight == null or not _sliders.has("mixed_to"):
+	if flight == null or _sliders.size() < USUAL.size():
 		return
-	var base := flight.cloud_base(weather())
-	var top: float = _sliders.mixed_to.value
-	if base >= top:
-		_clouds.text = "Blue sky, dry thermals up to about %d m" % top
+	var w := weather()
+	var base := flight.cloud_base(w)
+	var lines := []
+	if base >= w.mixed_to:
+		lines.append("Blue sky, dry thermals up to about %d m." % w.mixed_to)
 	else:
-		_clouds.text = "Cumulus from about %d m" % (roundi(base / 50.0) * 50)
+		lines.append("Cumulus from about %d m, up to %d m." % [roundi(base / 50.0) * 50, w.mixed_to])
+	if w.wind_speed >= 25.0:
+		lines.append("Slopes that face the wind lift.")
+	if w.wind_speed >= 40.0 and w.wind_aloft >= 0.9 * w.wind_speed:
+		lines.append("Mountain waves behind the hills, well above the thermals.")
+	if w.moist_at >= 1.0 and w.moist_at < w.mixed_to + 550.0:
+		lines.append("The moist layer is too close to the thermals to show wave clouds.")
+	_forecast_label.text = "  ".join(lines)
+	changed.emit()
 
 
-func _row(text: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	var label := Label.new()
-	label.text = text
-	label.custom_minimum_size.x = 150
-	row.add_child(label)
-	_rows.add_child(row)
-	return row
-
-
-func _slider(key: String, text: String, low: float, high: float, step: float, value: float, show_value: Callable) -> void:
-	var row := _row(text)
-	var slider := HSlider.new()
-	slider.min_value = low
-	slider.max_value = high
-	slider.step = step
-	slider.value = value
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var shown := Label.new()
-	shown.custom_minimum_size.x = 100
-	shown.text = show_value.call(value)
-	slider.value_changed.connect(func(v):
-		shown.text = show_value.call(v)
-		_forecast())
-	row.add_child(slider)
-	row.add_child(shown)
-	_sliders[key] = slider
+func _slider(key: String, words: String, limits: Array, shown: Callable) -> void:
+	var last: Dictionary = settings.value("weather")
+	_sliders[key] = Menu.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _forecast())

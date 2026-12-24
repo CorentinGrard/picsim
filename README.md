@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** prototype. You can soar in a Grob Twin III over the real relief around LFNL (Saint-Martin-de-Londres), on ridges and in thermals, under cumulus, and land. Trees, buildings and power lines stand where they really are. The air and the clouds are simulated, not placed by hand. There is no take-off yet. The prototype also decides whether Godot is kept.
+> **Status, 2026-12-24:** prototype. You can soar in 108 gliders over the real relief around LFNL (Saint-Martin-de-Londres), on ridges, in thermals under cumulus and in mountain waves, and land. Trees, buildings, power lines and windsocks stand where they really are. The air and the clouds are simulated, not placed by hand. The cockpit instruments have the delays and errors of real ones. There is no take-off yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -20,7 +20,6 @@ Matching everything Condor does is not the starting point. The plan is to be ver
 
 ### Not in the first version (proposed)
 
-- A large fleet of gliders
 - Worldwide scenery
 - Online competitions
 - Powered aircraft
@@ -43,7 +42,7 @@ If the last point fails and tuning doesn't fix it, stop and rethink before addin
 
 You need [Godot 4.8](https://godotengine.org/download), Rust 1.94 or later, and Python 3 with NumPy and Pillow. It has only been run on Linux so far.
 
-Prepare the terrain once. This downloads several GB from IGN. The third line adds the land cover, and also needs GDAL with its Python module. The last two add trees, buildings and power lines; without them the ground is flat but everything else works:
+Prepare the terrain once. This downloads several GB from IGN. The third line adds the land cover, and also needs GDAL with its Python module. The next two add trees, buildings and power lines, and the last two add windsocks, other runways, masts and small power lines from OpenStreetMap. Without these four the ground is flat but everything else works:
 
 ```
 python3 tools/terrain/terrain.py download tools/terrain/areas/lfnl.json
@@ -51,6 +50,8 @@ python3 tools/terrain/terrain.py build tools/terrain/areas/lfnl.json
 python3 tools/terrain/terrain.py land tools/terrain/areas/lfnl.json
 python3 tools/terrain/scenery.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/scenery.py build tools/terrain/areas/lfnl.json
+python3 tools/terrain/landmarks.py download tools/terrain/areas/lfnl.json
+python3 tools/terrain/landmarks.py build tools/terrain/areas/lfnl.json
 ```
 
 Build the code and import the project:
@@ -69,9 +70,15 @@ Then start it:
 godot --path game
 ```
 
-Choose the weather and press Fly. The first time, preparing the air takes a minute or two; the same weather then starts in a couple of seconds. You start in a steady glide 900 m above the airfield, facing Pic Saint-Loup, or in the circuit, or on the final approach, facing the wind.
+Press Fly, then choose a glider, the weather and where to start: high above an airfield, in the circuit, or on the final approach facing the wind. The menu remembers your last choice. The first time, preparing the air takes a minute or two; the same weather then starts in a few seconds.
 
-With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The panel shows it.
+**Gliders.** From the Grunau Baby to the eta, each with its polar as the simulator flies it. Load water in those that carry some. Flaps follow the speed by themselves until you move them.
+
+With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Press V to see the air: red arrows rise, blue ones sink. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The weather page shows it.
+
+**Mountain wave.** Choose the day of that name and start 2,500 m above the airfield. Fly north-west until the variometer rises, then turn into the wind and tack across it, like a boat, to stay in the same place over the ground. Smooth lens-shaped clouds mark the crests, higher than the cumulus.
+
+**Instruments.** Airspeed, vane variometer, altimeter, electronic variometer with sound and its mean over 20 s, load factor, clock, slip ball, compass, outside temperature. As in a real glider, the vane variometer is about 3 seconds late, the altimeter shows the height above sea level only if you set today's pressure, and the compass is wrong in turns. Hold X to lean towards the panel. The figures in the corner are exact; turn them off in the settings to fly by the instruments.
 
 To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, water or a hard touch will break the glider, and so will any tree, building or cable that it touches on the way.
 
@@ -82,28 +89,34 @@ To land, fly the final approach at about 95 km/h with the airbrakes half open, r
 | Pedals | A and D (Q and D on a French keyboard) |
 | Automatic pedals on or off | P |
 | Airbrakes, and wheel brake when fully open | S opens, W closes (S and Z) |
+| Flaps up, flaps down | Q and E (A and E) |
+| Flaps by themselves again | R |
+| Wheel up or down | G |
 | Trim for the current speed, with the mouse or a joystick | T |
+| Pressure set on the altimeter | Page up, page down |
 | Look around | Hold the right mouse button |
+| Wider or narrower view, closer to the instruments | Mouse wheel, hold X |
 | Outside view, free camera | C, F |
 | Show the air | V |
 | Variometer sound on or off | M |
 | Same flight again, in the same air | Enter |
-| New weather | N |
-| Pause, release the mouse | Space, Escape |
+| Show or hide the keys | H |
+| Pause | Space |
+| Menu | Escape |
 
 A joystick takes over as soon as it moves. Its third axis works the pedals.
 
-**Arrow keys** say where the wings and the nose should go, not where the stick should be. Hold one and the glider keeps banking or pitching; let go and it stays there. It also holds its attitude from the start, before you touch anything. A second of the right arrow gives about 22 degrees of bank, a tap a few. Below 2 degrees the wings level themselves. Simulated hands move the stick, with the same controls as anybody. Left alone, they lower the nose before the glider gets too slow, but holding the down arrow still stalls it. The mouse and the joystick move the stick itself, without any help.
+**Arrow keys** say where the wings and the nose should go, not where the stick should be. Hold one and the glider keeps banking or pitching; let go and it stays there. It also holds its attitude from the start, before you touch anything. A second of the right arrow gives about 22 degrees of bank, a tap a few. Below 2 degrees the wings level themselves. Simulated hands move the stick, with the same controls as anybody. They lower the nose as a turn gets steeper and stay clear of the stall, but holding the down arrow still stalls it. Close to the stall they also bank more slowly: gain speed first to turn steeply. The mouse and the joystick move the stick itself, without any help.
 
 **Pedals.** A turn made with the ailerons alone slips a lot, as in a real glider. So the pedals follow the yaw string by themselves while you fly, and keep the glider straight on the ground. Their mark is then green. A and D take over while you hold them, a joystick's pedals take over for good, and P turns the help on or off.
 
-To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the weather, `-- --still` flies in still air, and `--start=final` or `--start=circuit` starts near the runway. `-- --photos=<folder>` takes pictures of the sky; its options are in `game/photos.gd`.
+To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`. `-- --fly` skips the menu, and `-- --still` flies in still air. With either, `--glider=ls8`, `--day="Mountain wave"` and `--start=final` choose the glider, the weather and the start. All options are listed in `game/main.gd`. `-- --photos=<folder>` takes pictures of the sky; its options are in `game/photos.gd`.
 
 ## Code
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, and let automatic pilots soar. |
+| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, and let automatic pilots soar. Gliders are in `data/gliders.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |

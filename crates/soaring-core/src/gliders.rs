@@ -1,0 +1,455 @@
+//! All the gliders one can fly.
+//!
+//! Drawings and weights of each part are known for the Twin III only. The others are built from the
+//! figures that their makers publish (`data/gliders.csv`): span, area, length, masses, best glide, lowest
+//! sink and speeds. The rest follows from what gliders have in common: plan of the wing, size of the
+//! tail for that wing, how mass is spread. The drag that gives each one its published glide and sink is
+//! found by the `fit` example and kept in `data/fitted.csv`; `tests/gliders.rs` checks the result.
+//!
+//! So each performs as published, and heavy long wings roll slowly as they should, but finer habits,
+//! such as how one type drops a wing, are not known to be right.
+
+use crate::aero::{Airframe, Controls, Wake};
+use crate::flight::{self, Trim};
+use crate::gear::{Skid, Wheel};
+use crate::glider::{Build, Glider, Hull, Section, Shape, Station, Tail, twin_iii};
+
+/// One line of `data/gliders.csv`.
+#[derive(Clone, Debug)]
+pub struct Published {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub seats: usize,
+    pub span: f64,
+    pub area: f64,
+    pub length: Option<f64>,
+    pub empty: f64,
+    pub most: f64,
+    /// Mass of the performance figures, kg.
+    pub at: Option<f64>,
+    /// Best glide and lowest sink, m/s, each with its speed in km/h.
+    pub glide: f64,
+    pub glide_speed: Option<f64>,
+    pub sink: Option<f64>,
+    pub sink_speed: Option<f64>,
+    pub stall: Option<f64>,
+    pub never_exceed: Option<f64>,
+    pub build: Build,
+    pub flaps: bool,
+    pub shape: Shape,
+    pub high_wing: bool,
+    pub folding_wheel: bool,
+    /// What else touches the ground: "nose", "skid" or "tail".
+    pub other: &'static str,
+}
+
+/// What the `fit` example finds.
+#[derive(Clone, Copy, Debug)]
+pub struct Fitted {
+    /// Lowest drag coefficient of the wing's section.
+    pub drag: f64,
+    /// Lift coefficient above which the flow is no longer laminar.
+    pub laminar_high: f64,
+    /// Angle above zero lift where the wing stalls, degrees.
+    pub stall: f64,
+}
+
+const PUBLISHED: &str = include_str!("../data/gliders.csv");
+const FITTED: &str = include_str!("../data/fitted.csv");
+
+/// Lines of a table, without its comments and its title.
+fn rows(table: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
+    table
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .skip(1)
+        .map(|l| l.split(',').map(str::trim).collect())
+}
+
+pub fn published() -> impl Iterator<Item = Published> {
+    rows(PUBLISHED).map(|f| {
+        let maybe = |i: usize| f[i].parse::<f64>().ok();
+        let number = |i: usize| maybe(i).unwrap_or_else(|| panic!("{}: field {i} is missing", f[0]));
+        let (wheel, other) = f[19].split_once(' ').expect("two words about the gear");
+        Published {
+            id: f[0],
+            name: f[1],
+            seats: number(2) as usize,
+            span: number(3),
+            area: number(4),
+            length: maybe(5),
+            empty: number(6),
+            most: number(7),
+            at: maybe(8),
+            glide: number(9),
+            glide_speed: maybe(10),
+            sink: maybe(11),
+            sink_speed: maybe(12),
+            stall: maybe(13),
+            never_exceed: maybe(14),
+            build: match f[15] {
+                "wood" => Build::Wood,
+                "metal" => Build::Metal,
+                "glass" => Build::Glass,
+                _ => Build::Late,
+            },
+            flaps: f[16] == "yes",
+            shape: match f[17] {
+                "T" => Shape::T,
+                "V" => Shape::V,
+                _ => Shape::Cross,
+            },
+            high_wing: f[18] == "high",
+            folding_wheel: wheel == "up",
+            other,
+        }
+    })
+}
+
+fn fitted(id: &str) -> Option<Fitted> {
+    let f = rows(FITTED).find(|f| f[0] == id)?;
+    let number = |i: usize| f[i].parse().expect("a number in fitted.csv");
+    Some(Fitted { drag: number(1), laminar_high: number(2), stall: number(3) })
+}
+
+/// Every glider, as `id` and name, the Twin III first.
+pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let twin = twin_iii();
+    std::iter::once((twin.id, twin.name)).chain(published().map(|p| (p.id, p.name)))
+}
+
+/// A glider ready to fly, at the mass of its published figures.
+pub fn glider(id: &str) -> Option<Glider> {
+    if id == twin_iii().id {
+        return Some(twin_iii());
+    }
+    let p = published().find(|p| p.id == id)?;
+    let fitted = fitted(id)?;
+    Some(p.design(&fitted))
+}
+
+/// A pilot with a parachute, kg (90 kg is what certification rules count, CS 22.25 with 7 kg more).
+pub const PILOT: f64 = 90.0;
+
+/// Shape of the half wing compared with its span and the chord at its root: that of the Twin III, close to an
+/// ellipse as on most gliders since 1970. Older ones have a straight part, then a long taper.
+const PLAN: [[f64; 3]; 5] =
+    [[0.0, 1.0, 0.0], [0.511, 0.872, 0.025], [0.80, 0.65, 0.131], [0.944, 0.444, 0.311], [1.0, 0.257, 0.492]];
+const OLD_PLAN: [[f64; 3]; 3] = [[0.0, 1.0, 0.0], [0.42, 1.0, 0.0], [1.0, 0.42, 0.20]];
+
+impl Published {
+    /// Mass of the performance figures, kg. Rarely given: then with pilots on board and no water.
+    pub fn polar_mass(&self) -> f64 {
+        self.at.unwrap_or((self.empty + PILOT * self.seats as f64).min(self.most))
+    }
+
+    pub fn old(&self) -> bool {
+        matches!(self.build, Build::Wood | Build::Metal)
+    }
+
+    /// Where nothing is said about where a number comes from, it is estimated from the Twin III or
+    /// from usual values.
+    pub fn design(&self, fitted: &Fitted) -> Glider {
+        let half = self.span / 2.0;
+        let plan: &[[f64; 3]] = if self.old() { &OLD_PLAN } else { &PLAN };
+        let covered: f64 = plan.windows(2).map(|w| (w[0][1] + w[1][1]) * (w[1][0] - w[0][0])).sum();
+        let root = self.area / (covered * half);
+        let wing: Vec<Station> = plan
+            .iter()
+            .map(|&[out, chord, back]| Station {
+                span: out * half,
+                chord: chord * root,
+                leading_edge: back * root,
+                incidence: 2.5 - 1.5 * out * out,
+            })
+            .collect();
+        // Mean aerodynamic chord and its leading edge, which place the centre of gravity and the tail.
+        let (mut chord, mut edge, mut area) = (0.0, 0.0, 0.0);
+        for w in wing.windows(2) {
+            for i in 0..20 {
+                let t = (i as f64 + 0.5) / 20.0;
+                let c = w[0].chord + (w[1].chord - w[0].chord) * t;
+                let part = c * (w[1].span - w[0].span) / 20.0;
+                chord += c * part;
+                edge += (w[0].leading_edge + (w[1].leading_edge - w[0].leading_edge) * t) * part;
+                area += part;
+            }
+        }
+        let (chord, edge) = (chord / area, edge / area);
+        let cg_aft = edge + 0.29 * chord;
+
+        let two = self.seats > 1;
+        let length = self.length.unwrap_or(if two { 8.6 } else { 6.6 });
+        // The pilot sits in front of the wing, so the nose is where the cockpit ends.
+        let ahead = if two { 2.42 } else { 1.95 };
+        let (wide, high) = match (two, self.old()) {
+            (true, _) => (0.36, 0.51),
+            (false, true) => (0.30, 0.48),
+            (false, false) => (0.31, 0.41),
+        };
+        let middle = if self.high_wing { 0.12 - high } else { 0.03 };
+        let hull = Hull { nose: -ahead, tail: length - ahead, middle, wide, high };
+        let cg_below = if self.high_wing { 0.35 } else { 0.15 };
+
+        // Tail volumes of the Twin III: area times distance, compared with the wing.
+        let tail_aft = 0.93 * length - ahead;
+        let arm = tail_aft - cg_aft;
+        let flat = 0.51 * self.area * chord / arm;
+        let fin_aft = tail_aft - 0.25;
+        let upright = 0.0189 * self.area * self.span / (fin_aft - cg_aft);
+        let above = match self.shape {
+            Shape::T => 1.05,
+            Shape::Cross => 0.35,
+            Shape::V => 0.45,
+        };
+        let tall = (1.25 * upright).sqrt();
+
+        // Wings are about half of the empty mass, and turn like those of the Twin III.
+        let mass = self.polar_mass();
+        let roll = 0.186 * 0.49 * self.empty * half * half;
+        let pitch = mass * (0.176 * length).powi(2);
+        let heavy = self.most / 600.0;
+
+        let up = self.folding_wheel;
+        let radius = if two || heavy > 0.9 { 0.20 } else { 0.17 };
+        // Wheels that fold away hang further below the hull.
+        let below = middle - high - if up { 0.14 } else { 0.07 };
+        let main_aft = if self.other == "tail" { cg_aft - 0.28 } else { cg_aft + 0.10 };
+        let main = Wheel {
+            name: "main wheel",
+            height: below + radius,
+            aft: main_aft,
+            radius,
+            stiffness: 160_000.0 * heavy,
+            damping: 4_000.0 * heavy,
+            strength: 26_000.0 * heavy,
+            steering: 0.0,
+            brake: 0.35,
+        };
+        let boom = middle + 0.12;
+        let tail_wheel = |height: f64, turns: f64| Wheel {
+            name: "tail wheel",
+            height,
+            aft: hull.tail - 0.55,
+            radius: 0.10,
+            stiffness: 60_000.0,
+            damping: 900.0,
+            strength: 7_000.0 * heavy.max(0.7),
+            steering: turns,
+            brake: 0.0,
+        };
+        let mut wheels = vec![main];
+        if self.other == "nose" {
+            let aft = hull.nose + 0.75;
+            wheels.push(Wheel {
+                name: "nose wheel",
+                height: below + 0.13 - 0.02,
+                aft,
+                radius: 0.13,
+                stiffness: 70_000.0,
+                damping: 1_500.0,
+                strength: 12_000.0,
+                steering: 0.0,
+                brake: 0.0,
+            });
+        }
+        wheels.push(match self.other {
+            // Sits on it, so it must not be too low, or the wing would lift too soon.
+            "tail" => tail_wheel((boom - 0.12).max(below + 0.30), 25.0),
+            _ => tail_wheel(boom - 0.08, 0.0),
+        });
+
+        let rise: f64 = 3.0;
+        let tip = half - 0.05;
+        let tip_height = tip * rise.to_radians().tan() - 0.03;
+        let mut skids = vec![
+            Skid { name: "left wing", at: [-tip, tip_height, 0.4 * root], strength: 4_000.0 },
+            Skid { name: "right wing", at: [tip, tip_height, 0.4 * root], strength: 4_000.0 },
+            Skid { name: "nose", at: [0.0, middle - 0.25 * high, hull.nose + 0.1], strength: 9_000.0 },
+            Skid { name: "belly", at: [0.0, middle - high, 0.0], strength: 20_000.0 },
+            Skid { name: "canopy", at: [0.0, middle + high, 0.3 * hull.nose], strength: 1_000.0 },
+            Skid { name: "tail", at: [0.0, middle + above, hull.tail - 0.1], strength: 2_000.0 },
+        ];
+        if self.other == "skid" {
+            // Made to slide on, unlike the rest of the hull.
+            skids.push(Skid {
+                name: "nose skid",
+                at: [0.0, below + 0.02, hull.nose + 0.9],
+                strength: 15_000.0,
+            });
+        }
+
+        // Laminar range of the section. Old sections keep little laminar flow; late ones are made for
+        // speed. With flaps, it moves.
+        let (low, drag_below) = match self.build {
+            Build::Wood | Build::Metal => (0.55, 0.0075),
+            Build::Glass => (0.45, 0.0060),
+            Build::Late => (0.35, 0.0050),
+        };
+        let volume = 2.3 * (length / 8.02) * (wide * high) / (0.36 * 0.51);
+        let glider = Glider {
+            id: self.id,
+            name: self.name,
+            seats: self.seats,
+            build: self.build,
+            shape: self.shape,
+            hull,
+            mass,
+            empty: self.empty,
+            most: self.most,
+            cg_aft,
+            cg_below,
+            inertia: [pitch, pitch + 0.95 * roll, roll],
+            wing,
+            section: Section {
+                zero_lift: -4.0f64.to_radians(),
+                lift_slope: 6.1,
+                stall: fitted.stall.to_radians(),
+                stall_width: 1.45f64.to_radians(),
+                drag: fitted.drag,
+                laminar_low: low,
+                laminar_high: fitted.laminar_high,
+                drag_below,
+                drag_above: 0.16,
+                moment: -0.09,
+            },
+            dihedral: rise,
+            aileron_span: (0.52 * half, 0.97 * half),
+            aileron_effect: 0.48,
+            aileron_travel: (20.0, 13.0),
+            airbrake_span: (0.255 * half, 0.445 * half),
+            airbrake_lift: 0.5,
+            airbrake_drag: 0.48,
+            tailplane: Tail {
+                area: flat,
+                span: (6.1 * flat).sqrt(),
+                aft: tail_aft,
+                height: middle + above,
+                effective_aspect: 6.1,
+                incidence: 0.0,
+                effect: 0.55,
+                travel: (24.0, 18.0),
+            },
+            fin: Tail {
+                area: upright,
+                span: tall,
+                aft: fin_aft,
+                height: middle + 0.5 * tall,
+                effective_aspect: if self.shape == Shape::T { 2.2 } else { 1.8 },
+                incidence: 0.0,
+                effect: 0.62,
+                travel: (30.0, 30.0),
+            },
+            trim_travel: (14.0, 10.0),
+            // The hull and the tail make about a third of the drag that does not come from lift.
+            body_drag: 0.5 * fitted.drag * self.area,
+            body_volume: volume,
+            body_side: 4.5 * length / 8.02 * high / 0.51,
+            wheels,
+            skids,
+            wheel_drag: up.then_some(0.010),
+            flaps: if self.flaps { FLAPS.to_vec() } else { vec![] },
+            brake_from: 0.9,
+            stall: self.stall.unwrap_or_else(|| {
+                // From the greatest lift of the model's wing, with flaps set to climb or without any.
+                let most = if self.flaps { 1.55 } else { 1.33 };
+                (2.0 * mass * flight::GRAVITY / (1.225 * self.area * most)).sqrt() * 3.6
+            }),
+            never_exceed: self.never_exceed.unwrap_or(if self.old() { 190.0 } else { 250.0 }),
+            manoeuvring: 0.0,
+        };
+        // Rules ask for at least 2.3 times the stall speed for gliders made for 5.3 g (CS 22.335).
+        let manoeuvring = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
+        Glider { manoeuvring, ..glider }
+    }
+}
+
+/// Usual settings, degrees: two to fly fast, one for the best glide, two to climb, one to land.
+pub const FLAPS: [f64; 6] = [-8.0, -4.0, 0.0, 5.0, 10.0, 18.0];
+
+impl Glider {
+    /// The same with this load of people and luggage, and water in the wings, both in kg.
+    pub fn loaded(mut self, people: f64, water: f64) -> Self {
+        let before = self.mass;
+        self.mass = self.empty + people + water;
+        let half = self.wing.last().unwrap().span;
+        // Tanks reach from the hull to about half of each wing.
+        let turning = water * (0.3 * half).powi(2);
+        self.inertia[1] += turning;
+        self.inertia[2] += turning;
+        self.stall *= (self.mass / before).sqrt();
+        self
+    }
+
+    /// Room for water, kg. Only gliders with a wheel that folds, and none made of wood or metal, have
+    /// tanks here; how much follows from the heaviest take-off.
+    pub fn water_room(&self) -> f64 {
+        let tanks = self.wheel_drag.is_some() && matches!(self.build, Build::Glass | Build::Late);
+        let left = self.most - self.empty - PILOT * self.seats as f64;
+        if tanks { left.max(0.0) } else { 0.0 }
+    }
+
+    /// Flap setting that keeps the flow laminar for this airspeed and load factor, degrees.
+    /// `airspeed` is the indicated one, m/s.
+    pub fn best_flaps(&self, airspeed: f64, load: f64) -> f64 {
+        let Some((_, usable)) = self.flaps.split_last() else { return 0.0 };
+        let area: f64 =
+            self.wing.windows(2).map(|w| (w[0].chord + w[1].chord) * (w[1].span - w[0].span)).sum();
+        let lift = self.mass * flight::GRAVITY * load / (0.5 * 1.225 * airspeed.max(10.0).powi(2) * area);
+        let s = &self.section;
+        // A little above the middle: more is lost by leaving the range at its upper end.
+        let wanted = s.laminar_low + 0.6 * (s.laminar_high - s.laminar_low).max(0.0);
+        let angle = ((lift - wanted) / crate::aero::FLAP_SHIFT).to_degrees();
+        *usable.iter().min_by(|a, b| (*a - angle).abs().total_cmp(&(*b - angle).abs())).unwrap()
+    }
+}
+
+/// Glide at an airspeed in km/h, in air of sea-level density, with the wheel up and the flaps as they should be.
+pub fn glide_at(frame: &Airframe, kmh: f64) -> Option<Trim> {
+    let speed = kmh / 3.6;
+    let held = Controls { flaps: frame.glider.best_flaps(speed, 1.0), wheel_up: true, ..Default::default() };
+    flight::trim_with(frame, speed, 1.225, held, &mut Wake::default())
+}
+
+/// Performance found by flying the model: best glide and its speed, lowest sink and its speed, slowest
+/// speed. Speeds in km/h, sink in m/s.
+#[derive(Clone, Copy, Debug)]
+pub struct Performance {
+    pub glide: f64,
+    pub glide_speed: f64,
+    pub sink: f64,
+    pub sink_speed: f64,
+    pub slowest: f64,
+}
+
+pub fn performance(frame: &Airframe) -> Performance {
+    let slowest = slowest(frame);
+    let mut p = Performance { glide: 0.0, glide_speed: 0.0, sink: f64::MAX, sink_speed: 0.0, slowest };
+    for i in 0..26 {
+        let kmh = slowest * (1.02 + 0.045 * i as f64);
+        let Some(t) = glide_at(frame, kmh) else { continue };
+        let glide = 1.0 / t.descent.tan();
+        if glide > p.glide {
+            (p.glide, p.glide_speed) = (glide, kmh);
+        }
+        if t.sink < p.sink {
+            (p.sink, p.sink_speed) = (t.sink, kmh);
+        }
+    }
+    p
+}
+
+/// Slowest steady flight, km/h, with flaps set for climbing. From the greatest lift of the wing, which is
+/// quicker than looking for the last speed it can hold.
+pub fn slowest(frame: &Airframe) -> f64 {
+    let g = &frame.glider;
+    let flaps = g.flaps.iter().rev().nth(1).copied().unwrap_or(0.0);
+    let held = Controls { flaps, wheel_up: true, ..Default::default() };
+    let lift = |angle: f64| {
+        let flow = glam::DVec3::new(0.0, angle.sin(), angle.cos()) * 20.0;
+        let load = frame.settled_load(&vec![flow; frame.sample_count()], 1.225, &held, &mut Wake::default());
+        load.force.y
+    };
+    let most = (0..30).map(|i| lift((3.0 + 0.6 * i as f64).to_radians())).fold(0.0, f64::max);
+    20.0 * (g.mass * flight::GRAVITY / most).sqrt() * 3.6
+}

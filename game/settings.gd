@@ -1,0 +1,34 @@
+class_name Settings
+extends RefCounted
+## What the player prefers, kept from one flight to the next in `user://settings.cfg`.
+
+signal changed(key: String)
+
+const USUAL := {
+	fullscreen = false, vsync = true, interface = 1.0, render_scale = 1.0, msaa = 1, clouds = 0.5, trees = 2000.0,
+	volume = 0.8, vario_sound = true,
+	automatic_pedals = true, automatic_flaps = true, mouse = 1.0, numbers = true, help = true,
+	# The last flight.
+	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", runway = "",
+}
+
+var _file := ConfigFile.new()
+var _path := ""
+
+
+func _init(path: String) -> void:
+	_path = path
+	# Missing on the first day.
+	_file.load(path)
+
+
+func value(key: String) -> Variant:
+	return _file.get_value("settings", key, USUAL[key])
+
+
+func store(key: String, new_value: Variant) -> void:
+	if value(key) == new_value:
+		return
+	_file.set_value("settings", key, new_value)
+	_file.save(_path)
+	changed.emit(key)

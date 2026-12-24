@@ -30,6 +30,10 @@ pub struct Controls {
     pub airbrakes: f64,
     /// Nose up is positive.
     pub trim: f64,
+    /// Degrees down.
+    pub flaps: f64,
+    /// Whether the main wheel is folded away, on gliders that can.
+    pub wheel_up: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -71,6 +75,8 @@ struct Slice {
     airbrake: f64,
     /// Upward flow at the tailplane for a unit of circulation here.
     wash_at_tail: f64,
+    /// Share of the way it moves towards its new lift at every step.
+    response: f64,
 }
 
 pub struct Airframe {
@@ -107,7 +113,7 @@ impl Airframe {
         let slices: Vec<Slice> = (0..SLICES)
             .map(|i| {
                 let (left, right, x) = (edge(i), edge(i + 1), middle(i));
-                let s = station(glider.wing, x.abs());
+                let s = station(&glider.wing, x.abs());
                 let incidence = s.incidence.to_radians();
                 let height = glider.cg_below + x.abs() * rise.tan();
                 let at = DVec3::new(x, height, s.leading_edge + s.chord / 4.0 - glider.cg_aft);
@@ -121,6 +127,8 @@ impl Airframe {
                 };
                 let wash_at_tail =
                     horseshoe(DVec3::new(left, at.y, at.z), DVec3::new(right, at.y, at.z), tail).y;
+                // A short, wide slice changes its own flow so much that larger steps would overshoot.
+                let own = 0.5 * s.chord * glider.section.lift_slope / (PI * (right - left));
                 Slice {
                     at,
                     ends: [left, right].map(|x| DVec3::new(x, glider.cg_below + x.abs() * rise.tan(), at.z)),
@@ -131,6 +139,7 @@ impl Airframe {
                     aileron: covered(glider.aileron_span) * x.signum(),
                     airbrake: covered(glider.airbrake_span),
                     wash_at_tail,
+                    response: LIFT_RESPONSE.min(1.0 / (1.0 + own)),
                 }
             })
             .collect();
@@ -210,20 +219,20 @@ impl Airframe {
             let deflection =
                 if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
             let brake = s.airbrake * c.airbrakes;
-            let (mut lift, mut drag) = g.section.coefficients(v.y.atan2(v.x), deflection);
+            let (mut lift, mut drag) = g.section.coefficients(v.y.atan2(v.x), deflection, c.flaps);
             lift -= g.airbrake_lift * brake;
             drag += g.airbrake_drag * brake;
 
             let wanted = 0.5 * speed * s.chord * lift;
-            wake.circulation[i] += (wanted - old[i]) * LIFT_RESPONSE;
+            wake.circulation[i] += (wanted - old[i]) * s.response;
 
             let along = (s.rearward * v.x + s.upward * v.y) / speed;
             let across = (s.upward * v.x - s.rearward * v.y) / speed;
             let pressure = 0.5 * density * speed * speed * s.chord * s.width;
             let lift = density * speed * wake.circulation[i] * s.width;
             load.add(s.at, across * lift + along * (pressure * drag));
-            // A lowered aileron also twists the slice nose down.
-            let moment = g.section.moment - 0.6 * deflection;
+            // A lowered aileron or flap also twists the slice nose down.
+            let moment = g.section.moment - 0.6 * (deflection + FLAP_EFFECT * c.flaps.to_radians());
             load.moment.x += pressure * s.chord * moment;
         }
 
@@ -243,7 +252,8 @@ impl Airframe {
 
         let b = flow[SLICES + 1];
         let half = 0.5 * density;
-        load.force += b * (half * b.length() * g.body_drag);
+        let wheel = if c.wheel_up { 0.0 } else { g.wheel_drag.unwrap_or(0.0) };
+        load.force += b * (half * b.length() * (g.body_drag + wheel));
         load.force.x += half * b.x.abs() * b.x * g.body_side * 0.6;
         // A slender body turns away from the flow (Munk).
         load.moment.x += density * g.body_volume * 0.9 * b.z * b.y;
@@ -255,7 +265,12 @@ impl Airframe {
     pub fn settled_load(&self, flow: &[DVec3], density: f64, c: &Controls, wake: &mut Wake) -> Load {
         let mut load = Load::default();
         for _ in 0..250 {
+            let before = load.force;
             load = self.load(flow, density, c, wake, 1.0);
+            // Each step covers 5 to 15% of the way.
+            if (load.force - before).length() < 1e-8 * load.force.length() {
+                break;
+            }
         }
         load
     }
@@ -280,19 +295,31 @@ fn tail_force(tail: &Tail, flow: DVec2, control: f64, density: f64) -> (f64, f64
     (pressure * (lift * along + drag * across), pressure * (drag * along - lift * across))
 }
 
+/// What a flap over the last 17% of the chord does, from thin aerofoil theory (Glauert 1927): the part of its
+/// angle that counts as angle of attack, less 15% as for ailerons, and how far it moves the range of
+/// lift coefficients where the flow stays laminar, per radian. 17% is usual; the true depth varies.
+pub const FLAP_EFFECT: f64 = 0.43;
+pub const FLAP_SHIFT: f64 = 1.50;
+
 impl Section {
-    /// Lift and drag coefficients. `flap` is the change in angle of attack due to an aileron.
-    pub fn coefficients(&self, angle: f64, flap: f64) -> (f64, f64) {
-        let a = angle - self.zero_lift + flap;
-        // A lowered aileron makes its slice stall earlier.
-        let limit = self.stall - 0.3 * flap;
+    /// Lift and drag coefficients. `aileron` is the change in angle of attack that it causes, and `flaps` an
+    /// angle in degrees.
+    pub fn coefficients(&self, angle: f64, aileron: f64, flaps: f64) -> (f64, f64) {
+        let flaps = flaps.to_radians();
+        let a = angle - self.zero_lift + aileron + FLAP_EFFECT * flaps;
+        // A lowered aileron makes its slice stall earlier. Lowered flaps give more lift before the stall,
+        // by about 60% of what they add below it (usual in wind tunnels).
+        let limit = self.stall - 0.3 * aileron + 0.6 * FLAP_EFFECT * flaps;
+        let shift = FLAP_SHIFT * flaps;
         let above = 1.0 / (1.0 + (-(a - limit) / self.stall_width).exp());
         let below = 1.0 / (1.0 + ((a + 0.8 * self.stall) / self.stall_width).exp());
         let separated = above + below;
         let attached = self.lift_slope * a.clamp(-0.6, 0.6);
         let lift = attached * (1.0 - separated) + (2.0 * angle).sin() * 0.9 * separated;
-        let outside = self.drag_below * (self.laminar_low - attached).max(0.0).powi(2)
-            + self.drag_above * (attached - self.laminar_high).max(0.0).powi(2);
+        let outside = self.drag_below * (self.laminar_low + shift - attached).max(0.0).powi(2)
+            + self.drag_above * (attached - self.laminar_high - shift).max(0.0).powi(2);
+        // Past about 12 degrees, the air no longer follows a flap.
+        let outside = outside + 0.08 * (flaps.abs() - 0.21).max(0.0);
         let drag = (self.drag + outside).min(0.1) * (1.0 - separated)
             + (0.03 + 1.8 * angle.sin().powi(2)) * separated;
         (lift, drag)

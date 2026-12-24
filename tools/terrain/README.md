@@ -28,6 +28,15 @@ python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
 - `download` fetches the height of everything above the ground, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 600 MB.
 - `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. It takes colours from the images, so run `terrain.py build` first.
 
+Last, what IGN does not have, with `landmarks.py`:
+
+```
+python3 tools/terrain/landmarks.py download tools/terrain/areas/lfnl.json
+python3 tools/terrain/landmarks.py build    tools/terrain/areas/lfnl.json
+```
+
+It makes one request to OpenStreetMap's Overpass service, for windsocks, runways, masts, water towers, chimneys, windmills, wind turbines and small power lines. Run `terrain.py build` and `scenery.py download` first.
+
 Nothing in `data/` is committed.
 
 ## Adding an area
@@ -67,9 +76,12 @@ The [OurAirports](https://ourairports.com/data/) list (public domain) helps to f
 | Images | IGN BD ORTHO, 20 cm | Etalab 2.0 |
 | Trees | IGN LiDAR HD, height model (MNH) | Etalab 2.0 |
 | Buildings, power lines | IGN BD TOPO; roof heights from LiDAR HD | Etalab 2.0 |
+| Windsocks, other runways, masts and towers, small power lines | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | ODbL 1.0 |
 | Land cover | [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221), 10 m | CC BY 4.0 |
 
 Where neither source has relief, the height is set to 0 (sea).
+
+The OpenStreetMap licence asks that data derived from it stay under the same licence. So `landmarks.csv` is kept apart from the other files, and says so on its first lines.
 
 ## File format
 
@@ -103,3 +115,12 @@ Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 | Building | number of corners (u8), kind (u8: 0 house, 1 hall, 2 greenhouse), height of the edge of the roof and of its ridge (u16 each, 1/10 m), colour of the roof (u16), corners (places). With four corners and a higher ridge, the ridge runs along the first side. |
 | Cable, 12 bytes | both ends (places), their heights (u16 each, 1/10 m). A long span is made of several pieces. |
 | Pylon, 8 bytes | place, height (u16, 1/10 m), direction of the line (u16, in 1/65536 of a turn clockwise from north) |
+
+`landmarks.csv`: text, one thing per line, latitudes and longitudes in degrees. Lines that start with `#` are comments.
+
+| Line | Content |
+| --- | --- |
+| `water_tower`, `mast`, `turbine`, `windmill`, `chimney` | height in metres, latitude, longitude. Heights are often missing from OpenStreetMap and then estimated by kind. |
+| `windsock` | latitude, longitude |
+| `runway` | name, `grass` or `asphalt`, width in metres, latitude and longitude of both ends |
+| `line` | latitude and longitude of each point of a small power line. Poles are added where the points are far apart. |

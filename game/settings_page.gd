@@ -1,0 +1,49 @@
+class_name SettingsPage
+extends VBoxContainer
+## Lets the player change `Settings`. Everything applies at once.
+
+
+func build(settings: Settings) -> SettingsPage:
+	add_theme_constant_override("separation", 9)
+	var percent := func(v: float) -> String: return "%d%%" % roundi(v * 100)
+	var tick := func(words: String, key: String) -> void:
+		var box := CheckBox.new()
+		box.button_pressed = settings.value(key)
+		box.toggled.connect(func(on: bool) -> void: settings.store(key, on))
+		Menu.row(self, words, 340).add_child(box)
+	var choice := func(words: String, key: String, options: Array) -> void:
+		var button := OptionButton.new()
+		for option: Array in options:
+			button.add_item(option[0])
+			button.set_item_metadata(-1, option[1])
+			if is_equal_approx(option[1], settings.value(key)):
+				button.select(button.item_count - 1)
+		button.item_selected.connect(func(i: int) -> void: settings.store(key, button.get_item_metadata(i)))
+		Menu.row(self, words, 340).add_child(button)
+	var bar := func(words: String, key: String, limits: Array) -> void:
+		Menu.slider(self, words, limits, settings.value(key), percent, func(v: float) -> void: settings.store(key, v), 340.0)
+
+	_title("Picture")
+	tick.call("Full screen", "fullscreen")
+	tick.call("Wait for the screen (no tearing)", "vsync")
+	choice.call("Smooth edges", "msaa", [["Off", 0], ["Twice", 1], ["Four times", 2]])
+	choice.call("Trees up to", "trees", [["1 km", 1000.0], ["2 km", 2000.0], ["3 km", 3000.0], ["4 km", 4000.0]])
+	choice.call("Clouds", "clouds", [["Coarse", 0.33], ["Medium", 0.5], ["Fine", 0.75]])
+	bar.call("Sharpness of the landscape", "render_scale", [0.5, 1.5, 0.05])
+	bar.call("Size of words", "interface", [0.7, 2.0, 0.05])
+	_title("Sound")
+	bar.call("Volume", "volume", [0.0, 1.0, 0.05])
+	tick.call("Variometer beeps", "vario_sound")
+	_title("Flying")
+	tick.call("Pedals coordinate turns by themselves", "automatic_pedals")
+	tick.call("Flaps follow the speed by themselves", "automatic_flaps")
+	bar.call("Speed of the mouse", "mouse", [0.3, 3.0, 0.1])
+	tick.call("Numbers in the corner", "numbers")
+	tick.call("Keys on the screen", "help")
+	return self
+
+
+func _title(words: String) -> void:
+	var label := Menu._label(words, 19)
+	label.add_theme_color_override("font_color", Menu.ACCENT)
+	add_child(label)

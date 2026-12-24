@@ -65,6 +65,22 @@ impl Region {
         }
     }
 
+    pub fn tiles(&self) -> &Tileset {
+        &self.tiles
+    }
+
+    /// Place of a column, in memory order, in the grid of the whole earth: eastwards and northwards.
+    pub fn column(&self, c: usize) -> [i64; 2] {
+        [self.placed(0, c % self.n, 1), self.placed(1, c / self.n, 1)]
+    }
+
+    /// 1 in the middle of the square, falling to 0 at its sides, where opposite sides meet.
+    pub fn inside(&self, c: usize) -> f32 {
+        let place = self.column(c);
+        let part = |axis: usize| fade((place[axis] - self.corner[axis]) as f32 + 0.5, self.n as f32);
+        part(0) * part(1)
+    }
+
     /// Cells around the earth.
     pub fn around(&self) -> i64 {
         self.around
@@ -185,9 +201,7 @@ impl Region {
         let mean = (relief.par_iter().map(|h| *h as f64).sum::<f64>() / relief.len() as f64) as f32;
         // How much of the true relief to keep: all of it, except near the sides.
         let keep = |axis: usize, at: usize| {
-            let inside = (self.placed(axis, at, per) - self.corner[axis] * per) as f32 / side as f32;
-            let s = (inside.min(1.0 - inside) / 0.12).min(1.0);
-            s * s * (3.0 - 2.0 * s)
+            fade((self.placed(axis, at, per) - self.corner[axis] * per) as f32, side as f32)
         };
         relief.par_chunks_mut(side).enumerate().for_each(|(b, row)| {
             let ky = keep(1, b);
@@ -215,6 +229,14 @@ impl Region {
             .collect();
         (relief, covers)
     }
+}
+
+/// How much of the relief and of the waves is kept at a distance from one side of a square: all, except near
+/// its sides.
+fn fade(at: f32, side: f32) -> f32 {
+    let inside = at / side;
+    let s = (inside.min(1.0 - inside) / 0.12).min(1.0);
+    s * s * (3.0 - 2.0 * s)
 }
 
 /// Sunlight on each column of ground straight from the sun, per horizontal m², and from the clear

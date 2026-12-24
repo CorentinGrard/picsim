@@ -6,14 +6,14 @@ use crate::gear::{Contacts, Damage, Motion};
 use crate::geo::{Frame, Geodetic};
 use crate::glider::Glider;
 use crate::ground::Ground;
+use crate::instruments::{Around, Instruments};
+use crate::magnetism::Magnetism;
 use crate::scenery::{self, Moving, Obstacle};
 use glam::{DMat3, DQuat, DVec3};
 
 pub const GRAVITY: f64 = 9.80665;
 /// The simulation always advances by this much, whatever the display does.
 pub const STEP: f64 = 1.0 / 240.0;
-/// Delay of the variometer, as for a good electronic one, seconds. Mechanical ones take about 3.
-const VARIO_DELAY: f64 = 1.5;
 
 #[derive(Clone, Debug)]
 pub struct State {
@@ -42,15 +42,13 @@ pub struct Trim {
 /// What instruments and pilot can feel.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Readings {
-    /// Airspeed as the instrument shows it, m/s.
+    /// Airspeed that would press as much on the pitot tube at sea level, m/s.
     pub indicated_airspeed: f64,
     pub true_airspeed: f64,
     pub height: f64,
     pub climb: f64,
     /// Climb once speed changes are taken out. Like the real probe, it is fooled by horizontal gusts.
     pub total_energy_climb: f64,
-    /// The same as the variometer shows it, late and smoothed.
-    pub vario: f64,
     /// Degrees. Positive when the air comes from the right.
     pub sideslip: f64,
     pub angle_of_attack: f64,
@@ -88,7 +86,10 @@ pub struct Flight {
     pub airframe: Airframe,
     pub state: State,
     pub controls: Controls,
+    /// The truth, and what the cockpit shows.
     pub readings: Readings,
+    pub instruments: Instruments,
+    magnetism: Magnetism,
     pub time: f64,
     /// The ground below, if the glider can touch it.
     pub ground: Option<Box<dyn Ground>>,
@@ -112,8 +113,12 @@ impl Flight {
     pub fn new(glider: Glider, place: Geodetic, heading: f64, airspeed: f64, air: &impl Air) -> Self {
         let airframe = Airframe::new(glider);
         let mut wake = Wake::default();
-        let glide = trim(&airframe, airspeed, air::density(place.height), 0.0, &mut wake)
-            .expect("no steady glide at this speed");
+        let weather = air.state(place.height);
+        let density = air::density_of(weather);
+        let flaps = airframe.glider.best_flaps(airspeed * (density / air::SEA_LEVEL_DENSITY).sqrt(), 1.0);
+        let held = Controls { flaps, wheel_up: airframe.glider.wheel_drag.is_some(), ..Default::default() };
+        let glide =
+            trim_with(&airframe, airspeed, density, held, &mut wake).expect("no steady glide at this speed");
         let frame = Frame::at(place);
         let turn = DMat3::from_rotation_y(-heading);
         let pitch = glide.angle_of_attack - glide.descent;
@@ -127,12 +132,26 @@ impl Flight {
         };
         let before = (state.position, state.attitude);
         let flow = vec![DVec3::ZERO; airframe.sample_count()];
-        let controls = Controls { trim: glide.trim, ..Default::default() };
+        let controls = Controls { trim: glide.trim, ..held };
+        let magnetism = Magnetism::new(YEAR);
+        let around = Around {
+            static_pressure: weather.0,
+            temperature: weather.1,
+            airspeed,
+            at_probe: airspeed,
+            felt: DVec3::Y * GRAVITY,
+            field: attitude.inverse() * (frame.axes * magnetism.at(place)),
+            rotation: DVec3::ZERO,
+        };
+        let mut instruments = Instruments::new(&around, 1013.25);
+        instruments.settle(-glide.sink, &around);
         let mut flight = Self {
             airframe,
             state,
             controls,
             readings: Readings::default(),
+            instruments,
+            magnetism,
             time: 0.0,
             ground: None,
             contacts: Contacts::default(),
@@ -148,21 +167,19 @@ impl Flight {
         };
         flight.step(air);
         flight.readings.total_energy_climb = -glide.sink;
-        flight.readings.vario = -glide.sink;
         flight
     }
 
-    /// Puts the glider on the ground, still, on its main and nose wheels with the wings level.
+    /// Puts the glider on the ground, still, on its first two wheels with the wings level.
     pub fn stand(&mut self, latitude: f64, longitude: f64, heading: f64, ground: Box<dyn Ground>) {
         let mut place = Geodetic { lat: latitude, lon: longitude, height: 0.0 };
         place.height = ground.height(place, 0.0, 0.0) + self.below();
         let frame = Frame::at(place);
-        let bottom = |i: usize| {
-            let w = &self.airframe.glider.wheels[i];
-            (w.height - w.radius, w.aft)
-        };
-        let (main, nose) = (bottom(0), bottom(1));
-        let pitch = -(nose.0 - main.0).atan2(main.1 - nose.1);
+        let g = &self.airframe.glider;
+        let skid = || g.skids.iter().find(|s| s.name == "nose skid").map(|s| (s.at[1], s.at[2]));
+        let main = (g.wheels[0].height - g.wheels[0].radius, g.wheels[0].aft);
+        let other = g.wheels.get(1).map(|w| (w.height - w.radius, w.aft)).or_else(skid);
+        let pitch = other.map_or(0.0, |other| ((main.0 - other.0) / (main.1 - other.1)).atan());
         let turn = DMat3::from_rotation_y(-heading) * DMat3::from_rotation_x(pitch);
         self.state = State {
             position: frame.origin,
@@ -206,7 +223,8 @@ impl Flight {
         self.before = (self.state.position, self.state.attitude);
         let place = Geodetic::from_ecef(self.state.position);
         let up = Frame::at(place).axes.y_axis;
-        let density = air::density(place.height);
+        let weather = air.state(place.height);
+        let density = air::density_of(weather);
         let axes = Frame::at(place).axes;
         let clearance = self.clearance(place);
         let mirror = self
@@ -250,20 +268,29 @@ impl Flight {
             0.0
         };
         let total_energy_climb = climb + gaining;
-        let vario = last.vario + (total_energy_climb - last.vario) * STEP / VARIO_DELAY;
         self.readings = Readings {
             indicated_airspeed: speed * (density / air::SEA_LEVEL_DENSITY).sqrt(),
             true_airspeed: speed,
             height: place.height,
             climb,
             total_energy_climb,
-            vario,
             sideslip: (-middle.x).atan2(middle.z).to_degrees(),
             angle_of_attack: middle.y.atan2(middle.z).to_degrees(),
             load_factor: felt.y / GRAVITY,
             clearance,
             ground_speed: (s.velocity - up * climb).length(),
         };
+        let field = self.state.attitude.inverse() * (axes * self.magnetism.at(place));
+        let around = Around {
+            static_pressure: weather.0,
+            temperature: weather.1,
+            airspeed: speed,
+            at_probe: speed,
+            felt,
+            field,
+            rotation: self.state.rotation,
+        };
+        self.instruments.step(&around, STEP);
         self.follow_landing();
     }
 
@@ -307,7 +334,14 @@ impl Flight {
             ground: &|east, south| ground.height(place, east, south),
             surface: &|east, south| ground.surface(place, east, south),
         };
-        self.contacts.push(g.wheels, g.skids, DVec3::new(0.0, g.cg_below, -g.cg_aft), &motion, STEP)
+        self.contacts.push(
+            &g.wheels,
+            &g.skids,
+            c.wheel_up && g.wheel_drag.is_some(),
+            DVec3::new(0.0, g.cg_below, -g.cg_aft),
+            &motion,
+            STEP,
+        )
     }
 
     /// Runs into trees, buildings and cables.
@@ -334,7 +368,7 @@ impl Flight {
             rotation: attitude * s.rotation,
         };
         let datum = DVec3::new(0.0, g.cg_below, -g.cg_aft);
-        scenery::collide(obstacles, g.skids, datum, &moving, &mut self.contacts.damage)
+        scenery::collide(obstacles, &g.skids, datum, &moving, &mut self.contacts.damage)
     }
 
     fn follow_landing(&mut self) {
@@ -399,13 +433,27 @@ impl Flight {
     }
 }
 
+/// The field of the earth changes a little every year; clouds and wind don't care which one it is.
+const YEAR: f64 = 2026.5;
+
 /// Finds the steady glide at a true airspeed, or nothing if the glider cannot hold it.
 pub fn trim(frame: &Airframe, airspeed: f64, density: f64, airbrakes: f64, wake: &mut Wake) -> Option<Trim> {
+    trim_with(frame, airspeed, density, Controls { airbrakes, ..Default::default() }, wake)
+}
+
+/// The same with flaps, airbrakes and wheel as in `held`.
+pub fn trim_with(
+    frame: &Airframe,
+    airspeed: f64,
+    density: f64,
+    held: Controls,
+    wake: &mut Wake,
+) -> Option<Trim> {
     let weight = frame.glider.mass * GRAVITY;
     let mut unknowns = [0.02f64, 0.0f64]; // angle of attack, trim lever
     let mut solve = |u: [f64; 2]| {
         let flow = DVec3::new(0.0, u[0].sin(), u[0].cos()) * airspeed;
-        let controls = Controls { trim: u[1], airbrakes, ..Default::default() };
+        let controls = Controls { trim: u[1], ..held };
         let load = frame.settled_load(&vec![flow; frame.sample_count()], density, &controls, wake);
         let along = load.force.dot(flow) / airspeed;
         let across = (load.force.length_squared() - along * along).sqrt() * load.force.y.signum();

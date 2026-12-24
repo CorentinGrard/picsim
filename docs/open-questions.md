@@ -68,13 +68,13 @@ Sources: [Godot VR setup](https://docs.godotengine.org/en/4.8/tutorials/xr/setti
 
 ## 5. Which licence?
 
-Until a licence is added, the project is not open source, even if the code is public. The main choice is whether modified versions must stay open too.
+Until a licence is added, the project is not open source, even if the code is public. The main choice is whether modified versions must stay open too. The licence of the code does not cover the data: IGN's is under Etalab 2.0, and `landmarks.csv`, from OpenStreetMap, must stay under the ODbL (question 18).
 
 ## 6. Which glider first?
 
 It needs a published polar and flight manual, and ideally pilots who know it well and can judge the result.
 
-**Decided, 2026-12-24:** the Grob G 103 C Twin III. Reason: the project owner proposed it or the LS4. The Twin III is a two-seat trainer, which suits teaching, and its flight manual polar, a flight test report and its certification data could all be found. The LS4 can follow.
+**Decided, 2026-12-24:** the Grob G 103 C Twin III. Reason: the project owner proposed it or the LS4. The Twin III is a two-seat trainer, which suits teaching, and its flight manual polar, a flight test report and its certification data could all be found. The LS4 can follow. It has, with many others: see question 15.
 
 Values without a published source are marked "estimated" in `crates/soaring-core/src/glider.rs`. Pilots who fly it need to judge them, above all how fast it rolls, how much pedal it needs, how it stalls and how well the airbrakes work.
 
@@ -107,7 +107,7 @@ It is a large-eddy simulation, the method used to study thermals. The wind meets
 | Wind over ridges with slopes up to 75%, against the exact solution | Within 1 to 4% on two ridges studied in detail, 10% in the lowest cell |
 | Strength of thermals at each height, against aircraft measurements over flat ground (Lenschow and others, 1980) | Within 16% up to 70% of the height of the layer |
 | Vertical gusts 5 to 100 m above flat ground, against measurements (Kaimal and others, 1976) | Within 12% |
-| Speed with four threads of a Ryzen 5 5600H, clouds included | 2.6 times faster than real time |
+| Speed with four threads of a Ryzen 5 5600H, clouds included | 2.6 times faster than real time; 1.3 times with the strong wind of the mountain wave day, because the steps are shorter |
 | Heat received from the ground, against warming of the air | 0.3% apart |
 | Ridge lift at Pic Saint-Loup, wind from 340°, 25 km/h | Strongest 120 m in front of the crest, about 3 m/s |
 | Automatic pilots on that ridge at dawn, without thermals | They climb with the wind on the face, and sink into the valley with the wind from behind |
@@ -120,7 +120,7 @@ What it does not do yet, or not well:
 
 - **Small thermals.** Eddies narrower than about 220 m (seven cells) are blurred. Research advises cells about 25 m wide for a layer of 1500 m. By calculation, the laptop used here would only just keep up.
 - **Rain, ice and layers of cloud.** Only cumulus are simulated (question 11).
-- **Larger weather.** Sea breeze, valley winds and mountain waves need a much larger square. The wind above the thermals is the same everywhere.
+- **Larger weather.** Sea breeze and valley winds need a much larger square. Mountain waves are solved apart, over 190 km: see question 17.
 - **Long straight flights.** Air reached after a few kilometres has had only a few minutes to adapt to its ground.
 - **Evaporation.** How much heat the ground keeps from the air is estimated for each kind of cover, and doesn't change with rain or season.
 
@@ -208,14 +208,21 @@ The tests use a pretend person who sees everything a quarter of a second late an
 | Right arrow for 0.5, 1 and 1.5 s | 11, 23 and 34 degrees of bank; nearly all of it by the time the key is released |
 | One second of right arrow, then nothing for a minute | Still 22 degrees of bank, at the same speed |
 | Circling at 40 degrees in rough air | Bank within 4 degrees on average, nose within 1; a key is down 2% of the time |
-| Nose pulled well up, then nothing | Slows to 66 km/h, then recovers by itself |
+| Nose pulled well up, then nothing | Slows to 67 km/h, then recovers by itself |
 | Down arrow held | Stalls, as it should |
-| Landing with four keys, in still air and in a gusty side wind of 11 km/h | Sinks at 0.6 m/s |
+| Landing with four keys, in still air and in a gusty side wind of 11 km/h | Sinks at 0.5 to 0.7 m/s |
 | Landing in the game with real key presses, usual weather | Sinks at 1.5 m/s, nothing breaks |
 
 To reproduce them: `cargo test --release -p soaring-core --test hands`.
 
-Still open: whether the project owner finds it flyable now, and what a pilot of the Twin III thinks of the glider with a real stick and pedals (question 8).
+**A fault, found and fixed on 2026-12-24.** These tests all started at 95 km/h or more. Slower, at the speeds used in thermals, the hands could spin the glider: at 81 km/h in still air, a second and a half of the right arrow, a pause, then as long of the left one, was enough. They pulled the stick to hold the nose up without regard for the stall, used full aileron close to it, and once stalled went on pulling. The flight model was not at fault, and was not changed. The hands now do what pilots are taught: lower the nose as the turn begins, stop pulling before the stall, bank gently when slow, and push when the wing stalls. They find the stall from the lift of the wing itself, for each glider and each position of the flaps.
+
+| Check | Before | Now |
+| --- | --- | --- |
+| Two seconds of right arrow, a pause, two of left, at 1.15 times the slowest speed | 81 of 108 gliders dropped a wing, with a first version of the fix | None, from 1.12 to 1.7 times |
+| Left and right at random for a minute, 24 times, from 78 to 113 km/h | Not tested | Never stalls, never more than 75 degrees of bank |
+
+Still open: whether the project owner finds it flyable now that this is fixed, and what a pilot of the Twin III thinks of the glider with a real stick and pedals (question 8).
 
 ## 14. Where do trees and buildings come from?
 
@@ -239,9 +246,92 @@ What it does not do yet:
 
 - **Kinds of tree.** All are leafy and round. Firs and cypresses need the national forest inventory (BD Forêt).
 - **Roofs** have two slopes only on rectangular buildings; the others are flat. Windows are invented.
-- **Low-voltage and telephone lines** are missing. They are the ones that matter most when landing in a field, but no open data gives them all.
+- **Low-voltage and telephone lines** are mostly missing. They are the ones that matter most when landing in a field, but no open data gives them all. OpenStreetMap has some (question 18).
 - **Bushes under 2 m**, vines included, stay flat.
 - **Shadows** are those of the aerial image.
 - **Wind** does not yet feel single trees or buildings, only the land cover.
 
 Sources: [IGN LiDAR HD](https://geoservices.ign.fr/lidarhd), [BD TOPO](https://geoservices.ign.fr/bdtopo). To reproduce it: `tools/terrain/scenery.py`, then `cargo test --release -p soaring-core --test obstacles`.
+
+## 15. Where do the other gliders come from?
+
+**Decided, 2026-12-24:** include as many gliders as possible. Reason: project owner's request.
+
+**Proposed, 2026-12-24:** one table of published figures, `crates/soaring-core/data/gliders.csv`, with 107 gliders besides the Twin III, from the Grunau Baby to the eta. Reason: detailed data like that of the Twin III is not public for most types, while span, wing area, length, masses, best glide, lowest sink and speeds are.
+
+Each glider is flown by the same equations as the Twin III. Its shape comes from the table where it is known, and otherwise from the Twin III in proportion. The `fit` example then adjusts drag, the range of speeds with little drag, and the stall until the simulated glider has the published glide, sink and slowest speed.
+
+| Check, for every glider | Result |
+| --- | --- |
+| Best glide, against the published figure | Within 3% |
+| Lowest sink | Within 8%; 12% for five gliders whose published figures contradict each other |
+| Slowest speed | Within 9% |
+| Pushed by a gust, then left alone | Goes on flying |
+| Turning with arrow keys, down to 1.15 times the slowest speed | No wing drops |
+
+- **Flaps, wheel and water** work on those that have them. Heavier, a glider glides as well but faster.
+- **Not known one by one:** how fast each rolls, how heavy its controls are, how it stalls, what its cockpit looks like. These are those of the Twin III in proportion. Pilots of each type will notice.
+- **Published figures** are often a little optimistic, and the table keeps them as they are.
+
+Sources: English and German Wikipedia articles on each type, which quote manufacturers and Idaflieg flight tests. Only figures were taken, no text. To reproduce it: `cargo test --release -p soaring-core --test gliders`.
+
+## 16. How accurate are the instruments?
+
+**Decided, 2026-12-24:** a realistic cockpit, with instruments as accurate as real ones, including their real delays. Reason: project owner's request.
+
+**Proposed, 2026-12-24:** simulate what each instrument measures, not what it should show. Delays and errors then follow from how it works.
+
+| Instrument | How it behaves |
+| --- | --- |
+| Vane variometer | 3 s late, like a Winter 5 StV with a 0.45 l flask, and stopped by its pins at 5 m/s. Compensated by a total energy probe: pulling up does not show as lift. Reads a little low in thin air. |
+| Electronic variometer | 1.5 s late, with sound, and the mean over 20 s |
+| Altimeter | Works from pressure, with today's setting. The needle sticks by up to 4 m, because no engine shakes it. |
+| Airspeed | From the pitot tube: reads less than the true speed when high |
+| Compass | The card floats, swings and tilts in the earth's field (IGRF-14). It turns the wrong way when leaving north and runs ahead when leaving south, by itself. |
+| Ball, load factor, clock, outside temperature | The thermometer takes 20 s |
+
+The test compares the field with the check values of its authors, and the delays with those above. Only the 3 s delay is a maker's figure; the others are estimated, and marked so in `crates/soaring-core/src/instruments.rs`. Dials are drawn 100 mm wide instead of 80, to be readable on a screen.
+
+What it does not do yet: a flight computer with a map and final glide, icing, a radio, and the panel of each type.
+
+Sources: [Winter variometers](https://www.cumulus-soaring.com/store/winter-variometers), [IGRF-14](https://www.ngdc.noaa.gov/IAGA/vmod/igrf.html).
+
+## 17. How are mountain waves made?
+
+**Decided, 2026-12-24:** simulate them. Reason: project owner's request.
+
+They are too large for the simulated air, whose square is 10 km wide and stops a little above the thermals.
+
+**Proposed, 2026-12-24:** solve them once per flight, over 190 km of real relief and up to 11 km high, with the linear equations that the UK Met Office uses to forecast lee waves (3DVOM). It takes less than a second. The simulated air is then drawn towards these waves above the thermals, so that ridge lift, thermals and waves meet without a border. The weather page gives the wind at 5,000 m, and the height of a moist layer where lens-shaped clouds form in the crests.
+
+| Check | Result |
+| --- | --- |
+| Wide ridge, against the exact solution (Queney) | Within 12% |
+| Waves trapped behind a ridge, against theory (Scorer) | 14.8 km long, theory 14.4 km |
+| Around LFNL, wind from 330 degrees, 50 km/h above the thermals and 90 km/h at 5,000 m | Up to 5.6 m/s, at 1,500 to 2,000 m |
+| Simulated air above 1,900 m, against the waves | Same places, correlation of 0.93 to 0.97 |
+| Automatic pilot tacking in a wave with a Twin III (tried once, not kept as a test) | From 2,200 to 4,300 m in 14 minutes |
+| Lens clouds in that weather | At 4,100 to 4,750 m, still, over 3% of the sky |
+
+What it does not do yet, or not well:
+
+- **Rotor and breaking waves.** Linear equations have none, so the air under a strong wave is much too smooth. This matters for teaching: rotor is the main danger of wave flying.
+- **Changes during the flight.** Waves stay as they are, as does the wind that makes them.
+- **Mountains further away** than about 95 km, such as the Alps and most of the Massif Central, are left out.
+- **Shade** of lens clouds on the ground.
+
+Sources: Vosper 2003 (Q. J. R. Meteorol. Soc. 129) and [Sheridan and Vosper 2006](https://www.atmos.albany.edu/facstaff/rfovell/NWP/sheridan-vosper-2006.pdf) for the method, and [a comparison of 3DVOM with measurements](https://www.mdpi.com/2073-4433/8/1/24/htm). To reproduce it: the `wave` example of `soaring-core`.
+
+## 18. What comes from OpenStreetMap?
+
+**Decided, 2026-12-24:** use it where it adds something; the project owner left the choice open. IGN stays the source for trees and buildings, because its LiDAR measured them, with heights that OpenStreetMap rarely has.
+
+It adds, around LFNL: 8 windsocks, 7 runways, 742 masts, 116 water towers, 32 wind turbines, 13 chimneys, 7 windmills and 302 small power lines. All are solid. Flights can start from these runways.
+
+- **Licence.** The ODbL asks that a database derived from it stay under the ODbL. So it is kept in a file of its own, and credited in the game.
+- **Estimated:** heights that the map lacks, and the poles of small power lines, 10.5 m high.
+- **Not complete.** A field without a line on the map may still have one. Wind turbines do not turn.
+
+## 19. What does the menu offer?
+
+**Decided, 2026-12-24:** a real game menu. Reason: project owner's request. It has pages for the glider with its polar and load, the weather, the airfield and start, settings, controls and credits, and a pause menu. It works with the keyboard or the mouse. French is still missing (Q7).

@@ -7,7 +7,8 @@ use godot::prelude::*;
 use soaring_core::atmosphere::clouds::{
     BILLOWS, DRIEST, EXTINCTION, FORWARD, Picture, SPREAD, WETTEST, billows,
 };
-use soaring_core::geo::{Frame, Geodetic};
+use soaring_core::atmosphere::wave::Waves;
+use soaring_core::geo::{EQUATOR, Frame, Geodetic, square};
 use std::sync::Arc;
 
 /// Speed at which small eddies climb inside a cloud, m/s. Estimated from films of cumulus.
@@ -24,6 +25,8 @@ struct CloudView {
     ready: Option<State>,
     /// For each column: sunlight on the ground before and after, and columns to the nearest cloud.
     map: Option<Gd<ImageTexture>>,
+    /// The wave clouds on the graphics card, and the waves they belong to.
+    waves: Option<(Arc<Waves>, Gd<ImageTexture>)>,
 }
 
 #[derive(Clone)]
@@ -100,7 +103,7 @@ impl CloudView {
     fn update(&mut self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, camera: Vector3) -> VarDictionary {
         let flight = flight.bind();
         let Some((time, pictures, drift)) = flight.clouds() else {
-            *self = Self::default_view();
+            *self = Self { waves: self.waves.take(), ..Self::default_view() };
             return VarDictionary::new();
         };
         // One side may still be blue: the other then stands for both.
@@ -110,7 +113,7 @@ impl CloudView {
             (Some(a), None) | (None, Some(a)) => Some((a.clone(), a)),
             (None, None) => None,
         }) else {
-            *self = Self::default_view();
+            *self = Self { waves: self.waves.take(), ..Self::default_view() };
             return VarDictionary::new();
         };
         if !self.show([before, after]) {
@@ -165,6 +168,57 @@ impl CloudView {
         }
     }
 
+    /// The smooth clouds in the crests of mountain waves, seen from `camera`: a `map` of them, `place` of the
+    /// camera in it, parts of the map per `metre`, `low` and `high` for their heights, and the camera's
+    /// `height`, `east`, `north` and `up`. Empty without any.
+    #[func]
+    fn wave_clouds(
+        &mut self,
+        flight: Gd<GliderFlight>,
+        terrain: Gd<Terrain>,
+        camera: Vector3,
+    ) -> VarDictionary {
+        let Some(waves) = flight.bind().waves() else {
+            self.waves = None;
+            return VarDictionary::new();
+        };
+        let Some(clouds) = &waves.clouds else { return VarDictionary::new() };
+        if !self.waves.as_ref().is_some_and(|(shown, _)| Arc::ptr_eq(shown, &waves)) {
+            let bytes: Vec<u8> = clouds.columns.as_flattened().iter().flat_map(|v| v.to_le_bytes()).collect();
+            let (side, bytes) = (clouds.side as i32, PackedByteArray::from(bytes));
+            let texture =
+                Image::create_from_data(side, side, false, Format::RGBAF, &bytes).and_then(|mut image| {
+                    // Cards smooth between half numbers, not always between full ones.
+                    image.convert(Format::RGBAH);
+                    ImageTexture::create_from_image(&image)
+                });
+            let Some(texture) = texture else { return VarDictionary::new() };
+            self.waves = Some((waves.clone(), texture));
+        }
+        let Some((_, texture)) = &self.waves else { return VarDictionary::new() };
+        let world = terrain.bind().frame();
+        let eye =
+            Geodetic::from_ecef(world.to_ecef(DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64)));
+        let turn = Frame::at(eye).axes.transpose() * world.axes;
+        let row = |i: usize, sign: f64| {
+            let r = turn.row(i) * sign;
+            Vector3::new(r.x as f32, r.y as f32, r.z as f32)
+        };
+        let (x, y) = square(eye.lat, eye.lon);
+        let whole = clouds.cell * clouds.side as f64;
+        vdict! {
+            "map" => texture,
+            "place" => Vector2::new(((x - clouds.corner.0) / whole) as f32, ((y - clouds.corner.1) / whole) as f32),
+            "metre" => 1.0 / (EQUATOR * eye.lat.cos() * whole),
+            "low" => clouds.low as f64,
+            "high" => clouds.high as f64,
+            "height" => eye.height,
+            "east" => row(0, 1.0),
+            "north" => row(2, -1.0),
+            "up" => row(1, 1.0),
+        }
+    }
+
     /// Part of the sunlight that reaches a place through the clouds, from 0 to 1.
     #[func]
     fn sunlight(&self, terrain: Gd<Terrain>, position: Vector3) -> f64 {
@@ -178,7 +232,7 @@ impl CloudView {
 
 impl CloudView {
     fn default_view() -> Self {
-        Self { states: [None, None], coming: None, ready: None, map: None }
+        Self { states: [None, None], coming: None, ready: None, map: None, waves: None }
     }
 
     /// Does a small part of the work needed to show the next clouds.

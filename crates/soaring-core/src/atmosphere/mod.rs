@@ -25,3 +25,5 @@ pub mod pressure;
 pub mod region;
 pub mod surface;
 pub mod vapour;
+pub mod wave;
+pub mod weather;

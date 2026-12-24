@@ -3,7 +3,6 @@ extends Node
 ##
 ##   --photos=<folder>            where to save them
 ##   --only=<name>,<name>         only some of the views
-##   --set=<key>:<value>,...      weather, as in weather_panel.gd
 ##   --air=<folder>               where prepared air is kept (see main.gd)
 
 ## Latitude, longitude, height above sea level, heading, degrees up.
@@ -32,7 +31,7 @@ func _run() -> void:
 		await get_tree().process_frame
 	main._show(main.View.FREE)
 	main.camera.controlled = false
-	for part in ["Info", "Help", "Credits", "Controls", "Message"]:
+	for part in ["Info", "Help", "Controls", "Message"]:
 		main.get_node(part).visible = false
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	RenderingServer.viewport_set_measure_render_time(main.sky._picture.get_viewport_rid(), true)
