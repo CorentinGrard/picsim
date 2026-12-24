@@ -2,7 +2,7 @@
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-> **Status, 2026-12-24:** requirements only. There is no code, and no technology has been chosen.
+> **Status, 2026-12-24:** terrain prototype. You can fly a camera over the real relief around LFNL (Saint-Martin-de-Londres); there is no glider yet. The prototype also decides whether Godot is kept.
 
 ## Goal
 
@@ -39,9 +39,49 @@ It is a success if:
 
 If the last point fails and tuning doesn't fix it, stop and rethink before adding anything.
 
+## Running the prototype
+
+You need [Godot 4.8](https://godotengine.org/download), Rust 1.94 or later, and Python 3 with NumPy and Pillow. It has only been run on Linux so far.
+
+Prepare the terrain once. This downloads several GB from IGN:
+
+```
+python3 tools/terrain/terrain.py download tools/terrain/areas/lfnl.json
+python3 tools/terrain/terrain.py build tools/terrain/areas/lfnl.json
+```
+
+Build the code and import the project:
+
+```
+cargo build --release
+mkdir -p game/.godot && echo "res://soaring.gdextension" > game/.godot/extension_list.cfg
+godot --headless --path game --import
+```
+
+The middle line avoids a crash in Godot 4.8, which otherwise happens when it closes after first importing a project with a Rust extension.
+
+Then start it:
+
+```
+godot --path game
+```
+
+Click to look around with the mouse, and press Escape to release it. Move with WASD (ZQSD on a French keyboard), go down and up with the keys to the left and right of W, change speed with the wheel, and hold Shift to go five times faster.
+
+To measure performance, run `godot --path game -- --benchmark`. The options are listed in `game/benchmark.gd`.
+
+## Code
+
+| Folder | Content |
+| --- | --- |
+| `crates/soaring-core` | World and terrain logic, without any display. Test it with `cargo test -p soaring-core`. |
+| `crates/soaring-godot` | Connects it to Godot |
+| `game` | Godot project |
+| `tools/terrain` | [Terrain preparation](tools/terrain/README.md) |
+
 ## Documents
 
 - [Requirements](docs/requirements.md): what the simulator must do
-- [Open questions](docs/open-questions.md): what is still to be decided, including the technology
+- [Open questions](docs/open-questions.md): what is still to be decided
 
 This project is not affiliated with Condor.

@@ -1,0 +1,10 @@
+{
+  "name": "lfnl",
+  "title": "LFNL Saint-Martin-de-Londres",
+  "start": { "lat": 43.8008, "lon": 3.7825 },
+  "regions": [
+    { "zoom": 12, "align": 9, "half_width_km": 100, "note": "distant background" },
+    { "zoom": 16, "align": 12, "half_width_km": 25, "note": "flying area: 3.4 m relief, 0.9 m images" },
+    { "zoom": 18, "align": 15, "half_width_km": 5, "note": "airfield and Pic Saint-Loup: 0.9 m relief, 0.2 m images" }
+  ]
+}

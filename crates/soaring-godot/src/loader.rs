@@ -1,0 +1,134 @@
+//! Reads and prepares tiles on background threads.
+
+use soaring_core::geo::TileId;
+use soaring_core::mesh::{self, TileMesh};
+use soaring_core::tileset::{Relief, Tileset};
+use std::collections::{HashSet, VecDeque};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+
+/// Everything the main thread needs to display a tile.
+pub struct Prepared {
+    pub mesh: TileMesh,
+    pub relief: Relief,
+    pub image_size: usize,
+    /// RGBA pixels, followed by every smaller version down to 1x1.
+    pub pixels: Vec<u8>,
+}
+
+pub type Loaded = (TileId, Result<Prepared, String>);
+
+#[derive(Default)]
+struct Queue {
+    waiting: VecDeque<TileId>,
+    /// Being prepared, or prepared but not collected yet.
+    busy: HashSet<TileId>,
+    stop: bool,
+}
+
+pub struct Loader {
+    shared: Arc<(Mutex<Queue>, Condvar)>,
+    results: Receiver<Loaded>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Loader {
+    pub fn new(tiles: Arc<Tileset>, step: usize, threads: usize) -> Self {
+        let shared = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
+        let (sender, results) = channel();
+        let threads = (0..threads)
+            .map(|_| {
+                let (shared, tiles, sender) = (shared.clone(), tiles.clone(), sender.clone());
+                std::thread::spawn(move || work(&shared, &tiles, step, &sender))
+            })
+            .collect();
+        Self { shared, results, threads }
+    }
+
+    /// Replaces the list of tiles to load, so tiles no longer needed are never read.
+    pub fn request(&self, wanted: &[TileId]) {
+        let (queue, wake) = &*self.shared;
+        let mut queue = queue.lock().unwrap();
+        let waiting = wanted.iter().copied().filter(|t| !queue.busy.contains(t)).collect();
+        queue.waiting = waiting;
+        if !queue.waiting.is_empty() {
+            wake.notify_all();
+        }
+    }
+
+    pub fn collect(&self) -> Option<Loaded> {
+        let loaded = self.results.try_recv().ok()?;
+        self.shared.0.lock().unwrap().busy.remove(&loaded.0);
+        Some(loaded)
+    }
+}
+
+impl Drop for Loader {
+    fn drop(&mut self) {
+        self.shared.0.lock().unwrap().stop = true;
+        self.shared.1.notify_all();
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
+    }
+}
+
+fn work(shared: &(Mutex<Queue>, Condvar), tiles: &Tileset, step: usize, out: &Sender<Loaded>) {
+    loop {
+        let id = {
+            let mut queue = shared.0.lock().unwrap();
+            loop {
+                if queue.stop {
+                    return;
+                }
+                if let Some(id) = queue.waiting.pop_front() {
+                    queue.busy.insert(id);
+                    break id;
+                }
+                queue = shared.1.wait(queue).unwrap();
+            }
+        };
+        if out.send((id, prepare(tiles, id, step))).is_err() {
+            return;
+        }
+    }
+}
+
+fn prepare(tiles: &Tileset, id: TileId, step: usize) -> Result<Prepared, String> {
+    let tile = tiles.read(id).map_err(|e| e.to_string())?;
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&tile.jpeg), options);
+    let mut pixels = decoder.decode().map_err(|e| format!("{e:?}"))?;
+    let (width, height) = decoder.dimensions().ok_or("image without a size")?;
+    if width != height || !width.is_power_of_two() {
+        return Err(format!("unexpected image size {width}x{height}"));
+    }
+    add_smaller_versions(&mut pixels, width);
+    Ok(Prepared { mesh: mesh::build(id, &tile.relief, step), relief: tile.relief, image_size: width, pixels })
+}
+
+/// Appends each half-size version after the previous one, as graphics cards expect.
+fn add_smaller_versions(pixels: &mut Vec<u8>, size: usize) {
+    let (mut start, mut size) = (0, size);
+    pixels.reserve(size * size * 4 / 3 + 4);
+    while size > 1 {
+        let half = size / 2;
+        let next = pixels.len();
+        for y in 0..half {
+            for x in 0..half {
+                let at = start + (y * 2 * size + x * 2) * 4;
+                for c in 0..4 {
+                    let sum: u32 = [at, at + 4, at + size * 4, at + size * 4 + 4]
+                        .iter()
+                        .map(|i| pixels[i + c] as u32)
+                        .sum();
+                    pixels.push(((sum + 2) / 4) as u8);
+                }
+            }
+        }
+        (start, size) = (next, half);
+    }
+}

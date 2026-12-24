@@ -1,0 +1,259 @@
+use crate::loader::{Loader, Prepared};
+use glam::{DMat3, DVec3};
+use godot::classes::image::Format;
+use godot::classes::mesh::{ArrayType, PrimitiveType};
+use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, Shader, ShaderMaterial};
+use godot::prelude::*;
+use soaring_core::geo::{Frame, Geodetic, TileId};
+use soaring_core::mesh;
+use soaring_core::select::{View, select};
+use soaring_core::tileset::{Relief, Tileset};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Godot positions are single precision, exact to a fraction of a millimetre
+/// only near its origin. Past this distance the origin moves to the camera.
+const RECENTRE_DISTANCE: f64 = 4000.0;
+
+struct Shown {
+    node: Gd<MeshInstance3D>,
+    frame: Frame,
+    relief: Relief,
+    last_used: u64,
+}
+
+/// Streams terrain tiles around the camera.
+///
+/// Call `open` once, then `update_view` every frame.
+#[derive(GodotClass)]
+#[class(init, base=Node3D)]
+struct Terrain {
+    /// Shader for the ground, with an `image` parameter.
+    #[export]
+    shader: Option<Gd<Shader>>,
+    /// Largest size on screen, in pixels, of an image pixel before loading finer tiles.
+    #[export]
+    #[init(val = 1.5)]
+    max_error: f64,
+    /// Relief samples per triangle side: 1 for full detail, 2 for a quarter of the triangles.
+    #[export]
+    #[init(val = 2)]
+    mesh_step: i64,
+    /// Time allowed per frame to send new tiles to the graphics card.
+    #[export]
+    #[init(val = 2.0)]
+    upload_ms: f64,
+    /// Tiles kept in memory before the oldest unused ones are dropped.
+    #[export]
+    #[init(val = 900)]
+    max_tiles: i64,
+
+    source: Option<Source>,
+    #[init(val = Frame::at(Geodetic::from_degrees(0.0, 0.0, 0.0)))]
+    frame: Frame,
+    tiles: HashMap<TileId, Shown>,
+    visible: HashSet<TileId>,
+    failed: HashSet<TileId>,
+    indices: PackedInt32Array,
+    tick: u64,
+    missing: usize,
+    base: Base<Node3D>,
+}
+
+struct Source {
+    tiles: Arc<Tileset>,
+    loader: Loader,
+}
+
+#[godot_api]
+impl Terrain {
+    /// Opens a folder written by `tools/terrain/terrain.py` and puts Godot's origin at the given place.
+    #[func]
+    fn open(&mut self, folder: GString, latitude: f64, longitude: f64) -> bool {
+        let tiles = match Tileset::open(Path::new(&folder.to_string())) {
+            Ok(tiles) => Arc::new(tiles),
+            Err(e) => {
+                godot_error!("Cannot open terrain in {folder}: {e}");
+                return false;
+            }
+        };
+        for (_, mut old) in self.tiles.drain() {
+            old.node.queue_free();
+        }
+        self.visible.clear();
+        self.failed.clear();
+        let step = if self.mesh_step == 1 { 1 } else { 2 };
+        self.indices = PackedInt32Array::from(mesh::indices(128 / step));
+        // Leave cores free for the display and, later, the flight and air simulation.
+        let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 3).clamp(1, 4));
+        self.source = Some(Source { loader: Loader::new(tiles.clone(), step, threads), tiles });
+        self.frame = Frame::at(Geodetic::from_degrees(latitude, longitude, 0.0));
+        true
+    }
+
+    /// Loads and shows what the camera needs. When the origin moves, returns the
+    /// transform to apply to everything else in the scene; otherwise the identity.
+    #[func]
+    fn update_view(&mut self, camera: Vector3, pixels_per_radian: f64) -> Transform3D {
+        let Some(source) = &self.source else { return Transform3D::IDENTITY };
+        let tiles = source.tiles.clone();
+        self.tick += 1;
+        self.receive_tiles();
+
+        let local = DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64);
+        let eye = self.frame.to_ecef(local);
+        let moved =
+            if local.length() > RECENTRE_DISTANCE { self.recentre(eye) } else { Transform3D::IDENTITY };
+
+        let view = View { eye, pixels_per_radian, max_error: self.max_error };
+        let chosen = select(&tiles, &view, |t| self.tiles.contains_key(&t));
+        for id in &chosen.used {
+            self.tiles.get_mut(id).unwrap().last_used = self.tick;
+        }
+        let show: HashSet<TileId> = chosen.show.into_iter().collect();
+        for id in self.visible.symmetric_difference(&show) {
+            if let Some(tile) = self.tiles.get_mut(id) {
+                tile.node.set_visible(show.contains(id));
+            }
+        }
+        self.visible = show;
+
+        let load: Vec<TileId> = chosen.load.into_iter().filter(|t| !self.failed.contains(t)).collect();
+        self.missing = load.len();
+        self.source.as_ref().unwrap().loader.request(&load);
+        self.drop_unused();
+        moved
+    }
+
+    /// Latitude and longitude in degrees, and height above sea level.
+    #[func]
+    fn to_geographic(&self, position: Vector3) -> PackedFloat64Array {
+        let g = self.geodetic(position);
+        PackedFloat64Array::from([g.lat.to_degrees(), g.lon.to_degrees(), g.height])
+    }
+
+    #[func]
+    fn position_at(&self, latitude: f64, longitude: f64, height: f64) -> Vector3 {
+        vector(self.frame.to_local(Geodetic::from_degrees(latitude, longitude, height).to_ecef()))
+    }
+
+    /// Height of the ground below a position, from the finest tile loaded there. NAN if none is.
+    #[func]
+    fn ground_height(&self, position: Vector3) -> f64 {
+        let g = self.geodetic(position);
+        (0..=20)
+            .rev()
+            .map(|z| TileId::containing(z, g.lat, g.lon))
+            .find_map(|id| self.tiles.get(&id).map(|t| t.relief.sample_at(id, g)))
+            .unwrap_or(f64::NAN)
+    }
+
+    /// Counters: tiles `loaded`, `shown` and still `missing`, and `finest` zoom shown.
+    #[func]
+    fn stats(&self) -> VarDictionary {
+        vdict! {
+            "loaded" => self.tiles.len() as i64,
+            "shown" => self.visible.len() as i64,
+            "missing" => self.missing as i64,
+            "failed" => self.failed.len() as i64,
+            "finest" => self.visible.iter().map(|t| t.z).max().unwrap_or(0) as i64,
+        }
+    }
+}
+
+impl Terrain {
+    fn geodetic(&self, p: Vector3) -> Geodetic {
+        Geodetic::from_ecef(self.frame.to_ecef(DVec3::new(p.x as f64, p.y as f64, p.z as f64)))
+    }
+
+    fn recentre(&mut self, eye: DVec3) -> Transform3D {
+        let old = self.frame;
+        self.frame = Frame::at(Geodetic::from_ecef(eye));
+        for tile in self.tiles.values_mut() {
+            tile.node.set_transform(placement(&self.frame, &tile.frame));
+        }
+        placement(&self.frame, &old)
+    }
+
+    fn receive_tiles(&mut self) {
+        let limit = Duration::from_secs_f64(self.upload_ms.max(0.1) / 1000.0);
+        let start = Instant::now();
+        while start.elapsed() < limit {
+            let Some((id, result)) = self.source.as_ref().and_then(|s| s.loader.collect()) else { break };
+            match result {
+                Ok(prepared) => self.add_tile(id, prepared),
+                Err(e) => {
+                    godot_error!("Cannot load terrain tile {id:?}: {e}");
+                    self.failed.insert(id);
+                }
+            }
+        }
+    }
+
+    fn add_tile(&mut self, id: TileId, tile: Prepared) {
+        let as_vectors =
+            |v: &[[f32; 3]]| v.iter().map(|&[x, y, z]| Vector3::new(x, y, z)).collect::<PackedVector3Array>();
+        let uvs: PackedVector2Array = tile.mesh.uvs.iter().map(|&[u, v]| Vector2::new(u, v)).collect();
+        let mut arrays = VarArray::new();
+        arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+        arrays.set(ArrayType::VERTEX.ord() as usize, &as_vectors(&tile.mesh.positions).to_variant());
+        arrays.set(ArrayType::NORMAL.ord() as usize, &as_vectors(&tile.mesh.normals).to_variant());
+        arrays.set(ArrayType::TEX_UV.ord() as usize, &uvs.to_variant());
+        arrays.set(ArrayType::INDEX.ord() as usize, &self.indices.to_variant());
+        let mut array_mesh = ArrayMesh::new_gd();
+        array_mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+
+        let size = tile.image_size as i32;
+        let pixels = PackedByteArray::from(tile.pixels);
+        let texture = Image::create_from_data(size, size, true, Format::RGBA8, &pixels)
+            .and_then(|image| ImageTexture::create_from_image(&image));
+        let mut material = ShaderMaterial::new_gd();
+        if let Some(shader) = &self.shader {
+            material.set_shader(shader);
+        }
+        if let Some(texture) = texture {
+            material.set_shader_parameter("image", &texture.to_variant());
+        }
+
+        let mut node = MeshInstance3D::new_alloc();
+        node.set_mesh(&array_mesh);
+        node.set_material_override(&material);
+        node.set_visible(false);
+        node.set_transform(placement(&self.frame, &tile.mesh.frame));
+        self.base_mut().add_child(&node);
+        self.tiles
+            .insert(id, Shown { node, frame: tile.mesh.frame, relief: tile.relief, last_used: self.tick });
+    }
+
+    fn drop_unused(&mut self) {
+        let extra = self.tiles.len().saturating_sub(self.max_tiles.max(0) as usize);
+        if extra == 0 {
+            return;
+        }
+        let mut old: Vec<_> = self
+            .tiles
+            .iter()
+            .filter(|(_, t)| t.last_used < self.tick)
+            .map(|(id, t)| (t.last_used, *id))
+            .collect();
+        old.sort();
+        for (_, id) in old.into_iter().take(extra) {
+            self.tiles.remove(&id).unwrap().node.queue_free();
+        }
+    }
+}
+
+fn vector(v: DVec3) -> Vector3 {
+    Vector3::new(v.x as f32, v.y as f32, v.z as f32)
+}
+
+/// Transform that puts something built in the frame `item` into Godot's frame.
+fn placement(world: &Frame, item: &Frame) -> Transform3D {
+    let (axes, origin): (DMat3, DVec3) = world.from_other(item);
+    Transform3D::new(
+        Basis::from_cols(vector(axes.x_axis), vector(axes.y_axis), vector(axes.z_axis)),
+        vector(origin),
+    )
+}

@@ -11,3 +11,8 @@
 
 # Large terrain and weather downloads
 /data/
+
+# Build output and Godot cache
+/target/
+/game/.godot/
+__pycache__/

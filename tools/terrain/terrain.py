@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Prepare terrain for the simulator from IGN open data (Etalab 2.0 licence).
+
+    terrain.py plan     areas/lfnl.json            show what would be downloaded
+    terrain.py download areas/lfnl.json            fetch what is missing into data/raw
+    terrain.py build    areas/lfnl.json            write tiles into data/terrain/<name>
+
+Tiles follow the world-wide Web Mercator grid used by online maps (zoom, x, y),
+so every area shares one numbering. The file format is described in README.md.
+"""
+import argparse, io, json, math, os, struct, sys, time
+import urllib.error, urllib.parse, urllib.request
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+WMS = "https://data.geopf.fr/wms-r/wms"
+IMAGES = "HR.ORTHOIMAGERY.ORTHOPHOTOS"
+# Tried in order: the second fills the holes left by the first. What is left is sea.
+RELIEF = ["IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93", "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES"]
+CREDITS = "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."
+
+HALF = 6378137.0 * math.pi  # half the width of the Web Mercator square, in its own metres
+META = 8                    # one request covers META x META tiles
+GRID = 129                  # relief samples per tile side, both edges included
+PIXELS = 512                # image pixels per tile side
+MAX_SHIFT = 5               # finest relief step is 2^-5 m, about 3 cm
+SEA = (38, 66, 84)          # colour given to the sea where there is no image
+
+
+# --- Tile grid ---------------------------------------------------------------
+
+def tile_at(lat, lon, zoom):
+    n = 2 ** zoom
+    x = (lon + 180) / 360 * n
+    y = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+    return x, y
+
+
+def region_tiles(area, region):
+    """Tile range (x0, y0, x1, y1), end excluded, widened to whole tiles of the `align` zoom."""
+    lat, lon = area["start"]["lat"], area["start"]["lon"]
+    x, y = tile_at(lat, lon, region["align"])
+    width_km = 2 * HALF * math.cos(math.radians(lat)) / 2 ** region["align"] / 1000
+    r = region["half_width_km"] / width_km
+    k = 2 ** (region["zoom"] - region["align"])
+    return tuple(v * k for v in (math.floor(x - r), math.floor(y - r), math.ceil(x + r), math.ceil(y + r)))
+
+
+def metatiles(area):
+    """Every request needed, as (zoom, x, y) of its top-left tile, finest region first."""
+    covered = None
+    out = []
+    for region in sorted(area["regions"], key=lambda r: -r["zoom"]):
+        x0, y0, x1, y1 = region_tiles(area, region)
+        z = region["zoom"]
+        assert 2 ** (z - region["align"]) % META == 0, "align must leave whole requests"
+        for y in range(y0, y1, META):
+            for x in range(x0, x1, META):
+                if covered:
+                    cz, c = covered
+                    f = 2 ** (cz - z)
+                    if x * f >= c[0] and y * f >= c[1] and (x + META) * f <= c[2] and (y + META) * f <= c[3]:
+                        continue  # a finer region already covers all of it
+                out.append((z, x, y))
+        covered = (z, (x0, y0, x1, y1))
+    return out
+
+
+# --- Download ----------------------------------------------------------------
+
+def fetch(layer, fmt, box, size):
+    query = urllib.parse.urlencode({
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": layer, "STYLES": "",
+        "CRS": "EPSG:3857", "BBOX": ",".join(f"{v:.6f}" for v in box), "WIDTH": size, "HEIGHT": size, "FORMAT": fmt})
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(f"{WMS}?{query}", timeout=60) as r:
+                kind, body = r.headers.get("Content-Type", ""), r.read()
+            if kind.startswith(fmt.split(";")[0]):
+                return body
+            error = f"unexpected {kind}: {body[:200]!r}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code not in (429, 500, 502, 503, 504):
+                raise
+            error = repr(e)
+        time.sleep(2 ** attempt)
+    raise RuntimeError(f"{layer} {box}: {error}")
+
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
+def raw_paths(z, x, y):
+    base = ROOT / "data" / "raw" / "ign" / str(z)
+    return base / f"{x}_{y}.jpg", base / f"{x}_{y}.npy"
+
+
+def download_image(z, x, y):
+    size = 2 * HALF / 2 ** z
+    box = (-HALF + x * size, HALF - (y + META) * size, -HALF + (x + META) * size, HALF - y * size)
+    write_atomic(raw_paths(z, x, y)[0], fetch(IMAGES, "image/jpeg", box, META * PIXELS))
+
+
+def download_relief(z, x, y):
+    # Samples sit on tile edges, so the box is half a step wider than the tiles.
+    size = 2 * HALF / 2 ** z
+    half = size / (GRID - 1) / 2
+    box = (-HALF + x * size - half, HALF - (y + META) * size - half,
+           -HALF + (x + META) * size + half, HALF - y * size + half)
+    n = META * (GRID - 1) + 1
+    relief = np.full((n, n), np.nan, "<f4")
+    for layer in RELIEF:
+        data = np.frombuffer(fetch(layer, "image/x-bil;bits=32", box, n), "<f4").reshape(n, n)
+        good = np.isfinite(data) & (data > -50) & (data < 9000)
+        # Resampling smears "no data" into its neighbours: distrust them too.
+        for _ in range(2):
+            p = np.pad(good, 1, mode="edge")
+            good = good & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
+        relief = np.where(np.isnan(relief) & good, data, relief)
+        if not np.isnan(relief).any():
+            break
+    buffer = io.BytesIO()
+    np.save(buffer, np.nan_to_num(relief, nan=0.0).astype("<f4"))
+    write_atomic(raw_paths(z, x, y)[1], buffer.getvalue())
+
+
+def download(area, workers):
+    jobs = []
+    for key in metatiles(area):
+        image, relief = raw_paths(*key)
+        if not image.exists():
+            jobs.append((download_image, key))
+        if not relief.exists():
+            jobs.append((download_relief, key))
+    print(f"{len(jobs)} requests to make", flush=True)
+    start, failed = time.time(), 0
+    with ThreadPoolExecutor(workers) as pool:
+        futures = {pool.submit(f, *key): (f.__name__, key) for f, key in jobs}
+        for i, done in enumerate(as_completed(futures), 1):
+            if done.exception():
+                failed += 1
+                print("FAILED", *futures[done], done.exception(), flush=True)
+            if i % 50 == 0 or i == len(jobs):
+                print(f"{i}/{len(jobs)} after {time.time() - start:.0f} s", flush=True)
+    if failed:
+        sys.exit(f"{failed} requests failed. Run the command again to retry them.")
+
+
+# --- Build -------------------------------------------------------------------
+
+def tile_path(out, z, x, y):
+    return out / str(z) / str(x) / f"{y}.tile"
+
+
+def write_tile(out, z, x, y, heights, image):
+    """`heights` are integers in 2^-MAX_SHIFT m, so neighbours agree exactly on shared edges."""
+    base, shift = int(heights.min()), MAX_SHIFT
+    top = int(heights.max())
+    while (top - base) >> (MAX_SHIFT - shift) > 65535:
+        shift -= 1
+    packed = ((heights - base) >> (MAX_SHIFT - shift)).astype("<u2")
+    jpeg = io.BytesIO()
+    image.save(jpeg, "JPEG", quality=88, subsampling="4:2:0")
+    head = struct.pack("<4sBBHiIII", b"SST1", z, shift, GRID, base, x, y, jpeg.tell())
+    write_atomic(tile_path(out, z, x, y), head + packed.tobytes() + jpeg.getvalue())
+    return z, x, y, base / 2 ** MAX_SHIFT, top / 2 ** MAX_SHIFT
+
+
+def read_tile(out, z, x, y):
+    data = tile_path(out, z, x, y).read_bytes()
+    _, _, shift, grid, base, _, _, size = struct.unpack_from("<4sBBHiIII", data)
+    packed = np.frombuffer(data, "<u2", grid * grid, 24).reshape(grid, grid).astype(np.int64)
+    return (packed << (MAX_SHIFT - shift)) + base, Image.open(io.BytesIO(data[-size:]))
+
+
+def paint_sea(image, relief):
+    """Missing images are white. Colour them where the relief is missing too, which means sea."""
+    n = META * (GRID - 1)
+    sea = relief[:n, :n] == 0
+    if not sea.any():
+        return image
+    pixels = np.array(image)
+    scale = META * PIXELS // n
+    blank = (pixels.min(axis=2) >= 250) & sea.repeat(scale, 0).repeat(scale, 1)
+    pixels[blank] = SEA
+    return Image.fromarray(pixels)
+
+
+def split_metatile(args):
+    out, z, x, y, skip = args
+    image_path, relief_path = raw_paths(z, x, y)
+    metres = np.load(relief_path)
+    image = paint_sea(Image.open(image_path).convert("RGB"), metres)
+    relief = np.round(metres.astype(np.float64) * 2 ** MAX_SHIFT).astype(np.int64)
+    done = []
+    for j in range(META):
+        for i in range(META):
+            if (x + i, y + j) in skip:
+                continue
+            r, c = j * (GRID - 1), i * (GRID - 1)
+            done.append(write_tile(out, z, x + i, y + j, relief[r:r + GRID, c:c + GRID],
+                                   image.crop((i * PIXELS, j * PIXELS, (i + 1) * PIXELS, (j + 1) * PIXELS))))
+    return done
+
+
+def merge_children(args):
+    out, z, x, y = args
+    n = GRID - 1
+    heights = np.zeros((2 * n + 1, 2 * n + 1), np.int64)
+    image = Image.new("RGB", (2 * PIXELS, 2 * PIXELS))
+    for j in range(2):
+        for i in range(2):
+            h, img = read_tile(out, z + 1, 2 * x + i, 2 * y + j)
+            heights[j * n:j * n + GRID, i * n:i * n + GRID] = h
+            image.paste(img, (i * PIXELS, j * PIXELS))
+    return write_tile(out, z, x, y, heights[::2, ::2], image.resize((PIXELS, PIXELS), Image.Resampling.BOX))
+
+
+def build(area, workers):
+    out = ROOT / "data" / "terrain" / area["name"]
+    tiles = {}
+    by_zoom = {}
+    for key in metatiles(area):
+        by_zoom.setdefault(key[0], []).append(key)
+    root = min(r["align"] for r in area["regions"])
+    start = time.time()
+    with ProcessPoolExecutor(workers) as pool:
+        for z in range(max(by_zoom), root - 1, -1):
+            parents = {(x // 2, y // 2) for (tz, x, y) in tiles if tz == z + 1}
+            for t in pool.map(merge_children, [(out, z, x, y) for x, y in parents], chunksize=8):
+                tiles[t[:3]] = t
+            for done in pool.map(split_metatile, [(out, *key, parents) for key in by_zoom.get(z, [])]):
+                for t in done:
+                    tiles[t[:3]] = t
+            print(f"zoom {z}: {sum(k[0] == z for k in tiles)} tiles, {time.time() - start:.0f} s", flush=True)
+    records = b"".join(struct.pack("<IIIff", *t) for t in sorted(tiles.values()))
+    write_atomic(out / "index.bin", b"SSI1" + struct.pack("<I", len(tiles)) + records)
+    info = {k: area[k] for k in ("name", "title", "start")}
+    info.update(root_zoom=root, credits=CREDITS, built=time.strftime("%Y-%m-%d"))
+    write_atomic(out / "tileset.json", json.dumps(info, indent=2, ensure_ascii=False).encode())
+    print(f"{len(tiles)} tiles in {out}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=["plan", "download", "build"])
+    parser.add_argument("area", type=Path)
+    parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
+    args = parser.parse_args()
+    area = json.loads(args.area.read_text())
+    if args.command == "plan":
+        keys = metatiles(area)
+        for z in sorted({k[0] for k in keys}):
+            n = sum(k[0] == z for k in keys)
+            print(f"zoom {z}: {n} blocks, {n * META * META} tiles")
+        print(f"{2 * len(keys)} requests or more, {sum(any(not p.exists() for p in raw_paths(*k)) for k in keys)} blocks missing")
+    elif args.command == "download":
+        download(area, args.workers or 8)
+    else:
+        build(area, args.workers or max(1, (os.cpu_count() or 4) - 2))
+
+
+if __name__ == "__main__":
+    main()

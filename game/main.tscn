@@ -1,0 +1,60 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="main"]
+[ext_resource type="Script" path="res://free_camera.gd" id="camera"]
+[ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_material"]
+sky_top_color = Color(0.2, 0.4, 0.72, 1)
+sky_horizon_color = Color(0.68, 0.78, 0.88, 1)
+ground_bottom_color = Color(0.55, 0.62, 0.68, 1)
+ground_horizon_color = Color(0.68, 0.78, 0.88, 1)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_material")
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.7
+fog_enabled = true
+fog_light_color = Color(0.68, 0.78, 0.88, 1)
+fog_density = 1.5e-05
+fog_sky_affect = 0.0
+
+[node name="Main" type="Node3D"]
+script = ExtResource("main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, 20, 0)
+light_color = Color(1, 0.97, 0.91, 1)
+light_energy = 1.1
+
+[node name="Terrain" type="Terrain" parent="."]
+shader = ExtResource("ground")
+
+[node name="Camera" type="Camera3D" parent="."]
+fov = 60.0
+near = 0.2
+far = 300000.0
+script = ExtResource("camera")
+
+[node name="Info" type="Label" parent="."]
+offset_left = 16.0
+offset_top = 12.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_constants/outline_size = 5
+
+[node name="Credits" type="Label" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -34.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 13

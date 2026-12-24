@@ -13,6 +13,12 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G1 | It is a glider simulator, comparable in purpose to Condor. |
 | G2 | It is open source. |
 | G3 | It aims to be better than Condor in some areas. |
+| G4 | It is as realistic as possible. |
+| G5 | It is mainly for teaching. |
+| G6 | The terrain matches the real place. The first area is LFNL (Saint-Martin-de-Londres) and its surroundings. |
+| G7 | It can later grow to the whole of France, and possibly the world, so nothing may tie it to a single area. |
+| G8 | It runs on several platforms. Which ones, beyond Linux and Windows (Q1, Q2), is still open. |
+| G9 | It supports VR. |
 
 Everything below is **proposed**.
 
@@ -49,13 +55,16 @@ Everything below is **proposed**.
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| W1 | One area with real relief. Suggested: Pic Saint Loup. | 1 |
+| W1 | LFNL and its surroundings with real relief (see G6). The size of the area is still open. | 1 |
 | W2 | Aerial images on the ground, good enough to choose a field to land in. | 2 |
 | W3 | All data may be redistributed, and its sources are credited. | 1 |
 | W4 | Adding an area is a documented process that anyone can repeat. | 2 |
 | W5 | Trees, buildings and power lines are present where they matter for landing. | 3 |
 
-For France, IGN's RGE ALTI provides 1 m relief under the Etalab 2.0 open licence. It stopped being updated in 2024, and LiDAR HD is due to replace it. See <https://geoservices.ign.fr/rgealti>.
+Sources found for France, both from IGN under the Etalab 2.0 open licence:
+
+- **Relief:** [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), 50 cm grid. Checked on 2026-12-24: data was present at all 42 points sampled within 50 km of LFNL. [RGE ALTI](https://geoservices.ign.fr/rgealti) (1 m, no longer updated since 2024) can fill any gaps.
+- **Aerial images:** [BD ORTHO](https://www.data.gouv.fr/datasets/bd-ortho-r), 20 cm.
 
 ## Cockpit and controls
 
@@ -67,7 +76,7 @@ For France, IGN's RGE ALTI provides 1 m relief under the Etalab 2.0 open licence
 | C4 | You can look around freely, including into the turn. | 1 |
 | C5 | Joystick and pedals can be assigned and calibrated. | 2 |
 | C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |
-| C7 | Head tracking and VR are supported. | 3 |
+| C7 | VR is supported (see G9). When it must be ready is still open. Head tracking without a headset is supported. | 3 |
 
 ## Flying sessions
 
