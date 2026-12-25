@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
-NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|\d km|%d fps|T|X|V|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m)$")
+NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|\d km|%d fps|T|X|V|OpenXR|Windows|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m)$")
 SILENT = ["benchmark.gd", "photos.gd", "words.gd"]
 # Words of the simulation, by context: parts that break, and what stands or lies in the way.
 PARTS = ["gear.rs", "glider.rs", "gliders.rs"]
@@ -31,7 +31,8 @@ def wanted():
         if path.name in SILENT:
             continue
         code = path.read_text()
-        code = re.sub(r"(?m)^\s*#.*$", "", code)
+        # Nobody reads comments, nor the log.
+        code = re.sub(r"(?m)^\s*(?:#|print\().*$", "", code)
         for context in re.finditer(r'const COMPASS := \[(.*?)\]', code):
             for text in re.findall(STRING, context[1]):
                 found["compass", text] = path.name

@@ -1,0 +1,36 @@
+name: Something doesn't work
+description: It crashes, looks wrong, or does something unexpected
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Pictures help.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How can we see it too?
+      description: Glider, weather, start, and what you did.
+  - type: input
+    attributes:
+      label: Version
+      description: At the bottom of the main menu.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: System and graphics card
+      placeholder: Windows 11 24H2, NVIDIA RTX 3060
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Stick, pedals, headset, if they matter
+  - type: textarea
+    attributes:
+      label: Log
+      description: >
+        The newest file in the folder "logs" of %APPDATA%\Godot\app_userdata\Soaring Sim (working name) on Windows, or of
+        ~/.local/share/godot/app_userdata/Soaring Sim (working name) on Linux. It may contain the name of your account.
+      render: text

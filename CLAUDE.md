@@ -4,7 +4,7 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 
 ## Current state
 
-- Prototype: 108 gliders soar in simulated air, under simulated cumulus and in mountain waves with rotors, over the terrain around LFNL, and land. Godot 4.8 for display, Rust for the simulation, Python for terrain preparation. `README.md` explains how to build and run it.
+- Prototype: 108 gliders soar in simulated air, under simulated cumulus and in mountain waves with rotors, over the terrain around LFNL, and land. Godot 4.8 for display, Rust for the simulation, Python for terrain preparation. `README.md` explains how to build and run it, `docs/flying.md` how to fly it, and `CONTRIBUTING.md` how to publish a version.
 - **The stack is on trial.** It is final only if the prototype passes the test in `docs/open-questions.md`, question 4. Discuss any other engine, language or large dependency with the project owner first.
 - Only the requirements listed as "Confirmed" come from the project owner. The others are proposals: don't present them as decisions.
 
@@ -19,6 +19,9 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 - After changing how controls are read (`rig.gd`, `rig_guide.gd`, `pilot.gd`), run `godot --headless --path game -s tests/controls.gd`.
 - OpenStreetMap data stays in `landmarks.csv`, apart from the rest, because of its licence.
 - After changing the flight model, glider data or air, run `cargo test --release -p soaring-core`: it compares the glider with its published polar, and the air with theory and measurements.
+- After changing the headset (`headset.gd`), the camera or a shader of the sky, try it with Monado's simulated headset: see `CONTRIBUTING.md`. Both eyes must agree, and the ordinary picture must not change.
+- The version is changed with `tools/version.py` only. Say in `CHANGELOG.md` what players will notice. Never move or reuse a published tag.
+- The repository is meant for the public: nothing private in files, pictures, logs or commit messages. Write for any cockpit, screen and headset, and never describe a particular installation.
 - Linux and Windows are both supported. After changing how files are read or a dependency, run `python3 tools/package.py test-windows`.
 - This project stands alone. Don't link it to other projects on this computer unless asked.
 - Record each decision in `docs/open-questions.md` with its date and reason, and update the requirements it affects.

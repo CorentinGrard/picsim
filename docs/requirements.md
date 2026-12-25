@@ -30,7 +30,11 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G18 | It can be used in several languages, starting with French and English. |
 | G19 | Rotors are simulated under mountain waves. |
 | G20 | Each glider looks like the real one, as exactly as possible. |
-| G21 | It can be flown from a real cockpit, with its stick, pedals and levers, and a television or a VR headset. |
+| G21 | It can be flown from any real or home-made cockpit, with its stick, pedals and levers, and a television or a VR headset. Nothing is made for one installation only. |
+| G22 | The wind can be made visible, as threads that flow smoothly with it, like on weather sites such as Windy. |
+| G23 | Words are easy to read on any screen: their size follows its size and density. |
+| G24 | Its source is public, with what visitors need to understand it, try it and take part, including pictures and a film. |
+| G25 | Each version is built and published automatically from its tag, and numbered by semantic versioning. |
 
 Everything below is **proposed**.
 
@@ -98,7 +102,10 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | C5 | Stick, pedals, levers and buttons can be assigned and calibrated from the seat of a cockpit, without a keyboard, even if they are on several devices. A control that is unplugged or silent never makes the glider do something unexpected. See G21. | 1 |
 | C6 | There is a yaw string, a compass and a simple final glide indicator. | 2 |
 | C8 | Instruments work from what real ones measure: pressures, the earth's field, acceleration. Exact figures can be hidden. See G14. | 1 |
-| C7 | VR is supported (see G9). When it must be ready is still open. Head tracking without a headset is supported. | 3 |
+| C7 | In a VR headset, the pilot sees the cockpit and the landscape in life size, the picture keeps up with the headset, menu and messages can be read, and the flight stops when the headset is taken off. The same flight goes on without a headset. See G9. | 2 |
+| C10 | Head tracking without a headset is supported. | 3 |
+| C11 | Showing the wind doesn't change it. The threads follow the same air that the glider flies in, and tell rising from sinking air. See G22. | 1 |
+| C12 | At any screen size from 1280 × 720 up, each page of the menu fits, and the player can make words larger or smaller. See G23. | 1 |
 
 ## Flying sessions
 
@@ -118,8 +125,8 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | Q1 | It runs on Linux. | 1 |
-| Q2 | It also runs on Windows. Both are tested before each version. | 1 |
-| Q8 | It can be copied to a computer as a folder, and starts without installing anything. | 1 |
+| Q2 | It also runs on Windows. Both are tested before each version, which is only published if they pass. See G25. | 1 |
+| Q8 | It can be copied to a computer as a folder, and starts without installing anything. Its terrain comes with it. | 1 |
 | Q3 | It stays at 60 frames per second or more on a mid-range gaming laptop. | 2 |
 | Q4 | Flight and air behaviour are tested automatically, without a display. | 1 |
 | Q5 | It works offline once its data is there. | 2 |

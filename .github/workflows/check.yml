@@ -1,0 +1,68 @@
+# Checks every change on Linux and on Windows.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # One version, so that a new compiler cannot break checks that passed. Raise it now and then.
+  RUST: "1.101.0"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt && rustup default "$RUST"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-linux-${{ hashFiles('Cargo.lock') }}
+      - name: Form of the code
+        run: cargo fmt --check
+      - name: Usual mistakes
+        run: cargo clippy --release --all-targets -- -D warnings
+      - name: Simulation, against theory and measurements
+        run: cargo test --release -p soaring-core
+      - name: Library for Godot
+        run: cargo build --release
+      - name: Words and translations
+        run: python3 tools/words.py
+      - name: Versions agree
+        run: python3 tools/version.py
+      - run: tools/ci/godot.sh "$RUNNER_TEMP/godot"
+      - name: Controls
+        run: |
+          "$RUNNER_TEMP/godot/godot" --headless --path game --import
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/controls.gd | tee controls.log
+          grep -q "controls: ok" controls.log
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+        shell: bash
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-windows-${{ hashFiles('Cargo.lock') }}
+      - name: Simulation, against theory and measurements
+        run: cargo test --release -p soaring-core

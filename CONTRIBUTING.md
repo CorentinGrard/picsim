@@ -1,0 +1,58 @@
+# Contributing
+
+Thank you for looking. Everyone is welcome, and you don't need to program to help.
+
+## Glider pilots
+
+Say what doesn't feel like a glider. Open an [issue](https://github.com/CorentinGrard/soaring-sim/issues/new/choose) with the glider, the weather, what you did, what the simulator did, and what a real glider would do. A flight recording or a page of a flight manual is worth a lot.
+
+## Translators
+
+```
+python3 tools/words.py new de
+```
+
+makes `game/languages/de.po`, to fill in with any text editor or with Poedit. Then `python3 tools/words.py` says what is missing.
+
+## Programmers
+
+The [README](README.md) explains how to build it. Before a large change, open an issue, so that nobody works for nothing. The [open questions](docs/open-questions.md) say what was decided and why.
+
+A few rules keep the simulator honest:
+
+- **Behaviour comes from physics**, never from a special case. Lift and clouds are never placed by hand.
+- **Numbers have a source**, or the word "estimated". That goes for gliders, instruments and air.
+- **The simulation doesn't know the display.** `crates/soaring-core` must not depend on Godot.
+- **No single area.** Positions are earth-centred and in double precision.
+- **Only what may be shared under the GPL**, version 3 or later: code, models, data and drawings. Name where they come from. OpenStreetMap data stays in its own file.
+
+Before a pull request:
+
+```
+cargo fmt
+cargo clippy --release --all-targets
+cargo test --release -p soaring-core
+python3 tools/words.py
+godot --headless --path game -s tests/controls.gd
+```
+
+The same checks run by themselves on each pull request, on Linux and Windows. By contributing, you agree that your work is published under the licence of the project.
+
+VR can be tried without a headset, with [Monado](https://monado.freedesktop.org) and its simulated one: start `monado-service` with `SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`, then the game with `XR_RUNTIME_JSON` set to Monado's `openxr_monado.json`.
+
+## Making a version
+
+`python3 tools/package.py windows --zip` makes `dist/soaring-sim-windows`, a folder that runs without installing anything, and the same in one file. `linux` instead of `windows` makes the Linux version. Both take all the terrain in `data/`. `test-windows` runs the tests as Windows programs. The first lines of `tools/package.py` say what it needs.
+
+For everybody, GitHub makes them when a version tag arrives:
+
+```
+python3 tools/version.py 0.2.0        # changes it everywhere
+                                      # then describe and date it in CHANGELOG.md, and commit
+git tag v0.2.0
+git push origin main v0.2.0
+```
+
+It runs every check, packs both systems with the published terrain, starts each package, the Windows one on a real Windows, and only then publishes. It stops if the tag, the files and the changelog don't agree. A tag such as `v0.2.0-beta.1` is published as a trial version.
+
+The terrain is too large to be made there, and rarely changes. It has a release of its own, whose name is in `.github/workflows/release.yml`. After changing the terrain, `python3 tools/package.py terrain` makes its files in `dist/terrain`. Publish them under a new name, such as `terrain-lfnl-2`, and change it in that file.

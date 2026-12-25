@@ -23,9 +23,9 @@ Both were discussed, and neither was chosen.
 
 **Decided, 2026-12-24:** several platforms, with VR. Reason: project owner's choice.
 
-**Decided, 2026-12-24:** VR is on hold. Reason: there is no headset to try it with. It stays a requirement, so nothing may rule it out.
+**Decided, 2026-12-24:** VR is on hold, for lack of a headset to try it with. It stays a requirement, so nothing may rule it out.
 
-**Changed, 2026-12-24:** VR can start (question 22).
+**Changed, 2026-12-24:** VR is supported (question 24).
 
 **Proposed:** desktop, on Linux and Windows first. Firefox has no desktop WebXR, and VR in Chrome on Linux could not be confirmed.
 
@@ -395,6 +395,8 @@ Checks: the areas of the tails that were drawn, compared with the wing, fall in 
 
 **Decided, 2026-12-24:** a page in the menu to set up stick, pedals and airbrake lever. Reason: project owner's request, to fly from a real cockpit.
 
+**Decided, 2026-12-25:** the simulator and its documents are for any cockpit, screen and headset, and describe no particular installation. Reason: project owner's request, as anyone could use it.
+
 **Proposed, 2026-12-24:** the player moves each control when asked, and the simulator finds out which device and axis it is, which way it goes and how far. Nobody has to know the number of an axis or to leave the seat.
 
 - **Which axis:** the one that goes to both sides of its rest as the control does, not the one that moves most. Otherwise the toe brakes of pedals would be taken for the pedals.
@@ -430,8 +432,54 @@ Still open:
 
 **Not checked:** a real Windows computer, its graphics driver, and real devices there.
 
-For VR, what is known so far:
+**Decided, 2026-12-24:** VR is supported now. Reason: project owner's request.
 
-- Microsoft removed Windows Mixed Reality, which some headsets need, from Windows 11 version 24H2. Up to 23H2, and on Windows 10, it still works where it was already set up, but its support ended on 1 November 2026.
-- From 24H2 on, the free [Oasis driver](https://store.steampowered.com/app/3824490/Oasis_Driver_for_Windows_Mixed_Reality) makes these headsets work with SteamVR. It needs an NVIDIA card or a recent AMD one.
+**Proposed, 2026-12-24:** a tick in the settings starts the game again in the headset, through OpenXR, the standard that SteamVR, Monado and most headsets share. Without a headset, the game says so and goes on with the screen.
+
+- **Vulkan first, then Direct3D 12** on Windows, because Microsoft's own OpenXR refuses Vulkan.
+- **Menu and messages** float on a panel 1 m away. The mouse works on it.
+- **The window shows what the pilot sees,** for an instructor.
+- **The clouds are worked out once** for both eyes. They are too far away for the eyes to tell the difference, and it saves half the work.
+- **The flight stops** while the headset is off.
+
+Time to draw both eyes on a laptop with an RTX 3060, without clouds. Many headsets show 90 pictures per second, which leaves 11.1 ms for each:
+
+| | 1440 × 1440 per eye | 2016 × 2016 per eye |
+| --- | --- | --- |
+| Low along the ridge | 8.9 ms | 11.8 ms |
+| Low and fast | 6.9 ms | 8.3 ms |
+| 1,500 m up | 3.0 ms | 4.2 ms |
+
+**Checked** on Linux, with the simulated headset of Monado: starting again, menu, flight, clouds, wind, outside view, pause, and no headset at all. **Not checked:** a real headset, Windows, SteamVR, Direct3D 12, and whether it is comfortable. So the test of question 4 is still to be done.
+
+What is known about Windows Mixed Reality headsets:
+
+- Microsoft removed the program they need from Windows 11 version 24H2. Up to 23H2, and on Windows 10, it still works where it was already set up, but its support ended on 1 November 2026.
+- From 24H2 on, the free [Oasis driver](https://store.steampowered.com/app/3824490/Oasis_Driver_for_Windows_Mixed_Reality) makes them work with SteamVR. It needs an NVIDIA card or a recent AMD one.
 - Microsoft's own OpenXR only accepts DirectX, while the game uses Vulkan. SteamVR accepts Vulkan, and works in both cases above.
+
+## 25. How is the wind shown?
+
+**Decided, 2026-12-24:** as threads that flow smoothly, as on weather sites such as Windy, instead of a grid of arrows. Reason: project owner's request.
+
+**Proposed, 2026-12-24:** 2,600 threads for about 3 km around the glider, closer together near it. Each is carried by the simulated wind, shows its last 12 seconds, and fades in and out. Red rises, blue sinks, white does neither. They move three times faster than the air: at its true speed, the eye hardly sees them flow. So they show where the air goes, not how fast a balloon would drift.
+
+A test compares them with the air: they follow its mean speed within 0.4 m/s. They cost 0.6 ms per picture on a laptop with an RTX 3060.
+
+They show more than a pilot can see. They are for learning, and off by default.
+
+## 26. How are versions published?
+
+**Decided, 2026-12-24:** the source is public, a version tag builds and publishes the game, and versions follow [Semantic Versioning](https://semver.org). Reason: project owner's request.
+
+**Proposed, 2026-12-24:** GitHub does the work. Each change is checked on Linux and Windows. A tag such as `v0.2.0` also makes both packages, starts them, and publishes them with what `CHANGELOG.md` says. The steps are in `CONTRIBUTING.md`.
+
+- **Below 1.0.0**, a new middle number means that something may stop working as before, such as saved settings.
+- **Terrain** is not made there: it takes hours and 4.5 GB. It has its own release, made once.
+- **Two sizes of terrain.** GitHub takes files up to 2 GiB. The game comes with images of 1.7 m per pixel for the whole flying area. Trees, buildings and 0.9 m images reach 15 km from the airfield, and 0.2 m images 2.5 km. The rest is a second download.
+- **Linux** is built on Ubuntu 22.04, so it runs on systems from 2022 on. **Windows** is built on Fedora, because the library made with the tools of Ubuntu 22.04 and 24.04 doesn't load. It is then started on a real Windows.
+
+Still open:
+
+- **Signing** the Windows program, so that it doesn't warn. It takes a certificate, which costs money or an application as an open-source project.
+- **The name** (question 9), better settled before many people know the current one.

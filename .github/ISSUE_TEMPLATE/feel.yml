@@ -1,0 +1,22 @@
+name: It doesn't feel like a glider
+description: For glider pilots - flight, air, clouds or instruments that aren't like the real ones
+labels: [realism]
+body:
+  - type: textarea
+    attributes:
+      label: What does the simulator do, and what would a real glider do?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Glider, weather and place
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Controls
+      placeholder: Keyboard, mouse, joystick, with or without pedals
+  - type: textarea
+    attributes:
+      label: What tells you?
+      description: Your experience on type, a flight manual, a recording, a book. No need for proof, but it helps.
