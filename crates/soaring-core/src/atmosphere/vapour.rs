@@ -169,6 +169,16 @@ impl Vapour {
         }
     }
 
+    /// Droplets, kg per kg, that air saturated at level `k` has at levels `below` and `above` if it moves there
+    /// without mixing. Negative below, where it is no longer saturated.
+    pub fn lifted(&self, k: usize, below: usize, above: usize) -> [f32; 2] {
+        let nz = self.exner.len();
+        let (t, q) = (vec![self.usual[k]; nz], vec![self.holds(k, self.usual[k]); nz]);
+        let mut out = vec![0.0; nz];
+        self.excess(&t, &q, &mut out);
+        [out[below], out[above]]
+    }
+
     /// How much each cell of a column wants to rise, as a difference in temperature with the air around, K.
     #[inline(always)]
     pub fn buoyancy(&self, t: &[f32], q: &[f32], out: &mut [f32]) {

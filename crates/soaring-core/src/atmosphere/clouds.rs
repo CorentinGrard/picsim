@@ -46,6 +46,8 @@ pub struct Clouds {
     pub sun: [f32; 3],
     /// Droplets, kg/m³, level by level. Negative where water is missing for a cloud.
     pub water: Vec<f32>,
+    /// Droplets that air gains from the level below to the level above when it rises without mixing, kg/m³.
+    gains: Vec<f32>,
     /// Lowest level with cloud, and the one above the highest.
     cloudy: (usize, usize),
     /// Optical depth from the lower side of each cloudy level to the sun.
@@ -116,6 +118,13 @@ impl Clouds {
             thickness: g.dz[layer.from],
             sun: sun.map(|s| s as f32),
             water,
+            gains: (layer.from..layer.to)
+                .map(|k| {
+                    let (below, above) = (k.saturating_sub(1).max(layer.from), (k + 1).min(layer.to - 1));
+                    let [low, high] = flow.vapour.lifted(k, below, above);
+                    high * g.rho[above] - low * g.rho[below]
+                })
+                .collect(),
             cloudy: (low, high),
             depths: Vec::new(),
             shade: vec![1.0; n * n],
@@ -223,7 +232,7 @@ impl Clouds {
                 let range = |a: f32, b: f32| (a.max(-DRIEST) - b.max(-DRIEST)).abs();
                 let spread = range(of((i + 1) % n, j), of((i + n - 1) % n, j))
                     .max(range(of(i, (j + 1) % n), of(i, (j + n - 1) % n)))
-                    .max(range(above[c], below[c]));
+                    .max(range(above[c], below[c] + self.gains[k]));
                 let light = sun.map_or(0.0, |(low, high)| passes(0.5 * (low[c] + high[c])));
                 let (up, down) = (up[a * columns + c], down[a * columns + c]);
                 let sky = SKY * passes(up) + (1.0 - SKY) * passes(down);
@@ -297,7 +306,8 @@ pub struct Picture {
     /// the cell, up to `SPREAD`; sunlight; light from the sky and the ground.
     ///
     /// Eddies too small for the grid mix the air of neighbouring cells, so the variation inside a
-    /// cell follows the differences around it (Sommeria and Deardorff 1977).
+    /// cell follows the differences around it (Sommeria and Deardorff 1977). What air gains by rising is not
+    /// one of them: without mixing, all of it condenses at the same height. That makes the bases flat.
     pub cells: Vec<[u8; 4]>,
     /// Sunlight that reaches the ground of each column.
     pub shade: Vec<u8>,
@@ -336,8 +346,8 @@ pub const BILLOWS: f64 = 512.0;
 
 /// Eddies too small for the grid, to draw the edges of clouds: `side`³ numbers whose average is 127.
 ///
-/// Rising air makes round bumps with sharp creases between them, like the distance to the nearest of
-/// many scattered points. Each size has the strength that turbulence gives it, the cube root of its
+/// Rising air makes round bumps with sharp creases between them, like the square of the distance to the nearest
+/// of many scattered points. Each size has the strength that turbulence gives it, the cube root of its
 /// length. The block repeats without a seam.
 pub fn billows(side: usize) -> Vec<u8> {
     const SIZES: [usize; 4] = [5, 11, 23, 47];
@@ -371,7 +381,7 @@ pub fn billows(side: usize) -> Vec<u8> {
                         (0..3).map(|i| (whole[i] as f32 - size as f32 + p[i] - at[i]).powi(2)).sum::<f32>();
                     nearest = nearest.min(distance);
                 }
-                *value -= strength * nearest.sqrt();
+                *value -= strength * nearest;
             }
         });
     }

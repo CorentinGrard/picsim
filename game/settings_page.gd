@@ -39,7 +39,7 @@ func build(settings: Settings) -> SettingsPage:
 	tick.call("Wait for the screen (no tearing)", "vsync")
 	choice.call("Smooth edges", "msaa", [["Off", 0], ["Twice", 1], ["Four times", 2]])
 	choice.call("Trees up to", "trees", [["1 km", 1000.0], ["2 km", 2000.0], ["3 km", 3000.0], ["4 km", 4000.0]])
-	choice.call("Clouds", "clouds", [["Coarse", 0.33], ["Medium", 0.5], ["Fine", 0.75]])
+	choice.call("Clouds", "clouds", [["Coarse", 0.33], ["Medium", 0.5], ["Fine", 0.75], ["Very fine", 1.0]])
 	bar.call("Sharpness of the landscape", "render_scale", [0.5, 1.5, 0.05])
 	bar.call("Size of words", "interface", [0.7, 2.0, 0.05])
 	tick.call("Show the wind", "wind")

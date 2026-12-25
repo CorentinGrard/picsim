@@ -43,6 +43,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G31 | Gliders are launched by winch and by aeroplane. |
 | G32 | There are prepared lessons. |
 | G33 | The weather of a real day can be used. |
+| G34 | Clouds look as real as possible. What is heavy to draw has several levels of quality in the menu. |
 
 Everything below is **proposed**.
 
@@ -91,6 +92,7 @@ Everything below is **proposed**.
 | W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. See G12. | 2 |
 | W6 | Windsocks, other airfields, masts, water towers, wind turbines and small power lines stand where OpenStreetMap has them. See G17. | 2 |
 | W7 | The brightness of the sky, the haze and its top follow from the height of the sun, the visibility and the inversion. See G27. | 2 |
+| W8 | Cumulus have flat bases, round tops, and shade of their own that follows the sun. Whatever the quality chosen, clouds stand in the same places with the same shapes. See G34. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 

@@ -130,7 +130,7 @@ The ridge lift and the pilots at dawn were measured with 40 m cells, before clou
 
 What it does not do yet, or not well:
 
-- **Small thermals.** Eddies narrower than about 220 m (seven cells) are blurred. Research advises cells about 25 m wide for a layer of 1500 m. By calculation, the laptop used here would only just keep up.
+- **Small thermals.** Eddies narrower than about 220 m (seven cells) are blurred. Research advises cells about 25 m wide for a layer of 1500 m. Cells of 24 m can be chosen, in a smaller square, and the laptop used here only just keeps up (question 27).
 - **Rain, ice and layers of cloud.** Only cumulus are simulated (question 11).
 - **Larger weather.** Sea breeze and valley winds need a much larger square. Mountain waves are solved apart, over 190 km: see question 17.
 - **Long straight flights.** Air reached after a few kilometres has had only a few minutes to adapt to its ground.
@@ -156,7 +156,28 @@ The weather panel gives the temperature and dew point at the airfield. Vapour ri
 | Sunlight that heats the ground, in the shade and in the sun | 132 and 312 W/m² |
 | Water received from the ground, against water gained by the air | 0.2% apart |
 | Dry air | Stays blue |
-| Drawing at 1600 × 900 on an RTX 3060 laptop | 1.0 to 1.3 ms per frame |
+| Drawing on an RTX 3060 laptop | See below |
+
+**Decided, 2026-12-25:** make the clouds look more real, with several levels of quality in the menu for what is heavy to draw. Reason: project owner's request.
+
+**Proposed, 2026-12-25:** the simulation is not changed, only how its clouds are drawn.
+
+- **Flat bases.** Vertical slices showed that the simulated bases are flat, and that the drawing made them ragged. It took the droplets that air gains by rising, about 2 mg/m³ for each metre, for a sign of eddies. In well-mixed air, bases moved by 61 m; now by 2 m.
+- **Light.** It is followed towards the sun through the bumps in front. Surfaces tilted away from the sun and creases are darker. How much is estimated, by eye.
+- **Round bumps** with sharp creases, instead of points.
+- **Close to the sun,** the edges of a cloud shine and its middle stays grey, where all of it was white.
+
+Time to draw the clouds for each picture, looking up at them from two places, on an RTX 3060 laptop:
+
+| Quality | 3840 × 2262 |
+| --- | --- |
+| Before, medium | 5.1 to 5.8 ms |
+| Coarse | 2.2 to 2.5 ms |
+| Medium, the usual one | 5.4 to 6.7 ms |
+| Fine | 12.2 to 15.6 ms |
+| Very fine | 24.3 to 30.6 ms |
+
+In the same flight at that size, with medium clouds, the game shows 93 pictures per second instead of 99, and 0.2% of them are late instead of 0.3%. On large screens, "fine" and "very fine" need a faster graphics card. The pictures for both eyes of a headset agree.
 
 What it does not do yet, or not well:
 
@@ -260,7 +281,7 @@ What it does not do yet:
 - **Low-voltage and telephone lines** are mostly missing. They are the ones that matter most when landing in a field, but no open data gives them all. OpenStreetMap has some (question 18).
 - **Bushes under 2 m**, vines included, stay flat.
 - **Shadows** are those of the aerial image.
-- **Wind** does not yet feel single trees or buildings, only the land cover.
+- **Wind** feels single trees and buildings since question 27, but not before it reaches them.
 
 Sources: [IGN LiDAR HD](https://geoservices.ign.fr/lidarhd), [BD TOPO](https://geoservices.ign.fr/bdtopo). To reproduce it: `tools/terrain/scenery.py`, then `cargo test --release -p soaring-core --test obstacles`.
 
@@ -388,7 +409,7 @@ The French has not been read by anybody but its author, which is a program. A gl
 - **To improve one,** measure a drawing and change its line in the table. No code changes.
 - **Ready-made models** exist, for example in FlightGear, under the GPL. The licence (question 5) now allows them, if theirs is "2 or later" or 3. They cover few of these types.
 - **Colours** are typical ones. The letters on the fin are invented.
-- **Wings bend** by an amount estimated from photographs. It is only drawn: the flight model has stiff wings.
+- **Wings bend** in the flight model too since question 27, but don't twist.
 
 Checks: the areas of the tails that were drawn, compared with the wing, fall in the usual range (0.38 to 0.84) for every type, which would not happen if the proportions were far off. Pictures of all types were looked at from the side, and of some from other angles and beside photographs.
 
@@ -480,10 +501,7 @@ They show more than a pilot can see. They are for learning, and off by default.
 - **Two sizes of terrain.** GitHub takes files up to 2 GiB. The game comes with images of 1.7 m per pixel for the whole flying area. Trees, buildings and 0.9 m images reach 15 km from the airfield, and 0.2 m images 2.5 km. The rest is a second download.
 - **Linux** is built on Ubuntu 22.04, so it runs on systems from 2022 on. **Windows** is built on Fedora, because the library made with the tools of Ubuntu 22.04 and 24.04 doesn't load. It is then started on a real Windows.
 
-Still open:
-
-- **Signing** the Windows program, so that it doesn't warn. It takes a certificate, which costs money or an application as an open-source project.
-- **The name** (question 9), better settled before many people know the current one.
+Still open: **signing** the Windows program, so that it doesn't warn. It takes a certificate, which costs money or an application as an open-source project.
 
 ## 27. What makes it more fluid and more real?
 

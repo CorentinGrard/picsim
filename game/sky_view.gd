@@ -10,9 +10,17 @@ const NOON := 1.1
 const SHADE := Color(0.80, 0.78, 0.73)
 ## Aerial images show land brighter than it is, so the sky must be too. By eye: clouds must stay brighter than it.
 const IMAGES := 1.6
+## From which size of the picture of the clouds: places where their light is looked at, and length of the steps
+## through them. See clouds.gdshader.
+const CARE := {0.0: [0, 1.4], 0.5: [2, 1.1], 0.75: [3, 0.9], 1.0: [5, 0.7]}
 
-## Size of the picture of the clouds, compared with the screen.
-var cloud_scale := 0.5
+## Size of the picture of the clouds, compared with the screen. Larger ones are also drawn with more care.
+var cloud_scale := 0.5:
+	set(value):
+		cloud_scale = value
+		var level: Array = CARE[CARE.keys().filter(func(from: float) -> bool: return value >= from).max()]
+		_march.set_shader_parameter("light_steps", level[0])
+		_march.set_shader_parameter("stride", level[1])
 var view := CloudView.new()
 ## How far one sees in the haze, and its top, metres.
 var visibility := 50000.0

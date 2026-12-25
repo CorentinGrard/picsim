@@ -890,6 +890,10 @@ msgid "Fine"
 msgstr "Fins"
 
 #: settings_page.gd
+msgid "Very fine"
+msgstr "Très fins"
+
+#: settings_page.gd
 msgid "Sharpness of the landscape"
 msgstr "Netteté du paysage"
 

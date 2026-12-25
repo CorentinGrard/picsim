@@ -3,6 +3,7 @@ extends Node
 ##
 ##   --photos=<folder>            where to save them
 ##   --only=<name>,<name>         only some of the views
+##   --clouds=<number>            quality of the clouds, see `CARE` in sky_view.gd
 ##   --air=<folder>               where prepared air is kept (see main.gd)
 
 ## Latitude, longitude, height above sea level, heading, degrees up.
@@ -35,6 +36,7 @@ func _run() -> void:
 		main.get_node(part).visible = false
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	RenderingServer.viewport_set_measure_render_time(main.sky._picture.get_viewport_rid(), true)
+	main.sky.cloud_scale = float(main.option("--clouds=", str(main.sky.cloud_scale)))
 	var only: String = main.option("--only=", "")
 	for view in VIEWS:
 		if only != "" and not view in only.split(","):

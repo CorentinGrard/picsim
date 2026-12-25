@@ -2,6 +2,13 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
+## Next version
+
+Better:
+
+- Cumulus look more real: flat grey bases, round white tops, shade between their bumps, and bright edges in front of the sun.
+- Clouds have a fourth quality in the settings, "Very fine", for fast graphics cards. "Coarse" is much lighter than before. "Fine" is more beautiful but heavier: choose "Medium" if the game has become less fluid.
+
 ## 0.1.0 - 2026-12-25
 
 The game now has its name: PicSim.

@@ -12,6 +12,8 @@ With the usual weather, the wind blows on the north face of Pic Saint-Loup. The 
 
 ![Threads of wind over Pic Saint-Loup, red where the air climbs the cliff and blue where it sinks behind it](media/wind.jpg)
 
+**Clouds.** Their bases are flat and all at about the same height, which the weather page shows. "Clouds" in the settings chooses how carefully they are drawn. "Medium" suits most computers. Take "Coarse" if the picture isn't smooth, and "Fine" or "Very fine" only with a fast graphics card, above all on a large screen.
+
 **Haze.** The weather page sets how far you see in it. It lies below the height where thermals stop. Above, the air is clear and you look down on its top. Towards a low sun it is so bright that hills disappear, as in life.
 
 **Close to the ground.** Woods, hedges and buildings hold back the wind for up to twenty times their height behind them, and shake it. On a windy day, keep some speed in hand for the end of the approach.

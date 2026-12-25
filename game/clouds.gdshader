@@ -24,6 +24,11 @@ uniform vec3 range;
 uniform float extinction = 187.5;
 uniform float forward = 0.85;
 
+/// How carefully clouds are drawn, see sky_view.gd: places where the light towards the sun is looked at, and
+/// length of the steps.
+uniform int light_steps = 2;
+uniform float stride = 1.0;
+
 // Camera's right, up and back, as east, north and up.
 uniform mat3 turn;
 // Half the picture's width and height at one metre.
@@ -46,7 +51,21 @@ const float LENS_FAR = 90000.0;
 const int STEPS = 160;
 const int LENS_STEPS = 72;
 /// Part of the light that keeps going once it has bounced often enough to come from everywhere.
-const float BOUNCED = 0.80;
+const float BOUNCED = 0.88;
+/// Light on a surface that hardly faces the sun, compared with one that does. Its light spreads over more of it.
+/// Estimated: a dull white surface would get none, but light also travels sideways inside a cloud.
+const float TILTED = 0.38;
+/// How much smaller the finest eddies are, compared with those of `billows`.
+const float FINER = 7.3;
+/// Droplets that are missing where no cloud is near, kg/m³.
+const float CLEAR = -2.5e-4;
+/// Distance over which the light towards the sun is followed through the eddies, metres. Further, the simulated
+/// cells are enough.
+const float SHADED = 70.0;
+/// Light at the bottom of the creases between bumps, which see less of the sky, and on top of the bumps. By eye.
+const vec2 OPEN = vec2(0.5, 1.08);
+/// Variation of droplets inside a cell that makes half of that difference, kg/m³. By eye.
+const float BUMPY = 1.5e-4;
 
 // Distances at which a ray goes up and down through a height above the round earth; negative if never.
 vec2 crossings(float climb, float height) {
@@ -77,19 +96,23 @@ vec4 cloud(vec3 at) {
 	return mix(state(before, at, moved.xy, blocks.xy), state(after, at, moved.zw, blocks.zw), part);
 }
 
-/// Droplets, kg/m³, with the eddies that the simulation is too coarse to show.
-float droplets(vec4 c, vec3 at, float lod, float near) {
-	float mean = c.r * (range.x + range.y) - range.x;
-	float spread = c.g * range.z;
-	if (mean + spread <= 0.0) {
-		return -1.0;
+/// Mean and variation of the droplets in a cell, kg/m³.
+vec2 mixture(vec4 c) {
+	return vec2(c.r * (range.x + range.y) - range.x, c.g * range.z);
+}
+
+/// Droplets, kg/m³, with the eddies that the simulation is too coarse to show. Negative outside clouds.
+float droplets(vec2 m, vec3 at, float lod, bool finest) {
+	if (m.x + m.y <= 0.0) {
+		return m.x + m.y;
 	}
 	vec3 p = vec3(at.xy * width, at.z) / eddy_width + eddies;
 	float eddy = textureLod(billows, p, lod).r * 2.0 - 1.0;
-	if (near > 0.0) {
-		eddy += near * 0.45 * (textureLod(billows, p.yzx * 7.3, lod + 2.87).r * 2.0 - 1.0);
+	// The finest ones only matter where they can move the surface.
+	if (finest && abs(m.x + m.y * 1.6 * eddy) < 0.8 * m.y) {
+		eddy += 0.45 * (textureLod(billows, p.yzx * FINER, lod + log2(FINER)).r * 2.0 - 1.0);
 	}
-	return mean + spread * 1.6 * eddy;
+	return m.x + m.y * min(1.6 * eddy, 1.0);
 }
 
 float passes(float depth) {
@@ -179,40 +202,97 @@ void fragment() {
 	vec2 light = vec2(0.0);
 	float through = 1.0;
 	float far = 0.0;
-	t += jitter * max(12.0, t * 0.004);
+	t += jitter * stride * max(12.0, t * 0.004);
+	// Length of the last step through clear air, and how far from a cloud it began.
+	float last = 0.0;
+	float clear = 0.0;
+	vec3 to_sun = vec3(sun.xy / width, sun.z);
+	// Cloud between here and the sun, how much the surface faces it, and what was left of the ray when both were
+	// last worked out. More than 1 asks for it again.
+	float depth = 0.0;
+	float faces = 1.0;
+	float lit = 2.0;
 	for (int i = 0; i < STEPS && t < end && through > 0.01; i++) {
 		vec3 at = vec3(eye.xy + ray.xy * t / width, eye.z + ray.z * t + (1.0 - ray.z * ray.z) * t * t / (2.0 * EARTH));
 		float free = textureLod(map, at.xy / cells, 0.0).b * 255.0;
 		if (free > 2.5) {
 			t += (free - 2.0) * sideways;
+			last = 0.0;
 			continue;
 		}
-		float fine = max(12.0, t * 0.004);
-		vec4 c = cloud(at);
+		float fine = stride * max(12.0, t * 0.004);
+		vec4 c = state(after, at, moved.zw, blocks.zw);
+		vec2 m = mixture(c);
+		if (m.x + m.y <= CLEAR) {
+			// The two moments are a few seconds apart: one is enough to know that no cloud is near.
+			last = 3.0 * fine;
+			clear = m.x + m.y;
+			t += last;
+			continue;
+		}
+		c = mix(state(before, at, moved.xy, blocks.xy), c, part);
+		m = mixture(c);
 		float lod = log2(max(t * pixel / (eddy_width / 128.0), 1.0));
-		float near = clamp(1.5 - t / 1200.0, 0.0, 1.0);
-		float drops = droplets(c, at, lod, near);
+		bool finest = t * pixel < 4.0;
+		float drops = droplets(m, at, lod, finest);
 		if (drops <= 0.0) {
 			// Clear air: go faster where nothing is near.
-			t += c.r * (range.x + range.y) - range.x + c.g * range.z <= 0.0 ? 2.0 * fine : fine;
+			last = m.x + m.y <= 0.0 ? 2.0 * fine : 1.25 * fine;
+			clear = drops;
+			t += last;
+			continue;
+		}
+		if (last > 0.0) {
+			// Back to the surface, which was somewhere in the last step.
+			t -= last * drops / (drops - clear);
+			last = 0.0;
+			lit = 2.0;
+			t += 1.0;
 			continue;
 		}
 		float dense = drops * extinction;
-		float stopped = 1.0 - exp(-dense * fine);
-		// The simulation gives the shade of whole cells; this adds that of the bump in front.
-		vec3 ahead = at + vec3(sun.xy / width, sun.z) * 14.0;
-		float bump = max(droplets(c, ahead, lod, 0.0), 0.0) * extinction * 22.0;
-		float depth = (2.0 / max(c.b, 0.004) - 2.0) / (1.0 - forward) + bump;
+		// Short steps where a cloud is thick, because all that shows is its surface.
+		float pace = clamp(0.5 / dense, 0.3 * fine, fine);
+		float stopped = 1.0 - exp(-dense * pace);
+		// Behind the surface little light comes back: what was found just before is close enough.
+		if (through < 0.7 * lit) {
+			lit = through > 0.35 ? through : 0.0;
+			depth = 0.0;
+			float from = 0.0;
+			// Far away, bumps are smaller than a pixel.
+			int looks = t < 9000.0 ? light_steps : 0;
+			for (int j = 0; j < looks; j++) {
+				float part_way = float(j + 1) / float(looks);
+				float to = SHADED * part_way * part_way;
+				vec3 there = at + to_sun * 0.5 * (from + to);
+				vec2 mixed = j == 0 ? m : mixture(cloud(there));
+				depth += max(droplets(mixed, there, lod, finest && j < 2), 0.0) * (to - from);
+				from = to;
+			}
+			if (looks == 0) {
+				depth = max(droplets(m, at + to_sun * 14.0, lod, false), 0.0) * 22.0;
+			}
+			// The simulation gives the shade of whole cells: enough for what is further.
+			float shade = looks == 0 ? c.b : cloud(at + to_sun * SHADED).b;
+			depth *= extinction;
+			// Just below a surface that faces the sun, light has come through little cloud.
+			faces = mix(TILTED, 1.0, exp(-0.3 * depth));
+			depth += (2.0 / max(shade, 0.004) - 2.0) / (1.0 - forward);
+		}
+		float open = mix(OPEN.x, OPEN.y, smoothstep(-0.7, 0.7, (drops - m.x) / max(m.y, 1e-6)));
+		// Where air hardly mixes, as below a cloud, there are no bumps to speak of.
+		open = mix(1.0, open, m.y / (m.y + BUMPY));
 		// Thin wisps let light out before it has bounced many times.
-		float bounced = BOUNCED * passes(depth) * (1.0 - exp(-dense * 45.0));
-		vec2 source = vec2(bounced + once * exp(-depth), c.a);
+		float thick = (max(m.x, 0.0) + 0.5 * m.y) * extinction * 60.0;
+		float bounced = BOUNCED * passes(depth) * faces * (1.0 - exp(-thick)) * mix(1.0, open, 0.35);
+		vec2 source = vec2(bounced + once * exp(-depth), c.a * open);
 		// Clouds melt into the haze before the last one, not at a line.
 		float fade = 1.0 - smoothstep(0.6 * FAR, FAR, t);
 		float share = through * stopped * fade;
 		light += share * source;
 		far += share * t;
 		through -= share;
-		t += fine;
+		t += pace;
 	}
 	vec4 low_ones = vec4(light, far / 1000.0, through);
 	if (lenses) {

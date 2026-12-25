@@ -17,6 +17,13 @@ uniform vec2 lens = vec2(1.0);
 /// Light stopped per metre where the camera is.
 uniform float here = 0.0;
 
+/// Sunlit clouds are brighter than a screen. This keeps the shape of their brightest parts.
+vec3 softened(vec3 light) {
+	const float FULL = 0.75;
+	float most = max(max(light.r, light.g), max(light.b, 1e-6));
+	return most < FULL ? light : light / most * (1.0 - (1.0 - FULL) * exp((FULL - most) / (1.0 - FULL)));
+}
+
 void vertex() {
 	// Covers the screen, whatever the camera does.
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -42,7 +49,7 @@ void fragment() {
 	float share = seen < far ? min((1.0 - exp(-here * seen)) / hidden, 1.0) : 1.0;
 	vec3 colour = sunshine * c.r + skylight * c.g;
 	Veil veil = look_through_haze(normalize(towards) * far);
-	colour = colour * veil.left + veil.added * hidden;
+	colour = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
 	ALBEDO = colour * share;
 	ALPHA = hidden * share;
 }

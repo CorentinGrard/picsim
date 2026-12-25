@@ -4,6 +4,7 @@ mod bomex;
 
 use glam::DVec3;
 use soaring_core::air::Air;
+use soaring_core::atmosphere::clouds::{DRIEST, SPREAD, WETTEST};
 use soaring_core::atmosphere::flow::{Background, Flow, Ground, REFERENCE};
 use soaring_core::atmosphere::grid::{FINE, Grid, Openings};
 use soaring_core::atmosphere::live::{Atmosphere, Detail, LiveAir, Patch, Weather, Wind};
@@ -225,6 +226,22 @@ fn clouds_start_at_the_dew_point_and_shade_the_ground() {
     let (dark, bright) = (heat(&order[..100]), heat(&order[order.len() - 100..]));
     println!("the ground gives {dark:.0} W/m² in the shade and {bright:.0} in the sun");
     assert!(clouds.shade[order[0]] < 0.6 && dark < 0.8 * bright);
+
+    // Where the air is well mixed, bases are drawn flat: what it gains by rising is not taken for eddies.
+    let mut air = air;
+    let base = air.flow.grid.faces.partition_point(|&z| z < expected);
+    let t = air.flow.now.t[base];
+    let q = air.flow.vapour.holds(base, t);
+    air.flow.now.t.fill(t);
+    air.flow.now.q.fill(q);
+    let picture = air.clouds().picture().expect("no cloud");
+    let level = |k: usize| picture.cells[k * picture.n * picture.n].map(|x| x as f32 / 255.0);
+    let water = |k: usize| level(k)[0] * (DRIEST + WETTEST) - DRIEST;
+    let first = (0..picture.levels).find(|&k| water(k) > 0.0).unwrap();
+    let gain = (water(first + 2) - water(first)) / (2.0 * picture.thickness);
+    let moves = level(first)[1] * SPREAD / gain;
+    println!("droplets gain {:.1} mg/m³ per metre, the base moves by {moves:.0} m", gain * 1e6);
+    assert!((1.5e-6..2.5e-6).contains(&gain) && moves < 0.1 * picture.thickness);
 }
 
 #[test]
