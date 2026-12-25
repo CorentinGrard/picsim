@@ -79,7 +79,7 @@ Until you set anything up, a single joystick takes over as soon as it moves, and
 
 **In a VR headset.** Start SteamVR, or the program that came with the headset. In the settings, under "View from the cockpit", tick "VR headset". The game starts again, in the headset. The menu floats in front of you, and the mouse works on it. Sit as you fly, look straight ahead, and press Home. To press it without seeing the keyboard, give it a button of your stick on the Controls page. The flight stops while the headset is off, and the window shows what the pilot sees. Untick it to come back to the screen.
 
-- VR has only been tried with a simulated headset, on Linux. Please [say how yours does](https://github.com/CorentinGrard/soaring-sim/issues).
+- VR has only been tried with a simulated headset, on Linux. Please [say how yours does](https://github.com/CorentinGrard/picsim/issues).
 - Windows Mixed Reality headsets no longer work by themselves on Windows 11 since version 24H2. The free [Oasis driver](https://store.steampowered.com/app/3824490/Oasis_Driver_for_Windows_Mixed_Reality) brings them back in SteamVR.
 - If it isn't smooth, lower the quality of the clouds first.
 

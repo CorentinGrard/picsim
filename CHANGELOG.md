@@ -4,6 +4,8 @@ What changed for players, by version. Versions follow [Semantic Versioning](http
 
 ## 0.1.0 - 2026-12-25
 
+The game now has its name: PicSim.
+
 New:
 
 - **Winch launch and aerotow.** Choose them on the Start page, press L when you are ready, and L again to let the cable go. With the keyboard, simulated hands follow the cable or the aeroplane until you press an arrow key. Cables and weak links can break.

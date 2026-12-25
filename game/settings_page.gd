@@ -2,8 +2,14 @@ class_name SettingsPage
 extends VBoxContainer
 ## Lets the player change `Settings`. Everything applies at once.
 
+var _settings: Settings
+## Says how large things look, and sets the height of the view.
+var _life := Label.new()
+var _tall: Range
+
 
 func build(settings: Settings) -> SettingsPage:
+	_settings = settings
 	add_theme_constant_override("separation", 9)
 	var percent := func(v: float) -> String: return "%d%%" % roundi(v * 100)
 	var tick := func(words: String, key: String) -> void:
@@ -40,21 +46,16 @@ func build(settings: Settings) -> SettingsPage:
 	_title("View from the cockpit")
 	tick.call("VR headset (starts the game again)", "headset")
 	choice.call("Instruments", "dials", [["In the drawn cockpit", "cockpit"], ["Large, at the bottom, for a real cockpit", "bottom"], ["Large, at the top, for a real cockpit", "top"]])
-	var life := Label.new()
-	var tell := func() -> void: life.text = _against_life(settings)
 	Menu.slider(self, "Screen", [15.0, 120.0, 1.0], settings.value("screen"),
 		func(v: float) -> String: return Words.say("%d inches", v), func(v: float) -> void: settings.store("screen", v), 340.0)
 	Menu.slider(self, "From your eyes to the screen", [0.3, 5.0, 0.1], settings.value("distance"),
 		func(v: float) -> String: return Words.say("%.1f m", v), func(v: float) -> void: settings.store("distance", v), 340.0)
-	var tall := Menu.slider(self, "Height of the view (mouse wheel)", [15.0, 85.0, 1.0], settings.value("view"),
+	_tall = Menu.slider(self, "Height of the view (mouse wheel)", [15.0, 85.0, 1.0], settings.value("view"),
 		func(v: float) -> String: return "%d°" % roundi(v), func(v: float) -> void: settings.store("view", v), 340.0)
-	Menu.row(self, "", 340).add_child(life)
-	settings.changed.connect(func(key: String) -> void:
-		if key == "view":
-			tall.value = settings.value("view")
-		if key in ["screen", "distance", "view", "language"]:
-			tell.call())
-	tell.call()
+	Menu.row(self, "", 340).add_child(_life)
+	# Not a function made here: it would hold the settings, which would hold it, and neither would ever be freed.
+	settings.changed.connect(_follow)
+	_follow("view")
 	_title("Sound")
 	bar.call("Volume", "volume", [0.0, 1.0, 0.05])
 	tick.call("Variometer beeps", "vario_sound")
@@ -66,6 +67,13 @@ func build(settings: Settings) -> SettingsPage:
 	tick.call("Keys on the screen", "help")
 	tick.call("Keep each flight, to see it again", "keep_flights")
 	return self
+
+
+func _follow(key: String) -> void:
+	if key == "view":
+		_tall.value = _settings.value("view")
+	if key in ["screen", "distance", "view", "language"]:
+		_life.text = _against_life(_settings)
 
 
 ## How large things look on this screen compared with life.

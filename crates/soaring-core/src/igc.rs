@@ -69,7 +69,7 @@ pub fn write(recording: &Recording, about: &About, pressure_at: impl Fn(f64) -> 
     line(format_args!("HFGIDGLIDERID:"));
     line(format_args!("HFDTMGPSDATUM:WGS84"));
     line(format_args!("HFRFWFIRMWAREVERSION:{}", plain(about.version)));
-    line(format_args!("HFFTYFRTYPE:Soaring Sim,simulated flight"));
+    line(format_args!("HFFTYFRTYPE:PicSim,simulated flight"));
     line(format_args!("I013638FXA"));
     line(format_args!("LXXXThis flight was simulated"));
     let mut next = f64::MIN;

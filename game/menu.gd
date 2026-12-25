@@ -189,7 +189,7 @@ func _main_page() -> Control:
 	page.add_child(side)
 	var rows := _rows(side, 48, 14)
 	rows.alignment = BoxContainer.ALIGNMENT_CENTER
-	var title := _label("Soaring Sim", 46)
+	var title := _label("PicSim", 46)
 	rows.add_child(title)
 	var under := _label("Gliding in simulated air", 17)
 	under.modulate.a = 0.7

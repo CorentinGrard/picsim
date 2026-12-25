@@ -31,6 +31,6 @@ body:
     attributes:
       label: Log
       description: >
-        The newest file in the folder "logs" of %APPDATA%\Godot\app_userdata\Soaring Sim (working name) on Windows, or of
-        ~/.local/share/godot/app_userdata/Soaring Sim (working name) on Linux. It may contain the name of your account.
+        The newest file in the folder "logs" of %APPDATA%\Godot\app_userdata\PicSim on Windows, or of
+        ~/.local/share/godot/app_userdata/PicSim on Linux. It may contain the name of your account.
       render: text

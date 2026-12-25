@@ -21,7 +21,7 @@ const SENSORS := {
 }
 
 var rig := Rig.new()
-var path := OS.get_temp_dir().path_join("soaring-sim-test-%d.cfg" % OS.get_process_id())
+var path := OS.get_temp_dir().path_join("picsim-test-%d.cfg" % OS.get_process_id())
 var plugged := DEVICES.duplicate()
 ## Where each control is, from -1 to 1, and where the hand takes it.
 var at := {roll = 0.0, pitch = 0.0, left_toe = -1.0, right_toe = -1.0, pedals = 0.0, airbrakes = -1.0}

@@ -100,9 +100,11 @@ The first milestone depends on the opinion of glider pilots. Who, how many, and 
 
 ## 9. What is the final name?
 
-`soaring-sim` is a working name.
+**Decided, 2026-12-25:** PicSim. Reason: project owner's choice. The parts of the code keep the names `soaring-core` and `soaring-godot`.
 
-An unrelated research project already uses this exact name: [rycroft-group/soaring-sim](https://github.com/rycroft-group/soaring-sim).
+The working name was `soaring-sim`, which [an unrelated research project](https://github.com/rycroft-group/soaring-sim) already uses.
+
+Similar names, not to be confused with: [PicaSim](https://github.com/Rowlhouse/PicaSim), a flight simulator for radio-controlled aeroplanes, and [PICsim](https://github.com/lcgamboa/picsim), a simulator of PIC microcontrollers.
 
 ## 10. How is the air made?
 

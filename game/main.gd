@@ -148,7 +148,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	# For fault reports, and for the checks of each release.
-	print("Soaring Sim %s with %d tiles of terrain" % [ProjectSettings.get_setting("application/config/version"), terrain.stats().known])
+	print("PicSim %s with %d tiles of terrain" % [ProjectSettings.get_setting("application/config/version"), terrain.stats().known])
 	scenery.open(folder)
 	flight.open_ground(folder, info.get("runways", []))
 	for r in info.get("runways", []):
@@ -255,7 +255,7 @@ const NO_HEADSET := "The game found no VR headset, so it uses the screen.
 Start SteamVR, or the program that came with the headset, then start the game again.
 To stop looking for one, change it in the settings."
 const CREDITS: Array[String] = [
-	"Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty.",
+	"PicSim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty.",
 	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
 	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs.",
 	"Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence.",

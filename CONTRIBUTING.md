@@ -4,7 +4,7 @@ Thank you for looking. Everyone is welcome, and you don't need to program to hel
 
 ## Glider pilots
 
-Say what doesn't feel like a glider. Open an [issue](https://github.com/CorentinGrard/soaring-sim/issues/new/choose) with the glider, the weather, what you did, what the simulator did, and what a real glider would do. A flight recording or a page of a flight manual is worth a lot.
+Say what doesn't feel like a glider. Open an [issue](https://github.com/CorentinGrard/picsim/issues/new/choose) with the glider, the weather, what you did, what the simulator did, and what a real glider would do. A flight recording or a page of a flight manual is worth a lot.
 
 ## Translators
 
@@ -42,7 +42,7 @@ VR can be tried without a headset, with [Monado](https://monado.freedesktop.org)
 
 ## Making a version
 
-`python3 tools/package.py windows --zip` makes `dist/soaring-sim-windows`, a folder that runs without installing anything, and the same in one file. `linux` instead of `windows` makes the Linux version. Both take all the terrain in `data/`. `test-windows` runs the tests as Windows programs. The first lines of `tools/package.py` say what it needs.
+`python3 tools/package.py windows --zip` makes `dist/picsim-windows`, a folder that runs without installing anything, and the same in one file. `linux` instead of `windows` makes the Linux version. Both take all the terrain in `data/`. `test-windows` runs the tests as Windows programs. The first lines of `tools/package.py` say what it needs.
 
 For everybody, GitHub makes them when a version tag arrives:
 

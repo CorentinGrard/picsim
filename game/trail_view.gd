@@ -27,19 +27,13 @@ func build(trail: Dictionary) -> void:
 	var colours := PackedColorArray()
 	for i in points.size():
 		var way := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
-		# Averaged, or each gust would show.
-		var climb := 0.0
-		var from := maxi(i - 4, 0)
-		var to := mini(i + 5, points.size())
-		for j in range(from, to):
-			climb += trail.climbs[j]
-		climb /= (to - from) * STRONG
+		var climb: float = trail.climbs[i] / STRONG
 		var calm := Color(0.95, 0.95, 0.88)
 		var colour := calm.lerp(Color(1.0, 0.16, 0.03) if climb > 0.0 else Color(0.05, 0.25, 1.0), smoothstep(0.0, 1.0, absf(climb)))
 		for side: float in [-1.0, 1.0]:
 			corners.append(points[i])
 			along.append(way if way != Vector3.ZERO else Vector3.FORWARD)
-			times.append(Vector2(i, side))
+			times.append(Vector2(i * trail.every, side))
 			colours.append(colour)
 	var parts := []
 	parts.resize(Mesh.ARRAY_MAX)

@@ -48,8 +48,12 @@ impl Replay {
     }
 }
 
-/// Seconds between two points of the line drawn behind a glider.
-const TRAIL: f64 = 1.0;
+/// Seconds between two points of the line drawn behind a glider: a tight turn must look round. In very long flights,
+/// they are further apart, so that there are never more than this many.
+const TRAIL: f64 = 0.25;
+const POINTS: f64 = 40_000.0;
+/// Its colour shows the climb over so many seconds before and after, or each gust would show.
+const CALMS: f64 = 4.0;
 
 /// Longest file of a flight recorder that makes sense, bytes.
 const LONGEST: u64 = 60_000_000;
@@ -248,15 +252,16 @@ impl GliderFlight {
         self.load = 1.0;
     }
 
-    /// The path of the flight that is shown, one point for each second: `points`, and how fast it climbs at each,
+    /// The path of the flight that is shown: `points`, `every` so many seconds, how fast it climbs around each,
     /// `climbs`, m/s, and its `heights` above the sea. `trail_place` tells where the points are.
     #[func]
     fn trail(&self) -> VarDictionary {
         let Some(replay) = &self.replay else { return VarDictionary::new() };
         let recording = &replay.recording;
         let frame = self.trail_frame();
-        let count = (recording.length() / TRAIL) as usize + 1;
-        let moments = || (0..count).filter_map(|i| recording.at(i as f64 * TRAIL));
+        let every = TRAIL.max(recording.length() / POINTS);
+        let count = (recording.length() / every) as usize + 1;
+        let moments = || (0..count).filter_map(|i| recording.at(i as f64 * every));
         let points: PackedVector3Array = moments()
             .map(|m| {
                 let p = frame.to_local(m.position);
@@ -265,13 +270,15 @@ impl GliderFlight {
             .collect();
         let heights: PackedFloat32Array =
             moments().map(|m| Geodetic::from_ecef(m.position).height as f32).collect();
-        let climbs: PackedFloat32Array = moments()
-            .map(|m| {
-                let up = Frame::at(Geodetic::from_ecef(m.position)).axes.y_axis;
-                m.velocity.dot(up) as f32
+        // Means come from the height gained, so that no gust is left.
+        let around = (CALMS / every).ceil() as usize;
+        let climbs: PackedFloat32Array = (0..heights.len())
+            .map(|i| {
+                let (from, to) = (i.saturating_sub(around), (i + around).min(heights.len() - 1));
+                (heights[to] - heights[from]) / ((to - from).max(1) as f64 * every) as f32
             })
             .collect();
-        vdict! { "points" => &points, "climbs" => &climbs, "heights" => &heights }
+        vdict! { "points" => &points, "climbs" => &climbs, "heights" => &heights, "every" => every }
     }
 
     #[func]

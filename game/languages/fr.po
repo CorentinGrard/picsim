@@ -422,8 +422,8 @@ msgstr ""
 "Pour ne plus en chercher, changez-le dans les réglages."
 
 #: main.gd
-msgid "Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty."
-msgstr "Soaring Sim est un logiciel libre, sous licence publique générale GNU (GPL), version 3 ou ultérieure. Il est fourni sans aucune garantie."
+msgid "PicSim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty."
+msgstr "PicSim est un logiciel libre, sous licence publique générale GNU (GPL), version 3 ou ultérieure. Il est fourni sans aucune garantie."
 
 #: main.gd
 msgid "Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv."
@@ -618,8 +618,8 @@ msgid "Credits"
 msgstr "Crédits"
 
 #: menu.gd
-msgid "Soaring Sim"
-msgstr "Soaring Sim"
+msgid "PicSim"
+msgstr "PicSim"
 
 #: menu.gd
 msgid "Gliding in simulated air"

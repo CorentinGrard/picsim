@@ -1,11 +1,13 @@
-# Soaring Sim (working name)
+# PicSim
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
 
-[![Check](https://github.com/CorentinGrard/soaring-sim/actions/workflows/check.yml/badge.svg)](https://github.com/CorentinGrard/soaring-sim/actions/workflows/check.yml)
+[![Check](https://github.com/CorentinGrard/picsim/actions/workflows/check.yml/badge.svg)](https://github.com/CorentinGrard/picsim/actions/workflows/check.yml)
 [![Licence: GPL 3 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-[![A flight along Pic Saint-Loup, with the wind made visible, then in a mountain wave, and a landing](docs/media/flight.webp)](docs/media/flight.mp4)
+[![A glider along the cliff of Pic Saint-Loup, the wind made visible, an aerotow and a landing](docs/media/flight.webp)](docs/media/flight.mp4)
+
+[The whole film](docs/media/flight.mp4), 40 seconds in full HD. Everything in it is the game itself.
 
 > **Status:** prototype. You can take off, soar, land and take lessons, but in only one area: 25 km around LFNL (Saint-Martin-de-Londres, in the south of France), with the landscape visible for 100 km.
 
@@ -23,20 +25,21 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 
 | | |
 | --- | --- |
-| ![The cockpit, with its instruments](docs/media/cockpit.jpg) | ![The wind over Pic Saint-Loup](docs/media/wind.jpg) |
-| ![In a mountain wave, above lens-shaped clouds](docs/media/wave.jpg) | ![Choosing a glider](docs/media/menu.jpg) |
+| ![The cockpit in a turn, with its instruments and its yaw string](docs/media/cockpit.jpg) | ![The wind over Pic Saint-Loup, red where it rises and blue where it sinks](docs/media/wind.jpg) |
+| ![An aerotow on a calm evening](docs/media/tow.jpg) | ![In a mountain wave, with lens-shaped clouds](docs/media/wave.jpg) |
+| ![Watching a flight again, with its path through the air](docs/media/replay.jpg) | ![Choosing a glider](docs/media/menu.jpg) |
 
 ## Play
 
-1. Download the file for your system from the [latest version](https://github.com/CorentinGrard/soaring-sim/releases/latest), about 1.7 GB with its terrain.
+1. Download the file for your system from the [latest version](https://github.com/CorentinGrard/picsim/releases/latest), about 1.7 GB with its terrain.
 2. Unpack it. Nothing needs installing.
-3. Start `soaring-sim.exe` on Windows, or `soaring-sim` on Linux.
+3. Start `picsim.exe` on Windows, or `picsim` on Linux.
 
 Windows may warn that it doesn't know the program: choose "More info", then "Run anyway". On Linux, it needs a system from 2022 or later. The graphics card must support Vulkan. The first time, preparing the air takes one to four minutes, the longest in a strong wind; the same weather then starts in a few seconds.
 
 [**How to fly**](docs/flying.md) explains the controls, the instruments, the weather, VR and real cockpits. In short: Fly in the menu, arrow keys to steer, S and W for the airbrakes, H to see all keys.
 
-The terrain is most detailed near the airfield, and has trees and buildings for 15 km around it. For the same everywhere, unpack all the `lfnl-fine` files of the [terrain](https://github.com/CorentinGrard/soaring-sim/releases/tag/terrain-lfnl-1) over the folder of the game, 2.3 GB more.
+The terrain is most detailed near the airfield, and has trees and buildings for 15 km around it. For the same everywhere, unpack all the `lfnl-fine` files of the [terrain](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-1) over the folder of the game, 2.3 GB more.
 
 ## Goal
 
@@ -50,7 +53,7 @@ What it must do is in the [requirements](docs/requirements.md). What is decided 
 
 You need [Godot 4.8](https://godotengine.org/download) and Rust 1.94 or later.
 
-First, the terrain. The quickest is to unpack `lfnl-light.zip` from the [terrain files](https://github.com/CorentinGrard/soaring-sim/releases/tag/terrain-lfnl-1) in the folder of the project. To make it from the sources, or for another area in France, see the [terrain tools](tools/terrain/README.md).
+First, the terrain. The quickest is to unpack `lfnl-light.zip` from the [terrain files](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-1) in the folder of the project. To make it from the sources, or for another area in France, see the [terrain tools](tools/terrain/README.md).
 
 Then build the code and import the project:
 
@@ -89,9 +92,9 @@ What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Licence
 
-Copyright 2026, the authors of Soaring Sim.
+Copyright 2026, the authors of PicSim.
 
-Soaring Sim is free software: you can redistribute it and modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, version 3 or, at your option, any later version. It comes without any warranty.
+PicSim is free software: you can redistribute it and modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, version 3 or, at your option, any later version. It comes without any warranty.
 
 The terrain is not covered by it and keeps its own licences:
 

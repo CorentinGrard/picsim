@@ -1,4 +1,4 @@
-# Soaring Sim
+# PicSim
 
 An open-source glider simulator, comparable in purpose to Condor. Read `README.md`, `docs/requirements.md` and `docs/open-questions.md` first.
 

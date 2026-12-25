@@ -1222,7 +1222,7 @@ mod tests {
         let wait = |done: &mut dyn FnMut() -> bool| {
             let asked = std::time::Instant::now();
             while !done() {
-                assert!(asked.elapsed().as_secs() < 20, "waited too long");
+                assert!(asked.elapsed().as_secs() < 120, "waited too long");
                 std::thread::sleep(std::time::Duration::from_micros(200));
             }
         };

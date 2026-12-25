@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make a folder that runs on a computer without Godot, Rust or Python.
 
-    package.py windows          dist/soaring-sim-windows, with the terrain
+    package.py windows          dist/picsim-windows, with the terrain
     package.py linux            the same for Linux
     package.py windows --zip    also in one file, easier to copy than its 58,000 files
     package.py terrain          the terrain alone, in files small enough to be published
@@ -19,7 +19,7 @@ import version
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = "x86_64-pc-windows-gnu"
 CACHE = ROOT / "target/container"
-START = """Soaring Sim
+START = """PicSim
 
 Start {program}. Everything it needs is in this folder; keep them together.
 Settings and prepared air go to {settings}.
@@ -39,7 +39,7 @@ def run(*command, **more):
 def in_container(*command):
     """Runs a command with Rust for Windows and Wine, on this project."""
     engine = shutil.which("podman") or shutil.which("docker") or sys.exit("This needs podman or docker.")
-    image = "soaring-sim-windows"
+    image = "picsim-windows"
     run(engine, "build", "-q", "-t", image, ROOT / "tools/windows")
     for folder in ["cargo", "home"]:
         (CACHE / folder).mkdir(parents=True, exist_ok=True)
@@ -73,11 +73,11 @@ def test_windows():
 
 def package(system, zipped):
     build(system)
-    folder = ROOT / f"dist/soaring-sim-{system}"
+    folder = ROOT / f"dist/picsim-{system}"
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
-    program = "soaring-sim.exe" if system == "windows" else "soaring-sim"
+    program = "picsim.exe" if system == "windows" else "picsim"
     run("godot", "--headless", "--path", "game", "--export-release", system.capitalize(), folder / program)
     if not (folder / program).exists():
         sys.exit("Godot made nothing: are its export templates installed?")
@@ -159,7 +159,7 @@ def link(source, target):
 def pack(folder):
     """Compressed lightly: the images of the terrain are already, but its relief and the program get smaller."""
     system = folder.name.rsplit("-", 1)[1]
-    path = folder.parent / f"soaring-sim-{version.read()}-{system}.zip"
+    path = folder.parent / f"picsim-{version.read()}-{system}.zip"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
         for file in sorted(folder.rglob("*")):
             if file.is_file():

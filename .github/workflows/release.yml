@@ -48,7 +48,7 @@ jobs:
       - run: python3 tools/package.py linux --zip
       - name: The Linux version starts
         run: |
-          dist/soaring-sim-linux/soaring-sim --headless --quit-after 300 -- --still 2>&1 | tee still.log
+          dist/picsim-linux/picsim --headless --quit-after 300 -- --still 2>&1 | tee still.log
           grep -q "tiles of terrain" still.log
           ! grep "SCRIPT ERROR" still.log
       - uses: actions/upload-artifact@v7
@@ -97,8 +97,8 @@ jobs:
       - name: The Windows version starts
         shell: bash
         run: |
-          unzip -q soaring-sim-*-windows.zip
-          ./soaring-sim-windows/soaring-sim.exe --headless --quit-after 300 --log-file still.log -- --still
+          unzip -q picsim-*-windows.zip
+          ./picsim-windows/picsim.exe --headless --quit-after 300 --log-file still.log -- --still
           cat still.log
           grep -q "tiles of terrain" still.log
           ! grep "SCRIPT ERROR" still.log
@@ -124,4 +124,4 @@ jobs:
           python3 tools/version.py --notes > notes.md
           (cd packages && sha256sum -- *.zip > SHA256SUMS.txt)
           case "$version" in *-*) trial=--prerelease ;; *) trial=--latest ;; esac
-          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "Soaring Sim $version" --notes-file notes.md $trial
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "PicSim $version" --notes-file notes.md $trial
