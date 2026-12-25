@@ -188,31 +188,37 @@ impl GliderFlight {
     }
 }
 
+/// Reads the runways of a terrain, dictionaries of its `tileset.json`.
+pub fn strips(runways: &VarArray, folder: &GString) -> Vec<Runway> {
+    let pair = |v: &Variant| {
+        let v = v.try_to::<VarArray>().ok()?;
+        let of = |i: usize| v.get(i)?.try_to::<f64>().ok();
+        Some(Geodetic::from_degrees(of(0)?, of(1)?, 0.0))
+    };
+    let runway = |v: Variant| {
+        let v = v.try_to::<VarDictionary>().ok()?;
+        let ends = v.get("ends")?.try_to::<VarArray>().ok()?;
+        let hard = v.get("surface").is_some_and(|s| s.to_string() == "asphalt");
+        Some(Runway {
+            ends: [pair(&ends.get(0)?)?, pair(&ends.get(1)?)?],
+            width: v.get("width")?.try_to().ok()?,
+            surface: if hard { ASPHALT } else { SHORT_GRASS },
+        })
+    };
+    let strips: Vec<Runway> = runways.iter_shared().filter_map(runway).collect();
+    if strips.len() < runways.len() {
+        godot_error!("Some runways in {folder} make no sense and are left out");
+    }
+    strips
+}
+
 #[godot_api]
 impl GliderFlight {
     /// Tells the glider what it can land on: a folder of terrain tiles, and runways as dictionaries
     /// with `ends` (two pairs of latitude and longitude), `width` in metres and `surface`.
     #[func]
     fn open_ground(&mut self, folder: GString, runways: VarArray) {
-        let pair = |v: &Variant| {
-            let v = v.try_to::<VarArray>().ok()?;
-            let of = |i: usize| v.get(i)?.try_to::<f64>().ok();
-            Some(Geodetic::from_degrees(of(0)?, of(1)?, 0.0))
-        };
-        let runway = |v: Variant| {
-            let v = v.try_to::<VarDictionary>().ok()?;
-            let ends = v.get("ends")?.try_to::<VarArray>().ok()?;
-            let hard = v.get("surface").is_some_and(|s| s.to_string() == "asphalt");
-            Some(Runway {
-                ends: [pair(&ends.get(0)?)?, pair(&ends.get(1)?)?],
-                width: v.get("width")?.try_to().ok()?,
-                surface: if hard { ASPHALT } else { SHORT_GRASS },
-            })
-        };
-        let strips: Vec<Runway> = runways.iter_shared().filter_map(runway).collect();
-        if strips.len() < runways.len() {
-            godot_error!("Some runways in {folder} make no sense and are left out");
-        }
+        let strips = strips(&runways, &folder);
         match Tileset::open(Path::new(&folder.to_string())) {
             Ok(tiles) => {
                 let more = tiles.landmarks.runways.iter().map(|(_, runway)| runway.clone());

@@ -18,6 +18,8 @@ fn u32_at(b: &[u8], at: usize) -> Result<u32> {
 
 pub const LAND_ZOOM: u32 = 12;
 pub const LAND_PIXELS: usize = 256;
+/// The maps of woods cover as much.
+pub const WOOD_PIXELS: usize = 512;
 
 /// The list of available tiles. Tiles themselves are read on demand.
 pub struct Tileset {
@@ -83,6 +85,18 @@ impl Tileset {
         let path = self.dir.join(format!("land/{LAND_ZOOM}/{x}/{y}.land"));
         let land = std::fs::read(path)?;
         if land.len() == LAND_PIXELS * LAND_PIXELS { Ok(land) } else { Err(invalid("damaged land cover")) }
+    }
+
+    /// What woods are made of: `WOOD_PIXELS` rows of as many numbers for `Wood::of`. `None` where no forest inventory
+    /// was added to the terrain.
+    pub fn read_woods(&self, x: u32, y: u32) -> Result<Option<Vec<u8>>> {
+        let path = self.dir.join(format!("woods/{LAND_ZOOM}/{x}/{y}.woods"));
+        match std::fs::read(path) {
+            Ok(woods) if woods.len() == WOOD_PIXELS * WOOD_PIXELS => Ok(Some(woods)),
+            Ok(_) => Err(invalid("damaged map of woods")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Trees, buildings and power lines. Nothing where there is no file.

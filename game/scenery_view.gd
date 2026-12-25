@@ -15,12 +15,28 @@ func _ready() -> void:
 	random.seed = 7
 	var leafy_look := _material(preload("res://tree_leafy.gdshader"))
 	leafy_look.set_shader_parameter("leaves", _leaves(random))
+	leafy_look.set_shader_parameter("needles", _needles(random))
 	leafy = _leafy_tree(random, leafy_look)
 	var simple_look := _material(preload("res://tree_simple.gdshader"))
-	simple_look.set_shader_parameter("grain", _grain())
+	var grain := _grain()
+	simple_look.set_shader_parameter("grain", grain)
 	simple = _simple_tree(simple_look)
+	shading = _shading_tree(grain)
 	building_material = _material(preload("res://building.gdshader"))
 	cable_material = _material(preload("res://cable.gdshader"))
+
+
+## Changes how far trees and buildings cast shadows, metres. 0 for the glider only.
+func show_shadows_to(distance: float, sun: DirectionalLight3D) -> void:
+	shadows_to = distance
+	# That of the glider needs no more than this.
+	sun.directional_shadow_max_distance = maxf(distance, 250.0)
+	var far := distance > 0.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if far else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.05 if far else 0.1
+	sun.directional_shadow_split_2 = 0.15
+	sun.directional_shadow_split_3 = 0.4
+	RenderingServer.directional_shadow_atlas_set_size(4096 if far else 2048, true)
 
 
 ## Changes how far trees are drawn, metres.
@@ -40,12 +56,6 @@ func _material(shader: Shader) -> ShaderMaterial:
 	return material
 
 
-## From a ball of radius 1 to a crown: it starts a tenth of the way up the tree, and is widest below its middle.
-static func _crown(p: Vector3) -> Vector3:
-	var wide := 1.0 + 0.18 * clampf(-p.y, 0.0, 1.0)
-	return Vector3(p.x * wide, 0.55 + 0.45 * p.y, p.z * wide)
-
-
 static func _simple_tree(material: Material) -> Mesh:
 	const SIDES := 9
 	const RINGS: Array[float] = [-0.75, -0.2, 0.35, 0.78]
@@ -60,8 +70,8 @@ static func _simple_tree(material: Material) -> Mesh:
 			points.append(Vector3(cos(turn) * out, RINGS[ring], sin(turn) * out))
 	points.append(Vector3.UP)
 	for p in points:
-		tool.set_normal(Vector3(p.x, p.y / 0.45, p.z).normalized())
-		tool.add_vertex(_crown(p))
+		tool.set_normal(p)
+		tool.add_vertex(p)
 	var last := points.size() - 1
 	for side in SIDES:
 		var next := (side + 1) % SIDES
@@ -77,6 +87,34 @@ static func _simple_tree(material: Material) -> Mesh:
 			else:
 				_add(tool, points, [a + side, b + side, b + next])
 				_add(tool, points, [a + side, a + next, b + next])
+	return tool.commit()
+
+
+## Few triangles, as there are many trees and each is drawn several times. A little smaller than the leaves, so that
+## those on the outside are in the sun.
+static func _shading_tree(grain: Texture2D) -> Mesh:
+	const SIDES := 6
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://tree_shading.gdshader")
+	material.set_shader_parameter("grain", grain)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_material(material)
+	var points: Array[Vector3] = [Vector3.DOWN]
+	for height: float in [-0.5, 0.5]:
+		for side in SIDES:
+			points.append(Vector3(cos(TAU * side / SIDES), height, sin(TAU * side / SIDES)))
+	points.append(Vector3.UP)
+	for p in points:
+		tool.set_normal(p.normalized())
+		tool.add_vertex(p * 0.98)
+	for side in SIDES:
+		var a := 1 + side
+		var b := 1 + (side + 1) % SIDES
+		_add(tool, points, [0, a, b])
+		_add(tool, points, [13, a + SIDES, b + SIDES])
+		_add(tool, points, [a, b, a + SIDES])
+		_add(tool, points, [b, a + SIDES, b + SIDES])
 	return tool.commit()
 
 
@@ -109,13 +147,13 @@ static func _leafy_tree(random: RandomNumberGenerator, material: Material) -> Me
 			var v := facing.cross(u)
 			# Darker inside the crown and below.
 			var shade := clampf(0.25 + 0.5 * middle.length() + 0.3 * middle.y, 0.3, 1.0)
-			var normal := (direction * 0.6 + middle.normalized()).normalized()
+			var normal := (direction * 0.6 + middle.normalized()).normalized() * Vector3(1.0, 0.45, 1.0)
 			for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
 				var p := middle + u * (corner.x * 2.0 - 1.0) + v * (corner.y * 2.0 - 1.0)
 				tool.set_uv(corner)
 				tool.set_uv2(Vector2(0.0, shade))
 				tool.set_normal(normal)
-				tool.add_vertex(_crown(p))
+				tool.add_vertex(p)
 	const SIDES := 5
 	for side in SIDES:
 		var a := Vector3(cos(TAU * side / SIDES), 0, sin(TAU * side / SIDES))
@@ -164,6 +202,30 @@ static func _leaves(random: RandomNumberGenerator) -> Texture2D:
 					var at := Vector2i(middle) + Vector2i(x, y)
 					if at.x >= 0 and at.y >= 0 and at.x < LEAF_PICTURE and at.y < LEAF_PICTURE:
 						image.set_pixelv(at, Color(bright, bright, bright, 1.0))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
+## Tufts of needles on nothing, each spreading from the end of a twig.
+static func _needles(random: RandomNumberGenerator) -> Texture2D:
+	var image := Image.create(LEAF_PICTURE, LEAF_PICTURE, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.4, 0.4, 0.4, 0.0))
+	for tuft in 95:
+		# The first ones are the darkest, and further in.
+		var late := tuft / 95.0
+		var turn := random.randf() * TAU
+		var middle := Vector2(0.5, 0.5) * LEAF_PICTURE + Vector2.from_angle(turn) * sqrt(random.randf()) * 0.36 * LEAF_PICTURE
+		var twig := Vector2.from_angle(turn + random.randf_range(-0.7, 0.7))
+		for needle in 26:
+			var way := twig.rotated(random.randfn() * 0.75)
+			var length := random.randf_range(14.0, 30.0)
+			var bright := lerpf(0.22, 0.62, late) * random.randf_range(0.8, 1.25)
+			for i in int(length * 1.5):
+				var at := Vector2i(middle + way * i / 1.5)
+				for next: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN]:
+					var p := at + next
+					if p.x >= 0 and p.y >= 0 and p.x < LEAF_PICTURE and p.y < LEAF_PICTURE:
+						image.set_pixelv(p, Color(bright, bright, bright, 1.0))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 

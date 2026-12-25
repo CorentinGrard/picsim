@@ -1,5 +1,5 @@
-// What leafy and simple trees share. A tree is 1 high with a crown of radius 1, stretched to its size.
-// Its colour is the one of the aerial image, and COLOR.a is a number of its own from 0 to 1.
+// What leafy and simple trees share. Their colour is the one of the aerial image.
+#include "res://tree_shape.gdshaderinc"
 #include "res://cloud_shade.gdshaderinc"
 #include "res://haze.gdshaderinc"
 
@@ -19,8 +19,11 @@ float size_now(mat4 model, vec3 eye, float number, bool leafy) {
 }
 
 // Seen from above, leaves hide each other's light, which makes them darker on the image than they are.
-vec3 leaf_colour(vec4 photo) {
-	return photo.rgb * vec3(1.55, 1.5, 1.15) * mix(0.8, 1.2, fract(photo.a * 13.0));
+vec3 leaf_colour(vec3 photo, float number) {
+	// Too pale for leaves: the image shows the ground there, or a tree that was cut since.
+	float light = dot(photo, vec3(0.2, 0.7, 0.1));
+	photo = mix(photo, vec3(0.075, 0.09, 0.05), smoothstep(0.16, 0.30, light));
+	return photo * vec3(1.55, 1.5, 1.15) * mix(0.8, 1.2, fract(number * 13.0));
 }
 
 // Undoes the stretching, which would tilt it the wrong way.
@@ -30,7 +33,7 @@ vec3 stretched_normal(mat4 model, vec3 normal) {
 }
 
 void light() {
-	// Leaves let some light through, so the side away from the sun is not black.
+	// Leaves let some light through, so neither the side away from the sun nor the shade is black.
 	float lit = clamp(dot(NORMAL, LIGHT) * 0.7 + 0.3, 0.0, 1.0);
-	DIFFUSE_LIGHT += lit * ATTENUATION * LIGHT_COLOR * sunlight(column) / PI;
+	DIFFUSE_LIGHT += lit * mix(0.3, 1.0, ATTENUATION) * LIGHT_COLOR * sunlight(column) / PI;
 }

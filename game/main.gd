@@ -144,7 +144,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	start = info.start
-	if not terrain.open(folder, start.lat, start.lon):
+	if not terrain.open(folder, start.lat, start.lon, info.get("runways", [])):
 		set_process(false)
 		return
 	# For fault reports, and for the checks of each release.
@@ -156,7 +156,7 @@ func _ready() -> void:
 	runways.append_array(flight.more_runways())
 	for place in flight.windsocks():
 		_add_windsock(place[0], place[1])
-	for key: String in ["credits", "scenery_credits", "landmark_credits", "land_credits"]:
+	for key: String in ["credits", "scenery_credits", "woods_credits", "landmark_credits", "land_credits"]:
 		if info.has(key):
 			_credits.append(info[key])
 	_credits.append_array(CREDITS)
@@ -192,7 +192,7 @@ func _ready() -> void:
 	menu.left.connect(_leave)
 	settings.changed.connect(_apply)
 	get_window().size_changed.connect(_size_words)
-	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "trees", "wind", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
+	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "ground", "shadows", "trees", "wind", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
 		_apply(key)
 
 	camera.global_position = Vector3(0, 1000, 0)
@@ -259,6 +259,7 @@ const CREDITS: Array[String] = [
 	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
 	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs.",
 	"Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence.",
+	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
 ]
 
@@ -277,6 +278,8 @@ func _apply(key: String) -> void:
 		"render_scale": _picture().scaling_3d_scale = value
 		"msaa": _picture().msaa_3d = value
 		"clouds": sky.cloud_scale = value
+		"ground": terrain.show_ground(value)
+		"shadows": scenery.show_shadows_to(value, $Sky/Sun)
 		"trees": scenery.show_trees_to(value)
 		"wind": wind.visible = value
 		"volume": AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value, 0.0001)))

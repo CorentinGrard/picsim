@@ -8,14 +8,16 @@ use godot::classes::{ArrayMesh, Material, Mesh, MeshInstance3D, MultiMesh, Multi
 use godot::prelude::*;
 use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::models::{self, Material as Stuff, Plot, Solid};
-use soaring_core::scenery::{SCENERY_ZOOM, Tree};
-use soaring_core::tileset::Tileset;
+use soaring_core::scenery::{SCENERY_ZOOM, Tree, Wood};
+use soaring_core::tileset::{LAND_ZOOM, Tileset, WOOD_PIXELS};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 /// Numbers that Godot wants for each tree: where it stands, then its colour.
 const NUMBERS: usize = 16;
+/// What casts shadows is on this layer, which the sun looks at.
+const CASTERS: u32 = 4;
 /// The camera may move this far before the detailed trees are chosen again, metres.
 const STRIDE: f32 = 12.0;
 
@@ -33,14 +35,16 @@ struct Shown {
     trees: PackedFloat32Array,
     heights: (f32, f32),
     forest: Option<Gd<MultiMeshInstance3D>>,
+    /// The same trees, seen by the sun only.
+    shade: Option<Gd<MultiMeshInstance3D>>,
     solid: Option<Gd<MeshInstance3D>>,
     distance: f32,
 }
 
 impl Shown {
     fn nodes(&self) -> impl Iterator<Item = Gd<Node3D>> + use<> {
-        let forest = self.forest.clone().map(|n| n.upcast::<Node3D>());
-        forest.into_iter().chain(self.solid.clone().map(|n| n.upcast::<Node3D>()))
+        let trees = [&self.forest, &self.shade].map(|n| n.clone().map(|n| n.upcast::<Node3D>()));
+        trees.into_iter().flatten().chain(self.solid.clone().map(|n| n.upcast::<Node3D>()))
     }
 }
 
@@ -56,6 +60,9 @@ pub struct Scenery {
     leafy: Option<Gd<Mesh>>,
     #[export]
     simple: Option<Gd<Mesh>>,
+    /// The simplest one, to cast shadows.
+    #[export]
+    shading: Option<Gd<Mesh>>,
     #[export]
     building_material: Option<Gd<Material>>,
     #[export]
@@ -70,6 +77,9 @@ pub struct Scenery {
     #[export]
     #[init(val = 3500.0)]
     buildings_to: f32,
+    /// How far trees and buildings cast shadows, metres. 0 for none.
+    #[export]
+    shadows_to: f32,
 
     source: Option<Source>,
     tiles: HashMap<TileId, Shown>,
@@ -102,6 +112,15 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
     let scenery = tiles.read_scenery(id).map_err(|e| e.to_string())?;
     let relief = tiles.read(id).map_err(|e| e.to_string())?.relief;
     let plot = Plot::new(id, &relief);
+    let within = 1u32 << (SCENERY_ZOOM - LAND_ZOOM);
+    let woods = tiles.read_woods(id.x / within, id.y / within).map_err(|e| e.to_string())?;
+    let wood = |[u, v]: [f32; 2]| {
+        let pixel = |tile: u32, part: f32| {
+            let at = ((tile % within) as f32 + part) / within as f32 * WOOD_PIXELS as f32;
+            (at as usize).min(WOOD_PIXELS - 1)
+        };
+        woods.as_ref().map_or(Wood::None, |w| Wood::of(w[pixel(id.y, v) * WOOD_PIXELS + pixel(id.x, u)]))
+    };
     let mut trees = Vec::with_capacity(scenery.trees.len() * NUMBERS);
     let mut heights = (f32::MIN, f32::MAX);
     for tree in &scenery.trees {
@@ -113,7 +132,11 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
         trees.extend([r * cos, 0.0, r * sin, foot.x]);
         trees.extend([0.0, h, 0.0, foot.y]);
         trees.extend([-r * sin, 0.0, r * cos, foot.z]);
-        trees.extend([red, green, blue, (random >> 16) as f32 / 65536.0]);
+        let own = (random >> 16) as f32 / 65536.0;
+        // Another number than that one, or all the pines of a mixed wood would be alike.
+        let outline = tree.outline(wood(tree.at), (random >> 8 & 0xff) as f32 / 256.0);
+        // The shaders take both apart again.
+        trees.extend([red, green, blue, outline as u32 as f32 + own.min(0.999)]);
         heights = (heights.0.max(foot.y + h), heights.1.min(foot.y));
     }
     Ok(Prepared { frame: plot.frame, trees, solid: models::build(&scenery, &plot), heights })
@@ -238,14 +261,16 @@ impl Scenery {
         }
     }
 
-    /// Counters: `tiles` loaded and still `missing`, `trees` drawn and those with `leaves`.
+    /// Counters: `tiles` loaded and still `missing` or without their trees, `trees` drawn and those with `leaves`.
     #[func]
     fn stats(&self) -> VarDictionary {
         let trees: usize =
             self.tiles.values().filter(|t| t.forest.is_some()).map(|t| t.trees.len() / NUMBERS).sum();
+        let bare = |t: &&Shown| !t.trees.is_empty() && t.distance < self.trees_to && t.forest.is_none();
+        let missing = self.missing + self.tiles.values().filter(bare).count();
         vdict! {
             "tiles" => self.tiles.len() as i64,
-            "missing" => self.missing as i64,
+            "missing" => missing as i64,
             "trees" => trees as i64,
             "leaves" => self.near_count as i64,
         }
@@ -267,7 +292,7 @@ impl Scenery {
         let solid = mesh_of(&tile.solid, &self.building_material, &self.cable_material).map(|mesh| {
             let mut node = MeshInstance3D::new_alloc();
             node.set_mesh(&mesh);
-            node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            node.set_layer_mask(1 | CASTERS);
             node.set_transform(placement(frame, &tile.frame));
             node
         });
@@ -279,6 +304,7 @@ impl Scenery {
             trees: PackedFloat32Array::from(tile.trees),
             heights: tile.heights,
             forest: None,
+            shade: None,
             solid,
             distance: f32::MAX,
         };
@@ -337,26 +363,55 @@ impl Scenery {
 
     /// Gives a forest to the nearest tile that lacks one, one a frame, and takes back those too far away.
     fn show(&mut self, frame: &Frame) {
-        let reach = self.trees_to;
+        let (reach, shadows) = (self.trees_to, self.shadows_to);
+        for tile in self.tiles.values_mut() {
+            if tile.distance > shadows * 1.1
+                && let Some(mut node) = tile.shade.take()
+            {
+                node.queue_free();
+            }
+            let casts =
+                if tile.distance < shadows { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF };
+            if let Some(solid) = &mut tile.solid
+                && solid.get_cast_shadows_setting() != casts
+            {
+                solid.set_cast_shadows_setting(casts);
+            }
+        }
         for tile in self.tiles.values_mut().filter(|t| t.distance > reach * 1.1) {
             if let Some(mut node) = tile.forest.take() {
                 node.queue_free();
             }
         }
-        let next = self
-            .tiles
-            .values_mut()
-            .filter(|t| t.forest.is_none() && !t.trees.is_empty() && t.distance < reach)
-            .min_by(|a, b| a.distance.total_cmp(&b.distance));
-        let Some(tile) = next else { return };
         let half = 260.0;
-        let (high, low) = tile.heights;
-        let room =
-            Aabb::new(Vector3::new(-half, low, -half), Vector3::new(2.0 * half, high - low, 2.0 * half));
-        let mut node = forest(&self.simple, &tile.trees, room);
-        node.set_transform(placement(frame, &tile.frame));
-        tile.forest = Some(node.clone());
-        self.base_mut().add_child(&node);
+        let place = |tile: &Shown, mesh: &Option<Gd<Mesh>>| {
+            let (high, low) = tile.heights;
+            let room =
+                Aabb::new(Vector3::new(-half, low, -half), Vector3::new(2.0 * half, high - low, 2.0 * half));
+            let mut node = forest(mesh, &tile.trees, room);
+            node.set_transform(placement(frame, &tile.frame));
+            node
+        };
+        let nearest = |tiles: &mut HashMap<TileId, Shown>, lacks: fn(&Shown) -> bool, reach: f32| {
+            tiles
+                .iter()
+                .filter(|(_, t)| lacks(t) && !t.trees.is_empty() && t.distance < reach)
+                .min_by(|(_, a), (_, b)| a.distance.total_cmp(&b.distance))
+                .map(|(id, _)| *id)
+        };
+        if let Some(id) = nearest(&mut self.tiles, |t| t.forest.is_none(), reach) {
+            let tile = self.tiles.get_mut(&id).unwrap();
+            let node = place(tile, &self.simple);
+            tile.forest = Some(node.clone());
+            self.base_mut().add_child(&node);
+        } else if let Some(id) = nearest(&mut self.tiles, |t| t.shade.is_none(), shadows.min(reach)) {
+            let tile = self.tiles.get_mut(&id).unwrap();
+            let mut node = place(tile, &self.shading);
+            node.set_layer_mask(CASTERS);
+            node.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
+            tile.shade = Some(node.clone());
+            self.base_mut().add_child(&node);
+        }
     }
 
     /// Gathers the trees near the camera, to draw them with leaves.

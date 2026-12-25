@@ -1,5 +1,6 @@
 //! Reads and prepares tiles on background threads.
 
+use soaring_core::cover::{Cover, Shares};
 use soaring_core::geo::TileId;
 use soaring_core::mesh::{self, TileMesh};
 use soaring_core::tileset::{Relief, Tileset};
@@ -13,6 +14,8 @@ use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options:
 /// Everything the main thread needs to display a tile.
 pub struct Prepared {
     pub mesh: TileMesh,
+    /// Of each point of the mesh.
+    pub cover: Vec<Shares>,
     pub relief: Relief,
     pub image_size: usize,
     /// RGBA pixels, followed by every smaller version down to 1x1.
@@ -107,7 +110,7 @@ fn work<T>(
 }
 
 /// `step` as in `mesh::build`.
-pub fn prepare(tiles: &Tileset, id: TileId, step: usize) -> Result<Prepared, String> {
+pub fn prepare(tiles: &Tileset, cover: &Cover, id: TileId, step: usize) -> Result<Prepared, String> {
     let tile = tiles.read(id).map_err(|e| e.to_string())?;
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&tile.jpeg), options);
@@ -117,7 +120,9 @@ pub fn prepare(tiles: &Tileset, id: TileId, step: usize) -> Result<Prepared, Str
         return Err(format!("unexpected image size {width}x{height}"));
     }
     add_smaller_versions(&mut pixels, width);
-    Ok(Prepared { mesh: mesh::build(id, &tile.relief, step), relief: tile.relief, image_size: width, pixels })
+    let mesh = mesh::build(id, &tile.relief, step);
+    let cover = cover.at(id, &mesh.uvs);
+    Ok(Prepared { mesh, cover, relief: tile.relief, image_size: width, pixels })
 }
 
 /// Appends each half-size version after the previous one, as graphics cards expect.

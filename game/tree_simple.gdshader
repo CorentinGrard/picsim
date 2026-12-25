@@ -10,14 +10,16 @@ varying float number;
 varying flat vec3 colour;
 
 void vertex() {
-	float size = size_now(MODEL_MATRIX, CAMERA_POSITION_WORLD, COLOR.a, false);
-	float turned = COLOR.a * 40.0;
+	number = fract(COLOR.a);
+	int outline = int(COLOR.a);
+	float size = size_now(MODEL_MATRIX, CAMERA_POSITION_WORLD, number, false);
+	VERTEX = shaped(VERTEX, outline);
+	float turned = number * 40.0;
 	// No two crowns alike.
 	float bump = 1.0 + 0.16 * sin(3.0 * atan(VERTEX.z, VERTEX.x) + turned) + 0.1 * sin(9.0 * VERTEX.y + turned * 1.7);
 	inside = VERTEX;
-	number = COLOR.a;
-	NORMAL = stretched_normal(MODEL_MATRIX, NORMAL);
-	colour = leaf_colour(COLOR);
+	NORMAL = stretched_normal(MODEL_MATRIX, shaped_normal(NORMAL, outline));
+	colour = leaf_colour(COLOR.rgb, number);
 	column = cloud_column(MODEL_MATRIX[3].xyz);
 	Veil veil = look_through_haze(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD);
 	left = veil.left;

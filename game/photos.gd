@@ -6,7 +6,7 @@ extends Node
 ##   --clouds=<number>            quality of the clouds, see `CARE` in sky_view.gd
 ##   --air=<folder>               where prepared air is kept (see main.gd)
 
-## Latitude, longitude, height above sea level, heading, degrees up.
+## Latitude, longitude, height above sea level or, if negative, above the ground, heading, degrees up.
 const VIEWS := {
 	below = [43.80, 3.78, 1000.0, 160.0, 12.0],
 	towards_sun = [43.80, 3.78, 900.0, 200.0, 40.0],
@@ -15,6 +15,16 @@ const VIEWS := {
 	above = [43.83, 3.74, 3000.0, 140.0, -18.0],
 	down = [43.80, 3.78, 2900.0, 90.0, -75.0],
 	base = [43.80, 3.78, 1380.0, 45.0, 8.0],
+	# Near the ground, heights are above it.
+	seat = [43.8010, 3.7830, -1.2, 135.0, -4.0],
+	flare = [43.8010, 3.7830, -6.0, 135.0, -8.0],
+	final = [43.8035, 3.7790, -40.0, 135.0, -8.0],
+	field = [43.8120, 3.7700, -3.0, 45.0, -6.0],
+	wood = [43.7900, 3.7950, -25.0, 180.0, -12.0],
+	village = [43.7905, 3.7370, -60.0, 60.0, -20.0],
+	pines = [43.7905, 3.8205, -22.0, 180.0, -10.0],
+	firs = [43.9845, 3.6667, -30.0, 180.0, -10.0],
+	cypresses = [43.7942, 3.7318, -14.0, 180.0, -8.0],
 }
 
 var main: Node3D
@@ -46,7 +56,7 @@ func _run() -> void:
 		for i in 40:
 			_place(v)
 			await get_tree().process_frame
-		while main.terrain.stats().missing > 0:
+		while main.terrain.stats().missing > 0 or main.scenery.stats().missing > 0:
 			_place(v)
 			await get_tree().process_frame
 		var gpu := 0.0
@@ -63,5 +73,6 @@ func _run() -> void:
 
 
 func _place(v: Array) -> void:
-	main.camera.global_position = main.terrain.position_at(v[0], v[1], v[2])
+	var height: float = v[2] if v[2] > 0.0 else main.flight.ground_height(v[0], v[1]) - v[2]
+	main.camera.global_position = main.terrain.position_at(v[0], v[1], height)
 	main.camera.rotation_degrees = Vector3(v[4], -v[3], 0)

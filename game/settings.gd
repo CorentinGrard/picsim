@@ -7,7 +7,7 @@ signal changed(key: String)
 const USUAL := {
 	# Empty: that of the computer.
 	language = "",
-	fullscreen = false, vsync = true, interface = 1.0, render_scale = 1.0, msaa = 1, clouds = 0.5, trees = 2000.0,
+	fullscreen = false, vsync = true, interface = 1.0, render_scale = 1.0, msaa = 1, clouds = 0.5, ground = 1, shadows = 1000.0, trees = 2000.0,
 	wind = false,
 	# VR.
 	headset = false,

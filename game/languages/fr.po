@@ -438,6 +438,10 @@ msgid "Weather of real days: Weather data by Open-Meteo.com, from the models of 
 msgstr "Météo de jours réels : données météo de Open-Meteo.com, issues des modèles des services météorologiques nationaux, sous licence CC BY 4.0."
 
 #: main.gd
+msgid "Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0)."
+msgstr "Sol vu de près : photographies de matériaux d'ambientCG.com, dans le domaine public (CC0 1.0)."
+
+#: main.gd
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d'aéronomie."
 
@@ -868,6 +872,30 @@ msgstr "Deux fois"
 #: settings_page.gd
 msgid "Four times"
 msgstr "Quatre fois"
+
+#: settings_page.gd
+msgid "Ground close up"
+msgstr "Sol vu de près"
+
+#: settings_page.gd
+msgid "As photographed"
+msgstr "Comme sur la photo"
+
+#: settings_page.gd
+msgid "Detailed"
+msgstr "Détaillé"
+
+#: settings_page.gd
+msgid "With blades of grass"
+msgstr "Avec des brins d'herbe"
+
+#: settings_page.gd
+msgid "Shadows up to"
+msgstr "Ombres jusqu'à"
+
+#: settings_page.gd
+msgid "Of the glider only"
+msgstr "Du planeur seulement"
 
 #: settings_page.gd
 msgid "Trees up to"
@@ -1924,6 +1952,10 @@ msgstr "une éolienne"
 #: landmarks.py
 msgid "Windsocks, runways, masts and small power lines: © OpenStreetMap contributors, Open Database Licence 1.0."
 msgstr "Manches à air, pistes, pylônes et petites lignes électriques : © les contributeurs d'OpenStreetMap, Open Database Licence 1.0."
+
+#: scenery.py
+msgid "Kinds of trees: IGN BD Forêt. Etalab 2.0 open licence."
+msgstr "Espèces d'arbres : IGN BD Forêt. Licence ouverte Etalab 2.0."
 
 #: scenery.py
 msgid "Trees, buildings and power lines: IGN LiDAR HD and BD TOPO. Etalab 2.0 open licence."

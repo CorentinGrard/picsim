@@ -89,6 +89,30 @@ pub struct Runway {
     pub surface: Surface,
 }
 
+impl Runway {
+    /// Whether it covers a position on the Web Mercator square (see `geo::square`).
+    pub fn holds(&self, x: f64, y: f64) -> bool {
+        let [a, b] = self.ends.map(|e| geo::square(e.lat, e.lon));
+        let (along, across) = ((b.0 - a.0, b.1 - a.1), (x - a.0, y - a.1));
+        let length = along.0.hypot(along.1);
+        let forwards = (across.0 * along.0 + across.1 * along.1) / length;
+        let sideways = (across.0 * along.1 - across.1 * along.0) / length;
+        let metres = EQUATOR * self.ends[0].lat.cos();
+        (0.0..=length).contains(&forwards) && sideways.abs() * metres <= self.width / 2.0
+    }
+
+    /// Whether some of it may lie on a tile, or right next to it.
+    pub fn is_near(&self, id: TileId) -> bool {
+        let n = (1u64 << id.z) as f64;
+        let [a, b] = self.ends.map(|e| geo::square(e.lat, e.lon));
+        let room = self.width / (EQUATOR * self.ends[0].lat.cos()) * n;
+        let reaches = |a: f64, b: f64, tile: u32| {
+            a.min(b) * n - room <= tile as f64 + 1.0 && a.max(b) * n + room >= tile as f64
+        };
+        reaches(a.0, b.0, id.x) && reaches(a.1, b.1, id.y)
+    }
+}
+
 type Kept<K, V> = RefCell<Vec<(K, V)>>;
 
 /// The ground of the terrain tiles, read as the glider comes near.
@@ -177,16 +201,8 @@ impl Ground for Terrain {
 
     fn surface(&self, place: Geodetic, east: f64, south: f64) -> Surface {
         let (x, y) = Self::square(place, east, south);
-        let metres = EQUATOR * place.lat.cos();
-        for runway in &self.runways {
-            let [a, b] = runway.ends.map(|e| geo::square(e.lat, e.lon));
-            let (along, across) = ((b.0 - a.0, b.1 - a.1), (x - a.0, y - a.1));
-            let length = along.0.hypot(along.1);
-            let forwards = (across.0 * along.0 + across.1 * along.1) / length;
-            let sideways = (across.0 * along.1 - across.1 * along.0) / length;
-            if (0.0..=length).contains(&forwards) && sideways.abs() * metres <= runway.width / 2.0 {
-                return runway.surface;
-            }
+        if let Some(runway) = self.runways.iter().find(|r| r.holds(x, y)) {
+            return runway.surface;
         }
         let n = (1u64 << LAND_ZOOM) as f64;
         let id = ((x * n) as u32, (y * n) as u32);

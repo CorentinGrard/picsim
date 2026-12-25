@@ -49,6 +49,25 @@ pub fn build(id: TileId, relief: &Relief, step: usize) -> TileMesh {
     mesh
 }
 
+/// Height of the triangles that `build` makes, at a fraction of the tile. Between the points it keeps, they pass a
+/// little above or below the relief.
+pub fn height(relief: &Relief, step: usize, u: f32, v: f32) -> f32 {
+    let n = (relief.grid - 1) / step;
+    let (x, y) = (u.clamp(0.0, 1.0) * n as f32, v.clamp(0.0, 1.0) * n as f32);
+    let (col, row) = ((x as usize).min(n - 1), (y as usize).min(n - 1));
+    let (fx, fy) = (x - col as f32, y - row as f32);
+    let at = |i, j| relief.at((col + i) * step, (row + j) * step);
+    let (a, d) = (at(0, 0), at(1, 1));
+    // Each cell is cut from its north-west corner to its south-east one.
+    if fx > fy {
+        let b = at(1, 0);
+        a + fx * (b - a) + fy * (d - b)
+    } else {
+        let c = at(0, 1);
+        a + fy * (c - a) + fx * (d - c)
+    }
+}
+
 /// Triangles for a tile of `n` x `n` cells plus its skirt. Front faces are clockwise (Godot).
 pub fn indices(n: usize) -> Vec<i32> {
     let side = n + 1;
@@ -78,4 +97,30 @@ fn perimeter(n: usize) -> impl Iterator<Item = usize> {
     let south = (1..=n).rev().map(move |c| n * side + c);
     let west = (1..=n).rev().map(move |r| r * side);
     north.chain(east).chain(south).chain(west)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heights_are_those_of_the_triangles() {
+        let grid = 9;
+        let heights = (0..grid * grid).map(|i| (i * 37 % 23) as f32).collect();
+        let relief = Relief { grid, heights };
+        let id = TileId::containing(18, 0.76, 0.06);
+        let mesh = build(id, &relief, 2);
+        let base = relief.sample(0.5, 0.5) as f32;
+        // Parts of each corner, for some places inside a triangle.
+        for parts in [[0.2, 0.3, 0.5], [0.7, 0.1, 0.2], [0.1, 0.8, 0.1]] {
+            for corners in indices(4).chunks(3).take(4 * 4 * 2) {
+                let mix = |of: &dyn Fn(usize) -> f32| -> f32 {
+                    corners.iter().zip(parts).map(|(&c, part)| of(c as usize) * part).sum()
+                };
+                let found = height(&relief, 2, mix(&|c| mesh.uvs[c][0]), mix(&|c| mesh.uvs[c][1]));
+                let drawn = mix(&|c| mesh.positions[c][1]) + base;
+                assert!((found - drawn).abs() < 0.01, "{found} m instead of {drawn} m");
+            }
+        }
+    }
 }

@@ -38,6 +38,8 @@ func build(settings: Settings) -> SettingsPage:
 	tick.call("Full screen", "fullscreen")
 	tick.call("Wait for the screen (no tearing)", "vsync")
 	choice.call("Smooth edges", "msaa", [["Off", 0], ["Twice", 1], ["Four times", 2]])
+	choice.call("Ground close up", "ground", [["As photographed", 0], ["Detailed", 1], ["With blades of grass", 2]])
+	choice.call("Shadows up to", "shadows", [["Of the glider only", 0.0], ["250 m", 250.0], ["500 m", 500.0], ["1 km", 1000.0], ["2 km", 2000.0]])
 	choice.call("Trees up to", "trees", [["1 km", 1000.0], ["2 km", 2000.0], ["3 km", 3000.0], ["4 km", 4000.0]])
 	choice.call("Clouds", "clouds", [["Coarse", 0.33], ["Medium", 0.5], ["Fine", 0.75], ["Very fine", 1.0]])
 	bar.call("Sharpness of the landscape", "render_scale", [0.5, 1.5, 0.05])

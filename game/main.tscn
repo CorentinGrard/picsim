@@ -9,7 +9,16 @@
 [ext_resource type="Script" path="res://wind_view.gd" id="wind"]
 [ext_resource type="Script" path="res://sky_view.gd" id="sky"]
 [ext_resource type="Script" path="res://scenery_view.gd" id="scenery"]
+[ext_resource type="Script" path="res://terrain_view.gd" id="terrain"]
 [ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
+[ext_resource type="CompressedTexture2DArray" path="res://ground/colours.jpg" id="colours"]
+[ext_resource type="CompressedTexture2DArray" path="res://ground/slopes.jpg" id="slopes"]
+
+[sub_resource type="ShaderMaterial" id="ground_look"]
+shader = ExtResource("ground")
+shader_parameter/colours = ExtResource("colours")
+shader_parameter/far_colours = ExtResource("colours")
+shader_parameter/slopes = ExtResource("slopes")
 
 [sub_resource type="Sky" id="sky"]
 
@@ -35,7 +44,7 @@ script = ExtResource("sky")
 rotation_degrees = Vector3(-50, 20, 0)
 light_cull_mask = 1
 shadow_enabled = true
-shadow_caster_mask = 2
+shadow_caster_mask = 6
 directional_shadow_mode = 1
 directional_shadow_max_distance = 250.0
 
@@ -45,7 +54,8 @@ light_cull_mask = 2
 sky_mode = 1
 
 [node name="Terrain" type="Terrain" parent="."]
-shader = ExtResource("ground")
+script = ExtResource("terrain")
+look = SubResource("ground_look")
 
 [node name="Scenery" type="Scenery" parent="."]
 script = ExtResource("scenery")

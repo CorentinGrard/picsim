@@ -19,6 +19,62 @@ pub struct Tree {
     pub colour: [u8; 3],
 }
 
+/// What a tree looks like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outline {
+    /// Oaks, chestnuts, beeches and everything unknown.
+    Round,
+    /// Pines: a crown like a cushion on a bare trunk.
+    Cushion,
+    /// Firs, spruces and Douglas firs.
+    Cone,
+    /// Cypresses and poplars.
+    Column,
+}
+
+/// The trees around, from the forest inventory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wood {
+    /// Hedges, gardens and fields, or not known.
+    None,
+    Broadleaved,
+    MixedBroadleaved,
+    MixedConifers,
+    Pines,
+    Firs,
+}
+
+impl Wood {
+    /// From the numbers that `tools/terrain/scenery.py` writes.
+    pub fn of(number: u8) -> Self {
+        match number {
+            1 => Self::Broadleaved,
+            2 => Self::MixedBroadleaved,
+            3 => Self::MixedConifers,
+            4 => Self::Pines,
+            5 => Self::Firs,
+            _ => Self::None,
+        }
+    }
+}
+
+impl Tree {
+    /// The survey measures each tree, but does not say what it is. In a mixed wood, `chance` decides, from 0 to 1. The
+    /// parts of each kind, and that a tree standing alone is a cypress or a poplar if it is more than two and a half
+    /// times as high as wide, are estimated.
+    pub fn outline(&self, wood: Wood, chance: f32) -> Outline {
+        let conifers = |part: f32| if chance < part { Outline::Cushion } else { Outline::Round };
+        match wood {
+            Wood::None if self.height > 6.0 && self.height > 5.0 * self.radius => Outline::Column,
+            Wood::None | Wood::Broadleaved => Outline::Round,
+            Wood::MixedBroadleaved => conifers(0.3),
+            Wood::MixedConifers => conifers(0.7),
+            Wood::Pines => Outline::Cushion,
+            Wood::Firs => Outline::Cone,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     House,
@@ -377,5 +433,24 @@ mod tests {
         let cable =
             Shape::Line { from: DVec3::new(0.0, 20.0, -50.0), to: DVec3::new(0.0, 20.0, 50.0), radius: 0.2 };
         assert!(near(cable.clone(), 0.3, 20.1, 7.0) && !near(cable, 0.3, 20.3, 7.0));
+    }
+
+    #[test]
+    fn trees_look_like_the_wood_around_them() {
+        let tree = |height, radius| Tree { at: [0.0; 2], height, radius, colour: [0; 3] };
+        let oak = tree(9.0, 4.0);
+        assert_eq!(oak.outline(Wood::None, 0.1), Outline::Round);
+        assert_eq!(oak.outline(Wood::Pines, 0.9), Outline::Cushion);
+        assert_eq!(oak.outline(Wood::Firs, 0.9), Outline::Cone);
+        // Narrow trees are cypresses only where they stand alone: in a wood, they lack room.
+        assert_eq!(tree(14.0, 1.5).outline(Wood::None, 0.5), Outline::Column);
+        assert_eq!(tree(14.0, 1.5).outline(Wood::Broadleaved, 0.5), Outline::Round);
+        // More pines where the inventory says that there are more.
+        let pines =
+            |wood| (0..100).filter(|&i| oak.outline(wood, i as f32 / 100.0) == Outline::Cushion).count();
+        assert!(
+            0 < pines(Wood::MixedBroadleaved) && pines(Wood::MixedBroadleaved) < pines(Wood::MixedConifers)
+        );
+        assert!(pines(Wood::MixedConifers) < 100 && pines(Wood::Broadleaved) == 0);
     }
 }

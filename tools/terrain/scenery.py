@@ -3,6 +3,7 @@
 
     scenery.py download areas/lfnl.json            fetch what is missing into data/raw
     scenery.py build    areas/lfnl.json            write it next to the tiles of terrain.py
+    scenery.py woods    areas/lfnl.json            only the map of which trees grow where, part of `build`
 
 Every tree is where the LiDAR HD survey found one, with its height and width. Run `terrain.py build` first:
 trees and roofs take their colours from its images. The file format is described in README.md.
@@ -19,12 +20,16 @@ from terrain import HALF, ROOT, describe, fetch, read_tile, region_tiles, tile_a
 # Height of everything above the bare ground.
 HEIGHTS = "IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"
 WFS = "https://data.geopf.fr/wfs/ows"
+WOODS_CREDITS = "Kinds of trees: IGN BD Forêt. Etalab 2.0 open licence."
 CREDITS = "Trees, buildings and power lines: IGN LiDAR HD and BD TOPO. Etalab 2.0 open licence."
 
 ZOOM = 16                   # one file covers one tile of this zoom, 440 m wide in France
 TOPO_ZOOM = 12              # buildings and lines are asked for by tiles of this zoom
-TOPO = {"batiment": "nature,usage_1,construction_legere,hauteur,geometrie",
-        "ligne_electrique": "voltage,geometrie", "pylone": "hauteur,geometrie"}
+# Layers of the server, what to ask about each thing, and what to sort them by.
+TOPO = {"batiment": ("BDTOPO_V3:batiment", "nature,usage_1,construction_legere,hauteur,geometrie", "cleabs"),
+        "ligne_electrique": ("BDTOPO_V3:ligne_electrique", "voltage,geometrie", "cleabs"),
+        "pylone": ("BDTOPO_V3:pylone", "hauteur,geometrie", "cleabs"),
+        "foret": ("LANDCOVER.FORESTINVENTORY.V2:formation_vegetale", "essence,tfv,geom", "id")}
 BLOCK = 2048                # pixels per side of one request for heights
 # Height samples per tile: 1.7 m apart at LFNL, or 0.9 m where the relief has finer tiles too.
 COARSE, FINE = 256, 512
@@ -75,11 +80,12 @@ def corner(x, y, zoom):
 def download_topo(kind, x, y):
     (north, west), (south, east) = corner(x, y, TOPO_ZOOM), corner(x + 1, y + 1, TOPO_ZOOM)
     page, found = 2000, []
+    layer, properties, order = TOPO[kind]
     while True:
         query = urllib.parse.urlencode({
-            "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": f"BDTOPO_V3:{kind}",
-            "PROPERTYNAME": TOPO[kind], "OUTPUTFORMAT": "application/json", "SRSNAME": "CRS:84",
-            "BBOX": f"{west},{south},{east},{north},CRS:84", "SORTBY": "cleabs", "COUNT": page,
+            "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": layer,
+            "PROPERTYNAME": properties, "OUTPUTFORMAT": "application/json", "SRSNAME": "CRS:84",
+            "BBOX": f"{west},{south},{east},{north},CRS:84", "SORTBY": order, "COUNT": page,
             "STARTINDEX": len(found)})
         for attempt in range(6):
             try:
@@ -384,7 +390,55 @@ def build_block(args):
     return [sum(len(f[i]) for f in files.values()) for i in range(4)], sum(20 + len(f[0]) * 8 for f in files.values())
 
 
+# What a wood is made of, as `Wood` in scenery.rs reads it.
+BROADLEAVED, MIXED_BROADLEAVED, MIXED_CONIFERS, PINES, FIRS = range(1, 6)
+WOOD_PIXELS = 512
+
+
+def wood(kind):
+    """From the names of the forest inventory. Conifers that it does not name are taken for pines, the most common."""
+    trees, whole = kind["essence"] or "", kind["tfv"] or ""
+    if trees == "Mixte":
+        return MIXED_CONIFERS if "conifères prépondérants" in whole else MIXED_BROADLEAVED
+    if trees in ("NC", "NR", ""):       # heath, meadows and clearings
+        return 0
+    if trees in ("Sapin, épicéa", "Douglas", "Mélèze") or "autre conifère" in whole:
+        return FIRS
+    return PINES if trees.startswith("Pin") or trees == "Conifères" else BROADLEAVED
+
+
+def build_woods(args):
+    out, x, y = args
+    path = topo_path("foret", x, y)
+    if not path.exists():
+        return False
+    shapes = []
+    for thing in json.loads(gzip.decompress(path.read_bytes())):
+        kind = wood(thing["properties"])
+        for polygon in thing["geometry"]["coordinates"] if kind else []:
+            rings = [[((tx - x) * WOOD_PIXELS, (ty - y) * WOOD_PIXELS)
+                      for tx, ty in (tile_at(q[1], q[0], TOPO_ZOOM) for q in ring)] for ring in polygon]
+            shapes.append((area_of(rings[0]), kind, rings))
+    image = Image.new("L", (WOOD_PIXELS, WOOD_PIXELS))
+    draw = ImageDraw.Draw(image)
+    # The large ones first: whatever fills their holes comes after.
+    for _, kind, rings in sorted(shapes, key=lambda s: -s[0]):
+        for i, ring in enumerate(rings):
+            draw.polygon(ring, fill=0 if i else kind)
+    write_atomic(out / "woods" / str(TOPO_ZOOM) / str(x) / f"{y}.woods", image.tobytes())
+    return True
+
+
+def woods(area, workers):
+    out = ROOT / "data" / "terrain" / area["name"]
+    with ProcessPoolExecutor(workers) as pool:
+        made = sum(pool.map(build_woods, [(out, x, y) for x, y in topo_tiles(area)]))
+    describe(area, woods_credits=WOODS_CREDITS)
+    print(made, "maps of woods")
+
+
 def build(area, workers):
+    woods(area, workers)
     out = ROOT / "data" / "terrain" / area["name"]
     fine = set()
     for samples, x, y in blocks(area):
@@ -403,7 +457,7 @@ def build(area, workers):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["download", "build"])
+    parser.add_argument("command", choices=["download", "build", "woods"])
     parser.add_argument("area", type=Path)
     parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
     args = parser.parse_args()
@@ -411,7 +465,8 @@ def main():
     if args.command == "download":
         download(area, args.workers or 8)
     else:
-        build(area, args.workers or max(1, (os.cpu_count() or 4) - 2))
+        make = build if args.command == "build" else woods
+        make(area, args.workers or max(1, (os.cpu_count() or 4) - 2))
 
 
 if __name__ == "__main__":

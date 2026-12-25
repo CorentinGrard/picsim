@@ -8,6 +8,7 @@ pub mod air;
 pub mod atmosphere;
 pub mod bending;
 pub mod cable;
+pub mod cover;
 pub mod fields;
 pub mod flight;
 pub mod gear;
