@@ -99,8 +99,7 @@ jobs:
         run: |
           # Bash comes without unzip there, but Windows has a tar that reads zip files.
           "$SYSTEMROOT/System32/tar.exe" -xf picsim-*-windows.zip
-          ./picsim-windows/picsim.exe --headless --quit-after 300 --log-file still.log -- --still
-          cat still.log
+          ./picsim-windows/picsim.exe --headless --quit-after 300 -- --still 2>&1 | tee still.log
           grep -q "tiles of terrain" still.log
           ! grep "SCRIPT ERROR" still.log
 
