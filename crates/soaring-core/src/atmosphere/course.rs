@@ -14,6 +14,8 @@ pub struct Course {
     states: Vec<Weather>,
     /// The clouds far above the thermals at the same hours (see `Weather::sheets`).
     sheets: Vec<[Sheet; 2]>,
+    /// What is known of the hours before the start. It only matters to the air of the country.
+    earlier: Vec<Weather>,
 }
 
 impl From<Weather> for Course {
@@ -24,14 +26,32 @@ impl From<Weather> for Course {
 }
 
 impl Course {
-    /// Those of `later` that are not after the start are left out.
-    pub fn new(start: Weather, later: impl IntoIterator<Item = Weather>) -> Self {
-        let mut states: Vec<Weather> = later.into_iter().filter(|w| w.hour > start.hour + 1e-3).collect();
+    /// `others` are the weather at other hours of the same day. Those before the start only tell how the day began.
+    pub fn new(start: Weather, others: impl IntoIterator<Item = Weather>) -> Self {
+        let (mut states, mut earlier): (Vec<_>, Vec<_>) = others
+            .into_iter()
+            .filter(|w| (w.hour - start.hour).abs() > 1e-3)
+            .partition(|w| w.hour > start.hour);
+        earlier.sort_by(|a, b| a.hour.total_cmp(&b.hour));
+        earlier.dedup_by(|b, a| b.hour - a.hour < 1e-3);
         states.push(start);
         states.sort_by(|a, b| a.hour.total_cmp(&b.hour));
         states.dedup_by(|b, a| b.hour - a.hour < 1e-3);
         let sheets = states.iter().map(Weather::sheets).collect();
-        Self { states, sheets }
+        Self { states, sheets, earlier }
+    }
+
+    /// The same day from the first hour that is known.
+    pub(super) fn since_morning(&self) -> Self {
+        let mut all = self.earlier.iter().chain(&self.states).cloned();
+        let first = all.next().expect("there is always a start");
+        Self::new(first, all)
+    }
+
+    /// What the air at the start is made from (see `Weather::signature`).
+    pub(super) fn signature(&self) -> String {
+        let of = |w: &Weather| format!("{} {}", w.hour, w.signature());
+        self.earlier.iter().map(of).chain([self.start().signature()]).collect::<Vec<_>>().join(" ")
     }
 
     pub fn start(&self) -> &Weather {
@@ -41,6 +61,17 @@ impl Course {
     /// Those that are known after the start.
     pub fn later(&self) -> &[Weather] {
         &self.states[1..]
+    }
+
+    /// Those that are known before it.
+    pub fn earlier(&self) -> &[Weather] {
+        &self.earlier
+    }
+
+    /// The same course with each weather changed.
+    pub fn map(&self, change: impl Fn(Weather) -> Weather) -> Self {
+        let others = self.earlier.iter().chain(self.later()).cloned().map(&change);
+        Self::new(change(self.start().clone()), others)
     }
 
     /// The states before and after an hour, and how far it is from the first to the second, from 0 to 1.
@@ -62,7 +93,7 @@ impl Course {
 
     /// The same weather for whoever starts at a later hour.
     pub fn starting_at(&self, hour: f64) -> Self {
-        Self::new(self.at(hour), self.states.iter().cloned())
+        Self::new(self.at(hour), self.earlier.iter().chain(&self.states).cloned())
     }
 
     /// The clouds of middle height, then the high ones, and how far the wind has carried them, metres towards the east

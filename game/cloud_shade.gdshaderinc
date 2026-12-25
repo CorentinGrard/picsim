@@ -8,18 +8,28 @@ global uniform float cloud_part;
 global uniform float cloud_on;
 // Where the eye is on that map, and which of the squares that all show it.
 global uniform vec4 cloud_eye;
+// Where it is on the map of the country, and the part of that map that a square takes: 0 if there is none.
+global uniform vec3 cloud_country_eye;
 
 #include "res://cloud_bend.gdshaderinc"
 
-vec2 cloud_column(vec3 world) {
+/// Where to look on the map, and what part of the clouds is missing there.
+vec3 cloud_column(vec3 world) {
 	vec2 at = cloud_origin + vec2(dot(world, cloud_east), dot(world, cloud_north));
 	// Shadows stay below the clouds. Most of what is drawn is nearer than this.
 	float away = distance(at, cloud_eye.xy);
-	return away > BEND_FROM ? at + bend(at + cloud_eye.zw, away).xy : at;
+	if (away <= BEND_FROM) {
+		return vec3(at, 0.0);
+	}
+	float missing = 0.0;
+	if (cloud_country_eye.z > 0.0) {
+		missing = elsewhere(cloud_country_eye.xy + (at - cloud_eye.xy) * cloud_country_eye.z).x * smoothstep(BEND_FROM, BEND_WHOLE, away);
+	}
+	return vec3(at + bend(at + cloud_eye.zw, away).xy, missing);
 }
 
-float sunlight(vec2 column) {
-	float before = texture(cloud_map, column + cloud_moved.xy).r;
-	float after = texture(cloud_map, column + cloud_moved.zw).g;
-	return mix(1.0, mix(before, after, cloud_part), cloud_on);
+float sunlight(vec3 column) {
+	float before = texture(cloud_map, column.xy + cloud_moved.xy).r;
+	float after = texture(cloud_map, column.xy + cloud_moved.zw).g;
+	return mix(1.0, mix(before, after, cloud_part), cloud_on * (1.0 - min(1.5 * column.z, 1.0)));
 }

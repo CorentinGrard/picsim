@@ -43,6 +43,9 @@ pub struct Weather {
     /// `veil` says what they do to the sun; the simulated air knows nothing else of them.
     pub middle: f64,
     pub high: f64,
+    /// Temperature of the sea, °C, and how much water the soil holds, from 0 to 1. `climate` knows the usual ones.
+    pub sea: f64,
+    pub soil: f64,
 }
 
 /// Clouds far above the thermals, spread out like a sheet.
@@ -84,6 +87,8 @@ impl Default for Weather {
             profile: None,
             middle: 0.0,
             high: 0.0,
+            sea: 17.6,
+            soil: 0.45,
         }
     }
 }
@@ -145,12 +150,22 @@ impl Weather {
             profile,
             middle: mix(self.middle, other.middle),
             high: mix(self.high, other.high),
+            sea: mix(self.sea, other.sea),
+            soil: mix(self.soil, other.soil),
         }
     }
 
     /// Whether mountains make the same waves in both.
     pub(super) fn waves_like(&self, other: &Self) -> bool {
-        let air = |w: &Self| Self { hour: 0.0, veil: 0.0, middle: 0.0, high: 0.0, ..w.clone() };
+        let air = |w: &Self| Self {
+            hour: 0.0,
+            veil: 0.0,
+            middle: 0.0,
+            high: 0.0,
+            sea: 0.0,
+            soil: 0.0,
+            ..w.clone()
+        };
         air(self) == air(other)
     }
 
@@ -184,11 +199,9 @@ impl Weather {
         })
     }
 
-    /// What the air is made from, to recognise air that was saved: neither clouds that are only drawn, nor what older
-    /// versions did not know if it is as it was then.
+    /// What the air is made from, to recognise air that was saved: not the clouds that are only drawn.
     pub(super) fn signature(&self) -> String {
-        let air = Weather { middle: 0.0, high: 0.0, ..self.clone() };
-        format!("{air:?}").replace(", middle: 0.0, high: 0.0", "").replace(", veil: 0.0, profile: None", "")
+        format!("{:?}", Weather { middle: 0.0, high: 0.0, ..self.clone() })
     }
 
     /// Wind towards the east and the north at a height above sea level, m/s, without thermals or relief.
@@ -354,8 +367,6 @@ mod tests {
         let day = Weather::default();
         let grey = Weather { middle: 0.4, high: 0.9, ..day.clone() };
         assert_eq!(day.signature(), grey.signature());
-        // What the skies saved by the first versions were recognised by.
-        assert!(day.signature().ends_with("moist_at: 0.0, pressure: 1018.0 }"), "{}", day.signature());
         assert_ne!(day.signature(), Weather { veil: 0.2, ..day.clone() }.signature());
     }
 

@@ -1,0 +1,18 @@
+# What the weather service said of 14 June 2025 at eight places. Weather data by Open-Meteo.com, CC BY 4.0.
+# hour,latitude,longitude,height_m,temperature_°C,dew_point_°C,place
+13,43.2,4.0,0,23.5,19.2,at sea
+13,43.55,4.05,0,27.6,16.9,on the coast
+13,43.63,3.85,46,30.6,13.0,Montpellier
+13,43.79,3.8,188,31.7,12.0,Pic Saint-Loup
+13,43.93,3.71,143,33.0,11.6,Ganges
+13,44.12,3.58,1542,21.4,8.6,Mont Aigoual
+13,44.25,3.45,1011,27.3,9.7,Causse Méjean
+13,44.52,3.5,715,30.3,9.8,Mende
+16,43.2,4.0,0,23.3,19.8,at sea
+16,43.55,4.05,0,26.6,16.8,on the coast
+16,43.63,3.85,46,28.8,13.5,Montpellier
+16,43.79,3.8,188,30.4,8.7,Pic Saint-Loup
+16,43.93,3.71,143,31.9,8.2,Ganges
+16,44.12,3.58,1542,20.8,7.5,Mont Aigoual
+16,44.25,3.45,1011,26.3,7.3,Causse Méjean
+16,44.52,3.5,715,29.6,10.2,Mende

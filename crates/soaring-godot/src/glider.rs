@@ -4,9 +4,11 @@ use glam::{DMat3, DVec3};
 use godot::prelude::*;
 use soaring_core::aero::{Airframe, Controls};
 use soaring_core::air::StillAir;
+use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::clouds::Picture;
 use soaring_core::atmosphere::course::Course;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
+use soaring_core::atmosphere::local::Sky;
 use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::swell::Swell;
@@ -86,7 +88,7 @@ pub struct GliderFlight {
     pub(crate) ahead: f64,
 }
 
-/// Weather described in Godot; anything missing is as usual.
+/// Weather described in Godot; anything missing is as usual. The sea and the soil are then not numbers: see `ground_of`.
 fn weather(numbers: &VarDictionary) -> Weather {
     let usual = Weather::default();
     // Godot keeps 330 and 330.0 apart.
@@ -112,15 +114,38 @@ fn weather(numbers: &VarDictionary) -> Weather {
         profile: profile(numbers),
         middle: number("middle", 0.0),
         high: number("high", 0.0),
+        sea: number("sea", f64::NAN),
+        soil: number("soil", f64::NAN),
         ..usual
     }
 }
 
-/// The same with what comes `later`: a list of such weathers, each with its `hour`.
+/// Coldest sea that somebody may choose, °C. Below, and with a soil below 0, both are as usual at that time of the year.
+const COLDEST: f64 = 5.0;
+
+/// The same weather with what the sea and the soil are usually like at a place, unless they were chosen.
+fn ground_of(weather: Weather, place: Geodetic) -> Weather {
+    let [sea, soil] = usual_ground(weather.day, place);
+    Weather {
+        sea: if weather.sea >= COLDEST { weather.sea } else { sea },
+        soil: if weather.soil >= 0.0 { weather.soil.min(1.0) } else { soil },
+        ..weather
+    }
+}
+
+/// Temperature of the sea, °C, and moisture of the soil, from 0 to 1, on a day of the year around a place.
+fn usual_ground(day: f64, place: Geodetic) -> [f64; 2] {
+    [climate::sea(day, place.lat, place.lon), climate::soil(day, place.lat, place.lon)]
+}
+
+/// The same with what comes `later`, and what was `earlier` on that day: lists of such weathers, each with its `hour`.
 fn course(numbers: &VarDictionary) -> Course {
-    let later = numbers.get("later").and_then(|l| l.try_to::<VarArray>().ok()).unwrap_or_default();
-    let later = later.iter_shared().filter_map(|w| w.try_to::<VarDictionary>().ok());
-    Course::new(weather(numbers), later.map(|w| weather(&w)))
+    let others = ["earlier", "later"].into_iter().flat_map(|key| {
+        let list = numbers.get(key).and_then(|l| l.try_to::<VarArray>().ok()).unwrap_or_default();
+        let list = list.iter_shared().filter_map(|w| w.try_to::<VarDictionary>().ok());
+        list.map(|w| weather(&w)).collect::<Vec<_>>()
+    });
+    Course::new(weather(numbers), others)
 }
 
 /// The other way round.
@@ -141,6 +166,11 @@ fn told(w: &Weather) -> VarDictionary {
         "middle" => w.middle,
         "high" => w.high,
     };
+    for (key, value) in [("sea", w.sea), ("soil", w.soil)] {
+        if value.is_finite() {
+            numbers.set(key, value);
+        }
+    }
     if let Some(profile) = &w.profile {
         let level = |l: &Level| [l.height, l.wind[0], l.wind[1], l.potential, l.humidity];
         let levels: PackedFloat64Array = profile.0.iter().flat_map(level).collect();
@@ -201,6 +231,12 @@ impl GliderFlight {
             let (time, pictures) = air.clouds();
             (time, pictures, [air.drift(), air.gone()])
         })
+    }
+
+    /// Where cumulus stand over the country, and the place around which the simulated ones are.
+    pub fn sky(&self) -> Option<(Arc<Sky>, Geodetic)> {
+        let air = self.air.as_ref()?;
+        Some((air.sky()?, air.place()))
     }
 
     /// The mountain waves, once the air is ready, and how far they are from the first ones to the second.
@@ -306,8 +342,10 @@ impl GliderFlight {
     /// above the thermals and at 5000 m), mixed_to (height in metres of the inversion that stops thermals and
     /// clouds), moist_at (height of moist air where waves make clouds, or 0), temperature and dew_point
     /// (°C near the ground), station (height of that ground), pressure (hPa at sea level), middle and high (cover of
-    /// clouds of middle height and of high ones, 0 to 1), and `later`, a list of such weathers at later hours, between
-    /// which it changes steadily. `detail` is a cell width in metres.
+    /// clouds of middle height and of high ones, 0 to 1), sea (its temperature, °C) and soil (how much water it holds, 0
+    /// to 1; both as usual that month if missing or negative), and `later`, a list of such weathers at later hours,
+    /// between which it changes steadily. `earlier` may hold some of the same day before the start, which only tell how
+    /// it began. `detail` is a cell width in metres.
     /// Prepared air is kept in the folder `saved`, so that the same day starts at once next time.
     #[func]
     fn start_air(
@@ -320,7 +358,8 @@ impl GliderFlight {
         saved: GString,
     ) {
         self.air = None;
-        self.course = course(&weather);
+        let place = Geodetic::from_degrees(latitude, longitude, 0.0);
+        self.course = course(&weather).map(|w| ground_of(w, place));
         let course = self.course.clone();
         // Keep the simulated square about as wide whatever the cells, except the finest: there would be more of
         // them than a computer can follow in a flight.
@@ -336,10 +375,7 @@ impl GliderFlight {
             ..usual
         };
         match Tileset::open(Path::new(&folder.to_string())) {
-            Ok(tiles) => {
-                let place = Geodetic::from_degrees(latitude, longitude, 0.0);
-                self.air = Some(LiveAir::start(Arc::new(tiles), course, detail, place));
-            }
+            Ok(tiles) => self.air = Some(LiveAir::start(Arc::new(tiles), course, detail, place)),
             Err(error) => godot_error!("Cannot read the terrain: {error}"),
         }
     }
@@ -349,9 +385,18 @@ impl GliderFlight {
     fn weather_then(weather: VarDictionary, hour: f64) -> VarDictionary {
         let course = course(&weather).starting_at(hour);
         let mut then = told(course.start());
-        let later: Array<VarDictionary> = course.later().iter().map(told).collect();
-        then.set("later", &later);
+        for (key, others) in [("earlier", course.earlier()), ("later", course.later())] {
+            let others: Array<VarDictionary> = others.iter().map(told).collect();
+            then.set(key, &others);
+        }
         then
+    }
+
+    /// Temperature of the sea, °C, and moisture of the soil, 0 to 1, that are usual around a place on a day of the year.
+    #[func]
+    fn usual_ground(day: f64, latitude: f64, longitude: f64) -> Vector2 {
+        let [sea, soil] = usual_ground(day, Geodetic::from_degrees(latitude, longitude, 0.0));
+        Vector2::new(sea as f32, soil as f32)
     }
 
     /// The weather of a real day for `start_air`, from what a weather service said of each of its hours (see `real_day`),
@@ -362,7 +407,8 @@ impl GliderFlight {
         let Some(w) = real_day(&hours).and_then(|d| d.weather(day, hour, station)) else {
             return VarDictionary::new();
         };
-        told(&w)
+        // It says nothing of the ground.
+        told(&Weather { sea: f64::NAN, soil: f64::NAN, ..w })
     }
 
     /// Part of the sunlight that such a cover of clouds of middle height and of high ones keeps from the ground, 0 to 1.

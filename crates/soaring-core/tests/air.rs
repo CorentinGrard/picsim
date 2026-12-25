@@ -382,7 +382,7 @@ fn threads_show_the_wind_as_it_is() {
 #[test]
 fn the_air_runs_in_the_background() {
     let place = Geodetic::from_degrees(43.8, 3.8, 500.0);
-    let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None };
+    let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None, local: false };
     let mut air = LiveAir::start(nowhere(), Weather::default(), detail, place);
     while !air.is_ready() {
         std::thread::sleep(std::time::Duration::from_millis(20));

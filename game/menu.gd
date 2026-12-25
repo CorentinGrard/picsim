@@ -7,6 +7,8 @@ signal fly
 signal resumed
 signal restarted
 signal left
+## A page needs more room than it seemed to before it was shown.
+signal grown
 ## The player wants to see the present flight again.
 signal watched
 ## The player wants to take a lesson.
@@ -81,6 +83,9 @@ func build(new_settings: Settings, flight: GliderFlight, place: Array, station: 
 	_pages.pause = _pause_page()
 	for page: Control in _pages.values():
 		page.visible = false
+		page.minimum_size_changed.connect(func() -> void:
+			if page.is_visible_in_tree():
+				grown.emit())
 		page.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_root.add_child(page)
 	for part in [gliders, weather, starts]:

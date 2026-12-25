@@ -15,13 +15,17 @@
 //!
 //! The grid is horizontal squares, stored column by column, and wraps around at its sides.
 
+pub mod climate;
 pub mod clouds;
+pub mod country;
 pub mod course;
 mod fast;
 pub mod flow;
 pub mod grid;
 pub mod gusts;
 pub mod live;
+pub mod local;
+pub mod mixing;
 pub mod pressure;
 pub mod real_day;
 pub mod region;

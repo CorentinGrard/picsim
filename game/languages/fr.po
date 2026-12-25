@@ -437,6 +437,9 @@ msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par A
 msgid "Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence."
 msgstr "Météo de jours réels : données météo de Open-Meteo.com, issues des modèles des services météorologiques nationaux, sous licence CC BY 4.0."
 
+msgid "Usual warmth of the sea and moisture of the soil: NOAA Physical Sciences Laboratory, in the public domain."
+msgstr "Température de la mer et humidité du sol habituelles : NOAA Physical Sciences Laboratory, domaine public."
+
 #: main.gd
 msgid "Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0)."
 msgstr "Sol vu de près : photographies de matériaux d'ambientCG.com, dans le domaine public (CC0 1.0)."
@@ -1206,6 +1209,9 @@ msgstr "Le vent se lève"
 msgid "A front comes near"
 msgstr "Un front approche"
 
+msgid "Sea breeze"
+msgstr "Brise de mer"
+
 #: weather_panel.gd
 msgid "Clouds at 3 to 8 km"
 msgstr "Nuages de 3 à 8 km"
@@ -1270,6 +1276,15 @@ msgstr "Plafond des thermiques"
 msgid "Moist air for wave clouds"
 msgstr "Air humide, pour les lenticulaires"
 
+msgid "Temperature of the sea"
+msgstr "Température de la mer"
+
+msgid "Water in the soil"
+msgstr "Eau dans le sol"
+
+msgid "as usual"
+msgstr "habituel"
+
 #: weather_panel.gd
 msgid "Visibility in the haze"
 msgstr "Visibilité dans la brume"
@@ -1329,6 +1344,9 @@ msgstr "La couche humide est trop près des thermiques pour montrer des lenticul
 #: weather_panel.gd
 msgid "High clouds weaken the sun and the thermals."
 msgstr "Les nuages élevés affaiblissent le soleil et les thermiques."
+
+msgid "By day, a cooler wind comes inland from the sea, if it is near: low thermals behind its front, lift along it."
+msgstr "Le jour, un vent plus frais entre dans les terres si la mer est proche : thermiques bas derrière son front, ascendances le long."
 
 #: weather_panel.gd
 msgid "Data: Open-Meteo.com"

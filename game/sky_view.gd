@@ -38,6 +38,8 @@ var _quad := MeshInstance3D.new()
 var _environment: Environment
 ## The shadows of clouds that every shader has now.
 var _shadows: Texture2D
+## Where cumulus stand over the country, the same way.
+var _country: Texture2D
 
 @onready var _sun: DirectionalLight3D = $Sun
 @onready var _glider_sun: DirectionalLight3D = $GliderSun
@@ -115,7 +117,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var axis: Dictionary = clouds if cumulus else sheets if lenses.is_empty() else lenses
 	if cumulus:
 		_glider_sun.light_energy *= view.sunlight(terrain, glider)
-		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward"]:
+		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward", "country_eye", "country_heights"]:
 			_march.set_shader_parameter(key, clouds[key])
 	else:
 		_march.set_shader_parameter("eye", Vector3(0, 0, axis.height))
@@ -147,6 +149,11 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	if _shadows != clouds.map:
 		_shadows = clouds.map
 		RenderingServer.global_shader_parameter_set("cloud_map", _shadows)
+	if _country != clouds.country:
+		_country = clouds.country
+		RenderingServer.global_shader_parameter_set("cloud_country", _country)
+	RenderingServer.global_shader_parameter_set("cloud_country_eye", clouds.country_eye)
+	RenderingServer.global_shader_parameter_set("cloud_here", clouds.country_here)
 	RenderingServer.global_shader_parameter_set("cloud_moved", clouds.moved / clouds.cells)
 	RenderingServer.global_shader_parameter_set("cloud_origin", Vector2(clouds.eye.x, clouds.eye.y) / clouds.cells - Vector2(at.dot(east), at.dot(north)))
 	var seen_from: Vector2 = Vector2(clouds.eye.x, clouds.eye.y) / clouds.cells

@@ -13,6 +13,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 
 - **Air that is simulated, not placed by hand.** The wind meets the real relief and the sun heats the real ground. Ridge lift, thermals, cumulus, mountain waves and rotors come out of that.
 - **The wind made visible.** Press V: threads flow with it, red where it rises and blue where it sinks.
+- **Weather that differs from place to place:** cool sea air behind the front of the sea breeze, high thermals over the plateaus inland.
 - **The weather of a real day,** past or forecast, hour by hour, if you want it.
 - **Winch launch and aerotow.**
 - **Nine lessons with a debrief,** from the first turn to a broken cable and a landing in a field.
@@ -21,7 +22,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 - **Real instruments**, with the delays and errors of real ones.
 - **Real terrain** from French open data, with each tree, building and power line where it stands.
 - **At home or in a real cockpit:** keyboard and mouse, sticks, pedals and levers, a television in front of a cockpit, or a VR headset (new, not yet tried on a real one).
-- **Linux and Windows**, in English and French. No account, no tracking. The only thing it ever asks the internet is the weather of a real day, when you want it: [Open-Meteo.com](https://open-meteo.com) then learns a place, to the nearest kilometre, and a date.
+- **Linux and Windows**, in English and French. No account, no tracking. The only thing it ever asks the internet is the weather of a real day, when you want it: [Open-Meteo.com](https://open-meteo.com) then learns a place, to the nearest kilometre, points around it to find the sea, and a date.
 
 | | |
 | --- | --- |
@@ -107,5 +108,7 @@ The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG]
 The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
 
 The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for uses that earn nothing. One day of it is in `crates/soaring-core/tests/data`.
+
+How warm the sea and how moist the soil usually are in each month comes from the [NOAA Physical Sciences Laboratory](https://psl.noaa.gov) in Boulder, Colorado, in the public domain: OISST version 2 for the sea, and the soil moisture of the Climate Prediction Center. `tools/climate.py` prepares `crates/soaring-core/data/climate.bin`.
 
 This project is not affiliated with Condor.

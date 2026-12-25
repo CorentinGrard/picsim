@@ -13,6 +13,59 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// Which cells of the grid of the whole earth a square covers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Square {
+    /// Cells along its side, and around the earth.
+    pub n: usize,
+    pub around: i64,
+    /// South-west cell: eastwards from longitude 180, northwards from the south edge.
+    pub corner: [i64; 2],
+}
+
+impl Square {
+    /// `n` cells each way around a place, about `dx` metres wide there.
+    pub fn centred(place: Geodetic, n: usize, dx: f64) -> Self {
+        let around = (EQUATOR * place.lat.cos() / dx / n as f64).round() as i64 * n as i64;
+        let (x, y) = geo::square(place.lat, place.lon);
+        // Always even, so that a coarser square fits.
+        let corner = [x, 1.0 - y].map(|at| (at * around as f64 / 2.0).round() as i64 * 2 - n as i64 / 2);
+        Self { n, around, corner }
+    }
+
+    /// Where a cell, counted from the south-west one, is in memory.
+    pub fn index(&self, [i, j]: [usize; 2]) -> usize {
+        let at = |a: usize, i: usize| (self.corner[a] + i as i64).rem_euclid(self.n as i64) as usize;
+        at(1, j) * self.n + at(0, i)
+    }
+
+    /// Place of a column, in memory order, in the grid of the whole earth: eastwards and northwards.
+    pub fn column(&self, c: usize) -> [i64; 2] {
+        let n = self.n as i64;
+        let at = [c as i64 % n, c as i64 / n];
+        [0, 1].map(|a| self.corner[a] + (at[a] - self.corner[a]).rem_euclid(n))
+    }
+
+    /// 1 in the middle of the square, falling to 0 at its sides, where opposite sides meet.
+    pub fn inside(&self, c: usize) -> f32 {
+        let place = self.column(c);
+        let part = |axis: usize| fade((place[axis] - self.corner[axis]) as f32 + 0.5, self.n as f32);
+        part(0) * part(1)
+    }
+
+    /// Middle of a column, as parts of the way around the earth eastwards, and northwards on the square map of it.
+    pub fn place(&self, c: usize) -> [f64; 2] {
+        self.column(c).map(|a| (a as f64 + 0.5) / self.around as f64)
+    }
+
+    /// Latitude and longitude of the middle, radians.
+    pub fn middle(&self) -> (f64, f64) {
+        let half = self.n as f64 / 2.0;
+        let [x, y] = self.corner.map(|c| (c as f64 + half) / self.around as f64);
+        geo::from_square(x, 1.0 - y)
+    }
+}
+
 pub struct Region {
     tiles: Arc<Tileset>,
     /// Cells along the side of the square.
@@ -33,12 +86,13 @@ impl Region {
         let around = whole.round() as i64 * n as i64;
         // Relief samples about as fine as the points where the ground is needed.
         let samples = (around as f64 * FINE as f64 / 128.0 / 1.5).log2().ceil();
+        let coarsest = tiles.roots().first().map_or(0, |id| id.z);
         let mut region = Self {
             tiles,
             n,
             around,
             corner: [0, 0],
-            zoom: samples.clamp(0.0, 22.0) as u32,
+            zoom: samples.clamp(coarsest as f64, 22.0) as u32,
             reliefs: HashMap::new(),
             lands: HashMap::new(),
         };
@@ -59,7 +113,7 @@ impl Region {
             n: self.n / 2,
             around: self.around / 2,
             corner,
-            zoom: self.zoom.saturating_sub(1),
+            zoom: self.zoom.saturating_sub(1).max(self.tiles.roots().first().map_or(0, |id| id.z)),
             reliefs: HashMap::new(),
             lands: HashMap::new(),
         }
@@ -69,16 +123,19 @@ impl Region {
         &self.tiles
     }
 
-    /// Place of a column, in memory order, in the grid of the whole earth: eastwards and northwards.
-    pub fn column(&self, c: usize) -> [i64; 2] {
-        [self.placed(0, c % self.n, 1), self.placed(1, c / self.n, 1)]
+    /// The cells that it covers now.
+    pub fn square(&self) -> Square {
+        Square { n: self.n, around: self.around, corner: self.corner }
     }
 
-    /// 1 in the middle of the square, falling to 0 at its sides, where opposite sides meet.
+    /// See `Square::column`.
+    pub fn column(&self, c: usize) -> [i64; 2] {
+        self.square().column(c)
+    }
+
+    /// See `Square::inside`.
     pub fn inside(&self, c: usize) -> f32 {
-        let place = self.column(c);
-        let part = |axis: usize| fade((place[axis] - self.corner[axis]) as f32 + 0.5, self.n as f32);
-        part(0) * part(1)
+        self.square().inside(c)
     }
 
     /// Cells around the earth.
@@ -117,9 +174,7 @@ impl Region {
     }
 
     pub fn middle(&self) -> (f64, f64) {
-        let half = self.n as f64 / 2.0;
-        let [x, y] = self.corner.map(|c| (c as f64 + half) / self.around as f64);
-        geo::from_square(x, 1.0 - y)
+        self.square().middle()
     }
 
     /// Width of a cell on the ground, metres.
@@ -222,18 +277,13 @@ impl Region {
             .into_par_iter()
             .map(|c| {
                 let (i, j) = (self.placed(0, c % self.n, 1), self.placed(1, c / self.n, 1));
-                let (mut sum, mut rough) = (Cover::default(), 0.0);
-                for s in 0..9 {
+                let places: [Cover; 9] = std::array::from_fn(|s| {
                     let x = (i as f64 + (0.5 + (s % 3) as f64) / 3.0) / self.around as f64;
                     let y = 1.0 - (j as f64 + (0.5 + (s / 3) as f64) / 3.0) / self.around as f64;
                     // Grass where nothing is known about the cover.
-                    let one = self.cover(x, y).unwrap_or(Cover::of(30));
-                    sum.albedo += one.albedo / 9.0;
-                    sum.storage += one.storage / 9.0;
-                    sum.evaporation += one.evaporation / 9.0;
-                    rough += one.roughness.ln() / 9.0;
-                }
-                Cover { roughness: rough.exp(), ..sum }
+                    self.cover(x, y).unwrap_or(Cover::of(30))
+                });
+                Cover::mean(&places)
             })
             .collect();
         (relief, covers)

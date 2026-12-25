@@ -7,7 +7,7 @@
 uniform float leaves_to;
 uniform float trees_to;
 
-varying vec2 column;
+varying vec3 column;
 varying flat vec3 left;
 varying flat vec3 added;
 

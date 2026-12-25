@@ -32,7 +32,14 @@ fn main() {
         };
     }
     let cells = number(4).unwrap_or((10240.0 / width / 16.0).round() * 16.0) as usize;
-    let detail = Detail { cells, width, thickness: 0.75 * width, threads, saved: Some("target/air".into()) };
+    let detail = Detail {
+        cells,
+        width,
+        thickness: 0.75 * width,
+        threads,
+        saved: Some("target/air".into()),
+        local: true,
+    };
     let place = Geodetic::from_degrees(43.8008, 3.7825, 1000.0);
     let region = Region::new(tiles, place, cells, width);
     let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).build().unwrap();

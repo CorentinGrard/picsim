@@ -325,6 +325,11 @@ impl Picture {
         [x, 1.0 - y].map(|a| (a * self.around as f64).rem_euclid(self.n as f64))
     }
 
+    /// Part of the way around the earth that the picture takes.
+    pub fn part_of_world(&self) -> f64 {
+        self.n as f64 / self.around as f64
+    }
+
     /// Which square of the world, of those that all show this picture, a place is on, eastwards and northwards. Counted
     /// from 0 to `SQUARES`, again and again.
     pub fn square_at(&self, place: Geodetic) -> [f64; 2] {

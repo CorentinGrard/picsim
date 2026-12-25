@@ -1,12 +1,15 @@
 //! The air of a real day must be that which the weather service described.
 
+use soaring_core::atmosphere::climate;
+use soaring_core::atmosphere::course::Course;
 use soaring_core::atmosphere::live::Atmosphere;
+use soaring_core::atmosphere::local::Around;
 use soaring_core::atmosphere::real_day::{Hour, RealDay, Said};
 use soaring_core::atmosphere::region::Region;
 use soaring_core::atmosphere::weather::Weather;
 use soaring_core::geo::Geodetic;
 use soaring_core::tileset::Tileset;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const PRESSURES: [f64; 15] =
@@ -181,4 +184,52 @@ fn a_moister_day_makes_cumulus_and_a_grey_sky_weakens_them() {
     let (sunny, dull) = (moist.convective_velocity(), grey.convective_velocity());
     println!("thermals of {sunny:.1} m/s in the sun, {dull:.1} under the grey sky");
     assert!(dull < 0.85 * sunny);
+}
+
+/// Only the weather at the airfield is known. The sun, the relief and the sea must do the rest.
+#[test]
+fn the_weather_of_one_place_tells_that_of_others() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/terrain/lfnl");
+    let Ok(tiles) = Tileset::open(&folder) else {
+        println!("not tried: there is no terrain");
+        return;
+    };
+    let tiles = Arc::new(tiles);
+    let (home, start) = (Geodetic::from_degrees(43.8, 3.78, 0.0), 13.0);
+    // The same service had the sea at 22.6 °C near the coast. The soil was as usual.
+    let soil = climate::soil(DAY, home.lat, home.lon);
+    let weather = |hour: f64| Weather { sea: 22.6, soil, ..weather(hour) };
+    let course = Course::new(weather(start), (0..day().0.len()).map(|h| weather(h as f64)));
+    let mut around = Around::new(tiles.clone(), home, &course, start, |_| true).expect("nobody stopped it");
+    // Nothing is lost on the disk.
+    let mut kept = Vec::new();
+    around.save(&mut kept).unwrap();
+    let again = Around::load(tiles, home, &course, &kept).expect("it can be read");
+    for lat in [43.2, 43.5, 43.8, 44.2, 44.5] {
+        let [a, b] = [&around, &again].map(|of| of.weather(Geodetic::from_degrees(lat, 3.8, 0.0), start));
+        for z in [300.0, 1000.0, 3000.0] {
+            let off = (a.wind(z)[0] - b.wind(z)[0]).hypot(a.wind(z)[1] - b.wind(z)[1]);
+            assert!(off < 0.3, "{off:.2} m/s at {z} m");
+        }
+        assert!((a.temperature - b.temperature).abs() < 0.2, "{} and {} °C", a.temperature, b.temperature);
+    }
+    around.goes_on(&course);
+    let (mut warmer, mut worst, mut count) = (0.0, 0.0f64, 0.0);
+    for line in include_str!("data/places-2025-06-14.csv").lines().filter(|l| !l.starts_with('#')) {
+        let parts: Vec<_> = line.split(',').collect();
+        let [hour, lat, lon, height, temperature, dew_point] =
+            std::array::from_fn(|i| parts[i].parse::<f64>().expect("a number"));
+        around.advance(hour, home);
+        let here = around.weather(Geodetic::from_degrees(lat, lon, 0.0), hour);
+        // Mixed air cools by 9.8 K each kilometre.
+        let said = temperature + 0.0098 * (height - here.station);
+        let off = here.temperature - said;
+        println!(
+            "{hour} h, {:15} {:4.1} °C instead of {said:4.1}, dew point {:4.1} instead of {dew_point:4.1}",
+            parts[6], here.temperature, here.dew_point
+        );
+        (warmer, worst, count) = (warmer + off, worst.max(off.abs()), count + 1.0);
+    }
+    println!("{:.1} K too warm on average, {worst:.1} K off at worst", warmer / count);
+    assert!((warmer / count).abs() < 1.0 && worst < 4.5);
 }

@@ -92,6 +92,21 @@ pub struct Openings {
 }
 
 impl Openings {
+    /// Those of no cell at all.
+    pub fn none() -> Self {
+        let none = Vec::new;
+        Self {
+            west: none(),
+            south: none(),
+            bottom: none(),
+            volume: none(),
+            first: Vec::new(),
+            clear: Vec::new(),
+            height: none(),
+            slope: Vec::new(),
+        }
+    }
+
     /// `relief` holds heights every `dx / FINE`, row by row from the south-west corner, wrapping around.
     pub fn new(grid: &Grid, relief: &[f32]) -> Self {
         let (n, nz) = (grid.n, grid.nz);

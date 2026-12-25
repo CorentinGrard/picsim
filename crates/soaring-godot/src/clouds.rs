@@ -7,6 +7,7 @@ use godot::prelude::*;
 use soaring_core::atmosphere::clouds::{
     BILLOWS, DRIEST, EXTINCTION, FORWARD, Picture, SPREAD, WETTEST, billows,
 };
+use soaring_core::atmosphere::local::Sky;
 use soaring_core::atmosphere::wave::WaveClouds;
 use soaring_core::geo::{EQUATOR, Frame, Geodetic, square};
 use std::sync::Arc;
@@ -25,6 +26,8 @@ struct CloudView {
     ready: Option<State>,
     /// For each column: sunlight on the ground before and after, and columns to the nearest cloud.
     map: Option<Gd<ImageTexture>>,
+    /// Where cumulus stand over the country, and the same on the graphics card.
+    country: Option<(Arc<Sky>, Gd<ImageTexture>)>,
     /// The wave clouds in use, now and next, and their maps on the graphics card.
     waves: Vec<(Arc<WaveClouds>, Gd<ImageTexture>)>,
 }
@@ -103,7 +106,11 @@ impl CloudView {
     fn update(&mut self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, camera: Vector3) -> VarDictionary {
         let flight = flight.bind();
         let Some((time, pictures, [drift, gone])) = flight.clouds() else {
-            *self = Self { waves: std::mem::take(&mut self.waves), ..Self::default_view() };
+            *self = Self {
+                waves: std::mem::take(&mut self.waves),
+                country: self.country.take(),
+                ..Self::default_view()
+            };
             return VarDictionary::new();
         };
         // One side may still be blue: the other then stands for both.
@@ -113,13 +120,21 @@ impl CloudView {
             (Some(a), None) | (None, Some(a)) => Some((a.clone(), a)),
             (None, None) => None,
         }) else {
-            *self = Self { waves: std::mem::take(&mut self.waves), ..Self::default_view() };
+            *self = Self {
+                waves: std::mem::take(&mut self.waves),
+                country: self.country.take(),
+                ..Self::default_view()
+            };
             return VarDictionary::new();
         };
         if !self.show([before, after]) {
             return VarDictionary::new();
         }
         self.prepare(flight.coming_clouds());
+        let sky = flight.sky();
+        if let Some((sky, _)) = &sky {
+            self.see(sky);
+        }
         let [Some(before), Some(after)] = &self.states else { return VarDictionary::new() };
         let (a, b) = (&before.picture, &after.picture);
 
@@ -140,6 +155,17 @@ impl CloudView {
             let r = turn.row(i) * sign;
             Vector3::new(r.x as f32, r.y as f32, r.z as f32)
         };
+        // Where the eye is on the map of the country, what clouds are like around the glider, and how much lower and higher
+        // they are elsewhere.
+        let (mut country_eye, mut here, mut heights) = (Vector3::ZERO, Vector2::ZERO, Vector2::ZERO);
+        if let (Some((sky, place)), Some(_)) = (&sky, &self.country) {
+            let ([x, y], scale) = sky.at(eye);
+            let of = sky.look(*place);
+            let other = sky.cells.iter().filter(|c| c[1] > 0.0).map(|c| c[0] - of[0]);
+            let range = other.fold((0.0f32, 0.0f32), |(low, high), rise| (low.min(rise), high.max(rise)));
+            country_eye = Vector3::new(x as f32, y as f32, (scale * b.part_of_world()) as f32);
+            (here, heights) = (Vector2::new(of[0], of[1]), Vector2::new(range.0, range.1));
+        }
         let shift = |gone: f64| (-gone / BILLOWS).rem_euclid(1.0) as f32;
         let ((wet, _), (wet_after, _)) = (a.at([x, y], eye.height as f32), b.at([x, y], eye.height as f32));
         let wet = wet + (wet_after - wet) * part as f32;
@@ -160,6 +186,10 @@ impl CloudView {
             "east" => row(0, 1.0),
             "north" => row(2, -1.0),
             "up" => row(1, 1.0),
+            "country" => &self.country.as_ref().map(|(_, map)| map.clone()).to_variant(),
+            "country_eye" => country_eye,
+            "country_here" => here,
+            "country_heights" => heights,
             "eddies" => Vector3::new(shift(gone[0]), shift(gone[1]), shift(CHURN * time)),
             "eddy_width" => BILLOWS,
             "range" => Vector3::new(DRIEST, WETTEST, SPREAD),
@@ -297,8 +327,29 @@ impl CloudView {
         Some(texture)
     }
 
+    /// Puts where cumulus stand over the country on the graphics card.
+    fn see(&mut self, sky: &Arc<Sky>) {
+        if self.country.as_ref().is_some_and(|(shown, _)| Arc::ptr_eq(shown, sky)) {
+            return;
+        }
+        let bytes: Vec<u8> = sky.cells.as_flattened().iter().flat_map(|v| v.to_le_bytes()).collect();
+        let (n, bytes) = (sky.n as i32, PackedByteArray::from(bytes));
+        let Some(mut image) = Image::create_from_data(n, n, false, Format::RGF, &bytes) else { return };
+        // Cards smooth between half numbers, not always between full ones.
+        image.convert(Format::RGH);
+        let texture = match self.country.take() {
+            // The same one, or the engine would prepare every material again.
+            Some((_, mut map)) if map.get_width() == n => {
+                map.update(&image);
+                Some(map)
+            }
+            _ => ImageTexture::create_from_image(&image),
+        };
+        self.country = texture.map(|texture| (sky.clone(), texture));
+    }
+
     fn default_view() -> Self {
-        Self { states: [None, None], coming: None, ready: None, map: None, waves: Vec::new() }
+        Self { states: [None, None], coming: None, ready: None, map: None, country: None, waves: Vec::new() }
     }
 
     /// Does a small part of the work needed to show the next clouds.

@@ -22,6 +22,10 @@ uniform float width = 40.0;
 uniform vec3 eye;
 /// Which of the squares that all show the same clouds the eye is on.
 uniform vec2 square;
+/// Where the eye is on the map of the country, and the part of that map that a square takes: 0 if there is none. Then how
+/// much lower and higher clouds are elsewhere, metres.
+uniform vec3 country_eye;
+uniform vec2 country_heights;
 uniform vec3 eddies;
 uniform float eddy_width = 512.0;
 uniform vec3 range;
@@ -83,6 +87,8 @@ const vec2 OPEN = vec2(0.5, 1.08);
 const float BUMPY = 1.5e-4;
 /// Droplets that copies far away may lack, kg/m³. By eye: enough to lose small clouds and shrink the others.
 const float THINNED = 3.0e-4;
+/// Those that are lacking where the country has no cumulus: more than any holds, kg/m³.
+const float BARE = 4.0e-3;
 /// Length of the legs of a ray for which that is worked out, in squares. It is then up to 50 m wrong between their ends.
 const float LEG = 0.25;
 /// How many times light is stopped on the way straight through the thickest part of each sheet. Those of middle height
@@ -268,8 +274,8 @@ vec4 sheet(int which, vec3 ray, float once, float pixel) {
 void fragment() {
 	vec2 screen = (UV * 2.0 - 1.0) * vec2(1.0, -1.0) * lens;
 	vec3 ray = normalize(turn * vec3(screen, -1.0));
-	float bottom = min(blocks.x, blocks.z);
-	float top = max(blocks.x + blocks.y, blocks.z + blocks.w);
+	float bottom = min(blocks.x, blocks.z) + country_heights.x;
+	float top = max(blocks.x + blocks.y, blocks.z + blocks.w) + country_heights.y;
 	// The part of the ray between the lowest and the highest cumulus.
 	vec2 way = cumulus ? between(ray.z, bottom, top, FAR) : vec2(0.0);
 	float t = way.x;
@@ -302,6 +308,9 @@ void fragment() {
 	float leg = -1.0;
 	vec3 leg_from = vec3(0.0);
 	vec3 leg_to = vec3(0.0);
+	// What part of the clouds the country lacks there, and how much higher they are.
+	vec2 there_from = vec2(0.0);
+	vec2 there_to = vec2(0.0);
 	// Metres along the ray to cross one column, and where that is no longer true.
 	float crossing = sideways;
 	float leg_end = squares > 0.0 ? BEND_FROM / squares : end;
@@ -317,13 +326,26 @@ void fragment() {
 				float ends = BEND_FROM + LEG * leg;
 				leg_from = next ? leg_to : bend(begin + heading * ends, ends);
 				leg_to = bend(begin + heading * (ends + LEG), ends + LEG);
+				if (country_eye.z > 0.0) {
+					vec2 way_there = heading * country_eye.z;
+					there_from = next ? there_to : elsewhere(country_eye.xy + way_there * ends) * smoothstep(BEND_FROM, BEND_WHOLE, ends);
+					there_to = elsewhere(country_eye.xy + way_there * (ends + LEG)) * smoothstep(BEND_FROM, BEND_WHOLE, ends + LEG);
+				}
 				vec2 speed = abs(heading + (leg_to.xy - leg_from.xy) / LEG);
 				crossing = 1.0 / (squares * cells * max(max(speed.x, speed.y), 1e-3));
 				leg_end = (ends + LEG) / squares;
 			}
 			vec3 bent = mix(leg_from, leg_to, fract(out_there));
 			at.xy += bent.xy * cells;
-			lacking = THINNED * bent.z;
+			vec2 there = mix(there_from, there_to, fract(out_there));
+			lacking = THINNED * bent.z + BARE * there.x;
+			at.z -= there.y;
+			if (min(there_from.x, there_to.x) > 0.9) {
+				// Nothing there: on to the next leg.
+				t = max(leg_end, t + width);
+				last = 0.0;
+				continue;
+			}
 		}
 		float free = textureLod(map, at.xy / cells, 0.0).b * 255.0;
 		if (free > 2.5) {

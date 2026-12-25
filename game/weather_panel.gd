@@ -11,7 +11,10 @@ const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const USUAL := {
 	wind_from = 340, wind_speed = 25, wind_aloft = 30, month = 6, hour = 12.5, temperature = 25, dew_point = 15,
-	mixed_to = 1900, moist_at = 0, middle = 0, high = 0, visibility = 50, pressure = 1018}
+	mixed_to = 1900, moist_at = 0, middle = 0, high = 0, visibility = 50, pressure = 1018, sea = SEA_USUAL, soil = SOIL_USUAL}
+## The sea and the soil are then as usual at that time of the year, where the flight starts.
+const SEA_USUAL := 4
+const SOIL_USUAL := -0.1
 ## What may change during the flight. The sun, the ground and the thermals see to the rest.
 const CHANGES := ["wind_from", "wind_speed", "wind_aloft", "middle", "high", "pressure"]
 ## Hours after which it may have changed. None: it never does.
@@ -24,6 +27,7 @@ const USUAL_AFTER := 3
 const DAYS := {
 	"Cumulus": {},
 	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, visibility = 35, pressure = 1020},
+	"Sea breeze": {wind_from = 330, wind_speed = 5, wind_aloft = 15, month = 7, hour = 13.5, temperature = 31, dew_point = 16, mixed_to = 2200, visibility = 40},
 	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400, visibility = 40},
 	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, visibility = 90, pressure = 1014},
 	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, visibility = 110, pressure = 1010},
@@ -91,6 +95,9 @@ func build(new_settings: Settings) -> void:
 	_slider("high", "Clouds above 8 km", [0, 1, 0.1], part)
 	_slider("visibility", "Visibility in the haze", [10, 150, 5], func(v: float) -> String: return "%d km" % v)
 	_slider("pressure", "Pressure at sea level", [985, 1040, 1], func(v: float) -> String: return "%d hPa" % v)
+	var usual := func() -> String: return Words.say("as usual")
+	_slider("sea", "Temperature of the sea", [SEA_USUAL, 30, 1], func(v: float) -> String: return usual.call() if v <= SEA_USUAL else celsius.call(v))
+	_slider("soil", "Water in the soil", [SOIL_USUAL, 1, 0.1], func(v: float) -> String: return usual.call() if v < 0.0 else part.call(v))
 	_forecast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Without a width, a page that has never been shown would seem endlessly tall.
 	_forecast_label.custom_minimum_size = Vector2(1000, 52)
@@ -203,15 +210,20 @@ static func real(hours: Array[Dictionary], date: Array, hour: float, height: flo
 	var day := GliderFlight.weather_of(hours, RealWeather.day_of_year(date), hour, height)
 	if not day.is_empty():
 		day.merge({date = date, month = date[1]})
+		var nearest := hours[clampi(roundi(hour), 0, hours.size() - 1)]
+		if nearest.has("sea"):
+			day.sea = nearest.sea
 	return day
 
 
-## The same with every hour that follows.
+## The same with every other hour of that day.
 static func real_from(hours: Array[Dictionary], date: Array, hour: float, height: float) -> Dictionary:
 	var day := real(hours, date, hour, height)
 	if not day.is_empty():
-		day.later = range(floori(hour) + 1, hours.size()).map(func(h: int) -> Dictionary: return real(hours, date, h, height)).filter(
-			func(then: Dictionary) -> bool: return not then.is_empty())
+		var at := func(h: int) -> Dictionary: return real(hours, date, h, height)
+		var known := func(then: Dictionary) -> bool: return not then.is_empty()
+		day.earlier = range(ceili(hour)).map(at).filter(known)
+		day.later = range(floori(hour) + 1, hours.size()).map(at).filter(known)
 	return day
 
 
@@ -234,6 +246,8 @@ func _follow_real() -> void:
 	for key: String in USUAL:
 		if day.has(key) and key != "hour":
 			_sliders[key].value = day[key]
+	for key: String in ["sea", "soil"]:
+		_sliders[key].value = day.get(key, USUAL[key])
 	for key: String in CHANGES:
 		_sliders["later_" + key].value = then.get(key, day[key])
 	_following = false
@@ -308,6 +322,7 @@ func remember() -> void:
 	if day.has("date"):
 		# It is read again from what the service said.
 		day.erase("later")
+		day.erase("earlier")
 	settings.store("weather", day)
 	settings.store("detail", detail())
 
@@ -372,6 +387,8 @@ func _words(w: Dictionary) -> Array:
 			lines.append(Words.say("Rotors under their crests: rough air, and sudden sink."))
 	if w.moist_at >= 1.0 and w.moist_at < w.mixed_to + 550.0:
 		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))
+	if w.wind_speed <= 20.0 and w.temperature >= 20.0:
+		lines.append(Words.say("By day, a cooler wind comes inland from the sea, if it is near: low thermals behind its front, lift along it."))
 	if w.get("veil", 0.0) > 0.15:
 		lines.append(Words.say("High clouds weaken the sun and the thermals."))
 	return lines

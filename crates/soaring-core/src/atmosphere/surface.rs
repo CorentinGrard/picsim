@@ -1,14 +1,14 @@
-//! How the sun and the ground heat the air.
+//! How the sun, the ground and the sea heat the air.
 
-use super::vapour::LATENT_HEAT;
+use super::vapour::{HEAT_CAPACITY, LATENT_HEAT, saturation};
 use std::f64::consts::PI;
 
 /// How one kind of ground shares out the sun's energy.
 ///
 /// Albedo and roughness are typical values from T. R. Oke, "Boundary Layer Climates" (1987), and
 /// J. Wieringa (1992). `evaporation` is estimated: half for vegetation with water, less for dry
-/// ground, between Oke's ranges for temperate and semi-arid land. It changes with the season and
-/// the last rain, and decides much of where thermals start.
+/// ground, between Oke's ranges for temperate and semi-arid land. It is that of a late spring in Languedoc, and
+/// changes with the soil and the season (see `Cover::gives`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cover {
     /// Part of the sunlight reflected.
@@ -19,7 +19,15 @@ pub struct Cover {
     pub evaporation: f32,
     /// Roughness length, metres.
     pub roughness: f32,
+    /// Part of the place that is water. The numbers above, but the roughness, are those of the land beside it.
+    pub water: f32,
 }
+
+/// Moisture of the soil (see `climate::soil`) and temperature, °C, for which `Cover::evaporation` is given.
+pub const USUAL_SOIL: f32 = 0.45;
+const USUAL_WARMTH: f32 = 22.0;
+/// Even a marsh warms the air a little.
+const MOST_EVAPORATION: f32 = 0.9;
 
 impl Cover {
     /// From the classes of ESA WorldCover.
@@ -34,25 +42,69 @@ impl Cover {
             70 => (0.70, 0.30, 0.60, 0.002), // snow
             90 | 95 => (0.15, 0.20, 0.75, 0.1),
             100 => (0.20, 0.15, 0.45, 0.05),
-            _ => (0.07, 0.85, 0.80, 0.0002), // water, and anything unknown is sea
+            // Water, and anything unknown is sea.
+            _ => return Self { roughness: 0.0002, water: 1.0, ..Self::default() },
         };
-        Self { albedo, storage, evaporation, roughness }
+        Self { albedo, storage, evaporation, roughness, water: 0.0 }
     }
 
-    /// Heat given to the air for the sunlight received, W/m².
-    pub fn heat(&self, sunlight: f32) -> f32 {
+    /// The mean of a few places.
+    pub fn mean(of: &[Self]) -> Self {
+        let mut sum = Self::default();
+        let land: f32 = of.iter().map(|c| 1.0 - c.water).sum();
+        for one in of {
+            let part = (1.0 - one.water) / land.max(1e-6);
+            sum.albedo += part * one.albedo;
+            sum.storage += part * one.storage;
+            sum.evaporation += part * one.evaporation;
+            sum.roughness += one.roughness.ln() / of.len() as f32;
+            sum.water += one.water / of.len() as f32;
+        }
+        Self { roughness: sum.roughness.exp(), ..sum }
+    }
+
+    /// What land gives to the air for the sunlight it receives: heat, W/m², and water, kg/m² each second. `soil` is how
+    /// much water the soil holds, from 0 to 1, and `celsius` the temperature of the air.
+    ///
+    /// The part of the energy that evaporates water grows with both: with the soil as in the model that its moisture
+    /// comes from (Fan and van den Dool 2004), with warmth as over wet ground (Priestley and Taylor 1972).
+    pub fn gives(&self, sunlight: f32, soil: f32, celsius: f32) -> [f32; 2] {
         /// Net loss by infrared under a clear sky, W/m².
         const INFRARED: f32 = 90.0;
         let net = (1.0 - self.albedo) * sunlight - INFRARED;
         // At night the ground cools the air, gently.
-        if net > 0.0 { net * (1.0 - self.storage) * (1.0 - self.evaporation) } else { 0.2 * net }
+        if net <= 0.0 {
+            return [0.2 * net, 0.0];
+        }
+        let part = self.evaporation * soil / USUAL_SOIL * by_warmth(celsius) / by_warmth(USUAL_WARMTH);
+        let part = part.clamp(0.0, MOST_EVAPORATION);
+        let given = net * (1.0 - self.storage);
+        [given * (1.0 - part), given * part / LATENT_HEAT]
     }
+}
 
-    /// Water given to the air, kg/m² each second: the energy that evaporates it is not in `heat`.
-    pub fn moisture(&self, sunlight: f32) -> f32 {
-        let heat = self.heat(sunlight).max(0.0);
-        heat * self.evaporation / (1.0 - self.evaporation) / LATENT_HEAT
-    }
+/// Part of the energy received by wet ground that evaporates water, but for a constant, at a temperature in °C.
+fn by_warmth(celsius: f32) -> f32 {
+    /// Pa/K, near sea level.
+    const PSYCHROMETRIC: f32 = 66.0;
+    let t = celsius.clamp(-20.0, 45.0);
+    let slope = 4098.0 * 610.8 * (17.27 * t / (t + 237.3)).exp() / (t + 237.3).powi(2);
+    slope / (slope + PSYCHROMETRIC)
+}
+
+/// What the sea, at a temperature in °C, gives to air with a certain `density`, `wind`, m/s, temperature, °C, and
+/// `water`, kg per kg, at a `pressure` in Pa: heat, W/m², and water, kg/m² each second.
+pub fn sea_gives(sea: f32, density: f32, wind: f32, air: f32, water: f32, pressure: f32) -> [f32; 2] {
+    /// Exchange between the sea and the air above it, and what calm air adds to the wind, m/s (Large and Pond 1982,
+    /// and Beljaars 1995).
+    const EXCHANGE: f32 = 1.1e-3;
+    const CALM: f32 = 0.5;
+    /// Air warmer than the sea lies still on it. Estimated from the same work.
+    const STILL: f32 = 0.6;
+    let through = density * EXCHANGE * wind.hypot(CALM) * if air > sea { STILL } else { 1.0 };
+    // Salt keeps 2% of the vapour back.
+    let holds = 0.98 * saturation(sea as f64 + 273.15, pressure as f64) as f32;
+    [through * HEAT_CAPACITY * (sea - air), through * (holds - water)]
 }
 
 /// Direction of the sun (east, north, up) for a day of the year and a time in hours, UTC.
@@ -116,8 +168,26 @@ mod tests {
         assert!((900.0..1050.0).contains(&total), "{total} W/m²");
         // Flux towers around the Mediterranean report 200 to 400 W/m² over land at that time.
         for class in [10, 20, 30, 40, 50, 60] {
-            assert!((200.0..450.0).contains(&Cover::of(class).heat(total)), "class {class}");
+            let [heat, _] = Cover::of(class).gives(total, USUAL_SOIL, USUAL_WARMTH);
+            assert!((200.0..450.0).contains(&heat), "class {class}");
         }
-        assert!(Cover::of(80).heat(total) < 40.0);
+        // The sea hardly does.
+        let [heat, water] = sea_gives(19.0, 1.2, 5.0, 18.0, 0.010, 101_300.0);
+        assert!(
+            (3.0..15.0).contains(&heat) && (20.0..120.0).contains(&(water * LATENT_HEAT)),
+            "{heat}, {water}"
+        );
+    }
+
+    #[test]
+    fn dry_soil_warms_the_air_more() {
+        let grass = Cover::of(30);
+        let of = |soil: f32, celsius: f32| grass.gives(800.0, soil, celsius);
+        let (dry, wet) = (of(0.25, 30.0), of(0.6, 30.0));
+        assert!(dry[0] > 1.5 * wet[0] && dry[1] < 0.5 * wet[1], "{dry:?} {wet:?}");
+        // The energy is the same, however it is shared.
+        assert!((dry[0] + dry[1] * LATENT_HEAT - wet[0] - wet[1] * LATENT_HEAT).abs() < 0.1);
+        // In winter, the same soil evaporates less.
+        assert!(of(0.45, 5.0)[1] < 0.75 * of(0.45, 25.0)[1]);
     }
 }

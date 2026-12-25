@@ -47,6 +47,8 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G35 | The ground looks real close up. Trees and buildings cast shadows, and there are several kinds of trees. Far and high clouds are drawn. |
 | G36 | Each glider handles in its own way. |
 | G37 | The weather changes during the flight. |
+| G38 | The weather differs from place to place, instead of being the same everywhere, and the wind of the sea comes inland. |
+| G39 | The moisture of the ground follows the seasons. There is rain, hail, storms and other weather that pilots meet. |
 
 Everything below is **proposed**.
 
@@ -78,12 +80,13 @@ Everything below is **proposed**.
 | A4 | Cumulus clouds show where the thermals are, with a believable delay. Their base and amount follow from temperature and moisture, and their shade cools the ground. | 2 |
 | A5 | Thermals start depending on sun, slope and ground cover. | 2 |
 | A6 | There is a wind gradient near the ground, and turbulence. | 2 |
-| A7 | The weather of a real day, past or forecast, can be loaded, with the wind, temperature and moisture at all heights. It is asked for only when the player wants it, and only a place and a date are sent. See G33. | 3 |
+| A7 | The weather of a real day, past or forecast, can be loaded, with the wind, temperature and moisture at all heights. It is asked for only when the player wants it, and only a place, points around it to find the sea, and a date are sent. See G33. | 3 |
 | A8 | The simulated lift can be compared with recorded flights from the same day. See G30. | 3 |
 | A9 | Mountain waves come from the real relief, the wind and the temperature at each height. Smooth clouds mark their crests when the air is moist. See G13. | 1 |
 | A10 | Under strong waves, rotors form by themselves near the ground: rough air, sink, and wind that turns back. High waves that break are rough too. See G19. | 1 |
 | A11 | Behind woods, hedges and buildings, the wind is weaker and rougher, as far as measured behind real rows of trees. See G27. | 2 |
 | A12 | During the flight, the wind, the pressure, the high clouds and, on real days, the temperature and moisture change as the weather says. Thermals, cumulus, ridge lift and mountain waves follow, without any jump that a glider would feel. See G37. | 2 |
+| A13 | Temperature, moisture, low wind, height of thermals and cloud base differ between the sea, the coast, plains and high ground, as the sun, the sea and the relief make them. On hot days with little wind, a sea breeze comes inland, with a front that lifts and lower thermals behind. Far clouds show it. See G38. | 2 |
 
 ## World
 

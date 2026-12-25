@@ -1,0 +1,527 @@
+//! The air over the whole country around: sea breezes, winds of valleys and slopes, and air that differs from place to
+//! place.
+//!
+//! The detailed simulation is ten kilometres wide: too small for a sea breeze, which needs a coast and a hundred
+//! kilometres. So the same equations are solved once more over 256 km, in cells of 2 km, as weather services do. It
+//! starts at sunrise with air that is the same everywhere, and the sun, the relief and the sea do the rest. The detailed
+//! simulation then follows what this one says of the place where it is.
+//!
+//! Thermals don't fit in such cells: `Mixing` stands for them. Around the sides, the air is held to that of the weather.
+
+use super::clouds::{EXTINCTION, passes};
+use super::course::Course;
+use super::flow::{Background, Flow, Ground, HEAT_CAPACITY, REFERENCE};
+use super::grid::{FINE, Grid, Openings};
+use super::mixing::Mixing;
+use super::region::{Region, Square, sunlight};
+use super::surface::{Cover, clear_sky, sun};
+use super::weather::Weather;
+use crate::geo::Geodetic;
+use crate::tileset::Tileset;
+use rayon::prelude::*;
+use std::io::Write;
+use std::sync::Arc;
+
+/// Cells along each side, and their width, metres.
+pub const CELLS: usize = 128;
+pub const WIDTH: f64 = 2000.0;
+/// Levels that the heights below make.
+const LEVELS: usize = 64;
+/// Thickness of the lowest cells, up to which height they are that thin, and top of the highest ones, metres.
+const THIN: (f32, f32, f32) = (80.0, 1600.0, 15_000.0);
+/// Above this height, waves are absorbed instead of bouncing back, metres, and how fast at the top, 1/s.
+const CALMED: (f32, f32) = (11_000.0, 0.01);
+/// Part of the square, along each side, where the air is held to the weather, and how fast at the very side, 1/s.
+const RIM: f32 = 0.12;
+const HELD: f32 = 1.0 / 300.0;
+/// Air that leaves is held less, down to this part, and air that comes in at so many m/s fully.
+const LEAVING: (f32, f32) = (0.1, 3.0);
+/// If wind asks for steps shorter than this, seconds, it makes no sense: 500 m/s across a cell.
+const SHORTEST: f32 = 4.0;
+/// Seconds between two looks at the sun and the clouds.
+const SUN_MOVES: f64 = 120.0;
+/// Hours before the flight for which the cells have their full detail.
+const FINE_HOURS: f64 = 2.0;
+/// The air is followed from sunrise, but for no more than so many hours before the flight.
+const LONGEST: f64 = 14.0;
+/// Cells that the glider may stray from the middle before the country moves with it.
+const STRAYED: i64 = 12;
+/// Coldest that nights make the lowest air, compared with that of the flight, K.
+const COLDEST: f64 = 12.0;
+
+/// What the sun gives to the air over land from sunrise to the flight. The weather is that of the flight, so that much
+/// is taken away from the morning air.
+#[derive(Clone, Copy, Debug, Default)]
+struct Morning {
+    /// Hour of the start, UTC.
+    from: f64,
+    /// By how much the air at the ground is colder, K, and drier, kg per kg.
+    colder: f64,
+    drier: f64,
+    /// Height above sea level up to which it is, metres.
+    top: f64,
+}
+
+/// The country, its air, and the time.
+pub struct Country {
+    flow: Flow,
+    mixing: Mixing,
+    covers: Vec<Cover>,
+    square: Square,
+    /// The weather of the flight, and what is known of the whole day.
+    course: Course,
+    day: Course,
+    morning: Morning,
+    /// Hour, UTC, at which `flow.time` was zero.
+    began: f64,
+    sunned: f64,
+    /// Heat that land has received since sunrise, as a part of what it has at the start of the flight.
+    warmed: f64,
+    /// How fast the air of each column is held to the weather, 1/s, and which way is inwards.
+    held: Vec<(f32, [f32; 2])>,
+    /// The air of the weather, for the present time.
+    around: Background,
+    /// Whether the simulation has failed: its winds make no sense any more.
+    lost: bool,
+}
+
+/// The ground of a country.
+#[derive(Clone)]
+pub struct Land {
+    pub square: Square,
+    /// Width of a cell, metres.
+    pub width: f64,
+    /// Heights, as `Openings::new` wants them.
+    pub relief: Vec<f32>,
+    pub covers: Vec<Cover>,
+}
+
+impl Land {
+    /// Flat land north of a straight coast that runs through a place, and the sea south of it.
+    pub fn coast(place: Geodetic, cells: usize) -> Self {
+        let square = Square::centred(place, cells, WIDTH);
+        let sea = |c: usize| square.column(c)[1] - square.corner[1] < cells as i64 / 2;
+        // Water and grass, as in the maps of the land.
+        let covers = (0..cells * cells).map(|c| Cover::of(if sea(c) { 80 } else { 30 })).collect();
+        Self { square, width: WIDTH, relief: vec![0.0; (cells * FINE).pow(2)], covers }
+    }
+
+    /// The ground of a square.
+    pub fn of(region: &mut Region) -> Self {
+        let (relief, covers) = region.survey();
+        Self { square: region.square(), width: region.width(), relief, covers }
+    }
+}
+
+impl Country {
+    /// The air at sunrise, before the flight that `course` begins.
+    pub fn new(land: Land, course: Course) -> Self {
+        let Land { square, width, relief, covers } = land;
+        let (n, middle, day) = (square.n, square.middle(), course.since_morning());
+        let grid = Grid::new(n, width as f32, Grid::levels(0.0, THIN.0, THIN.1, THIN.2));
+        assert_eq!(grid.nz, LEVELS);
+        let open = Openings::new(&grid, &relief);
+        let start = course.start();
+        let morning = Morning::before(start, day.start().hour, &covers, middle);
+        let warmed = if morning.from < start.hour { 0.0 } else { 1.0 };
+        let mut around = day.at(morning.from).background(&grid, middle.0);
+        let top = grid.faces[grid.nz];
+        around.sponge = grid
+            .centres
+            .iter()
+            .map(|z| CALMED.1 * ((z - CALMED.0) / (top - CALMED.0)).clamp(0.0, 1.0).powi(2))
+            .collect();
+        let mut first = around.clone();
+        for (k, z) in grid.centres.iter().enumerate() {
+            let [colder, drier] = morning.lacks(*z as f64, warmed);
+            first.t[k] -= colder as f32;
+            first.q[k] = (first.q[k] - drier as f32).max(0.2 * first.q[k]);
+        }
+        let ground = Ground::even(&grid, 0.0, 0.05);
+        let mut flow = Flow::new(grid, open, first, ground);
+        flow.wide = true;
+        for (roughness, cover) in flow.ground.roughness.iter_mut().zip(&covers) {
+            *roughness = cover.roughness;
+        }
+        let mixing = Mixing::new(n * n, flow.grid.nz);
+        let began = morning.from;
+        let held = holds(&square);
+        Self {
+            flow,
+            mixing,
+            covers,
+            square,
+            course,
+            day,
+            morning,
+            began,
+            sunned: f64::MIN,
+            warmed,
+            held,
+            around,
+            lost: false,
+        }
+    }
+
+    /// The country around a place, with its air at an hour, and its ground. It first runs on cells twice as wide, to save
+    /// time. Nothing if `tell`, which hears how much is done, returns false, or if the simulation fails.
+    pub fn at(
+        tiles: Arc<Tileset>,
+        place: Geodetic,
+        course: &Course,
+        hour: f64,
+        mut tell: impl FnMut(f32) -> bool,
+    ) -> Option<(Self, Region)> {
+        let mut region = Region::new(tiles, place, CELLS, WIDTH);
+        let mut coarse = Self::new(Land::of(&mut region.coarser()), course.clone());
+        // A coarse hour costs about a quarter of a fine one.
+        const CHEAPER: f64 = 0.25;
+        let (from, fine) = (coarse.hour(), (hour - FINE_HOURS).max(coarse.hour()));
+        let whole = (fine - from) * CHEAPER + hour - fine;
+        while coarse.hour() < fine {
+            coarse.step();
+            if coarse.lost || !tell(((coarse.hour() - from) * CHEAPER / whole) as f32) {
+                return None;
+            }
+        }
+        let mut air = coarse.refined(Land::of(&mut region));
+        while air.hour() < hour {
+            air.step();
+            if air.lost || !tell((((fine - from) * CHEAPER + air.hour() - fine) / whole) as f32) {
+                return None;
+            }
+        }
+        Some((air, region))
+    }
+
+    /// Bytes that `save` writes.
+    pub const SAVED: usize = {
+        let columns = CELLS * CELLS;
+        24 + 4 * columns * (1 + 5 * LEVELS)
+    };
+
+    /// Writes the state of the air.
+    pub fn save(&self, file: &mut impl Write) -> std::io::Result<()> {
+        file.write_all(&self.flow.time.to_le_bytes())?;
+        for corner in self.square.corner {
+            file.write_all(&corner.to_le_bytes())?;
+        }
+        let now = &self.flow.now;
+        for field in [&self.mixing.top, &now.u, &now.v, &now.w, &now.t, &now.q] {
+            let bytes: Vec<u8> = field.iter().flat_map(|v| v.to_le_bytes()).collect();
+            file.write_all(&bytes)?;
+        }
+        Ok(())
+    }
+
+    /// What `save` wrote, once a flight around `place` is about to start.
+    pub fn load(
+        tiles: Arc<Tileset>,
+        place: Geodetic,
+        course: &Course,
+        bytes: &[u8],
+    ) -> Option<(Self, Region)> {
+        if bytes.len() != Self::SAVED {
+            return None;
+        }
+        let (head, fields) = bytes.split_at(24);
+        let word = |i: usize| <[u8; 8]>::try_from(&head[i * 8..i * 8 + 8]).unwrap();
+        let mut region = Region::new(tiles, place, CELLS, WIDTH);
+        region.corner = [1, 2].map(|i| i64::from_le_bytes(word(i)));
+        let mut air = Self::new(Land::of(&mut region), course.clone());
+        let now = &mut air.flow.now;
+        let mut values = fields.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b));
+        for field in [&mut air.mixing.top, &mut now.u, &mut now.v, &mut now.w, &mut now.t, &mut now.q] {
+            field.iter_mut().zip(&mut values).for_each(|(value, saved)| *value = saved);
+        }
+        air.flow.time = f64::from_le_bytes(word(0));
+        air.around = air.day.at(air.hour()).background(&air.flow.grid, air.square.middle().0);
+        air.flow.settle();
+        Some((air, region))
+    }
+
+    /// Moves the country under `place` if that has strayed from the middle. The air that comes in on one side is that of
+    /// the weather, as at the sides.
+    pub fn follow(&mut self, region: &mut Region, place: Geodetic) {
+        if !region.follow(place, STRAYED) {
+            return;
+        }
+        let Land { square, width, relief, covers } = Land::of(region);
+        let before = std::mem::replace(&mut self.square, square);
+        let grid = Grid::new(square.n, width as f32, self.flow.grid.faces.clone());
+        self.flow.reshape(width as f32, Openings::new(&grid, &relief));
+        (self.covers, self.held) = (covers, vec![(f32::INFINITY, [0.0; 2]); square.n * square.n]);
+        for (c, held) in self.held.iter_mut().enumerate() {
+            if before.column(c) == square.column(c) {
+                held.0 = 0.0;
+            }
+        }
+        self.hold(1.0);
+        self.held = holds(&square);
+        for (roughness, cover) in self.flow.ground.roughness.iter_mut().zip(&self.covers) {
+            *roughness = cover.roughness;
+        }
+        self.flow.settle();
+        self.sunned = f64::MIN;
+    }
+
+    /// The weather goes on like this from now on.
+    pub fn goes_on(&mut self, course: &Course) {
+        (self.course, self.day) = (course.clone(), course.since_morning());
+    }
+
+    /// The same air with cells half as wide.
+    fn refined(self, land: Land) -> Self {
+        let mut fine = Self::new(land, self.course);
+        let ground = std::mem::replace(&mut fine.flow.ground, Ground::even(&fine.flow.grid, 0.0, 0.05));
+        let (grid, background) = (fine.flow.grid.clone(), self.flow.background.clone());
+        let open = std::mem::replace(&mut fine.flow.open, Openings::none());
+        fine.flow = self.flow.refined(grid, open, background, ground);
+        fine.flow.wide = true;
+        (fine.around, fine.warmed) = (self.around, self.warmed);
+        fine
+    }
+
+    /// Hour of the day, UTC.
+    pub fn hour(&self) -> f64 {
+        self.began + self.flow.time / 3600.0
+    }
+
+    pub fn square(&self) -> &Square {
+        &self.square
+    }
+
+    pub fn flow(&self) -> &Flow {
+        &self.flow
+    }
+
+    /// Speed of the wind of the weather at a height above the sea, metres, m/s.
+    pub fn wind_around(&self, z: f32) -> f32 {
+        let k = self.flow.grid.centres.partition_point(|c| *c < z).min(self.flow.grid.nz - 1);
+        self.around.u[k].hypot(self.around.v[k])
+    }
+
+    pub fn mixing(&self) -> &Mixing {
+        &self.mixing
+    }
+
+    pub fn covers(&self) -> &[Cover] {
+        &self.covers
+    }
+
+    /// Advances by one time step and returns its length in seconds.
+    pub fn step(&mut self) -> f32 {
+        self.shine();
+        let dt = self.flow.step();
+        self.mixing.mix(&mut self.flow, dt);
+        self.change();
+        self.hold(dt);
+        self.lost |= dt.is_nan() || dt < SHORTEST;
+        dt
+    }
+
+    /// Whether the simulation has failed.
+    pub fn is_lost(&self) -> bool {
+        self.lost
+    }
+
+    /// The sun and the clouds decide what the ground gives to the air.
+    fn shine(&mut self) {
+        let time = self.flow.time;
+        if time - self.sunned < SUN_MOVES {
+            return;
+        }
+        self.sunned = time;
+        let (weather, middle) = (self.day.at(self.hour()), self.square.middle());
+        let sun = sun(weather.day, self.hour(), middle.0, middle.1);
+        let (direct, sky) = sunlight(&self.flow.grid, &self.flow.open, sun);
+        let bright = 1.0 - weather.veil as f32;
+        let (flow, covers) = (&self.flow, &self.covers);
+        let nz = flow.grid.nz;
+        let given: Vec<[f32; 2]> = (0..covers.len())
+            .into_par_iter()
+            .map_init(
+                || vec![0.0; nz],
+                |drops, c| {
+                    let of = |field: &Vec<f32>| field[c * nz..(c + 1) * nz].to_vec();
+                    flow.vapour.cloud(&of(&flow.now.t), &of(&flow.now.q), drops);
+                    let water: f32 = (0..nz).map(|k| drops[k] * flow.grid.rho[k] * flow.grid.dz[k]).sum();
+                    let light = (direct[c] + sky) * passes(water * EXTINCTION) * bright;
+                    flow.given(c, &covers[c], light, weather.soil as f32, weather.sea as f32)
+                },
+            )
+            .collect();
+        for (c, [heat, water]) in given.into_iter().enumerate() {
+            self.flow.ground.heat[c] = heat;
+            self.flow.ground.moisture[c] = water;
+        }
+        self.warmed = self.morning.warmed(self.course.start(), &self.covers, middle, self.hour());
+    }
+
+    /// The weather goes on far around, and the pressure that drives the wind with it.
+    fn change(&mut self) {
+        if self.day.later().is_empty() {
+            return;
+        }
+        let weather = self.day.at(self.hour());
+        let next = weather.background(&self.flow.grid, self.square.middle().0);
+        // Lower down, the ground of the country warms the air already.
+        let ground = weather.potential_on_ground() as f32;
+        let above: Vec<f32> = next.t.iter().map(|t| (t - ground - 0.5).clamp(0.0, 1.0)).collect();
+        let nz = self.flow.grid.nz;
+        let b = &mut self.flow.background;
+        let old = [&self.around.u, &self.around.v, &self.around.t, &self.around.q];
+        let gains: Vec<Vec<f32>> = [&next.u, &next.v, &next.t, &next.q]
+            .iter()
+            .zip(old)
+            .map(|(next, old)| next.iter().zip(old).map(|(next, old)| next - old).collect())
+            .collect();
+        for (field, gain) in [&mut b.u, &mut b.v, &mut b.t, &mut b.q].into_iter().zip(&gains) {
+            field.iter_mut().zip(gain).for_each(|(value, gain)| *value += gain);
+        }
+        let now = &mut self.flow.now;
+        for (i, (field, gain)) in
+            [&mut now.u, &mut now.v, &mut now.t, &mut now.q].into_iter().zip(&gains).enumerate()
+        {
+            let gain: Vec<f32> =
+                gain.iter().zip(&above).map(|(g, above)| if i < 2 { *g } else { g * above }).collect();
+            if gain.iter().any(|g| *g != 0.0) {
+                field.par_chunks_mut(nz).for_each(|column| {
+                    column.iter_mut().zip(&gain).for_each(|(value, gain)| *value += gain);
+                });
+            }
+        }
+        (self.around.u, self.around.v, self.around.t, self.around.q) = (next.u, next.v, next.t, next.q);
+    }
+
+    /// Holds the air near the sides to that of the weather: warmed by the day over land, and not over the sea.
+    fn hold(&mut self, dt: f32) {
+        let Self { flow, around, held, covers, morning, warmed, .. } = self;
+        let nz = flow.grid.nz;
+        let lacks = |warmed: f64| -> Vec<[f32; 2]> {
+            flow.grid.centres.iter().map(|z| morning.lacks(*z as f64, warmed).map(|v| v as f32)).collect()
+        };
+        let (land, sea) = (lacks(*warmed), lacks(0.0));
+        let now = &mut flow.now;
+        (
+            now.u.par_chunks_mut(nz),
+            now.v.par_chunks_mut(nz),
+            now.w.par_chunks_mut(nz),
+            now.t.par_chunks_mut(nz),
+            now.q.par_chunks_mut(nz),
+        )
+            .into_par_iter()
+            .enumerate()
+            .filter(|(c, _)| held[*c].0 > 0.0)
+            .for_each(|(c, (u, v, w, t, q))| {
+                let (rate, inwards) = held[c];
+                let wet = covers[c].water;
+                for k in 0..nz {
+                    let comes = (around.u[k] * inwards[0] + around.v[k] * inwards[1]) / LEAVING.1;
+                    let r = dt * rate * (0.5 + 0.5 * comes).clamp(LEAVING.0, 1.0);
+                    let r = if r.is_finite() { r / (1.0 + r) } else { 1.0 };
+                    let lack = [0, 1].map(|i| land[k][i] + (sea[k][i] - land[k][i]) * wet);
+                    u[k] += (around.u[k] - u[k]) * r;
+                    v[k] += (around.v[k] - v[k]) * r;
+                    w[k] -= w[k] * r;
+                    t[k] += (around.t[k] - lack[0] - t[k]) * r;
+                    q[k] += ((around.q[k] - lack[1]).max(0.2 * around.q[k]) - q[k]) * r;
+                }
+            });
+    }
+}
+
+/// How fast the air of each column is held to the weather, 1/s, and which way is inwards from the nearest side.
+fn holds(square: &Square) -> Vec<(f32, [f32; 2])> {
+    let n = square.n as i64;
+    let of = |c: usize| {
+        let [i, j] = [0, 1].map(|a| square.column(c)[a] - square.corner[a]);
+        let sides = [(i, [1.0, 0.0]), (n - 1 - i, [-1.0, 0.0]), (j, [0.0, 1.0]), (n - 1 - j, [0.0, -1.0])];
+        let (cells, inwards) = sides.into_iter().min_by_key(|(cells, _)| *cells).unwrap();
+        let side = (cells as f32 + 0.5) / n as f32;
+        (HELD * (1.0 - side / RIM).max(0.0).powi(2), inwards)
+    };
+    (0..square.n * square.n).map(of).collect()
+}
+
+impl Morning {
+    /// The morning of a day whose weather is that of the flight at `start.hour`. It is known from the hour `known` on.
+    fn before(start: &Weather, known: f64, covers: &[Cover], middle: (f64, f64)) -> Self {
+        let up = |hour: f64| sun(start.day, hour, middle.0, middle.1)[2];
+        // Back to sunrise, or from the darkest hour if the flight is at night.
+        let mut from = start.hour;
+        while from > start.hour - LONGEST && (up(from) > 0.0 || from > start.hour - 2.0) {
+            from -= 0.25;
+        }
+        let whole = Self { from, top: start.mixed_to, ..Self::default() };
+        if known < from + 1.0 && known < start.hour {
+            // The air of that hour is already right.
+            return whole;
+        }
+        let [heat, water] = whole.given(start, covers, middle, start.hour);
+        // That warms a layer up to the inversion, the lowest air most.
+        let depth = (start.mixed_to - start.station).max(300.0);
+        let mass = 1.1 * depth * depth / (2.0 * start.mixed_to.max(300.0));
+        Self {
+            colder: (heat / HEAT_CAPACITY as f64 / mass).clamp(0.0, COLDEST),
+            drier: (water / mass).max(0.0),
+            ..whole
+        }
+    }
+
+    /// Heat, J/m², and water, kg/m², that land gives to the air until an hour, on average.
+    fn given(&self, start: &Weather, covers: &[Cover], middle: (f64, f64), until: f64) -> [f64; 2] {
+        const EVERY: f64 = 0.25;
+        let land = Cover::mean(covers);
+        let mut sum = [0.0; 2];
+        let mut hour = self.from + EVERY / 2.0;
+        while hour < until {
+            let up = sun(start.day, hour, middle.0, middle.1)[2];
+            let (direct, sky) = clear_sky(up);
+            let light = (direct * up.max(0.0) + sky) * (1.0 - start.veil);
+            let given = land.gives(light as f32, start.soil as f32, start.temperature as f32);
+            for (sum, given) in sum.iter_mut().zip(given) {
+                *sum += given.max(0.0) as f64 * EVERY * 3600.0;
+            }
+            hour += EVERY;
+        }
+        sum
+    }
+
+    /// Part of the heat of the morning that land has given at an hour. No more is counted once the flight has begun.
+    fn warmed(&self, start: &Weather, covers: &[Cover], middle: (f64, f64), hour: f64) -> f64 {
+        if hour >= start.hour || self.colder <= 0.0 {
+            return 1.0;
+        }
+        let all = self.given(start, covers, middle, start.hour)[0];
+        (self.given(start, covers, middle, hour)[0] / all.max(1.0)).clamp(0.0, 1.0)
+    }
+
+    /// By how much air at a height above sea level is colder, K, and drier, kg per kg, than that of the flight.
+    fn lacks(&self, z: f64, warmed: f64) -> [f64; 2] {
+        let part = (1.0 - z / self.top).max(0.0) * (1.0 - warmed);
+        [self.colder * part, self.drier * part]
+    }
+}
+
+impl Country {
+    /// Air of a column, counted in memory, at a height above sea level: wind east, north and up, m/s, potential
+    /// temperature, K, water, kg per kg.
+    pub fn look(&self, c: usize, z: f32) -> [f32; 5] {
+        let (g, now) = (&self.flow.grid, &self.flow.now);
+        let (n, nz) = (g.n, g.nz);
+        let next = g.centres.partition_point(|c| *c <= z).clamp(1, nz - 1);
+        let part = ((z - g.centres[next - 1]) / (g.centres[next] - g.centres[next - 1])).clamp(0.0, 1.0);
+        let at =
+            |field: &[f32], c: usize| field[c * nz + next - 1] * (1.0 - part) + field[c * nz + next] * part;
+        let (i, j) = (c % n, c / n);
+        let (east, north) = (j * n + (i + 1) % n, (j + 1) % n * n + i);
+        [
+            0.5 * (at(&now.u, c) + at(&now.u, east)),
+            0.5 * (at(&now.v, c) + at(&now.v, north)),
+            at(&now.w, c),
+            at(&now.t, c) + REFERENCE,
+            at(&now.q, c),
+        ]
+    }
+}

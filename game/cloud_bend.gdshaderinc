@@ -11,6 +11,20 @@ const float BEND = 0.15;
 const float BEND_FROM = 0.6;
 const float BEND_WHOLE = 2.2;
 
+/// The country, where cumulus differ from those around the glider: height of their bases, and how far thermals go on
+/// above them, metres (see `Sky` in local.rs).
+global uniform sampler2D cloud_country : filter_linear, repeat_disable;
+/// The same two numbers around the glider, and what makes as many clouds as there, at least.
+global uniform vec2 cloud_here;
+const float SOME_CLOUDS = 200.0;
+
+/// What part of the clouds is missing at a place on the map of the country, from 0 to 1, and how much higher they are.
+vec2 elsewhere(vec2 at) {
+	vec2 there = textureLod(cloud_country, at, 0.0).rg;
+	float part = clamp(there.y / max(cloud_here.y, SOME_CLOUDS), 0.0, 1.0);
+	return vec2((1.0 - part) * (1.0 - part), there.x - cloud_here.x);
+}
+
 /// How far from its place what shows at `at` is, eastwards and northwards, and how much clouds shrink there, from 0 to 1.
 /// Places and the distance from the eye are in squares.
 vec3 bend(vec2 at, float away) {

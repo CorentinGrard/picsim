@@ -8,7 +8,7 @@ uniform sampler2D image : source_color, filter_linear_mipmap, repeat_disable;
 uniform float grass_to = 42.0;
 
 varying flat vec3 colour;
-varying vec2 column;
+varying vec3 column;
 
 void vertex() {
 	// INSTANCE_CUSTOM: where the tuft is on the image, a number of its own from 0 to 1, and its height.

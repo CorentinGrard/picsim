@@ -723,3 +723,37 @@ What it does not do yet, or not well:
 - **After midnight UTC,** the weather stays that of the last hour.
 
 Sources: R. Heinze and others, [Evaluation of large-eddy simulations forced with mesoscale model output](https://acp.copernicus.org/articles/17/7083/2017/), Atmospheric Chemistry and Physics 17, 2017, for how a small simulation follows a weather model. To reproduce it: `cargo test --release -p soaring-core --test changing -- --nocapture`.
+
+## 35. How does the weather differ from place to place?
+
+**Decided, 2026-12-25:** the weather is local instead of the same everywhere, and there is a sea breeze. Then come the moisture of the ground by season, rain, hail, storms and other weather. Reason: project owner's request.
+
+**Proposed, 2026-12-25:** a second, wide simulation runs beside the fine one. It covers 256 km around the glider and moves with it, with cells of 2 km and levels up to 15 km. It knows the relief, the sea and the land cover, and starts at sunrise, so the sea breeze, the breezes of slopes and the heat of the plateaus come by themselves. No place or hour of a sea breeze is written anywhere.
+
+- **Thermals** don't fit in cells of 2 km. What they do to the air is calculated as weather models do, by the method of Holtslag and Boville.
+- **The weather that is asked for is that of the airfield.** The wide simulation only says how other places differ from it. So a real day stays right where the service was asked, at every hour.
+- **The fine air around the glider** gets that weather. If it differs within the square, as at a front, its parts are drawn towards their own, over 10 minutes.
+- **Mountain waves** are left to their own model (question 17): from the wide one, only averages over 26 km are taken above the thermals, or waves would count twice.
+- **Far cumulus** are drawn as high and as dense as the wide simulation has them there, or not at all.
+- **The sea and the soil** are as usual at that place in that month, from the tables of NOAA (means of 1991 to 2020), unless the player chooses. For a real day, the temperature of the nearest sea is asked from the same weather service.
+
+| Check | Result |
+| --- | --- |
+| Straight coast, hot day without wind, 14 h UTC | Breeze of 3.5 m/s at the coast, up to 850 m, with a wind of 4.4 m/s back out to sea above it. It has come 30 km inland |
+| Five days measured in the south of France (Drobinski and others) | 3 to 6.5 m/s at the coast, 700 to 1500 m thick, 50 to 150 km inland at the end of the day |
+| Through its front, on the way inland | Lift of 0.24 m/s on average over 3 km. No step in the air above 0.15 m/s or 0.2 °C |
+| 14 June 2025, known at the airfield only, against what the weather service says of eight places, at 13 and 16 h | Inland, within 1.5 °C. At sea and on the coast, up to 3.8 °C too cold. On average 0.5 °C too cold |
+| Usual weather at the airfield, before and after | Cloud base 1440 to 1470 m, now 1470 to 1500 m. Tops 2310 m, now 2520 m |
+| Preparing the air, usual weather, Ryzen 5 5600H | 68 s instead of 41 |
+| Pictures at 3840 × 2400 on an RTX 3060 laptop | 0.13 ms more. In a flight of 25 s, none late for 60 a second |
+
+What it does not do yet, or not well:
+
+- **Cumulus far inland are not drawn while the air around the glider is blue,** as over the sea, because far clouds repeat those that are near.
+- **The coast is a line of cells of 2 km,** so a place on the beach may count as sea, and lagoons are coarse.
+- **Fronts of the weather service** still arrive everywhere at once (question 34).
+- **The soil of a real day** is the usual one of the month. The service gives it, but its two models differ by a factor of two at one place, so it can't be compared with the table.
+
+**A trap for whoever changes it:** air that starts without the pressure that carries it falls during the first long step, and the simulation then fails on some days only. `Flow::settle` finds that pressure first.
+
+Sources: P. Drobinski and others, [Three-dimensional structure of the sea breeze in the south of France](https://angeo.copernicus.org/articles/24/1783/2006/angeo-24-1783-2006.pdf), Annales Geophysicae 24, 2006; A. Holtslag and B. Boville, Local versus nonlocal boundary-layer diffusion in a global climate model, Journal of Climate 6, 1993; NOAA's [sea](https://downloads.psl.noaa.gov/Datasets/noaa.oisst.v2/new/) and [soil](https://downloads.psl.noaa.gov/Datasets/cpcsoil/) tables. To reproduce it: `cargo test --release -p soaring-core local -- --nocapture`, the same with `--test real_day`, and `cargo run --release -p soaring-core --example places`.

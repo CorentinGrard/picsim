@@ -84,6 +84,18 @@ cloud_eye={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+cloud_country={
+"type": "sampler2D",
+"value": ""
+}
+cloud_country_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+cloud_here={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
 cloud_part={
 "type": "float",
 "value": 1.0

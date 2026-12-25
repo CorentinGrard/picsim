@@ -4,7 +4,7 @@ render_mode specular_disabled, fog_disabled;
 #include "res://cloud_shade.gdshaderinc"
 #include "res://haze.gdshaderinc"
 
-varying vec2 column;
+varying vec3 column;
 varying vec3 left;
 varying vec3 added;
 

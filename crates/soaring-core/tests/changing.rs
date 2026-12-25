@@ -143,7 +143,7 @@ fn weather_that_stays_changes_nothing() {
 /// The glider must feel no step when the wind far above, the pressure or the drift of the gusts change.
 #[test]
 fn a_glider_feels_no_jump() {
-    let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None };
+    let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None, local: false };
     let start = Weather { wind_speed: 5.0, wind_aloft: 10.0, ..calm(12.0) };
     // A wind that grows faster than in any front.
     let later = Weather { hour: 12.1, wind_speed: 15.0, wind_aloft: 40.0, pressure: 1010.0, ..start.clone() };

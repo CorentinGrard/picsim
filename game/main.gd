@@ -192,6 +192,8 @@ func _ready() -> void:
 	menu.left.connect(_leave)
 	settings.changed.connect(_apply)
 	get_window().size_changed.connect(_size_words)
+	# Words only get smaller then: other lines would break, and sizes could go back and forth.
+	menu.grown.connect(func() -> void: _size_words(get_window().content_scale_factor), CONNECT_DEFERRED)
 	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "ground", "shadows", "trees", "wind", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
 		_apply(key)
 
@@ -258,6 +260,7 @@ const CREDITS: Array[String] = [
 	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
 	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs.",
 	"Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence.",
+	"Usual warmth of the sea and moisture of the soil: NOAA Physical Sciences Laboratory, in the public domain.",
 	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
 ]
@@ -348,16 +351,16 @@ func _wear(is_worn: bool) -> void:
 
 
 ## Words follow the size and the density of the screen, and how far it is.
-func _size_words() -> void:
+func _size_words(at_most := INF) -> void:
 	var window := get_window()
 	var needed := menu.needed() if menu.is_open() else WordSize.FLYING
 	if headset.on:
 		# The panel always looks the same, whatever the window.
-		window.content_scale_factor = minf(window.size.x / needed.x, window.size.y / needed.y)
+		window.content_scale_factor = minf(minf(window.size.x / needed.x, window.size.y / needed.y), at_most)
 		return
 	var farther := WordSize.farther(settings.value("screen"), settings.value("distance"))
 	var density := 0.0 if DisplayServer.get_name() == "headless" else float(DisplayServer.screen_get_dpi(window.current_screen))
-	window.content_scale_factor = WordSize.enlarged(window.size, density, settings.value("interface"), farther, needed)
+	window.content_scale_factor = minf(WordSize.enlarged(window.size, density, settings.value("interface"), farther, needed), at_most)
 
 
 func _open_menu(page: String) -> void:

@@ -34,6 +34,13 @@ pub fn from_dew_point(dew_point: f64, pressure: f64) -> f64 {
     saturation(dew_point, pressure)
 }
 
+/// Dew point of air that holds so much water, K.
+pub fn dew_point(water: f64, pressure: f64) -> f64 {
+    let e = water * pressure / (WEIGHTS + (1.0 - WEIGHTS) * water);
+    let x = (e / 611.2).ln();
+    273.15 + 243.5 * x / (17.67 - x)
+}
+
 /// Where air rising from the ground condenses: height above that ground, metres. Exact for dry
 /// ascent; about 125 m for each degree between temperature and dew point, as pilots learn.
 pub fn condensation_height(kelvin: f64, dew_point: f64, pressure: f64) -> f64 {

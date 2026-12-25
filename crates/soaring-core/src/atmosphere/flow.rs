@@ -3,6 +3,7 @@
 use super::fast::{Columns, fast};
 use super::grid::{Grid, Openings};
 use super::pressure::Pressure;
+use super::surface::{Cover, sea_gives};
 use super::vapour::Vapour;
 pub use super::vapour::{HEAT_CAPACITY, LATENT_HEAT};
 use rayon::prelude::*;
@@ -18,6 +19,11 @@ const PRANDTL: f32 = 1.0 / 3.0;
 /// Share of a cell's air replaced in one time step. The scheme allows about 1.4.
 const COURANT: f32 = 1.25;
 const LONGEST_STEP: f32 = 8.0;
+/// The same with cells a few kilometres wide. Air of the stratosphere bobs up and down at up to 0.024 rad/s, and the
+/// scheme can follow that for steps shorter than 70 s.
+const LONGEST_WIDE_STEP: f32 = 40.0;
+/// Smagorinsky's constant for the sideways mixing of such cells: between those of weather services (0.15 to 0.25).
+const WIDE_MIXING: f32 = 0.18;
 /// Cells cut by the ground may take shorter steps than the others, down to this share.
 const SHORTEST: f32 = 0.6;
 /// Columns along the side of the squares that threads work on. Their data fits in the fast memory
@@ -84,7 +90,7 @@ pub struct Ground {
     /// Height of the roughness, metres.
     pub roughness: Vec<f32>,
     /// Friction, as a speed: stress = -exchange × wind.
-    exchange: Vec<f32>,
+    pub(super) exchange: Vec<f32>,
 }
 
 impl Ground {
@@ -111,6 +117,8 @@ pub struct Flow {
     pub time: f64,
     /// Convective velocity used for gusts at the ground, m/s.
     pub gusts: f32,
+    /// Whether cells are kilometres wide. No thermal fits in them, so they mix sideways only: `Mixing` does the rest.
+    pub wide: bool,
     /// Pressure divided by density, m²/s².
     p: Vec<f32>,
     pressure: Pressure,
@@ -262,6 +270,8 @@ struct Stage<'a> {
     hasty: &'a [bool],
     share: &'a [f32],
     pull: Pull,
+    /// Part of the viscosity that acts up and down.
+    upright: f32,
     dt: f32,
 }
 
@@ -403,7 +413,7 @@ impl Stage<'_> {
             let (mixing, across) = (&mut mixing[1..nz], &g.across[1..nz]);
             let ((b0, b1), (t0, t1)) = ((&k0[..nz - 1], &k1[..nz - 1]), (&k0[1..], &k1[1..]));
             for k in 0..nz - 1 {
-                mixing[k] = (0.25 * easier) * (b0[k] + b1[k] + t0[k] + t1[k]) * across[k];
+                mixing[k] = (0.25 * easier * self.upright) * (b0[k] + b1[k] + t0[k] + t1[k]) * across[k];
             }
         }
         for k in 1..clear.min(nz) {
@@ -586,7 +596,7 @@ impl Stage<'_> {
                     let (mass, mixing, dz) = (&mut b.mass[..nz], &mut b.mixing[..nz], &g.dz[..nz]);
                     for k in 0..nz {
                         mass[k] = 0.5 * (w[k] + above[k]);
-                        mixing[k] = viscosity[k] / dz[k];
+                        mixing[k] = self.upright * viscosity[k] / dz[k];
                     }
                     for k in 0..clear {
                         let (a0, a1) = (bottom[k], if k + 1 < nz { bottom[k + 1] } else { 0.0 });
@@ -732,6 +742,7 @@ impl Flow {
             viscosity: vec![0.0; cells],
             time: 0.0,
             gusts: 0.0,
+            wide: false,
             p: vec![0.0; cells],
             pressure,
             grid,
@@ -800,13 +811,14 @@ impl Flow {
         fill(&flow.grid, &flow.open, &mut flow.now);
         flow.project(1.0, 4);
         flow.p.fill(0.0);
+        flow.settle();
         flow
     }
 
     /// The air far around has become `next`. The wind changes with it everywhere, as the pressure that drives it does.
-    /// Temperature and water do so at levels where `above` is 1, and the averages of whole levels go a part `drawn` of
-    /// the way that is left to those of `next`.
-    pub fn carry(&mut self, next: Background, above: &[f32], drawn: f32) {
+    /// Temperature and water do so at levels where `above` is 1. The averages of whole levels then go a part of the way
+    /// that is left to those of `next`: `drawn` in each level, and `together` for what the others have in common.
+    pub fn carry(&mut self, next: Background, above: &[f32], drawn: f32, together: f32) {
         let nz = self.grid.nz;
         let mean = |field: &[f32]| -> Vec<f32> {
             let first = &self.open.first;
@@ -849,7 +861,17 @@ impl Flow {
                     return (0..nz).map(moved).collect();
                 }
                 let mean = mean(field);
-                (0..nz).map(|k| moved(k) + (next[k] - mean[k] - moved(k)) * drawn).collect()
+                let left: Vec<f32> = (0..nz).map(|k| next[k] - mean[k] - moved(k)).collect();
+                let lowest = self.open.first.iter().copied().min().unwrap_or(0) as usize;
+                let mass = |k: usize| (1.0 - above[k]) * self.grid.rho[k] * self.grid.dz[k];
+                let low: f32 = (lowest..nz).map(mass).sum();
+                let shared = (lowest..nz).map(|k| left[k] * mass(k)).sum::<f32>() / low.max(1.0);
+                (0..nz)
+                    .map(|k| {
+                        let shared = shared * (1.0 - above[k]);
+                        moved(k) + (left[k] - shared) * drawn + shared * together
+                    })
+                    .collect()
             })
             .collect();
         let now = &mut self.now;
@@ -865,17 +887,46 @@ impl Flow {
         (b.u, b.v, b.t, b.q) = (next.u, next.v, next.t, next.q);
     }
 
+    /// Heat, W/m², and water, kg/m² each second, that the ground of column `c` gives to the air above it under some
+    /// sunlight, for the moisture of the soil and the temperature of the sea, °C.
+    pub fn given(&self, c: usize, cover: &Cover, sunlight: f32, soil: f32, sea: f32) -> [f32; 2] {
+        let (g, now) = (&self.grid, &self.now);
+        let at = c * g.nz + (self.open.first[c] as usize).min(g.nz - 1);
+        let k = at - c * g.nz;
+        let air = (REFERENCE + now.t[at]) * self.vapour.exner[k] - 273.15;
+        let land = cover.gives(sunlight, soil, air);
+        if cover.water <= 0.0 {
+            return land;
+        }
+        let wind = now.u[at].hypot(now.v[at]);
+        let water = sea_gives(sea, g.rho[k], wind, air, now.q[at], self.vapour.pressure[k]);
+        [0, 1].map(|i| land[i] + (water[i] - land[i]) * cover.water)
+    }
+
     /// Advances by one time step and returns its length in seconds.
     pub fn step(&mut self) -> f32 {
         let dt = self.mix();
+        self.go(dt, 1);
+        dt
+    }
+
+    /// Lets the pressure find its balance, in steps so short that the air hardly moves. Without the pressure that
+    /// carries it, cold air would fall during the first long step.
+    pub fn settle(&mut self) {
+        for _ in 0..3 {
+            let dt = self.mix().min(1.0);
+            self.go(dt, 4);
+        }
+    }
+
+    fn go(&mut self, dt: f32, cycles: usize) {
         self.rub();
         self.stage(0, dt / 3.0);
         self.stage(1, dt / 2.0);
         self.stage(2, dt);
         std::mem::swap(&mut self.now, &mut self.first);
-        self.project(dt, 1);
+        self.project(dt, cycles);
         self.time += dt as f64;
-        dt
     }
 
     fn stage(&mut self, number: usize, dt: f32) {
@@ -897,6 +948,7 @@ impl Flow {
             hasty: &self.hasty,
             share: &self.share,
             pull: Pull::new(&self.background, dt),
+            upright: if self.wide { 0.0 } else { 1.0 },
             dt,
         };
         let (n, nz) = (self.grid.n, self.grid.nz);
@@ -968,7 +1020,8 @@ impl Flow {
         let nz = g.nz;
         let square: Vec<f32> =
             g.dz.iter().map(|dz| 1.0 / (SMAGORINSKY * (g.dx * g.dx * dz).cbrt()).powi(2)).collect();
-        let deform = Deform { grid: g, open, now, vapour: &self.vapour, square: &square };
+        let wide = self.wide.then(|| (WIDE_MIXING * g.dx).powi(2));
+        let deform = Deform { grid: g, open, now, vapour: &self.vapour, square: &square, wide };
         // How often the air of a cell is replaced, 1/s: the worst one in open air, and beside the ground.
         let rates: Vec<[f32; 2]> = (self.viscosity.par_chunks_mut(nz), self.share.par_chunks_mut(nz))
             .into_par_iter()
@@ -993,7 +1046,7 @@ impl Flow {
                     free.fill(1.0);
                 }
             });
-        (COURANT / rate).min(LONGEST_STEP)
+        (COURANT / rate).min(if self.wide { LONGEST_WIDE_STEP } else { LONGEST_STEP })
     }
 
     /// Size of the eddies the model accounts for, by the stirring length at level `k`.
@@ -1149,6 +1202,8 @@ struct Deform<'a> {
     vapour: &'a Vapour,
     /// One over the square of the stirring length far from the ground.
     square: &'a [f32],
+    /// With cells kilometres wide, the square of the length that mixes them sideways.
+    wide: Option<f32>,
 }
 
 /// The air in a column and in those around it.
@@ -1172,6 +1227,16 @@ struct Neighbours<'a> {
 }
 
 impl Neighbours<'_> {
+    /// How fast the air is deformed sideways at level `k`, 1/s.
+    #[inline(always)]
+    fn sideways(&self, k: usize) -> f32 {
+        let ([u0, ue, un, une, us, use_], [v0, vn, ve, vne, vw, vnw]) = (self.u, self.v);
+        let (d, d4) = (self.per_metre, 0.25 * self.per_metre);
+        let stretch = (ue[k] - u0[k] - vn[k] + v0[k]) * d;
+        let shear = (un[k] + une[k] - us[k] - use_[k] + ve[k] + vne[k] - vw[k] - vnw[k]) * d4;
+        (stretch * stretch + shear * shear).sqrt()
+    }
+
     /// Smagorinsky's viscosity at level `k`, given the levels below and above it to compare.
     #[inline(always)]
     fn viscosity(&self, k: usize, down: usize, up: usize) -> f32 {
@@ -1273,6 +1338,11 @@ impl Deform<'_> {
             out[first] = near.viscosity(first, first, (first + 1).min(nz - 1));
         }
         out[nz - 1] = near.viscosity(nz - 1, nz - 2, nz - 1);
+        if let Some(square) = self.wide {
+            for (k, out) in out.iter_mut().enumerate() {
+                *out = square * near.sideways(k);
+            }
+        }
         out[..first.min(nz)].fill(0.0);
 
         let rate = &mut room.rate[..nz];
