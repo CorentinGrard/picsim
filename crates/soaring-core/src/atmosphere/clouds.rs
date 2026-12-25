@@ -315,11 +315,21 @@ pub struct Picture {
     pub empty: Vec<u8>,
 }
 
+/// After so many squares, those of `Picture::square_at` are the same again.
+pub const SQUARES: f64 = 64.0;
+
 impl Picture {
     /// Where a place is in the picture, in cells eastwards and northwards.
     pub fn cells_at(&self, place: Geodetic) -> [f64; 2] {
         let (x, y) = geo::square(place.lat, place.lon);
         [x, 1.0 - y].map(|a| (a * self.around as f64).rem_euclid(self.n as f64))
+    }
+
+    /// Which square of the world, of those that all show this picture, a place is on, eastwards and northwards. Counted
+    /// from 0 to `SQUARES`, again and again.
+    pub fn square_at(&self, place: Geodetic) -> [f64; 2] {
+        let (x, y) = geo::square(place.lat, place.lon);
+        [x, 1.0 - y].map(|a| (a * self.around as f64 / self.n as f64).floor().rem_euclid(SQUARES))
     }
 
     /// Droplets, kg/m³, and part of the sunlight at a point given in cells and metres of height.

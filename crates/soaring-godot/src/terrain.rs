@@ -31,6 +31,10 @@ struct Shown {
     relief: Relief,
     last_used: u64,
     image: Option<Gd<ImageTexture>>,
+    look: Gd<ShaderMaterial>,
+    /// Made the first time that the camera comes close, and whether it is used now.
+    close_look: Option<Gd<ShaderMaterial>>,
+    close: bool,
     grass_look: Option<Gd<ShaderMaterial>>,
     /// By square, `None` where nothing grows.
     grass: HashMap<TileId, Option<Gd<MultiMeshInstance3D>>>,
@@ -42,9 +46,13 @@ struct Shown {
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
 pub struct Terrain {
-    /// How the ground looks. Each tile gets a copy, with its `image` and how many `patches` it is wide.
+    /// How the ground looks. Each tile gets a copy, with its `image`.
     #[export]
     look: Option<Gd<ShaderMaterial>>,
+    /// The same for tiles close to the camera, which also know how many `patches` they are wide. It is slower, even
+    /// where it shows nothing more.
+    #[export]
+    close_look: Option<Gd<ShaderMaterial>>,
     /// A tuft of grass, 1 high and of radius 1, and how it looks. Each tile gives it its `image`.
     #[export]
     tuft: Option<Gd<Mesh>>,
@@ -67,6 +75,8 @@ pub struct Terrain {
     #[init(val = 900)]
     max_tiles: i64,
 
+    /// How far to draw what the images are too coarse for, metres.
+    detailed_to: f32,
     grass: bool,
     source: Option<Source>,
     #[init(val = Frame::at(Geodetic::from_degrees(0.0, 0.0, 0.0)))]
@@ -125,8 +135,8 @@ impl Terrain {
     fn show_ground(&mut self, care: i64) {
         /// Further away, the images show as much, metres.
         const FURTHEST: f32 = 350.0;
-        let to = if care > 0 { FURTHEST } else { 0.0 };
-        RenderingServer::singleton().global_shader_parameter_set("ground_to", &to.to_variant());
+        self.detailed_to = if care > 0 { FURTHEST } else { 0.0 };
+        RenderingServer::singleton().global_shader_parameter_set("ground_to", &self.detailed_to.to_variant());
         self.grass = care > 1;
     }
 
@@ -172,6 +182,7 @@ impl Terrain {
         self.missing = load.len();
         self.source.as_ref().unwrap().loader.request(&load);
         self.drop_unused();
+        self.show_detail(moved * camera.origin);
         self.show_grass(moved * camera.origin);
         moved
     }
@@ -211,6 +222,15 @@ impl Terrain {
             "finest" => self.visible.iter().map(|t| t.z).max().unwrap_or(0) as i64,
         }
     }
+}
+
+/// A copy of a look for one tile, with its image.
+fn look_of(look: &Option<Gd<ShaderMaterial>>, image: &Option<Gd<ImageTexture>>) -> Gd<ShaderMaterial> {
+    let mut look = look.as_ref().map_or_else(ShaderMaterial::new_gd, |look| look.duplicate_resource());
+    if let Some(image) = image {
+        look.set_shader_parameter("image", &image.to_variant());
+    }
+    look
 }
 
 impl Terrain {
@@ -266,16 +286,11 @@ impl Terrain {
         let pixels = PackedByteArray::from(tile.pixels);
         let texture = Image::create_from_data(size, size, true, Format::RGBA8, &pixels)
             .and_then(|image| ImageTexture::create_from_image(&image));
-        let mut material =
-            self.look.as_ref().map_or_else(ShaderMaterial::new_gd, |look| look.duplicate_resource());
-        material.set_shader_parameter("patches", &patches(id.z).to_variant());
-        if let Some(texture) = &texture {
-            material.set_shader_parameter("image", &texture.to_variant());
-        }
+        let look = look_of(&self.look, &texture);
 
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&array_mesh);
-        node.set_material_override(&material);
+        node.set_material_override(&look);
         node.set_visible(false);
         node.set_transform(placement(&self.frame, &tile.mesh.frame));
         self.base_mut().add_child(&node);
@@ -285,10 +300,38 @@ impl Terrain {
             relief: tile.relief,
             last_used: self.tick,
             image: texture,
+            look,
+            close_look: None,
+            close: false,
             grass_look: None,
             grass: HashMap::new(),
         };
         self.tiles.insert(id, shown);
+    }
+
+    /// Gives the tiles close to the camera the look that shows what their image is too coarse for.
+    fn show_detail(&mut self, camera: Vector3) {
+        for id in &self.visible {
+            let Some(tile) = self.tiles.get_mut(id) else { continue };
+            // Its corners are at most this far from its middle.
+            let corner = id.width() as f32 * 0.8;
+            let close = tile.node.get_position().distance_to(camera) < self.detailed_to + corner
+                && self.detailed_to > 0.0;
+            if close == tile.close {
+                continue;
+            }
+            tile.close = close;
+            let look = if close {
+                &*tile.close_look.get_or_insert_with(|| {
+                    let mut look = look_of(&self.close_look, &tile.image);
+                    look.set_shader_parameter("patches", &patches(id.z).to_variant());
+                    look
+                })
+            } else {
+                &tile.look
+            };
+            tile.node.set_material_override(look);
+        }
     }
 
     /// Grows the nearest square of grass that is missing, one a frame, and drops those left behind.
@@ -349,11 +392,7 @@ impl Terrain {
         let mut node = grass::grow(tuft, &source.cover, id, &tile.relief, step, square);
         if let Some(node) = &mut node {
             let look = tile.grass_look.get_or_insert_with(|| {
-                let mut look = self
-                    .grass_look
-                    .as_ref()
-                    .map_or_else(ShaderMaterial::new_gd, |look| look.duplicate_resource());
-                look.set_shader_parameter("image", &tile.image.to_variant());
+                let mut look = look_of(&self.grass_look, &tile.image);
                 look.set_shader_parameter("grass_to", &grass::REACH.to_variant());
                 look
             });

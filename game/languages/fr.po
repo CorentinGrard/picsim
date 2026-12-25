@@ -1283,8 +1283,8 @@ msgid "The moist layer is too close to the thermals to show wave clouds."
 msgstr "La couche humide est trop près des thermiques pour montrer des lenticulaires."
 
 #: weather_panel.gd
-msgid "High clouds, which are not drawn, weaken the sun and the thermals."
-msgstr "Des nuages élevés, qui ne sont pas dessinés, affaiblissent le soleil et les thermiques."
+msgid "High clouds weaken the sun and the thermals."
+msgstr "Les nuages élevés affaiblissent le soleil et les thermiques."
 
 #: weather_panel.gd
 msgid "Weather data by Open-Meteo.com"

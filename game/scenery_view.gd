@@ -31,6 +31,7 @@ func show_shadows_to(distance: float, sun: DirectionalLight3D) -> void:
 	shadows_to = distance
 	# That of the glider needs no more than this.
 	sun.directional_shadow_max_distance = maxf(distance, 250.0)
+	RenderingServer.global_shader_parameter_set("shadows_to", sun.directional_shadow_max_distance)
 	var far := distance > 0.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if far else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_split_1 = 0.05 if far else 0.1

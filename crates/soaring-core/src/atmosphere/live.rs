@@ -954,8 +954,7 @@ pub fn prepare(
     let saved = detail.saved.as_ref().map(|folder| {
         let mut hash = DefaultHasher::new();
         let size = (detail.cells, detail.width, detail.thickness);
-        // Skies saved before real days were known are still good.
-        let weather = format!("{weather:?}").replace(", veil: 0.0, profile: None", "");
+        let weather = weather.signature();
         format!("{SAVED_VERSION} {WARM_UP:?} {weather} {size:?} {:?}", region.corner).hash(&mut hash);
         folder.join(format!("{:016x}.air", hash.finish()))
     });

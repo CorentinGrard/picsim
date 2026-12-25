@@ -13,6 +13,8 @@ const IMAGES := 1.6
 ## From which size of the picture of the clouds: places where their light is looked at, and length of the steps
 ## through them. See clouds.gdshader.
 const CARE := {0.0: [0, 1.4], 0.5: [2, 1.1], 0.75: [3, 0.9], 1.0: [5, 0.7]}
+## Clouds are soft: on screens with more lines than this, their picture grows no more. By eye.
+const LINES := 1800.0
 
 ## Size of the picture of the clouds, compared with the screen. Larger ones are also drawn with more care.
 var cloud_scale := 0.5:
@@ -52,6 +54,7 @@ func _ready() -> void:
 	add_child(_picture)
 	_march.shader = preload("res://clouds.gdshader")
 	_march.set_shader_parameter("billows", view.billows())
+	_march.set_shader_parameter("sheet_picture", _sheets())
 	var sheet := ColorRect.new()
 	sheet.material = _march
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -88,8 +91,9 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
+	var sheets := view.sheets(flight, terrain, camera.global_position)
 	var cumulus := not clouds.is_empty()
-	_quad.visible = cumulus or not lenses.is_empty()
+	_quad.visible = cumulus or not lenses.is_empty() or not sheets.is_empty()
 	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _quad.visible else SubViewport.UPDATE_DISABLED
 	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cumulus else 0.0)
 	if not _quad.visible:
@@ -101,14 +105,19 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 		_march.set_shader_parameter("lens_place", lenses.place)
 		_march.set_shader_parameter("lens_metre", lenses.metre)
 		_march.set_shader_parameter("lens_heights", Vector2(lenses.low, lenses.high))
-	var axis: Dictionary = clouds if cumulus else lenses
+	_march.set_shader_parameter("sheets", not sheets.is_empty())
+	if not sheets.is_empty():
+		_march.set_shader_parameter("sheet_skies", sheets.skies)
+		_march.set_shader_parameter("sheet_axes", sheets.axes)
+		_march.set_shader_parameter("above_all", 1.0 / maxf(1.0 - sun.veil, 0.1))
+	var axis: Dictionary = clouds if cumulus else sheets if lenses.is_empty() else lenses
 	if cumulus:
 		_glider_sun.light_energy *= view.sunlight(terrain, glider)
-		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "eddies", "eddy_width", "range", "extinction", "forward"]:
+		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward"]:
 			_march.set_shader_parameter(key, clouds[key])
 	else:
-		_march.set_shader_parameter("eye", Vector3(0, 0, lenses.height))
-	var size := Vector2i(pixels * cloud_scale)
+		_march.set_shader_parameter("eye", Vector3(0, 0, axis.height))
+	var size := Vector2i(pixels * cloud_scale * minf(1.0, LINES / pixels.y))
 	if _picture.size != size:
 		_picture.size = size
 	var axes := camera.global_basis
@@ -138,9 +147,59 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 		RenderingServer.global_shader_parameter_set("cloud_map", _shadows)
 	RenderingServer.global_shader_parameter_set("cloud_moved", clouds.moved / clouds.cells)
 	RenderingServer.global_shader_parameter_set("cloud_origin", Vector2(clouds.eye.x, clouds.eye.y) / clouds.cells - Vector2(at.dot(east), at.dot(north)))
+	var seen_from: Vector2 = Vector2(clouds.eye.x, clouds.eye.y) / clouds.cells
+	RenderingServer.global_shader_parameter_set("cloud_eye", Vector4(seen_from.x, seen_from.y, clouds.square.x, clouds.square.y))
 	RenderingServer.global_shader_parameter_set("cloud_east", east)
 	RenderingServer.global_shader_parameter_set("cloud_north", north)
 	RenderingServer.global_shader_parameter_set("cloud_part", clouds.part)
+
+
+## What clouds.gdshader draws high clouds and those of middle height from. Their shapes are made up: weather services
+## only say how much of the sky they cover.
+static func _sheets() -> Texture2D:
+	const SIDE := 256
+	# Its seed, how often it changes in a pixel, and how far its places are pushed aside.
+	var kinds := [[3, 0.012, 55.0], [5, 0.014, 30.0], [7, 0.07, 9.0], [9, 0.03, 0.0]]
+	var parts: Array[PackedByteArray] = []
+	for kind: Array in kinds:
+		var noise := FastNoiseLite.new()
+		noise.seed = kind[0]
+		noise.frequency = kind[1]
+		noise.fractal_octaves = 5
+		noise.domain_warp_enabled = kind[2] > 0.0
+		noise.domain_warp_amplitude = kind[2]
+		noise.domain_warp_frequency = kind[1]
+		if parts.size() == 2:
+			# Puffs: bright in the middle of cells.
+			noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+			noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+			noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+		parts.append(_evened(noise.get_seamless_image(SIDE, SIDE, parts.size() == 2).get_data()))
+	var all := PackedByteArray()
+	all.resize(SIDE * SIDE * 4)
+	for i in SIDE * SIDE:
+		for part in 4:
+			all[4 * i + part] = parts[part][i]
+	var image := Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBA8, all)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
+## The same order, but with every number as common as any other: then a tenth of the places are above nine tenths.
+static func _evened(numbers: PackedByteArray) -> PackedByteArray:
+	var many := PackedInt32Array()
+	many.resize(256)
+	for n in numbers:
+		many[n] += 1
+	var below := 0
+	var now := PackedByteArray()
+	now.resize(256)
+	for n in 256:
+		now[n] = int(255.0 * (below + many[n] / 2.0) / numbers.size())
+		below += many[n]
+	for i in numbers.size():
+		numbers[i] = now[numbers[i]]
+	return numbers
 
 
 ## Gives the sky and the haze to the shaders. See haze.gdshaderinc.

@@ -106,6 +106,8 @@ fn weather(numbers: &VarDictionary) -> Weather {
         pressure: number("pressure", usual.pressure),
         veil: number("veil", 0.0),
         profile: profile(numbers),
+        middle: number("middle", 0.0),
+        high: number("high", 0.0),
         ..usual
     }
 }
@@ -327,6 +329,8 @@ impl GliderFlight {
             "moist_at" => w.moist_at,
             "pressure" => w.pressure,
             "veil" => w.veil,
+            "middle" => w.middle,
+            "high" => w.high,
             "levels" => &levels,
         }
     }

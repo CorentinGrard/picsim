@@ -5,6 +5,8 @@ render_mode unshaded, blend_disabled;
 //
 // Written out: light from the sun, light from the sky, distance × opacity in km, light let through.
 
+#include "res://cloud_bend.gdshaderinc"
+
 // Red: droplets; green: how much they vary inside a cell; blue: sunlight; alpha: light around.
 uniform sampler3D before : filter_linear, repeat_enable;
 uniform sampler3D after : filter_linear, repeat_enable;
@@ -18,6 +20,8 @@ uniform vec4 blocks;
 uniform float cells = 256.0;
 uniform float width = 40.0;
 uniform vec3 eye;
+/// Which of the squares that all show the same clouds the eye is on.
+uniform vec2 square;
 uniform vec3 eddies;
 uniform float eddy_width = 512.0;
 uniform vec3 range;
@@ -44,6 +48,14 @@ uniform sampler2D lens_map : filter_linear, repeat_disable;
 uniform vec2 lens_place;
 uniform float lens_metre;
 uniform vec2 lens_heights;
+/// Clouds of middle height, then high ones, see `sheets` in clouds.rs. In the picture, every number is as common as any
+/// other. Red: which places get high clouds first; green: the same for middle height; blue: puffs; alpha: fibres.
+uniform bool sheets = false;
+uniform sampler2D sheet_picture : filter_linear_mipmap, repeat_enable;
+uniform vec4 sheet_skies[2];
+uniform vec4 sheet_axes[2];
+/// Their sunlight, compared with that below them.
+uniform float above_all = 1.0;
 
 const float EARTH = 6371000.0;
 const float FAR = 60000.0;
@@ -66,6 +78,17 @@ const float SHADED = 70.0;
 const vec2 OPEN = vec2(0.5, 1.08);
 /// Variation of droplets inside a cell that makes half of that difference, kg/m³. By eye.
 const float BUMPY = 1.5e-4;
+/// Droplets that copies far away may lack, kg/m³. By eye: enough to lose small clouds and shrink the others.
+const float THINNED = 3.0e-4;
+/// Length of the legs of a ray for which that is worked out, in squares. It is then up to 50 m wrong between their ends.
+const float LEG = 0.25;
+/// How many times light is stopped on the way straight through the thickest part of each sheet. Those of middle height
+/// then let through what `DIMS` in real_day.rs says. Estimated.
+const vec2 SHEET_DEPTHS = vec2(14.0, 1.6);
+/// Closer than this, sheets fade, so that one can fly through them, metres.
+const float SHEETS_NEAR = 2500.0;
+/// The round earth hides them further than this, even seen from the height where gliders fly, metres.
+const float SHEETS_FAR = 800000.0;
 
 // Distances at which a ray goes up and down through a height above the round earth; negative if never.
 vec2 crossings(float climb, float height) {
@@ -96,9 +119,9 @@ vec4 cloud(vec3 at) {
 	return mix(state(before, at, moved.xy, blocks.xy), state(after, at, moved.zw, blocks.zw), part);
 }
 
-/// Mean and variation of the droplets in a cell, kg/m³.
-vec2 mixture(vec4 c) {
-	return vec2(c.r * (range.x + range.y) - range.x, c.g * range.z);
+/// Mean and variation of the droplets in a cell, kg/m³, where so many are lacking.
+vec2 mixture(vec4 c, float lacking) {
+	return vec2(c.r * (range.x + range.y) - range.x - lacking, c.g * range.z);
 }
 
 /// Droplets, kg/m³, with the eddies that the simulation is too coarse to show. Negative outside clouds.
@@ -182,6 +205,60 @@ vec4 lens_clouds(vec3 ray, float once, float jitter) {
 	return vec4(light, far / 1000.0, through);
 }
 
+/// One in front of the other: the nearest hides the other.
+vec4 together(vec4 a, vec4 b) {
+	bool first = a.z * (1.0 - b.a) < b.z * (1.0 - a.a);
+	vec4 front = first ? a : b;
+	vec4 behind = first ? b : a;
+	return vec4(front.rgb + front.a * behind.rgb, front.a * behind.a);
+}
+
+/// The clouds of middle height (0) or the high ones (1): so thin, compared with how far they are, that they are drawn flat.
+vec4 sheet(int which, vec3 ray, float once, float pixel) {
+	vec4 sky = sheet_skies[which];
+	vec4 clear_air = vec4(0.0, 0.0, 0.0, 1.0);
+	if (sky.y <= 0.0) {
+		return clear_air;
+	}
+	vec2 hits = crossings(ray.z, sky.x);
+	float t = eye.z < sky.x ? hits.y : hits.x;
+	vec2 sea = crossings(ray.z, 0.0);
+	if (t <= 0.0 || t > SHEETS_FAR || (sea.x > 0.0 && sea.x < t)) {
+		return clear_air;
+	}
+	vec4 axes = sheet_axes[which];
+	vec2 metres = ray.xy * t;
+	vec2 at = sky.zw + vec2(dot(axes.xy, metres), dot(axes.zw, metres));
+	// How steeply the ray goes through it.
+	float steep = max(abs(ray.z + t / EARTH), 0.04);
+	float level = 0.7 * log2(max(t * pixel / steep * length(axes.zw) * float(textureSize(sheet_picture, 0).x), 1.0));
+	vec4 seen = textureLod(sheet_picture, at, level);
+	float dense;
+	// The limits are such that the part of the sky that shows some cloud is the cover, within 3 %.
+	// The picture is repeated whole numbers of times, so that it still goes round.
+	if (which == 0) {
+		// Fields of puffs, which touch each other in the middle of a field.
+		float field = smoothstep(0.0, 0.35, seen.g - mix(0.8, -0.2, sky.y));
+		float puff = 0.7 * textureLod(sheet_picture, at * 5.0, level + 1.6).b + 0.3 * textureLod(sheet_picture, at.yx * 3.0, level + 1.1).g;
+		float least = 1.0 - field * mix(0.95, 1.25, sky.y * sky.y);
+		dense = smoothstep(least, least + 1.0, puff);
+	} else {
+		// Fibres drawn out by the wind, which bend where the cloud does.
+		float fibre = 0.6 * textureLod(sheet_picture, vec2(at.x, at.y * 4.0 + 0.3 * seen.r), level + 1.4).a
+				+ 0.4 * textureLod(sheet_picture, vec2(at.x * 2.0, at.y * 11.0 + 0.4 * seen.r), level + 2.4).a;
+		float veiled = smoothstep(0.0, 0.6, seen.r + 0.25 * (fibre - 0.5) - mix(0.85, -0.2, sky.y));
+		dense = veiled * mix(0.3, 1.0, fibre);
+	}
+	float depth = dense * SHEET_DEPTHS[which];
+	// Much of the light that thin clouds turn aside hardly leaves its way.
+	float through = exp(-min(0.6 * depth / steep, 40.0));
+	float hidden = (1.0 - through) * (1.0 - smoothstep(0.9 * SHEETS_FAR, SHEETS_FAR, t)) * smoothstep(0.0, SHEETS_NEAR, t);
+	// Seen from the side of the sun or from the other one.
+	float lit = (eye.z < sky.x) == (sun.z > 0.0) ? depth / max(sun.z, 0.15) : 0.0;
+	float bounced = BOUNCED * passes(lit);
+	return vec4(hidden * above_all * (bounced * 0.9 + once * exp(-lit)), hidden * mix(1.0, 0.75, 1.0 - exp(-lit)), hidden * t / 1000.0, 1.0 - hidden);
+}
+
 void fragment() {
 	vec2 screen = (UV * 2.0 - 1.0) * vec2(1.0, -1.0) * lens;
 	vec3 ray = normalize(turn * vec3(screen, -1.0));
@@ -212,17 +289,46 @@ void fragment() {
 	float depth = 0.0;
 	float faces = 1.0;
 	float lit = 2.0;
+	// How far one looks sideways along the ray, in squares for each metre.
+	float squares = length(ray.xy) / (width * cells);
+	// How the clouds are moved changes slowly: it is worked out at both ends of a leg only.
+	vec2 heading = ray.xy / max(length(ray.xy), 1e-6);
+	float leg = -1.0;
+	vec3 leg_from = vec3(0.0);
+	vec3 leg_to = vec3(0.0);
+	// Metres along the ray to cross one column, and where that is no longer true.
+	float crossing = sideways;
+	float leg_end = squares > 0.0 ? BEND_FROM / squares : end;
 	for (int i = 0; i < STEPS && t < end && through > 0.01; i++) {
 		vec3 at = vec3(eye.xy + ray.xy * t / width, eye.z + ray.z * t + (1.0 - ray.z * ray.z) * t * t / (2.0 * EARTH));
+		float lacking = 0.0;
+		float out_there = (t * squares - BEND_FROM) / LEG;
+		if (out_there > 0.0) {
+			if (floor(out_there) != leg) {
+				bool next = floor(out_there) == leg + 1.0 && leg >= 0.0;
+				leg = floor(out_there);
+				vec2 begin = eye.xy / cells + square;
+				float ends = BEND_FROM + LEG * leg;
+				leg_from = next ? leg_to : bend(begin + heading * ends, ends);
+				leg_to = bend(begin + heading * (ends + LEG), ends + LEG);
+				vec2 speed = abs(heading + (leg_to.xy - leg_from.xy) / LEG);
+				crossing = 1.0 / (squares * cells * max(max(speed.x, speed.y), 1e-3));
+				leg_end = (ends + LEG) / squares;
+			}
+			vec3 bent = mix(leg_from, leg_to, fract(out_there));
+			at.xy += bent.xy * cells;
+			lacking = THINNED * bent.z;
+		}
 		float free = textureLod(map, at.xy / cells, 0.0).b * 255.0;
 		if (free > 2.5) {
-			t += (free - 2.0) * sideways;
+			// Never far into the next leg, where clouds are moved in another way.
+			t = min(t + (free - 2.0) * crossing, max(leg_end, t) + width);
 			last = 0.0;
 			continue;
 		}
 		float fine = stride * max(12.0, t * 0.004);
 		vec4 c = state(after, at, moved.zw, blocks.zw);
-		vec2 m = mixture(c);
+		vec2 m = mixture(c, lacking);
 		if (m.x + m.y <= CLEAR) {
 			// The two moments are a few seconds apart: one is enough to know that no cloud is near.
 			last = 3.0 * fine;
@@ -231,7 +337,7 @@ void fragment() {
 			continue;
 		}
 		c = mix(state(before, at, moved.xy, blocks.xy), c, part);
-		m = mixture(c);
+		m = mixture(c, lacking);
 		float lod = log2(max(t * pixel / (eddy_width / 128.0), 1.0));
 		bool finest = t * pixel < 4.0;
 		float drops = droplets(m, at, lod, finest);
@@ -265,7 +371,7 @@ void fragment() {
 				float part_way = float(j + 1) / float(looks);
 				float to = SHADED * part_way * part_way;
 				vec3 there = at + to_sun * 0.5 * (from + to);
-				vec2 mixed = j == 0 ? m : mixture(cloud(there));
+				vec2 mixed = j == 0 ? m : mixture(cloud(there), lacking);
 				depth += max(droplets(mixed, there, lod, finest && j < 2), 0.0) * (to - from);
 				from = to;
 			}
@@ -297,11 +403,10 @@ void fragment() {
 	vec4 low_ones = vec4(light, far / 1000.0, through);
 	if (lenses) {
 		vec4 high_ones = lens_clouds(ray, once, jitter);
-		// The nearest hides the other.
-		bool above = high_ones.z * (1.0 - low_ones.a) < low_ones.z * (1.0 - high_ones.a);
-		vec4 front = above ? high_ones : low_ones;
-		vec4 behind = above ? low_ones : high_ones;
-		low_ones = vec4(front.rgb + front.a * behind.rgb, front.a * behind.a);
+		low_ones = together(low_ones, high_ones);
+	}
+	if (sheets) {
+		low_ones = together(low_ones, together(sheet(0, ray, once, pixel), sheet(1, ray, once, pixel)));
 	}
 	COLOR = low_ones;
 }

@@ -44,6 +44,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G32 | There are prepared lessons. |
 | G33 | The weather of a real day can be used. |
 | G34 | Clouds look as real as possible. What is heavy to draw has several levels of quality in the menu. |
+| G35 | The ground looks real close up. Trees and buildings cast shadows, and there are several kinds of trees. Far and high clouds are drawn. |
 
 Everything below is **proposed**.
 
@@ -93,6 +94,9 @@ Everything below is **proposed**.
 | W6 | Windsocks, other airfields, masts, water towers, wind turbines and small power lines stand where OpenStreetMap has them. See G17. | 2 |
 | W7 | The brightness of the sky, the haze and its top follow from the height of the sun, the visibility and the inversion. See G27. | 2 |
 | W8 | Cumulus have flat bases, round tops, and shade of their own that follows the sun. Whatever the quality chosen, clouds stand in the same places with the same shapes. See G34. | 2 |
+| W9 | While landing, the ground shows its height and speed: grass, soil or stone where the land cover has them, in the colours of the aerial image. See G35. | 2 |
+| W10 | Shadows of trees and buildings follow the sun. Pines, firs and leafy trees stand where the forest inventory has them. See G35. | 2 |
+| W11 | The high clouds of a real day cover as much of the sky as its weather says. Far away, no pattern of clouds repeats visibly, and near the glider each cumulus stays on its lift. See G35. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 
@@ -100,6 +104,7 @@ Sources for France, from IGN under the Etalab 2.0 open licence:
 - **Aerial images:** [BD ORTHO](https://www.data.gouv.fr/datasets/bd-ortho-r), 20 cm.
 - **Trees:** [LiDAR HD height model](https://geoservices.ign.fr/lidarhd), 50 cm grid. It covers the whole flying area around LFNL.
 - **Buildings and high-voltage lines:** [BD TOPO](https://geoservices.ign.fr/bdtopo).
+- **Kinds of woods:** [BD Forêt](https://geoservices.ign.fr/bdforet).
 
 What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), under the Open Database Licence.
 

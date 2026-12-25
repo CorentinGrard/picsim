@@ -43,8 +43,10 @@ void fragment() {
 		discard;
 	}
 	float far = c.b / hidden * 1000.0;
-	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(scene_depth, SCREEN_UV).r, 1.0);
-	float seen = behind.w > 0.0 ? length(behind.xyz) / behind.w : 1e9;
+	float depth = texture(scene_depth, SCREEN_UV).r;
+	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+	// The sky has no depth: clouds may be further than the furthest thing that can be drawn.
+	float seen = depth > 0.0 && behind.w > 0.0 ? length(behind.xyz) / behind.w : 1e9;
 	// In front of the cloud there is only the mist the camera is in, if any.
 	float share = seen < far ? min((1.0 - exp(-here * seen)) / hidden, 1.0) : 1.0;
 	vec3 colour = sunshine * c.r + skylight * c.g;

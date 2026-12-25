@@ -11,11 +11,15 @@
 [ext_resource type="Script" path="res://scenery_view.gd" id="scenery"]
 [ext_resource type="Script" path="res://terrain_view.gd" id="terrain"]
 [ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
+[ext_resource type="Shader" path="res://ground_close.gdshader" id="ground_close"]
 [ext_resource type="CompressedTexture2DArray" path="res://ground/colours.jpg" id="colours"]
 [ext_resource type="CompressedTexture2DArray" path="res://ground/slopes.jpg" id="slopes"]
 
 [sub_resource type="ShaderMaterial" id="ground_look"]
 shader = ExtResource("ground")
+
+[sub_resource type="ShaderMaterial" id="close_look"]
+shader = ExtResource("ground_close")
 shader_parameter/colours = ExtResource("colours")
 shader_parameter/far_colours = ExtResource("colours")
 shader_parameter/slopes = ExtResource("slopes")
@@ -56,6 +60,7 @@ sky_mode = 1
 [node name="Terrain" type="Terrain" parent="."]
 script = ExtResource("terrain")
 look = SubResource("ground_look")
+close_look = SubResource("close_look")
 
 [node name="Scenery" type="Scenery" parent="."]
 script = ExtResource("scenery")

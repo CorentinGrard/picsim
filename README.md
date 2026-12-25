@@ -98,9 +98,11 @@ PicSim is free software: you can redistribute it and modify it under the terms o
 
 The terrain is not covered by it and keeps its own licences:
 
-- Relief, images, trees, buildings and power lines: IGN, [Etalab 2.0 open licence](https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf).
+- Relief, images, trees, kinds of woods, buildings and power lines: IGN, [Etalab 2.0 open licence](https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf).
 - Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Windsocks, runways, masts and small power lines: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database Licence 1.0. They are in a file of their own, `landmarks.csv`.
+
+The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG](https://ambientcg.com), in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `tools/ground.py` prepares them.
 
 The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
 

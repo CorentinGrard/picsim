@@ -6,9 +6,16 @@ global uniform vec3 cloud_east;
 global uniform vec3 cloud_north;
 global uniform float cloud_part;
 global uniform float cloud_on;
+// Where the eye is on that map, and which of the squares that all show it.
+global uniform vec4 cloud_eye;
+
+#include "res://cloud_bend.gdshaderinc"
 
 vec2 cloud_column(vec3 world) {
-	return cloud_origin + vec2(dot(world, cloud_east), dot(world, cloud_north));
+	vec2 at = cloud_origin + vec2(dot(world, cloud_east), dot(world, cloud_north));
+	// Shadows stay below the clouds. Most of what is drawn is nearer than this.
+	float away = distance(at, cloud_eye.xy);
+	return away > BEND_FROM ? at + bend(at + cloud_eye.zw, away).xy : at;
 }
 
 float sunlight(vec2 column) {

@@ -14,6 +14,8 @@ With the usual weather, the wind blows on the north face of Pic Saint-Loup. The 
 
 **Clouds.** Their bases are flat and all at about the same height, which the weather page shows. "Clouds" in the settings chooses how carefully they are drawn. "Medium" suits most computers. Take "Coarse" if the picture isn't smooth, and "Fine" or "Very fine" only with a fast graphics card, above all on a large screen.
 
+**Ground and shadows.** "Ground close up" in the settings adds grass, soil and stones near the glider, which help to judge the height in the last metres. "With blades of grass" asks more of the graphics card. "Shadows up to" sets how far away trees and buildings cast shadows. Lower both if the picture isn't smooth.
+
 **Haze.** The weather page sets how far you see in it. It lies below the height where thermals stop. Above, the air is clear and you look down on its top. Towards a low sun it is so bright that hills disappear, as in life.
 
 **Close to the ground.** Woods, hedges and buildings hold back the wind for up to twenty times their height behind them, and shake it. On a windy day, keep some speed in hand for the end of the approach.
@@ -26,7 +28,7 @@ With the usual weather, the wind blows on the north face of Pic Saint-Loup. The 
 
 Both need room: on short runways, or with trees at the end, the other one takes its place, or the flight starts in the air.
 
-**A real day.** On the weather page, choose a date and press "Get its weather". The sliders then show the day, and the hour of the start moves through it. It works from 2022 up to 15 days ahead. The wind, the temperature and the moisture at all heights come from weather models, whose cells are some kilometres wide: the simulator works out the rest over the real relief, so clouds and thermals will be alike, not the same. Moving another slider, except the visibility, turns it into a day of your own. Days that you have already asked for stay on the computer. High clouds weaken the sun and the thermals, but are not drawn.
+**A real day.** On the weather page, choose a date and press "Get its weather". The sliders then show the day, and the hour of the start moves through it. It works from 2022 up to 15 days ahead. The wind, the temperature and the moisture at all heights come from weather models, whose cells are some kilometres wide: the simulator works out the rest over the real relief, so clouds and thermals will be alike, not the same. Moving another slider, except the visibility, turns it into a day of your own. Days that you have already asked for stay on the computer. High clouds weaken the sun and the thermals. You see as many as the weather says, but their shapes are made up.
 
 **Watching flights again.** Each flight longer than a minute is kept, unless you turn that off in the settings. Press Flights in the menu, or "Watch this flight" in the pause. Use C and F to look from outside or from anywhere, and the bar at the bottom to go to any moment. "Fly on from here" gives you the controls at that moment. The weather is the same, but not each single cloud: the air is worked out again.
 

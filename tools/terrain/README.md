@@ -26,7 +26,8 @@ python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
 ```
 
 - `download` fetches the height of everything above the ground, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 600 MB.
-- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. It takes colours from the images, so run `terrain.py build` first.
+- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees.
+- `woods` only makes that map, for terrain that has none yet. Run `download` first: it only fetches what is missing, about 55 MB around LFNL.
 
 Last, what IGN does not have, with `landmarks.py`:
 
@@ -76,6 +77,7 @@ The [OurAirports](https://ourairports.com/data/) list (public domain) helps to f
 | Images | IGN BD ORTHO, 20 cm | Etalab 2.0 |
 | Trees | IGN LiDAR HD, height model (MNH) | Etalab 2.0 |
 | Buildings, power lines | IGN BD TOPO; roof heights from LiDAR HD | Etalab 2.0 |
+| Kinds of woods | IGN BD Forêt | Etalab 2.0 |
 | Windsocks, other runways, masts and towers, small power lines | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | ODbL 1.0 |
 | Land cover | [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221), 10 m | CC BY 4.0 |
 
@@ -106,6 +108,8 @@ Tiles use the world-wide Web Mercator grid of online maps, so all areas share on
 Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 
 `land/12/<x>/<y>.land`: 256 rows of 256 bytes from the north-west corner, each a WorldCover class (10 trees, 20 shrubs, 30 grass, 40 crops, 50 buildings, 60 bare ground, 80 water, and so on).
+
+`woods/12/<x>/<y>.woods`: 512 rows of 512 bytes from the north-west corner. 1 broadleaved, 2 mixed with more broadleaved trees, 3 mixed with more conifers, 4 pines, 5 firs, spruces and larches, 0 for anything else.
 
 `scenery/16/<x>/<y>.scenery`: `SSO1`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
 

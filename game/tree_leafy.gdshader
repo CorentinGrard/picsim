@@ -14,18 +14,23 @@ void vertex() {
 	float number = fract(COLOR.a);
 	outline = int(COLOR.a);
 	float size = size_now(MODEL_MATRIX, CAMERA_POSITION_WORLD, number, true);
-	// UV2.x: bark, which stands straight whatever the outline.
-	if (UV2.x < 0.5) {
-		VERTEX = shaped(VERTEX, outline);
-		NORMAL = shaped_normal(NORMAL, outline);
+	if (size > 0.0) {
+		// UV2.x: bark, which stands straight whatever the outline.
+		if (UV2.x < 0.5) {
+			VERTEX = shaped(VERTEX, outline);
+			NORMAL = shaped_normal(NORMAL, outline);
+		}
+		outwards = normalize((MODELVIEW_MATRIX * vec4(stretched_normal(MODEL_MATRIX, NORMAL), 0.0)).xyz);
+		colour = leaf_colour(COLOR.rgb, number);
+		column = cloud_column(MODEL_MATRIX[3].xyz);
+		Veil veil = look_through_haze(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD);
+		left = veil.left;
+		added = veil.added;
+		VERTEX *= size;
+	} else {
+		// Too far for leaves: see tree_simple.gdshader.
+		VERTEX = vec3(0.0);
 	}
-	outwards = normalize((MODELVIEW_MATRIX * vec4(stretched_normal(MODEL_MATRIX, NORMAL), 0.0)).xyz);
-	colour = leaf_colour(COLOR.rgb, number);
-	column = cloud_column(MODEL_MATRIX[3].xyz);
-	Veil veil = look_through_haze(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD);
-	left = veil.left;
-	added = veil.added;
-	VERTEX *= size;
 }
 
 void fragment() {

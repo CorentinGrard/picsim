@@ -153,6 +153,8 @@ impl RealDay {
             station,
             pressure: now.pressure,
             veil: 1.0 - (1.0 - DIMS[0] * now.middle) * (1.0 - DIMS[1] * now.high),
+            middle: now.middle,
+            high: now.high,
             ..Weather::default()
         };
         let below = weather.pressure_at_station();

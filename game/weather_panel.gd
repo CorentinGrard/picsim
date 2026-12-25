@@ -231,7 +231,7 @@ func _forecast() -> void:
 	if w.moist_at >= 1.0 and w.moist_at < w.mixed_to + 550.0:
 		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))
 	if w.get("veil", 0.0) > 0.15:
-		lines.append(Words.say("High clouds, which are not drawn, weaken the sun and the thermals."))
+		lines.append(Words.say("High clouds weaken the sun and the thermals."))
 	_forecast_label.text = "  ".join(lines)
 	if not _real.is_empty():
 		_said.text = Words.say("Weather data by Open-Meteo.com")

@@ -177,14 +177,14 @@ Time to draw the clouds for each picture, looking up at them from two places, on
 | Fine | 12.2 to 15.6 ms |
 | Very fine | 24.3 to 30.6 ms |
 
-In the same flight at that size, with medium clouds, the game shows 93 pictures per second instead of 99, and 0.2% of them are late instead of 0.3%. On large screens, "fine" and "very fine" need a faster graphics card. The pictures for both eyes of a headset agree.
+In the same flight at that size, with medium clouds, the game shows 93 pictures per second instead of 99, and 0.2% of them are late instead of 0.3%. On large screens, "fine" and "very fine" need a faster graphics card. (Question 32 made them all lighter on such screens.) The pictures for both eyes of a headset agree.
 
 What it does not do yet, or not well:
 
 - **Rain, ice, storms and stratus.** None is simulated.
 - **First clouds.** They came after 15 minutes in the test case, where other models take about 30.
 - **Small clouds.** Like thermals, those narrower than about 220 m are blurred.
-- **Repetition.** The simulated square is 10 km wide and repeats, so the same clouds are seen again further away.
+- **Repetition.** The simulated square is 10 km wide and repeats. Question 32 hides it far away; the lift still repeats.
 
 Sources: [Siebesma and others 2003](https://doi.org/10.1175/1520-0469(2003)60%3C1201:ALESIS%3E2.0.CO;2) for the test case; [Sommeria and Deardorff 1977](https://doi.org/10.1175/1520-0469(1977)034%3C0344:SSCIMO%3E2.0.CO;2) for clouds smaller than a cell.
 
@@ -276,11 +276,10 @@ Still open: whether the project owner finds it flyable now that this is fixed, a
 
 What it does not do yet:
 
-- **Kinds of tree.** All are leafy and round. Firs and cypresses need the national forest inventory (BD Forêt).
+- **Kinds of tree.** Question 32 adds pines, firs and cypresses. Outside woods, only the shape of a tree tells its kind.
 - **Roofs** have two slopes only on rectangular buildings; the others are flat. Windows are invented.
 - **Low-voltage and telephone lines** are mostly missing. They are the ones that matter most when landing in a field, but no open data gives them all. OpenStreetMap has some (question 18).
 - **Bushes under 2 m**, vines included, stay flat.
-- **Shadows** are those of the aerial image.
 - **Wind** feels single trees and buildings since question 27, but not before it reaches them.
 
 Sources: [IGN LiDAR HD](https://geoservices.ign.fr/lidarhd), [BD TOPO](https://geoservices.ign.fr/bdtopo). To reproduce it: `tools/terrain/scenery.py`, then `cargo test --release -p soaring-core --test obstacles`.
@@ -505,7 +504,7 @@ Still open: **signing** the Windows program, so that it doesn't warn. It takes a
 
 ## 27. What makes it more fluid and more real?
 
-**Decided, 2026-12-25:** make the game more fluid without losing quality. Then add wind disturbed by woods and buildings, flexible wings, finer air, a yaw string that looks like wool, and a real sky and haze. The free camera becomes the centre of what is worked out. Reason: project owner's request. Longer shadows, finer ground close up and more kinds of trees are left out for now, because the project owner is worried about their cost.
+**Decided, 2026-12-25:** make the game more fluid without losing quality. Then add wind disturbed by woods and buildings, flexible wings, finer air, a yaw string that looks like wool, and a real sky and haze. The free camera becomes the centre of what is worked out. Reason: project owner's request. Longer shadows, finer ground close up and more kinds of trees are left out for now, because the project owner is worried about their cost. (They came later the same day, with levels of quality in the menu: question 32.)
 
 Measured in the same flight, on a laptop with an RTX 3060 and a screen of 3840 × 2400, with wind threads:
 
@@ -589,7 +588,7 @@ To reproduce it: `cargo test --release -p soaring-core --test recording -- --noc
 **Proposed, 2026-12-25:** from [Open-Meteo](https://open-meteo.com), which gives the forecasts of the national weather services for any place, at all heights, without an account, from 2022 up to 15 days ahead. Its [data](https://open-meteo.com/en/licence) are under the CC BY 4.0 licence, and [asking for them](https://open-meteo.com/en/terms) is free for uses that earn nothing.
 
 - **Wind, temperature and moisture** at 15 pressures, hour by hour, replace the simple curves behind the sliders. The simulated air is drawn towards them above the thermals, and makes its own thermals, clouds, waves and rotors below.
-- **High clouds** weaken the sun. They are not drawn.
+- **High clouds** weaken the sun, and are drawn since question 32.
 - **What is sent:** a place, to 0.01 degrees, and a date, and only when the player asks. Answers are kept on the computer.
 
 Checked with 14 June 2025 at LFNL, a hot blue day with wind from the south above. Over flat grass, the simulated wind stays within 1.3 m/s of the forecast at all heights. Thermals still have half their strength at about 1,250 m, where the service has 1,180 m of mixed air. The sky stays blue, as forecast.
@@ -607,3 +606,46 @@ To reproduce it: `cargo test --release -p soaring-core --test real_day -- --noca
 Simulated students take each lesson in the tests, with the keys that players have, good ones and bad ones. The good ones pass, and the bad ones hear why they don't.
 
 **What needs an instructor's judgement:** the limits between good and not, which are estimated, and the wording of the advice. They are in `crates/soaring-core/src/lessons.rs`. Lessons are no official training (see question 2).
+
+## 32. What makes the landscape and the whole sky look more real?
+
+**Decided, 2026-12-25:** draw the ground finely close up, shadows of trees and buildings, more kinds of trees, and far and high clouds. Reason: project owner's request, who also suggested levels of quality in the menu for what is heavy. This replaces what question 27 left out.
+
+**Proposed, 2026-12-25:**
+
+- **Ground close up.** Up to 350 m, photographs of six materials add what is too small for the aerial image, which keeps its colours. The land cover chooses among meadow, field, wild ground, ground under trees, asphalt and bare ground. Up to 42 m, blades of grass can be added. Runways are mown shorter. Heights and number of the blades are estimated.
+- **Shadows.** Trees, buildings and pylons cast them, up to a distance that is chosen in the menu. The aerial images already hold the shadows of the hour when they were taken. Where the image is dark, a new shadow darkens it less, so they are not counted twice, but the old ones stay.
+- **Kinds of trees.** Pines, firs and mixed woods come from IGN's forest inventory, [BD Forêt](https://geoservices.ign.fr/bdforet). Outside its woods, narrow trees more than 6 m high are taken for cypresses. The share of pines in mixed woods, 30 or 70%, is estimated. Terrain made before has no such map and keeps leafy trees.
+- **Far clouds.** The simulated square repeats every 10 km, and the same clouds stood in rows. Copies more than 6 km away are now moved by up to 2.4 km, each its own way, and some lose their smallest clouds. Shadows move with them. Nothing changes near the glider, where clouds must stand on top of their lift.
+- **High clouds** of a real day, and those of middle height, are drawn where the air is moistest above 8,000 m, and between 3,000 and 8,000 m. They cover as much of the sky as the weather service says, within 3 points, and drift with the wind there. **Their shapes are made up:** no service gives them. This is the only exception to "clouds are never placed by hand": they are far above the thermals, give no lift, and only weaken the sun.
+
+The same flights with the published version 0.1.0 and with all this, at 3840 × 2262 and the usual settings, on an RTX 3060 laptop:
+
+| | 0.1.0 | Now |
+| --- | --- | --- |
+| Final approach | 76 to 82 pictures per second, 0.2 to 0.7% late | 71 to 76, 0.2 to 1.9% late |
+| On the ground behind the winch | 89 per second, 0.4% late | 78, 1.3% late |
+
+Late means later than a 60 Hz screen allows. What each part costs there:
+
+| | Time for each picture |
+| --- | --- |
+| Ground close up | 0.4 ms on final approach, 1 ms on the ground or low over a wood |
+| Blades of grass | 1.7 ms more on the ground |
+| Shadows up to 1 km | less than 0.3 ms |
+| Far clouds moved | 0.4 ms |
+| High clouds and clouds of middle height | 0.1 ms |
+
+The menu can turn off the detail of the ground and the shadows. The clouds need no level of their own.
+
+Two things pay for part of it. The slower way of drawing the ground is kept for the tiles close to the camera, because it costs time even where it shows nothing more. And on screens with more than 1,800 lines, the picture of the clouds grows no more: they take a third less time than in question 11, and look the same.
+
+**How to measure:** this card slows down by about a tenth once warm. The first figures came from a cool one and hid that 15 to 39% of the pictures were late. So compare versions in turns, several times, and settings within one run.
+
+What it does not do yet, or not well:
+
+- **Cypresses and trees along roads** are told from their shape only, and other kinds outside woods not at all.
+- **High clouds are flat sheets.** Their shadow is the same everywhere: the sun weakens, but doesn't come and go.
+- **The haze is not shaded** by any of them.
+
+Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public domain; IGN BD Forêt under the Etalab 2.0 licence; [Open-Meteo](https://open-meteo.com/en/docs) for the heights between which it counts high clouds. To reproduce it: `tools/ground.py`, `tools/terrain/scenery.py woods`, and `godot --path game -- --fly --photos=<folder>`.

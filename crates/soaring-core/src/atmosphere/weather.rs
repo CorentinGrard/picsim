@@ -39,7 +39,28 @@ pub struct Weather {
     /// The air of a real day. It replaces what the numbers above say of wind, temperature and moisture at each
     /// height; they still describe it.
     pub profile: Option<Profile>,
+    /// How much of the sky is covered by clouds of middle height and by high ones, from 0 to 1. They are drawn, and
+    /// `veil` says what they do to the sun; the simulated air knows nothing else of them.
+    pub middle: f64,
+    pub high: f64,
 }
+
+/// Clouds far above the thermals, spread out like a sheet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheet {
+    /// Above the sea, metres.
+    pub height: f64,
+    /// Part of the sky that they cover, from 0 to 1.
+    pub cover: f64,
+    /// Wind up there, towards the east and the north, m/s.
+    pub wind: [f64; 2],
+}
+
+/// Between which heights weather services count clouds as middle or high ones, metres: those of Open-Meteo. The top
+/// is that of the air that can hold any.
+const SHEETS: [(f64, f64); 2] = [(3000.0, 8000.0), (8000.0, 12_000.0)];
+/// Where they are if nothing is known of the moisture up there, metres.
+const USUAL_SHEETS: [f64; 2] = [5000.0, 10_000.0];
 
 impl Default for Weather {
     /// A good day in late spring, with the wind on the north face of Pic Saint-Loup and cumulus
@@ -61,6 +82,8 @@ impl Default for Weather {
             pressure: 1018.0,
             veil: 0.0,
             profile: None,
+            middle: 0.0,
+            high: 0.0,
         }
     }
 }
@@ -99,6 +122,27 @@ impl Weather {
     pub(super) fn pressure_at_station(&self) -> f64 {
         let kelvin = self.temperature + 273.15;
         self.pressure * 100.0 * (-(GRAVITY as f64) * self.station / (287.04 * kelvin)).exp()
+    }
+
+    /// The clouds of middle height, then the high ones: at the moistest height among those where they may be.
+    pub fn sheets(&self) -> [Sheet; 2] {
+        const STEP: f64 = 100.0;
+        [0, 1].map(|i| {
+            let (low, high) = SHEETS[i];
+            let height = self.profile.as_ref().map_or(USUAL_SHEETS[i], |profile| {
+                let heights = (0..=((high - low) / STEP) as usize).map(|j| low + j as f64 * STEP);
+                let moister = |a: &f64, b: &f64| profile.at(*a).humidity.total_cmp(&profile.at(*b).humidity);
+                heights.max_by(moister).unwrap_or(USUAL_SHEETS[i])
+            });
+            Sheet { height, cover: [self.middle, self.high][i].clamp(0.0, 1.0), wind: self.wind(height) }
+        })
+    }
+
+    /// What the air is made from, to recognise air that was saved: neither clouds that are only drawn, nor what older
+    /// versions did not know if it is as it was then.
+    pub(super) fn signature(&self) -> String {
+        let air = Weather { middle: 0.0, high: 0.0, ..self.clone() };
+        format!("{air:?}").replace(", middle: 0.0, high: 0.0", "").replace(", veil: 0.0, profile: None", "")
     }
 
     /// Wind towards the east and the north at a height above sea level, m/s, without thermals or relief.
@@ -236,5 +280,38 @@ impl Sounding {
         let (a, b) = (self.0[at as usize], self.0[at as usize + 1]);
         let part = at.fract();
         ((a.0.ln() * (1.0 - part) + b.0.ln() * part).exp(), a.1 * (1.0 - part) + b.1 * part)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::atmosphere::real_day::Level;
+
+    #[test]
+    fn clouds_that_are_only_drawn_change_no_saved_air() {
+        let day = Weather::default();
+        let grey = Weather { middle: 0.4, high: 0.9, ..day.clone() };
+        assert_eq!(day.signature(), grey.signature());
+        // What the skies saved by the first versions were recognised by.
+        assert!(day.signature().ends_with("moist_at: 0.0, pressure: 1018.0 }"), "{}", day.signature());
+        assert_ne!(day.signature(), Weather { veil: 0.2, ..day.clone() }.signature());
+    }
+
+    #[test]
+    fn sheets_of_cloud_are_where_the_air_is_moist() {
+        let level = |height, humidity, east| Level { height, wind: [east, 0.0], potential: 0.0, humidity };
+        let levels = vec![
+            level(200.0, 0.9, 2.0),
+            level(3000.0, 0.2, 5.0),
+            level(5600.0, 0.8, 12.0),
+            level(7900.0, 0.1, 20.0),
+            level(9400.0, 0.7, 30.0),
+            level(13_000.0, 0.1, 10.0),
+        ];
+        let day = Weather { profile: Some(Profile(levels)), middle: 0.3, high: 1.0, ..Weather::default() };
+        let [middle, high] = day.sheets();
+        assert_eq!((middle.height, middle.cover, middle.wind), (5600.0, 0.3, [12.0, 0.0]));
+        assert_eq!((high.height, high.cover, high.wind), (9400.0, 1.0, [30.0, 0.0]));
     }
 }

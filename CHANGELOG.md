@@ -4,10 +4,19 @@ What changed for players, by version. Versions follow [Semantic Versioning](http
 
 ## Next version
 
+New:
+
+- **The ground close up.** Grass, soil and stones show near the glider, so the last metres before landing are no longer a blur. "Ground close up" in the settings also offers blades of grass.
+- **Shadows** of trees and buildings, which follow the sun. "Shadows up to" in the settings sets how far.
+- **Pines, firs and cypresses** beside the leafy trees. Pines and firs need the terrain of this version.
+- **High clouds** on real days, from thin streaks to a grey sky. They cover as much of the sky as the weather says, but their shapes are made up.
+
 Better:
 
 - Cumulus look more real: flat grey bases, round white tops, shade between their bumps, and bright edges in front of the sun.
 - Clouds have a fourth quality in the settings, "Very fine", for fast graphics cards. "Coarse" is much lighter than before. "Fine" is more beautiful but heavier: choose "Medium" if the game has become less fluid.
+- Clouds far away no longer stand in rows of the same ones.
+- Clouds are lighter to draw on very dense screens, such as 4K ones, where they look the same.
 
 ## 0.1.0 - 2026-12-25
 

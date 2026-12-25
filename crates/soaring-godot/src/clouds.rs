@@ -129,6 +129,7 @@ impl CloudView {
         // Columns of `turn` are Godot's axes seen from the camera's own east, up and south.
         let turn = Frame::at(eye).axes.transpose() * world.axes;
         let [x, y] = b.cells_at(eye);
+        let square = b.square_at(eye);
         let length = b.time - a.time;
         let part = if length > 1e-3 { ((time - a.time) / length).clamp(0.0, 1.0) } else { 1.0 };
         let moved = |p: &Picture| {
@@ -155,6 +156,7 @@ impl CloudView {
             "cells" => b.n as f64,
             "width" => b.width as f64,
             "eye" => Vector3::new(x as f32, y as f32, eye.height as f32),
+            "square" => Vector2::new(square[0] as f32, square[1] as f32),
             "east" => row(0, 1.0),
             "north" => row(2, -1.0),
             "up" => row(1, 1.0),
@@ -212,6 +214,57 @@ impl CloudView {
             "metre" => 1.0 / (EQUATOR * eye.lat.cos() * whole),
             "low" => clouds.low as f64,
             "high" => clouds.high as f64,
+            "height" => eye.height,
+            "east" => row(0, 1.0),
+            "north" => row(2, -1.0),
+            "up" => row(1, 1.0),
+        }
+    }
+
+    /// The sheets of cloud far above the thermals, as seen from `camera`: first those of middle height, then the high
+    /// ones. `skies` holds for each its height, how much of the sky it covers, and where the camera is on the picture
+    /// of such clouds; `axes` what part of that picture a metre eastwards, then northwards, crosses, along and across
+    /// the wind. Then the camera's `height`, `east`, `north` and `up`. Empty without any.
+    #[func]
+    fn sheets(&self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, camera: Vector3) -> VarDictionary {
+        /// Metres that the picture covers across the wind, for each sheet, and how many times more along it.
+        const WIDE: [(f64, f64); 2] = [(30_000.0, 1.0), (40_000.0, 3.0)];
+        /// Less than this does not show.
+        const LEAST: f64 = 0.03;
+        let flight = flight.bind();
+        let sheets = flight.weather.sheets();
+        if sheets.iter().all(|s| s.cover < LEAST) {
+            return VarDictionary::new();
+        }
+        let world = terrain.bind().frame();
+        let eye =
+            Geodetic::from_ecef(world.to_ecef(DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64)));
+        let turn = Frame::at(eye).axes.transpose() * world.axes;
+        let row = |i: usize, sign: f64| {
+            let r = turn.row(i) * sign;
+            Vector3::new(r.x as f32, r.y as f32, r.z as f32)
+        };
+        // Metres on a map that keeps angles, where a metre of the world is longer far from the equator.
+        let (x, y) = square(eye.lat, eye.lon);
+        let stretch = 1.0 / eye.lat.cos();
+        let seconds = flight.hour() * 3600.0;
+        let (mut skies, mut axes) = (PackedVector4Array::new(), PackedVector4Array::new());
+        for (sheet, (wide, long)) in sheets.iter().zip(WIDE) {
+            let speed = sheet.wind[0].hypot(sheet.wind[1]);
+            let [e, n] = if speed > 0.1 { sheet.wind.map(|w| w / speed) } else { [1.0, 0.0] };
+            let (along, across) = ([e / (wide * long), n / (wide * long)], [-n / wide, e / wide]);
+            let at = [x * EQUATOR, (1.0 - y) * EQUATOR];
+            let gone = sheet.wind.map(|w| w * seconds * stretch);
+            let place = [along, across]
+                .map(|axis| (0..2).map(|i| (at[i] - gone[i]) * axis[i]).sum::<f64>().rem_euclid(1.0) as f32);
+            let cover = if sheet.cover < LEAST { 0.0 } else { sheet.cover as f32 };
+            skies.push(Vector4::new(sheet.height as f32, cover, place[0], place[1]));
+            let [a, b, c, d] = [along[0], along[1], across[0], across[1]].map(|v| (v * stretch) as f32);
+            axes.push(Vector4::new(a, b, c, d));
+        }
+        vdict! {
+            "skies" => &skies,
+            "axes" => &axes,
             "height" => eye.height,
             "east" => row(0, 1.0),
             "north" => row(2, -1.0),
