@@ -16,6 +16,7 @@
 //! The grid is horizontal squares, stored column by column, and wraps around at its sides.
 
 pub mod clouds;
+pub mod course;
 mod fast;
 pub mod flow;
 pub mod grid;
@@ -26,6 +27,7 @@ pub mod real_day;
 pub mod region;
 pub mod shelter;
 pub mod surface;
+pub mod swell;
 pub mod threads;
 pub mod vapour;
 pub mod wave;

@@ -220,12 +220,11 @@ func _ready() -> void:
 		flying = true
 	else:
 		_show(View.OUTSIDE)
-		var chosen := menu.weather.weather()
-		if WeatherPanel.DAYS.has(option("--day=", "")):
-			chosen.merge(WeatherPanel.USUAL, true)
-			chosen.merge(WeatherPanel.DAYS[option("--day=", "")], true)
+		var other := {}
 		for pair in option("--set=", "").split(",", false):
-			chosen[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
+			other[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
+		var day := option("--day=", "")
+		var chosen := WeatherPanel.of(day, other) if WeatherPanel.DAYS.has(day) else menu.weather.weather().merged(other, true)
 		if not chosen.has("levels"):
 			chosen.day = chosen.month * 30.4 - 15.0
 		var cells := float(option("--detail=", str(menu.weather.detail())))
@@ -540,7 +539,7 @@ func _weather_then(about: Dictionary) -> Dictionary:
 	asking = false
 	if hours is Array:
 		about.hours = hours
-		var day := WeatherPanel.real(hours, date, about.hour, flight.ground_height(about.at[0], about.at[1]))
+		var day := WeatherPanel.real_from(hours, date, about.hour, flight.ground_height(about.at[0], about.at[1]))
 		if not day.is_empty():
 			return day.merged({visibility = about.weather.get("visibility", 50.0)})
 		hours = Words.say("Open-Meteo.com does not know the air of that day.")
@@ -551,11 +550,13 @@ func _weather_then(about: Dictionary) -> Dictionary:
 ## Prepares the air for the time that is shown: far into a long flight, it is no longer that of the start.
 func _air_of_now() -> void:
 	var hour := flight.readings().hour as float
-	var day := {}
+	var then := {}
 	if replayed.has("hours"):
-		day = WeatherPanel.real(replayed.hours, Array(replayed.date), hour, weather.station)
+		then = WeatherPanel.real_from(replayed.hours, Array(replayed.date), hour, weather.station)
+	elif weather.has("later"):
+		then = GliderFlight.weather_then(weather, hour)
 	replayed.from = flight.replay_time()
-	_prepare_air(weather.merged(day, true).merged({hour = hour}, true), detail)
+	_prepare_air(weather.merged(then, true).merged({hour = hour}, true), detail)
 
 
 ## The flight that has just been flown, from its start.

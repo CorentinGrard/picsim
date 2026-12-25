@@ -1199,6 +1199,50 @@ msgid "Wind above the thermals"
 msgstr "Vent au-dessus des thermiques"
 
 #: weather_panel.gd
+msgid "The wind gets up"
+msgstr "Le vent se lève"
+
+#: weather_panel.gd
+msgid "A front comes near"
+msgstr "Un front approche"
+
+#: weather_panel.gd
+msgid "Clouds at 3 to 8 km"
+msgstr "Nuages de 3 à 8 km"
+
+#: weather_panel.gd
+msgid "Clouds above 8 km"
+msgstr "Nuages au-dessus de 8 km"
+
+#: weather_panel.gd
+msgid "or a real one:"
+msgstr "ou un vrai jour :"
+
+#: weather_panel.gd
+msgid "At the start"
+msgstr "Au départ"
+
+#: weather_panel.gd
+msgid "The same all along"
+msgstr "Le même tout du long"
+
+#: weather_panel.gd
+msgid "After 1 hour"
+msgstr "Au bout d'une heure"
+
+#: weather_panel.gd
+msgid "After 2 hours"
+msgstr "Au bout de 2 heures"
+
+#: weather_panel.gd
+msgid "After 3 hours"
+msgstr "Au bout de 3 heures"
+
+#: weather_panel.gd
+msgid "After 4 hours"
+msgstr "Au bout de 4 heures"
+
+#: weather_panel.gd
 msgid "Wind at 5,000 m"
 msgstr "Vent à 5 000 m"
 
@@ -1287,8 +1331,8 @@ msgid "High clouds weaken the sun and the thermals."
 msgstr "Les nuages élevés affaiblissent le soleil et les thermiques."
 
 #: weather_panel.gd
-msgid "Weather data by Open-Meteo.com"
-msgstr "Données météo de Open-Meteo.com"
+msgid "Data: Open-Meteo.com"
+msgstr "Données : Open-Meteo.com"
 
 #: glider_page.gd, start_page.gd
 msgid "grass"

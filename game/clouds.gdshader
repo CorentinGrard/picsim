@@ -44,6 +44,9 @@ uniform bool cumulus = true;
 uniform bool lenses = false;
 // Smooth clouds: height of the middle, half thickness (negative outside), droplets in the middle, kg/m³.
 uniform sampler2D lens_map : filter_linear, repeat_disable;
+/// The same a few minutes later, and how far they are on the way there.
+uniform sampler2D lens_next : filter_linear, repeat_disable;
+uniform float lens_part = 0.0;
 /// Where the camera is on that map, and parts of the map for a metre.
 uniform vec2 lens_place;
 uniform float lens_metre;
@@ -179,6 +182,9 @@ vec4 lens_clouds(vec3 ray, float once, float jitter) {
 			break;
 		}
 		vec3 c = textureLod(lens_map, uv, 0.0).xyz;
+		if (lens_part > 0.0) {
+			c = mix(c, textureLod(lens_next, uv, 0.0).xyz, lens_part);
+		}
 		float off = abs(height - c.x);
 		// Its surface slopes by less than a fifth, so this never jumps over it.
 		float away = (off - c.y) / (0.22 * level + abs(ray.z));

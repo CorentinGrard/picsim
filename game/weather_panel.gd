@@ -1,16 +1,26 @@
 class_name WeatherPanel
 extends VBoxContainer
-## Describes the day: ready-made ones, a real one, and sliders to change them.
+## Describes the day and how it goes on: ready-made ones, a real one, and sliders to change them.
 
 signal changed
+## Words that must be read.
+signal told(title: String, words: String)
 
 const DETAILS := {"Fast (60 m cells)": 60.0, "Medium (40 m cells)": 40.0, "Fine (32 m cells)": 32.0, "Very fine (24 m cells, in a smaller area)": 24.0}
 const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const USUAL := {
 	wind_from = 340, wind_speed = 25, wind_aloft = 30, month = 6, hour = 12.5, temperature = 25, dew_point = 15,
-	mixed_to = 1900, moist_at = 0, visibility = 50, pressure = 1018}
-## Typical days in the south of France. Whatever is not listed is as in `USUAL`.
+	mixed_to = 1900, moist_at = 0, middle = 0, high = 0, visibility = 50, pressure = 1018}
+## What may change during the flight. The sun, the ground and the thermals see to the rest.
+const CHANGES := ["wind_from", "wind_speed", "wind_aloft", "middle", "high", "pressure"]
+## Hours after which it may have changed. None: it never does.
+const AFTER := [0, 1, 2, 3, 4]
+const AFTER_WORDS := ["The same all along", "After 1 hour", "After 2 hours", "After 3 hours", "After 4 hours"]
+## Those shown for a real day.
+const USUAL_AFTER := 3
+## Typical days in the south of France. Whatever is not listed is as in `USUAL`, and stays as at the start unless it is
+## in `later`, which says `after` how many hours.
 const DAYS := {
 	"Cumulus": {},
 	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, visibility = 35, pressure = 1020},
@@ -19,6 +29,10 @@ const DAYS := {
 	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, visibility = 110, pressure = 1010},
 	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, visibility = 90, pressure = 1012},
 	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, visibility = 25, pressure = 1022},
+	"The wind gets up": {wind_from = 330, wind_speed = 15, wind_aloft = 30, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, visibility = 90, pressure = 1013,
+		later = {after = 2, wind_speed = 50, wind_aloft = 80}},
+	"A front comes near": {wind_from = 200, wind_speed = 15, wind_aloft = 45, month = 5, temperature = 21, dew_point = 11, mixed_to = 1800, high = 0.3, visibility = 40, pressure = 1011,
+		later = {after = 2, wind_from = 230, wind_speed = 35, wind_aloft = 85, middle = 0.8, high = 1.0, pressure = 1007}},
 }
 
 ## Works out where clouds form.
@@ -42,22 +56,27 @@ var _said := Label.new()
 ## The sliders follow the real day instead of changing it.
 var _following := false
 var _sliders := {}
+## Hours after which the second column shows the weather, and what belongs to that column.
+var _after := OptionButton.new()
+var _seconds: Array[Control] = []
 var _forecast_label := Label.new()
 var _detail := OptionButton.new()
 
 
 func build(new_settings: Settings) -> void:
 	settings = new_settings
-	add_theme_constant_override("separation", 3)
+	add_theme_constant_override("separation", 2)
 	var days := HFlowContainer.new()
 	days.add_theme_constant_override("h_separation", 8)
+	days.add_theme_constant_override("v_separation", 3)
 	add_child(days)
 	for day: String in DAYS:
 		Menu._button(days, day, func() -> void: _set_day(DAYS[day])).custom_minimum_size.y = 38
-	_add_date()
+	_add_date(days)
 	var degrees := func(v: float) -> String: return "%d° (%s)" % [v, Words.say(COMPASS[roundi(v / 45.0) % 8], [], "compass")]
 	var speed := func(v: float) -> String: return "%d km/h" % v
 	var celsius := func(v: float) -> String: return "%d °C" % v
+	_add_after()
 	_slider("wind_from", "Wind from", [0, 350, 10], degrees)
 	_slider("wind_speed", "Wind above the thermals", [0, 70, 5], speed)
 	_slider("wind_aloft", "Wind at 5,000 m", [0, 140, 5], speed)
@@ -67,6 +86,9 @@ func build(new_settings: Settings) -> void:
 	_slider("dew_point", "Dew point", [-10, 25, 1], celsius)
 	_slider("mixed_to", "Thermals stop at", [600, 4000, 100], func(v: float) -> String: return "%d m" % v)
 	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return Words.say("none", [], "moist air") if v < 1.0 else "%d m" % v)
+	var part := func(v: float) -> String: return "%d %%" % roundi(100.0 * v)
+	_slider("middle", "Clouds at 3 to 8 km", [0, 1, 0.1], part)
+	_slider("high", "Clouds above 8 km", [0, 1, 0.1], part)
 	_slider("visibility", "Visibility in the haze", [10, 150, 5], func(v: float) -> String: return "%d km" % v)
 	_slider("pressure", "Pressure at sea level", [985, 1040, 1], func(v: float) -> String: return "%d hPa" % v)
 	_forecast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -85,11 +107,52 @@ func build(new_settings: Settings) -> void:
 		var hours := service.of_day(place[0], place[1], last.date)
 		if not hours.is_empty():
 			_show_real(last.date, hours)
+	_show_after()
 	_forecast()
 
 
-func _add_date() -> void:
-	var line := Menu.row(self, "A real day", 290.0)
+## Heads the two columns: the weather at the start, and that of some hours later.
+func _add_after() -> void:
+	var line := Menu.row(self, "", 290.0)
+	var first := Label.new()
+	first.text = "At the start"
+	first.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(first)
+	for words: String in AFTER_WORDS:
+		_after.add_item(words)
+	_after.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_after.custom_minimum_size.y = 34
+	_after.select(maxi(AFTER.find(roundi(_last_after())), 0))
+	_after.item_selected.connect(func(_i: int) -> void:
+		if _real.is_empty():
+			_show_after()
+		else:
+			_follow_real()
+		_forecast())
+	line.add_child(_after)
+
+
+## The weather that was chosen last and that comes later, and after how many hours.
+func _last_later() -> Dictionary:
+	var later: Variant = settings.value("weather").get("later")
+	return later[0] if later is Array and not later.is_empty() and later[0] is Dictionary else {}
+
+
+func _last_after() -> float:
+	return _last_later().get("hour", 0.0) - settings.value("weather").get("hour", 0.0) if _last_later() else 0.0
+
+
+## Shows the second column, if there is anything to say there.
+func _show_after() -> void:
+	# A real day always changes.
+	_after.set_item_disabled(0, not _real.is_empty())
+	for part in _seconds:
+		part.visible = AFTER[_after.selected] > 0
+
+
+func _add_date(days: Control) -> void:
+	var line := Menu.row(days, "or a real one:", 0.0)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_theme_constant_override("separation", 8)
 	var now := Time.get_date_dict_from_system()
 	for part in 3:
@@ -106,6 +169,7 @@ func _add_date() -> void:
 	_ask.custom_minimum_size.y = 38
 	_said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_said.custom_minimum_size.x = 120
 	line.add_child(_said)
 
 
@@ -118,16 +182,17 @@ func _choose_date(date: Array) -> void:
 func _ask_for_day() -> void:
 	var date := [_date[2].selected + RealWeather.FIRST, _date[1].selected + 1, _date[0].selected + 1]
 	if not RealWeather.exists(date):
-		_said.text = Words.say("There is no such day.")
+		told.emit(Words.say("A real day"), Words.say("There is no such day."))
 		return
 	_ask.disabled = true
 	_said.text = Words.say("Asking Open-Meteo.com…")
 	var hours: Variant = await service.fetch(place[0], place[1], date)
 	_ask.disabled = false
+	_said.text = ""
 	if hours is String:
-		_said.text = hours
+		told.emit(Words.say("A real day"), hours)
 	elif real(hours, date, _sliders.hour.value, station).is_empty():
-		_said.text = Words.say("Open-Meteo.com does not know the air of that day.")
+		told.emit(Words.say("A real day"), Words.say("Open-Meteo.com does not know the air of that day."))
 	else:
 		_show_real(date, hours)
 		_forecast()
@@ -141,7 +206,18 @@ static func real(hours: Array[Dictionary], date: Array, hour: float, height: flo
 	return day
 
 
+## The same with every hour that follows.
+static func real_from(hours: Array[Dictionary], date: Array, hour: float, height: float) -> Dictionary:
+	var day := real(hours, date, hour, height)
+	if not day.is_empty():
+		day.later = range(floori(hour) + 1, hours.size()).map(func(h: int) -> Dictionary: return real(hours, date, h, height)).filter(
+			func(then: Dictionary) -> bool: return not then.is_empty())
+	return day
+
+
 func _show_real(date: Array, hours: Array[Dictionary]) -> void:
+	if AFTER[_after.selected] == 0:
+		_after.select(AFTER.find(USUAL_AFTER))
 	_real = {date = date, hours = hours}
 	_choose_date(date)
 	_follow_real()
@@ -153,11 +229,15 @@ func _follow_real() -> void:
 	if day.is_empty():
 		_real = {}
 		return
+	var then := real(_real.hours, _real.date, minf(_sliders.hour.value + AFTER[_after.selected], _real.hours.size() - 1), station)
 	_following = true
 	for key: String in USUAL:
 		if day.has(key) and key != "hour":
 			_sliders[key].value = day[key]
+	for key: String in CHANGES:
+		_sliders["later_" + key].value = then.get(key, day[key])
 	_following = false
+	_show_after()
 
 
 ## The language has changed.
@@ -183,24 +263,51 @@ func detail() -> float:
 
 func weather() -> Dictionary:
 	if not _real.is_empty():
-		return real(_real.hours, _real.date, _sliders.hour.value, station).merged({visibility = _sliders.visibility.value})
+		return real_from(_real.hours, _real.date, _sliders.hour.value, station).merged({visibility = _sliders.visibility.value})
 	var day := {station = station}
-	for key: String in _sliders:
+	for key: String in USUAL:
 		day[key] = _sliders[key].value
+	if AFTER[_after.selected] > 0:
+		day.later = {after = AFTER[_after.selected]}
+		for key: String in CHANGES:
+			day.later[key] = _sliders["later_" + key].value
+	return _whole(day)
+
+
+## Completes a day whose `later` only says what changes `after` how many hours.
+static func _whole(day: Dictionary) -> Dictionary:
 	day.day = day.month * 30.4 - 15.0
+	day.veil = GliderFlight.veil(day.middle, day.high)
+	if day.has("later"):
+		var then := day.merged(day.later, true)
+		then.erase("later")
+		then.erase("after")
+		then.hour = day.hour + day.later.after
+		then.veil = GliderFlight.veil(then.middle, then.high)
+		day.later = [then]
 	return day
 
 
-## One of the `DAYS`, without its `station`.
-static func of(name_of_day: String) -> Dictionary:
-	var day: Dictionary = DAYS[name_of_day].merged(USUAL)
-	day.day = day.month * 30.4 - 15.0
-	return day
+## One of the `DAYS`, without its `station`, but for what is `other`.
+static func of(name_of_day: String, other := {}) -> Dictionary:
+	return _whole(DAYS[name_of_day].duplicate(true).merged(USUAL).merged(other, true))
+
+
+## The same weather, beginning at another hour of the day.
+static func beginning(day: Dictionary, hour: float) -> Dictionary:
+	var other := day.duplicate(true)
+	for then: Dictionary in other.get("later", []):
+		then.hour += hour - day.hour
+	other.hour = hour
+	return other
 
 
 func remember() -> void:
 	var day := weather()
 	day.erase("station")
+	if day.has("date"):
+		# It is read again from what the service said.
+		day.erase("later")
 	settings.store("weather", day)
 	settings.store("detail", detail())
 
@@ -209,18 +316,53 @@ func _set_day(day: Dictionary) -> void:
 	_real = {}
 	for key: String in USUAL:
 		_sliders[key].value = day.get(key, USUAL[key])
+	var later: Dictionary = day.get("later", {})
+	_after.select(AFTER.find(later.get("after", 0)))
+	for key: String in CHANGES:
+		_sliders["later_" + key].value = later.get(key, _sliders[key].value)
+	_show_after()
+	_forecast()
 
 
 func _forecast() -> void:
-	if flight == null or _sliders.size() < USUAL.size():
+	if flight == null or _sliders.size() < USUAL.size() + CHANGES.size():
 		return
-	var w := weather()
+	var now := _shown(false)
+	var lines := _words(now)
+	if AFTER[_after.selected] > 0:
+		var then := _words(_shown(true)).filter(func(line: String) -> bool: return not line in lines)
+		if not then.is_empty():
+			lines.append("%s — %s" % [Words.say(AFTER_WORDS[_after.selected]), "  ".join(then)])
+	_forecast_label.text = "  ".join(lines)
+	if not _real.is_empty():
+		_said.text = Words.say("Data: Open-Meteo.com")
+	elif _ask != null and not _ask.disabled:
+		_said.text = ""
+	changed.emit()
+
+
+## The weather of one of the columns.
+func _shown(second: bool) -> Dictionary:
+	var hours: int = AFTER[_after.selected] if second else 0
+	if not _real.is_empty():
+		var day := real(_real.hours, _real.date, minf(_sliders.hour.value + hours, _real.hours.size() - 1), station)
+		if not day.is_empty():
+			return day
+	var day := {station = station}
+	for key: String in USUAL:
+		day[key] = _sliders["later_" + key if second and key in CHANGES else key].value
+	return _whole(day)
+
+
+## What a pilot would say of it.
+func _words(w: Dictionary) -> Array:
 	var base := flight.cloud_base(w)
+	var top := roundi(w.mixed_to / 50.0) * 50
 	var lines := []
 	if base >= w.mixed_to:
-		lines.append(Words.say("Blue sky, dry thermals up to about %d m.", w.mixed_to))
+		lines.append(Words.say("Blue sky, dry thermals up to about %d m.", top))
 	else:
-		lines.append(Words.say("Cumulus from about %d m, up to %d m.", [roundi(base / 50.0) * 50, w.mixed_to]))
+		lines.append(Words.say("Cumulus from about %d m, up to %d m.", [roundi(base / 50.0) * 50, top]))
 	if w.wind_speed >= 25.0:
 		lines.append(Words.say("Slopes that face the wind lift."))
 	if w.wind_speed >= 30.0 and w.wind_aloft >= 0.9 * w.wind_speed:
@@ -232,17 +374,21 @@ func _forecast() -> void:
 		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))
 	if w.get("veil", 0.0) > 0.15:
 		lines.append(Words.say("High clouds weaken the sun and the thermals."))
-	_forecast_label.text = "  ".join(lines)
-	if not _real.is_empty():
-		_said.text = Words.say("Weather data by Open-Meteo.com")
-	elif _ask != null and not _ask.disabled:
-		_said.text = ""
-	changed.emit()
+	return lines
 
 
 func _slider(key: String, words: String, limits: Array, shown: Callable) -> void:
 	var last: Dictionary = settings.value("weather")
 	_sliders[key] = Menu.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _changed(key), 290.0)
+	# The second column.
+	var side := HBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.custom_minimum_size.x = 310
+	_sliders[key].get_parent().add_child(side)
+	_seconds.append(side)
+	if key in CHANGES:
+		var later := "later_" + key
+		_sliders[later] = Menu.slider_in(side, limits, _last_later().get(key, _sliders[key].value), shown, func(_v: float) -> void: _changed(later))
 
 
 ## The hour moves through the real day, and nobody measured how clear its air was. Anything else makes another day of it.
@@ -253,4 +399,7 @@ func _changed(key: String) -> void:
 		_follow_real()
 	elif key != "visibility":
 		_real = {}
+		if AFTER[_after.selected] == 0 and key in CHANGES:
+			_sliders["later_" + key].value = _sliders[key].value
+		_show_after()
 	_forecast()

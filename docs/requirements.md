@@ -46,6 +46,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G34 | Clouds look as real as possible. What is heavy to draw has several levels of quality in the menu. |
 | G35 | The ground looks real close up. Trees and buildings cast shadows, and there are several kinds of trees. Far and high clouds are drawn. |
 | G36 | Each glider handles in its own way. |
+| G37 | The weather changes during the flight. |
 
 Everything below is **proposed**.
 
@@ -82,6 +83,7 @@ Everything below is **proposed**.
 | A9 | Mountain waves come from the real relief, the wind and the temperature at each height. Smooth clouds mark their crests when the air is moist. See G13. | 1 |
 | A10 | Under strong waves, rotors form by themselves near the ground: rough air, sink, and wind that turns back. High waves that break are rough too. See G19. | 1 |
 | A11 | Behind woods, hedges and buildings, the wind is weaker and rougher, as far as measured behind real rows of trees. See G27. | 2 |
+| A12 | During the flight, the wind, the pressure, the high clouds and, on real days, the temperature and moisture change as the weather says. Thermals, cumulus, ridge lift and mountain waves follow, without any jump that a glider would feel. See G37. | 2 |
 
 ## World
 

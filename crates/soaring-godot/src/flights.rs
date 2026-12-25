@@ -2,7 +2,7 @@ use crate::glider::GliderFlight;
 use crate::terrain::{Terrain, placement};
 use godot::prelude::*;
 use soaring_core::air::{Air, StillAir, standard};
-use soaring_core::atmosphere::weather::Sounding;
+use soaring_core::atmosphere::course::Soundings;
 use soaring_core::flight::Flight;
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::ground::Ground;
@@ -25,8 +25,8 @@ pub struct Replay {
     day: Day,
 }
 
-/// Pressure and temperature of the day, without any wind: a recording knows what it met.
-struct Day(Option<Sounding>);
+/// Pressure and temperature of the day at an hour, without any wind: a recording knows what it met.
+struct Day(f64, Option<Soundings>);
 
 impl Air for Day {
     fn velocity(&self, _: glam::DVec3) -> glam::DVec3 {
@@ -34,7 +34,7 @@ impl Air for Day {
     }
 
     fn state(&self, height: f64) -> (f64, f64) {
-        self.0.as_ref().map_or_else(|| standard(height), |day| day.at(height))
+        self.1.as_ref().map_or_else(|| standard(height), |day| day.at(self.0, height))
     }
 }
 
@@ -88,7 +88,7 @@ impl GliderFlight {
     ) -> bool {
         let path = std::path::PathBuf::from(path.to_string());
         self.kept.about = about.to_string();
-        let sounding = self.air.as_ref().map(|air| air.weather().sounding());
+        let soundings = self.air.as_ref().map(|air| air.course().soundings());
         let write = || -> std::io::Result<()> {
             // Whole or not at all, even if the computer stops meanwhile.
             let part = path.with_extension("part");
@@ -98,8 +98,8 @@ impl GliderFlight {
             std::fs::rename(&part, &path)?;
             let date = [0, 1, 2].map(|i| date.get(i).unwrap_or(1));
             let about = igc::About { date, hour, glider: self.glider.name, version: &version.to_string() };
-            let pressure = |height: f64| match &sounding {
-                Some(sounding) => sounding.at(height).0,
+            let pressure = |time: f64, height: f64| match &soundings {
+                Some(soundings) => soundings.at(hour + time / 3600.0, height).0,
                 None => StillAir.state(height).0,
             };
             std::fs::write(path.with_extension("igc"), igc::write(&self.kept, &about, pressure))
@@ -152,7 +152,8 @@ impl GliderFlight {
         let path = path.to_string();
         let track = path.to_lowercase().ends_with(".igc");
         let recording = if track {
-            let wind = |height: f64| self.weather.wind(height);
+            let weather = self.course.at(began);
+            let wind = |height: f64| weather.wind(height);
             read_track(&path).map(|t| {
                 let wind: Option<&dyn Fn(f64) -> [f64; 2]> = if weather_wind { Some(&wind) } else { None };
                 t.fly(self.glider.clone(), |lat, lon| self.finest(lat, lon), wind)
@@ -173,7 +174,7 @@ impl GliderFlight {
             recording.moments.iter().find(|m| m.cable.is_some() && m.tug.is_none()).and_then(|m| m.cable);
         self.kept = Recording::default();
         let time = first.time;
-        let day = Day(self.air.as_ref().map(|air| air.weather().sounding()));
+        let day = Day(began, self.air.as_ref().map(|air| air.course().soundings()));
         self.replay = Some(Replay { recording, began, time, track, winch, day });
         self.show(time, 0.0);
         true
@@ -193,7 +194,7 @@ impl GliderFlight {
     /// Hour of the simulated air, UTC, whatever is shown.
     #[func]
     fn air_hour(&self) -> f64 {
-        self.air.as_ref().map_or(self.weather.hour, |air| air.conditions().0)
+        self.air.as_ref().map_or(self.course.start().hour, |air| air.conditions().0)
     }
 
     /// Time that is shown, seconds.
@@ -209,6 +210,7 @@ impl GliderFlight {
         replay.time = time.clamp(0.0, replay.recording.length());
         let Some(moment) = replay.now() else { return };
         flight.instruments.subscale = self.subscale;
+        replay.day.0 = replay.began + replay.time / 3600.0;
         flight.show(&moment, seconds, &replay.day);
         self.waits = false;
         let c = moment.controls;

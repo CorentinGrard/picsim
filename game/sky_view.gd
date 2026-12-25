@@ -102,6 +102,8 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_march.set_shader_parameter("lenses", not lenses.is_empty())
 	if not lenses.is_empty():
 		_march.set_shader_parameter("lens_map", lenses.map)
+		_march.set_shader_parameter("lens_next", lenses.next)
+		_march.set_shader_parameter("lens_part", lenses.part)
 		_march.set_shader_parameter("lens_place", lenses.place)
 		_march.set_shader_parameter("lens_metre", lenses.metre)
 		_march.set_shader_parameter("lens_heights", Vector2(lenses.low, lenses.high))

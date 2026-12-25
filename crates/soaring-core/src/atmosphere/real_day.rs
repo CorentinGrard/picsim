@@ -1,12 +1,12 @@
 //! The air of a real day, as weather services describe it for each hour: temperature, moisture and wind at about
 //! fifteen pressures between the ground and the stratosphere.
 //!
-//! Only the state of the air at the start of the flight is taken from there. Thermals, clouds, waves and rotors are
+//! Only the state of the air far around is taken from there, hour by hour. Thermals, clouds, waves and rotors are
 //! then simulated like on any other day: weather services know nothing of anything smaller than a few kilometres.
 
 use super::flow::REFERENCE;
 use super::vapour::{condensation_height, from_dew_point, saturation};
-use super::weather::{STRATOSPHERE, Weather};
+use super::weather::{STRATOSPHERE, Weather, veil};
 
 /// The air at one height.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,6 +45,25 @@ impl Profile {
             humidity: mix(a.humidity, b.humidity),
         }
     }
+
+    /// The air when a part of the change from this one to `other` is done, from 0 to 1.
+    pub(super) fn towards(&self, other: &Self, part: f64) -> Self {
+        // With the heights of both, nothing jumps when one hour follows the other.
+        let mut heights: Vec<f64> = self.0.iter().chain(&other.0).map(|l| l.height).collect();
+        heights.sort_by(f64::total_cmp);
+        heights.dedup_by(|b, a| *b - *a < 1.0);
+        let level = |&height: &f64| {
+            let (a, b) = (self.at(height), other.at(height));
+            let mix = |a: f64, b: f64| a + (b - a) * part;
+            Level {
+                height,
+                wind: [mix(a.wind[0], b.wind[0]), mix(a.wind[1], b.wind[1])],
+                potential: mix(a.potential, b.potential),
+                humidity: mix(a.humidity, b.humidity),
+            }
+        };
+        Self(heights.iter().map(level).collect())
+    }
 }
 
 /// What a weather service says for one hour at one pressure.
@@ -79,8 +98,6 @@ pub struct Hour {
     pub levels: Vec<Said>,
 }
 
-/// Part of the sunlight that a sky covered by clouds of middle height, or by high ones, keeps from the ground. Estimated.
-const DIMS: [f64; 2] = [0.6, 0.2];
 /// Levels closer to the ground than this are left out, metres: services give them even underground.
 const CLEAR: f64 = 60.0;
 /// The flight goes on while the day gets warmer: thermals reach the height of the warmest of the next hours.
@@ -152,7 +169,7 @@ impl RealDay {
             dew_point: now.dew_point.min(now.temperature),
             station,
             pressure: now.pressure,
-            veil: 1.0 - (1.0 - DIMS[0] * now.middle) * (1.0 - DIMS[1] * now.high),
+            veil: veil(now.middle, now.high),
             middle: now.middle,
             high: now.high,
             ..Weather::default()

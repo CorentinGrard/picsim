@@ -9,8 +9,9 @@ New:
 - **The ground close up.** Grass, soil and stones show near the glider, so the last metres before landing are no longer a blur. "Ground close up" in the settings also offers blades of grass.
 - **Shadows** of trees and buildings, which follow the sun. "Shadows up to" in the settings sets how far.
 - **Pines, firs and cypresses** beside the leafy trees. Pines and firs need the terrain of this version.
-- **High clouds** on real days, from thin streaks to a grey sky. They cover as much of the sky as the weather says, but their shapes are made up.
+- **High clouds,** from thin streaks to a grey sky. On real days, they cover as much of the sky as the weather says; on others, you choose. Their shapes are made up. They weaken the sun and the thermals.
 - **Each glider handles in its own way.** Twenty roll as fast as test pilots measured. Some sink gently when the stick is held back, others drop a wing, as was reported of them. All shake before they stall: you hear it, and the view trembles.
+- **The weather changes during the flight.** On real days, wind, clouds, thermals and waves follow the hours of that day. For a day of your own, the weather page has a second column: the wind, the clouds far above and the pressure some hours later. Try "The wind gets up" and "A front comes near".
 - **Spins.** With full pedal at the stall, some gliders now spin, and others dive in a spiral. To stop it: opposite pedal, then stick forward, then raise the nose gently.
 
 Better:

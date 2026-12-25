@@ -803,6 +803,68 @@ impl Flow {
         flow
     }
 
+    /// The air far around has become `next`. The wind changes with it everywhere, as the pressure that drives it does.
+    /// Temperature and water do so at levels where `above` is 1, and the averages of whole levels go a part `drawn` of
+    /// the way that is left to those of `next`.
+    pub fn carry(&mut self, next: Background, above: &[f32], drawn: f32) {
+        let nz = self.grid.nz;
+        let mean = |field: &[f32]| -> Vec<f32> {
+            let first = &self.open.first;
+            let (sums, counts) = field
+                .par_chunks(nz)
+                .zip(first)
+                .fold(
+                    || (vec![0.0f64; nz], vec![0u32; nz]),
+                    |(mut sums, mut counts), (column, first)| {
+                        for k in *first as usize..nz {
+                            sums[k] += column[k] as f64;
+                            counts[k] += 1;
+                        }
+                        (sums, counts)
+                    },
+                )
+                .reduce(
+                    || (vec![0.0; nz], vec![0; nz]),
+                    |(mut a, mut n), (b, m)| {
+                        a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
+                        n.iter_mut().zip(m).for_each(|(n, m)| *n += m);
+                        (a, n)
+                    },
+                );
+            sums.iter().zip(counts).map(|(s, n)| (s / n.max(1) as f64) as f32).collect()
+        };
+        let (now, old) = (&self.now, &self.background);
+        let fields = [
+            (&now.u, &old.u, &next.u),
+            (&now.v, &old.v, &next.v),
+            (&now.t, &old.t, &next.t),
+            (&now.q, &old.q, &next.q),
+        ];
+        let gains: Vec<Vec<f32>> = fields
+            .into_iter()
+            .enumerate()
+            .map(|(which, (field, old, next))| {
+                let moved = |k: usize| (next[k] - old[k]) * if which < 2 { 1.0 } else { above[k] };
+                if drawn <= 0.0 {
+                    return (0..nz).map(moved).collect();
+                }
+                let mean = mean(field);
+                (0..nz).map(|k| moved(k) + (next[k] - mean[k] - moved(k)) * drawn).collect()
+            })
+            .collect();
+        let now = &mut self.now;
+        for (field, gain) in [&mut now.u, &mut now.v, &mut now.t, &mut now.q].into_iter().zip(&gains) {
+            if gain.iter().any(|g| *g != 0.0) {
+                field.par_chunks_mut(nz).for_each(|column| {
+                    column.iter_mut().zip(gain).for_each(|(value, gain)| *value += gain);
+                });
+            }
+        }
+        // The pressure stays that which saturation was worked out for: a few hPa change it by less than a percent.
+        let b = &mut self.background;
+        (b.u, b.v, b.t, b.q) = (next.u, next.v, next.t, next.q);
+    }
+
     /// Advances by one time step and returns its length in seconds.
     pub fn step(&mut self) -> f32 {
         let dt = self.mix();

@@ -2,7 +2,7 @@
 //!
 //! Each one is the way that a speck of air has just gone. They are only for the eyes: nothing depends on them.
 
-use super::live::{Patch, Weather};
+use super::live::Patch;
 use crate::geo::{self, Frame, Geodetic};
 use std::f32::consts::TAU;
 
@@ -79,7 +79,7 @@ impl Threads {
     }
 
     /// Lets the wind around the glider at `place` pull the threads for some seconds on the screen.
-    pub fn advance(&mut self, patch: &Patch, weather: &Weather, place: Geodetic, seconds: f32) {
+    pub fn advance(&mut self, patch: &Patch, place: Geodetic, seconds: f32) {
         let (x, y) = geo::square(place.lat, place.lon);
         let glider = [x * patch.around, (1.0 - y) * patch.around];
         let width = patch.width as f64;
@@ -102,7 +102,7 @@ impl Threads {
         };
         (self.origin, self.around) = (Some(origin), patch.around);
         let middle = [0, 1].map(|a| ((glider[a] - origin[a]) * width) as f32);
-        let around = Surroundings { patch, weather, origin, middle, height: place.height as f32 };
+        let around = Surroundings { patch, origin, middle, height: place.height as f32 };
 
         self.since += seconds;
         let push = self.since >= APART;
@@ -210,7 +210,6 @@ fn point(head: &Head) -> [f32; 4] {
 /// What threads need to know to move.
 struct Surroundings<'a> {
     patch: &'a Patch,
-    weather: &'a Weather,
     origin: [f64; 2],
     /// The glider, east and north of the origin, and its height, metres.
     middle: [f32; 2],
@@ -244,7 +243,7 @@ impl Surroundings<'_> {
     }
 
     fn wind(&self, at: [f32; 3]) -> [f32; 3] {
-        self.patch.wind(self.weather, self.cells(at), at[2])
+        self.patch.wind(self.cells(at), at[2])
     }
 
     fn moved(&self, at: [f32; 3], wind: [f32; 3], seconds: f32) -> [f32; 3] {

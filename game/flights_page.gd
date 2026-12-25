@@ -144,7 +144,7 @@ func _watch() -> void:
 		about.people = 0.0
 		about.water = 0.0
 		about.that_day = _air.selected == 0
-		about.weather = weather.weather()
+		about.weather = WeatherPanel.beginning(weather.weather(), about.hour)
 	watch.emit(about)
 
 

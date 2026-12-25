@@ -13,7 +13,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 
 - **Air that is simulated, not placed by hand.** The wind meets the real relief and the sun heats the real ground. Ridge lift, thermals, cumulus, mountain waves and rotors come out of that.
 - **The wind made visible.** Press V: threads flow with it, red where it rises and blue where it sinks.
-- **The weather of a real day,** past or forecast, if you want it.
+- **The weather of a real day,** past or forecast, hour by hour, if you want it.
 - **Winch launch and aerotow.**
 - **Nine lessons with a debrief,** from the first turn to a broken cable and a landing in a field.
 - **Watch your flights again,** or real ones from their IGC file, in the air of that day.

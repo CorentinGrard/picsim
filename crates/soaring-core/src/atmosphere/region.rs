@@ -65,7 +65,7 @@ impl Region {
         }
     }
 
-    pub fn tiles(&self) -> &Tileset {
+    pub fn tiles(&self) -> &Arc<Tileset> {
         &self.tiles
     }
 

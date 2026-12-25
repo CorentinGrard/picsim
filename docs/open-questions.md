@@ -333,7 +333,7 @@ Sources: [Winter variometers](https://www.cumulus-soaring.com/store/winter-vario
 
 They are too large for the simulated air, whose square is 10 km wide and stops a little above the thermals.
 
-**Proposed, 2026-12-24:** solve them once per flight, over 190 km of real relief and up to 11 km high, with the linear equations that the UK Met Office uses to forecast lee waves (3DVOM). It takes less than a second. The simulated air is then drawn towards these waves above the thermals, so that ridge lift, thermals and waves meet without a border. The weather page gives the wind at 5,000 m, and the height of a moist layer where lens-shaped clouds form in the crests.
+**Proposed, 2026-12-24:** solve them apart, over 190 km of real relief and up to 11 km high, with the linear equations that the UK Met Office uses to forecast lee waves (3DVOM). It takes less than a second. The simulated air is then drawn towards these waves above the thermals, so that ridge lift, thermals and waves meet without a border. The weather page gives the wind at 5,000 m, and the height of a moist layer where lens-shaped clouds form in the crests.
 
 | Check | Result |
 | --- | --- |
@@ -358,7 +358,6 @@ The last line varies a lot from place to place: much of that air is only bumpy. 
 What it does not do yet, or not well:
 
 - **Violent rotors,** as above. Eddies smaller than a cell of the simulated air are only added as gusts.
-- **Changes during the flight.** Waves stay as they are, as does the wind that makes them.
 - **Mountains further away** than about 95 km, such as the Alps and most of the Massif Central, are left out.
 - **Shade** of lens clouds on the ground.
 
@@ -587,7 +586,7 @@ To reproduce it: `cargo test --release -p soaring-core --test recording -- --noc
 
 **Proposed, 2026-12-25:** from [Open-Meteo](https://open-meteo.com), which gives the forecasts of the national weather services for any place, at all heights, without an account, from 2022 up to 15 days ahead. Its [data](https://open-meteo.com/en/licence) are under the CC BY 4.0 licence, and [asking for them](https://open-meteo.com/en/terms) is free for uses that earn nothing.
 
-- **Wind, temperature and moisture** at 15 pressures, hour by hour, replace the simple curves behind the sliders. The simulated air is drawn towards them above the thermals, and makes its own thermals, clouds, waves and rotors below.
+- **Wind, temperature and moisture** at 15 pressures, hour by hour, replace the simple curves behind the sliders. The simulated air is drawn towards them above the thermals, and makes its own thermals, clouds, waves and rotors below. At first, only the hour of the start was used; since question 34, the others follow during the flight.
 - **High clouds** weaken the sun, and are drawn since question 32.
 - **What is sent:** a place, to 0.01 degrees, and a date, and only when the player asks. Answers are kept on the computer.
 
@@ -687,3 +686,40 @@ What it does not do yet, or not well:
 - **The PIK-20, the ASW 17 and the first Janus and Jantar** were measured in versions a little different from ours.
 
 Sources, from which only figures were taken: E. Laurson and H. Zacher, [Flugmessungen an 35 Segelflugzeugen und Motorseglern](https://ts.ostiv.org/index.php/op/article/view/1770), and H. Zacher's [tests of 1965](https://ts.ostiv.org/index.php/op/article/view/1576), OSTIV; D. B. Janzen and C. J. Precourt's spin tests of the ASK 21 for the US Air Force, in [Technical Note 4b](https://www.alexander-schleicher.de/wp-content/uploads/2015/02/210_TM04B_E_HB.pdf) of its maker; R. H. Johnson's [test of the Twin III](https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf) and others in Soaring magazine; flight and maintenance manuals of the makers, named in the table; English Wikipedia for the whole tailplanes; C. Lindenburg, [Investigation into rotor blade aerodynamics](https://publications.ecn.nl/ECN-C--03-025), ECN, 2003; A. Silverstein and S. Katzoff, [NACA Report 648](https://ntrs.nasa.gov/citations/19930091726), 1939. To reproduce it: `cargo run --release -p soaring-core --example handling`, then `cargo test --release -p soaring-core --test handling`.
+
+## 34. How does the weather change during a flight?
+
+**Decided, 2026-12-25:** the weather changes during the flight. Reason: project owner's request. Until then, only the sun moved: the wind, the high clouds and the waves stayed those of the start.
+
+**Proposed, 2026-12-25:** the weather is known at some hours, and changes steadily between them. For a real day, these are all the hours of the weather service. For a day of one's own, the weather page has a second column: the wind, the clouds far above and the pressure 1 to 4 hours later. Two ready-made days use it, "The wind gets up" and "A front comes near".
+
+Only the air far around is told to change. What becomes of the thermals, cumulus, ridge lift and rotors is worked out by the simulated air:
+
+- **The wind** changes at all heights at once, as the pressure that drives it does. Friction, hills and thermals do the rest.
+- **Temperature and moisture** of a real day change at once above the thermals. Lower down, the simulated ground already warms and moistens the air, so only its averages are drawn towards those of the service, over 6 hours. Heinze and others found this long enough for the simulated air to go its own way, and short enough for a front to pass.
+- **Clouds far above** take the sun from the ground, and the thermals weaken by themselves.
+- **Mountain waves** are solved again for every ten minutes to come, on one processor core, and the air goes slowly from one solution to the next. So do the lens clouds.
+- **The pressure** falls or rises, so the altimeter drifts away from the true height, as in a real flight.
+
+The air prepared before the flight is the same whatever comes later, so it is prepared only once.
+
+| Check | Result |
+| --- | --- |
+| Wind that turns by 60 degrees and grows from 4 to 14 m/s in an hour, over flat grass, after 50 minutes | Within 0.6 m/s of the wind wanted below the thermals' top, and 0.1 above |
+| Colder air, by 4 degrees in an hour | All of it above the thermals; 0.6 degrees in the low air |
+| Grey sky that takes 85% of the sun, after 45 minutes | Strongest lift 1.3 m/s, instead of 6.1 in the sun |
+| Wind far above that grows by 30 m/s in 6 minutes, felt every 0.1 s | No step above 0.3 m/s |
+| The same weather given twice as "later" | The same air |
+| Work of the simulated air, four threads of a Ryzen 5 5600H | 7 to 12% more |
+| Pictures at 3840 × 2160 on an RTX 3060 laptop | 17.3 ms at most when new waves arrive. Over 47 s, 23 took more than 20 ms, against 28 in steady weather |
+
+What it does not do yet, or not well:
+
+- **Everything changes everywhere at once.** A real front is a line that one sees coming, and that one can fly away from.
+- **Rain, storms and low grey clouds** are not simulated (question 11), so the front of the ready-made day only comes near.
+- **Higher thermals after more than three hours.** The simulated air has room for the thermals of the first three hours of a real day. If they get much higher later, they are held back.
+- **High clouds** keep drifting the way the wind blew at the start, even if it turns. Only their speed follows.
+- **The haze** stays that of the start: weather services say little of it.
+- **After midnight UTC,** the weather stays that of the last hour.
+
+Sources: R. Heinze and others, [Evaluation of large-eddy simulations forced with mesoscale model output](https://acp.copernicus.org/articles/17/7083/2017/), Atmospheric Chemistry and Physics 17, 2017, for how a small simulation follows a weather model. To reproduce it: `cargo test --release -p soaring-core --test changing -- --nocapture`.

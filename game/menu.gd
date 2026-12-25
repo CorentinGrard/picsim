@@ -67,6 +67,7 @@ func build(new_settings: Settings, flight: GliderFlight, place: Array, station: 
 	_pages.controls = _framed("Controls", controls, 1100)
 	_pages.flights = _framed("Flights", flights.build(logbook, flight, gliders, weather), 1000)
 	flights.told.connect(tell)
+	weather.told.connect(tell)
 	lessons = LessonsPage.new()
 	_pages.lessons = _framed("Lessons", lessons.build(settings, func() -> String:
 		return Words.say("With the glider and the airfield of your last flight:") + " %s   ·   %s" % [gliders.summary(), starts.runway().get("name", "")]), 900)
@@ -371,7 +372,11 @@ static func row(parent: Control, words: String, width := 190.0) -> HBoxContainer
 
 ## A slider in a labelled row. `shown` turns its value into words.
 static func slider(parent: Control, words: String, limits: Array, value: float, shown: Callable, action: Callable, width := 215.0) -> HSlider:
-	var line := row(parent, words, width)
+	return slider_in(row(parent, words, width), limits, value, shown, action)
+
+
+## The slider alone, with what it stands at.
+static func slider_in(line: Control, limits: Array, value: float, shown: Callable, action: Callable) -> HSlider:
 	var bar := HSlider.new()
 	bar.min_value = limits[0]
 	bar.max_value = limits[1]

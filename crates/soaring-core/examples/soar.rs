@@ -136,7 +136,7 @@ fn main() {
     let usual = Weather::default();
     let weather = Weather { wind_from: number(4, usual.wind_from), hour: number(5, usual.hour), ..usual };
     let region = Region::new(tiles.clone(), place, detail.cells, detail.width);
-    let wind = Wind::new(&weather, region.width());
+    let wind = Wind::new(&weather.clone().into(), region.width());
     let mut air: Atmosphere = prepare(region, weather, &detail, place, |_| true).unwrap();
     println!("air ready: thermals w* {:.1} m/s", air.convective_velocity());
 

@@ -8,11 +8,11 @@ use super::wave::Upstream;
 use crate::air::density_of;
 
 /// The day to simulate.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Weather {
     /// Day of the year, 1 to 365.
     pub day: f64,
-    /// Time when the flight starts, hours UTC.
+    /// Time when it is like this, hours UTC: that when the flight starts, unless a `Course` tells what comes next.
     pub hour: f64,
     /// Wind above the thermals: where it comes from, in degrees, and its speed, m/s.
     pub wind_from: f64,
@@ -106,8 +106,54 @@ const TROPOPAUSE: f64 = 11_000.0;
 pub(super) const STRATOSPHERE: f64 = 0.018;
 /// Height at which `wind_aloft` is given, metres.
 const ALOFT: f64 = 5000.0;
+/// Part of the sunlight that a sky covered by clouds of middle height, or by high ones, keeps from the ground. Estimated.
+const DIMS: [f64; 2] = [0.6, 0.2];
+
+/// `Weather::veil` under such clouds, whose cover is given from 0 to 1.
+pub fn veil(middle: f64, high: f64) -> f64 {
+    1.0 - (1.0 - DIMS[0] * middle) * (1.0 - DIMS[1] * high)
+}
 
 impl Weather {
+    /// The weather when only a part of the change from this one to `other` is done, from 0 to 1.
+    pub(super) fn towards(&self, other: &Self, part: f64) -> Self {
+        let mix = |a: f64, b: f64| a + (b - a) * part;
+        // The wind turns the short way round.
+        let turn = (other.wind_from - self.wind_from + 180.0).rem_euclid(360.0) - 180.0;
+        let nearest = if part < 0.5 { self } else { other };
+        // A layer of moist air comes or goes: it is never halfway to the ground.
+        let both = self.moist_at >= 1.0 && other.moist_at >= 1.0;
+        let profile = match (&self.profile, &other.profile) {
+            (Some(a), Some(b)) => Some(a.towards(b, part)),
+            _ => nearest.profile.clone(),
+        };
+        Self {
+            day: self.day,
+            hour: mix(self.hour, other.hour),
+            wind_from: (self.wind_from + turn * part).rem_euclid(360.0),
+            wind_speed: mix(self.wind_speed, other.wind_speed),
+            wind_aloft: mix(self.wind_aloft, other.wind_aloft),
+            mixed_to: mix(self.mixed_to, other.mixed_to),
+            inversion: mix(self.inversion, other.inversion),
+            stability: mix(self.stability, other.stability),
+            temperature: mix(self.temperature, other.temperature),
+            dew_point: mix(self.dew_point, other.dew_point),
+            station: self.station,
+            moist_at: if both { mix(self.moist_at, other.moist_at) } else { nearest.moist_at },
+            pressure: mix(self.pressure, other.pressure),
+            veil: mix(self.veil, other.veil),
+            profile,
+            middle: mix(self.middle, other.middle),
+            high: mix(self.high, other.high),
+        }
+    }
+
+    /// Whether mountains make the same waves in both.
+    pub(super) fn waves_like(&self, other: &Self) -> bool {
+        let air = |w: &Self| Self { hour: 0.0, veil: 0.0, middle: 0.0, high: 0.0, ..w.clone() };
+        air(self) == air(other)
+    }
+
     /// Height above sea level where rising air condenses, metres. Above `mixed_to`, the day is blue.
     pub fn condensation(&self) -> f64 {
         self.station
@@ -159,18 +205,32 @@ impl Weather {
 
     /// Potential temperature at a height above sea level, minus `REFERENCE`, K.
     pub fn potential(&self, z: f64) -> f64 {
-        if let Some(profile) = &self.profile {
-            return profile.at(z).potential;
+        self.potentials()(z)
+    }
+
+    /// The same for many heights, which takes less time.
+    fn potentials(&self) -> impl Fn(f64) -> f64 {
+        let ground = self.potential_on_ground();
+        let clouds = if self.profile.is_none() { self.condensation().min(self.mixed_to) } else { 0.0 };
+        move |z| {
+            if let Some(profile) = &self.profile {
+                return profile.at(z).potential;
+            }
+            let over = z - self.mixed_to;
+            let below = ground + CLOUD_LAYER * (z.min(self.mixed_to) - clouds).max(0.0);
+            // The jump is spread over 150 m, as soundings show it.
+            let jump = if over < 0.0 {
+                0.0
+            } else {
+                self.inversion * (over / 150.0).min(1.0) + self.stability * over
+            };
+            below + jump + (STRATOSPHERE - self.stability) * (z - TROPOPAUSE).max(0.0)
         }
-        let ground =
-            (self.temperature + 273.15) * (1e5 / self.pressure_at_station()).powf(0.2857) - REFERENCE as f64;
-        let clouds = self.condensation().min(self.mixed_to);
-        let over = z - self.mixed_to;
-        let below = ground + CLOUD_LAYER * (z.min(self.mixed_to) - clouds).max(0.0);
-        // The jump is spread over 150 m, as soundings show it.
-        let jump =
-            if over < 0.0 { 0.0 } else { self.inversion * (over / 150.0).min(1.0) + self.stability * over };
-        below + jump + (STRATOSPHERE - self.stability) * (z - TROPOPAUSE).max(0.0)
+    }
+
+    /// That of the air near the ground, which thermals carry up.
+    pub(super) fn potential_on_ground(&self) -> f64 {
+        (self.temperature + 273.15) * (1e5 / self.pressure_at_station()).powf(0.2857) - REFERENCE as f64
     }
 
     /// Relative humidity above the inversion.
@@ -189,9 +249,10 @@ impl Weather {
     pub fn sounding(&self) -> Sounding {
         const LAPSE: f64 = 0.2857;
         let mut pressure = self.pressure * 100.0;
+        let potentials = self.potentials();
         let air = (0..=200)
             .map(|i| {
-                let potential = self.potential(i as f64 * 100.0) + REFERENCE as f64;
+                let potential = potentials(i as f64 * 100.0) + REFERENCE as f64;
                 let here = (pressure, potential * (pressure / 1e5).powf(LAPSE));
                 // The weight of the next 100 m.
                 pressure *= (-(GRAVITY as f64) * 100.0 / (287.04 * here.1)).exp();
@@ -238,7 +299,7 @@ impl Weather {
         let clouds = self.condensation().min(self.mixed_to);
         let each =
             |f: &dyn Fn(f64) -> f64| grid.centres.iter().map(|&z| f(z as f64) as f32).collect::<Vec<_>>();
-        let t = each(&|z| self.potential(z));
+        let t = each(&self.potentials());
         let water = from_dew_point(self.dew_point.min(self.temperature) + 273.15, pressure);
         let sea_level = (self.pressure * 100.0) as f32;
         let holds = Vapour::new(grid, &t, &vec![water as f32; nz], sea_level);

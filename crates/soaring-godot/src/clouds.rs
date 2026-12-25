@@ -7,7 +7,7 @@ use godot::prelude::*;
 use soaring_core::atmosphere::clouds::{
     BILLOWS, DRIEST, EXTINCTION, FORWARD, Picture, SPREAD, WETTEST, billows,
 };
-use soaring_core::atmosphere::wave::Waves;
+use soaring_core::atmosphere::wave::WaveClouds;
 use soaring_core::geo::{EQUATOR, Frame, Geodetic, square};
 use std::sync::Arc;
 
@@ -25,8 +25,8 @@ struct CloudView {
     ready: Option<State>,
     /// For each column: sunlight on the ground before and after, and columns to the nearest cloud.
     map: Option<Gd<ImageTexture>>,
-    /// The wave clouds on the graphics card, and the waves they belong to.
-    waves: Option<(Arc<Waves>, Gd<ImageTexture>)>,
+    /// The wave clouds in use, now and next, and their maps on the graphics card.
+    waves: Vec<(Arc<WaveClouds>, Gd<ImageTexture>)>,
 }
 
 #[derive(Clone)]
@@ -102,8 +102,8 @@ impl CloudView {
     #[func]
     fn update(&mut self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, camera: Vector3) -> VarDictionary {
         let flight = flight.bind();
-        let Some((time, pictures, drift)) = flight.clouds() else {
-            *self = Self { waves: self.waves.take(), ..Self::default_view() };
+        let Some((time, pictures, [drift, gone])) = flight.clouds() else {
+            *self = Self { waves: std::mem::take(&mut self.waves), ..Self::default_view() };
             return VarDictionary::new();
         };
         // One side may still be blue: the other then stands for both.
@@ -113,7 +113,7 @@ impl CloudView {
             (Some(a), None) | (None, Some(a)) => Some((a.clone(), a)),
             (None, None) => None,
         }) else {
-            *self = Self { waves: self.waves.take(), ..Self::default_view() };
+            *self = Self { waves: std::mem::take(&mut self.waves), ..Self::default_view() };
             return VarDictionary::new();
         };
         if !self.show([before, after]) {
@@ -140,7 +140,7 @@ impl CloudView {
             let r = turn.row(i) * sign;
             Vector3::new(r.x as f32, r.y as f32, r.z as f32)
         };
-        let shift = |speed: f64, from: f64| ((from - speed * time) / BILLOWS).rem_euclid(1.0) as f32;
+        let shift = |gone: f64| (-gone / BILLOWS).rem_euclid(1.0) as f32;
         let ((wet, _), (wet_after, _)) = (a.at([x, y], eye.height as f32), b.at([x, y], eye.height as f32));
         let wet = wet + (wet_after - wet) * part as f32;
         vdict! {
@@ -160,7 +160,7 @@ impl CloudView {
             "east" => row(0, 1.0),
             "north" => row(2, -1.0),
             "up" => row(1, 1.0),
-            "eddies" => Vector3::new(shift(drift[0], 0.0), shift(drift[1], 0.0), shift(CHURN, 0.0)),
+            "eddies" => Vector3::new(shift(gone[0]), shift(gone[1]), shift(CHURN * time)),
             "eddy_width" => BILLOWS,
             "range" => Vector3::new(DRIEST, WETTEST, SPREAD),
             "extinction" => EXTINCTION as f64,
@@ -170,9 +170,10 @@ impl CloudView {
         }
     }
 
-    /// The smooth clouds in the crests of mountain waves, seen from `camera`: a `map` of them, `place` of the
-    /// camera in it, parts of the map per `metre`, `low` and `high` for their heights, and the camera's
-    /// `height`, `east`, `north` and `up`. Empty without any.
+    /// The smooth clouds in the crests of mountain waves, seen from `camera`: a `map` of them and that of the `next`
+    /// ones, how far they are from the first to the second as `part`, `place` of the camera in them, parts of the map
+    /// per `metre`, `low` and `high` for their heights, and the camera's `height`, `east`, `north` and `up`. Empty
+    /// without any.
     #[func]
     fn wave_clouds(
         &mut self,
@@ -180,24 +181,17 @@ impl CloudView {
         terrain: Gd<Terrain>,
         camera: Vector3,
     ) -> VarDictionary {
-        let Some(waves) = flight.bind().waves() else {
-            self.waves = None;
+        let Some((waves, part)) = flight.bind().waves() else {
+            self.waves.clear();
             return VarDictionary::new();
         };
         let Some(clouds) = &waves.clouds else { return VarDictionary::new() };
-        if !self.waves.as_ref().is_some_and(|(shown, _)| Arc::ptr_eq(shown, &waves)) {
-            let bytes: Vec<u8> = clouds.columns.as_flattened().iter().flat_map(|v| v.to_le_bytes()).collect();
-            let (side, bytes) = (clouds.side as i32, PackedByteArray::from(bytes));
-            let texture =
-                Image::create_from_data(side, side, false, Format::RGBAF, &bytes).and_then(|mut image| {
-                    // Cards smooth between half numbers, not always between full ones.
-                    image.convert(Format::RGBAH);
-                    ImageTexture::create_from_image(&image)
-                });
-            let Some(texture) = texture else { return VarDictionary::new() };
-            self.waves = Some((waves.clone(), texture));
-        }
-        let Some((_, texture)) = &self.waves else { return VarDictionary::new() };
+        let known: Vec<_> = clouds.iter().filter_map(|c| self.lenses(c)).collect();
+        // Those that are no longer shown.
+        self.waves.retain(|(kept, _)| clouds.iter().any(|c| Arc::ptr_eq(kept, c)));
+        let [map, next] = &known[..] else { return VarDictionary::new() };
+        let [low, high] = [clouds[0].low.min(clouds[1].low), clouds[0].high.max(clouds[1].high)];
+        let clouds = &clouds[0];
         let world = terrain.bind().frame();
         let eye =
             Geodetic::from_ecef(world.to_ecef(DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64)));
@@ -209,11 +203,13 @@ impl CloudView {
         let (x, y) = square(eye.lat, eye.lon);
         let whole = clouds.cell * clouds.side as f64;
         vdict! {
-            "map" => texture,
+            "map" => map,
+            "next" => next,
+            "part" => part,
             "place" => Vector2::new(((x - clouds.corner.0) / whole) as f32, ((y - clouds.corner.1) / whole) as f32),
             "metre" => 1.0 / (EQUATOR * eye.lat.cos() * whole),
-            "low" => clouds.low as f64,
-            "high" => clouds.high as f64,
+            "low" => low as f64,
+            "high" => high as f64,
             "height" => eye.height,
             "east" => row(0, 1.0),
             "north" => row(2, -1.0),
@@ -232,8 +228,8 @@ impl CloudView {
         /// Less than this does not show.
         const LEAST: f64 = 0.03;
         let flight = flight.bind();
-        let sheets = flight.weather.sheets();
-        if sheets.iter().all(|s| s.cover < LEAST) {
+        let sheets = flight.course.sheets(flight.hour());
+        if sheets.iter().all(|(s, _)| s.cover < LEAST) {
             return VarDictionary::new();
         }
         let world = terrain.bind().frame();
@@ -247,14 +243,16 @@ impl CloudView {
         // Metres on a map that keeps angles, where a metre of the world is longer far from the equator.
         let (x, y) = square(eye.lat, eye.lon);
         let stretch = 1.0 / eye.lat.cos();
-        let seconds = flight.hour() * 3600.0;
         let (mut skies, mut axes) = (PackedVector4Array::new(), PackedVector4Array::new());
-        for (sheet, (wide, long)) in sheets.iter().zip(WIDE) {
-            let speed = sheet.wind[0].hypot(sheet.wind[1]);
-            let [e, n] = if speed > 0.1 { sheet.wind.map(|w| w / speed) } else { [1.0, 0.0] };
+        for (((sheet, gone), (first, _)), (wide, long)) in
+            sheets.iter().zip(flight.course.sheets(flight.course.start().hour)).zip(WIDE)
+        {
+            // Along the wind of the start: if the picture turned with the wind, everything far away would slide.
+            let speed = first.wind[0].hypot(first.wind[1]);
+            let [e, n] = if speed > 0.1 { first.wind.map(|w| w / speed) } else { [1.0, 0.0] };
             let (along, across) = ([e / (wide * long), n / (wide * long)], [-n / wide, e / wide]);
             let at = [x * EQUATOR, (1.0 - y) * EQUATOR];
-            let gone = sheet.wind.map(|w| w * seconds * stretch);
+            let gone = gone.map(|m| m * stretch);
             let place = [along, across]
                 .map(|axis| (0..2).map(|i| (at[i] - gone[i]) * axis[i]).sum::<f64>().rem_euclid(1.0) as f32);
             let cover = if sheet.cover < LEAST { 0.0 } else { sheet.cover as f32 };
@@ -284,8 +282,23 @@ impl CloudView {
 }
 
 impl CloudView {
+    /// The map of these smooth clouds on the graphics card.
+    fn lenses(&mut self, clouds: &Arc<WaveClouds>) -> Option<Gd<ImageTexture>> {
+        if let Some((_, texture)) = self.waves.iter().find(|(shown, _)| Arc::ptr_eq(shown, clouds)) {
+            return Some(texture.clone());
+        }
+        let bytes: Vec<u8> = clouds.columns.as_flattened().iter().flat_map(|v| v.to_le_bytes()).collect();
+        let (side, bytes) = (clouds.side as i32, PackedByteArray::from(bytes));
+        let mut image = Image::create_from_data(side, side, false, Format::RGBAF, &bytes)?;
+        // Cards smooth between half numbers, not always between full ones.
+        image.convert(Format::RGBAH);
+        let texture = ImageTexture::create_from_image(&image)?;
+        self.waves.push((clouds.clone(), texture.clone()));
+        Some(texture)
+    }
+
     fn default_view() -> Self {
-        Self { states: [None, None], coming: None, ready: None, map: None, waves: None }
+        Self { states: [None, None], coming: None, ready: None, map: None, waves: Vec::new() }
     }
 
     /// Does a small part of the work needed to show the next clouds.

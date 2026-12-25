@@ -45,13 +45,13 @@ impl WindThreads {
     #[func]
     fn update(&mut self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, seconds: f64) -> VarDictionary {
         let flight = flight.bind();
-        let Some((patch, weather, place)) = flight.wide_wind(true) else {
+        let Some((patch, place)) = flight.wide_wind(true) else {
             // Not yet known, as after a new start: these threads were somewhere else.
             self.threads = None;
             return VarDictionary::new();
         };
         let threads = self.threads.get_or_insert_with(|| Threads::new(COUNT));
-        threads.advance(&patch, weather, place, seconds as f32);
+        threads.advance(&patch, place, seconds as f32);
         let bytes: Vec<u8> = threads.heads().flatten().flat_map(f32::to_le_bytes).collect();
         send(&mut self.heads, 2, &bytes);
         if let Some(points) = threads.trails() {

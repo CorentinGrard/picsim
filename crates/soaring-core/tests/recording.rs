@@ -151,7 +151,7 @@ fn igc_files_tell_the_flight_again() {
     });
     let about =
         igc::About { date: [2026, 6, 21], hour: 23.98, glider: "Grob G 103 C Twin III", version: "0.1.0" };
-    let text = igc::write(&recording, &about, |height| standard(height).0);
+    let text = igc::write(&recording, &about, |_, height| standard(height).0);
     println!("{}", text.lines().take(14).collect::<Vec<_>>().join("\n"));
     assert!(text.lines().filter(|l| l.starts_with('B')).all(|l| l.len() == 38));
     let track = igc::read(&text).expect("a flight");
@@ -203,7 +203,7 @@ fn same_flight(track: &igc::Track, hour: f64, said: Option<&dyn Fn(f64) -> [f64;
 fn strange_igc_files_do_no_harm() {
     let recording = fly(20.0, &StillAir, |_| ());
     let about = igc::About { date: [2026, 1, 1], hour: 10.0, glider: "", version: "" };
-    let text = igc::write(&recording, &about, |height| standard(height).0);
+    let text = igc::write(&recording, &about, |_, height| standard(height).0);
     assert!(igc::read("").is_none() && igc::read("HFDTE\nB\n\u{e9}\u{e9}\u{e9}").is_none());
     // One fix far away, one line twice, and one cut short.
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();

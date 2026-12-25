@@ -2,8 +2,8 @@
 //!
 //! Air pushed up by a mountain in a stable atmosphere is heavier than its surroundings, falls back, and
 //! oscillates like a spring. This solves the equations of that motion for the real relief over 190 km,
-//! the wind and the temperature at each height, once per flight: waves stand still while the wind blows
-//! through them.
+//! the wind and the temperature at each height: waves stand still while the wind blows through them. When the weather
+//! changes, `swell.rs` has them solved again.
 //!
 //! - Equations: steady, linear, without heat or friction except a slow loss (Taylor-Goldstein), solved for each
 //!   horizontal wavelength in turn, as in 3DVOM, with which the UK Met Office forecasts lee waves
@@ -21,6 +21,7 @@ use crate::tileset::Tileset;
 use rayon::prelude::*;
 use std::f64::consts::TAU;
 use std::ops::{Add, Mul, Sub};
+use std::sync::Arc;
 
 /// Cells along the side of the square, and their width in metres.
 const N: usize = 256;
@@ -168,7 +169,7 @@ pub struct Waves {
     /// Cube root of the energy that turbulence takes from breaking waves, m^(2/3)/s. Level by level.
     rough: Vec<f32>,
     /// Clouds in the crests, if some air is moist enough.
-    pub clouds: Option<WaveClouds>,
+    pub clouds: Option<Arc<WaveClouds>>,
 }
 
 /// Smooth clouds in the crests of the waves, above the cumulus (lenticular clouds). Air condenses where it
@@ -231,6 +232,13 @@ impl WaveClouds {
         let high = cloudy().map(|c| c[0] + c[1]).reduce(f32::max)?;
         Some(Self { side, corner, cell, columns, low, high })
     }
+
+    /// The same places without any cloud: what these become when the air dries.
+    pub(super) fn gone(&self) -> Self {
+        const CLEAR: f32 = -100.0;
+        let columns = self.columns.iter().map(|c| [c[0], c[1].min(CLEAR), 0.0, 0.0]).collect();
+        Self { columns, ..*self }
+    }
 }
 
 impl Waves {
@@ -255,7 +263,7 @@ impl Waves {
         waves.base = base;
         waves.middle = geo::square(place.lat, place.lon);
         waves.cell = WIDTH / (EQUATOR * place.lat.cos());
-        waves.clouds = WaveClouds::new(&waves, weather, &sounding);
+        waves.clouds = WaveClouds::new(&waves, weather, &sounding).map(Arc::new);
         waves
     }
 
