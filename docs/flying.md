@@ -8,9 +8,13 @@ Press Fly, then choose a glider, the weather and where to start: high above an a
 
 With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The weather page shows it.
 
-**Seeing the wind.** Press V, or tick "Show the wind" in the settings. Threads flow with the air for about 3 km around you, three times faster than it does, so that the eye catches them. They are red where it rises, blue where it sinks, and white where it does neither. They go on flowing while the flight is paused.
+**Seeing the wind.** Press V, or tick "Show the wind" in the settings. Threads flow with the air for about 3 km around you, three times faster than it does, so that the eye catches them. They are red where it rises, blue where it sinks, and white where it does neither. They go on flowing while the flight is paused, and they follow the free camera (F) wherever it goes. After a long way, the glider hangs still for a few seconds when you come back, until the air around it is ready.
 
 ![Threads of wind over Pic Saint-Loup, red where the air climbs the cliff and blue where it sinks behind it](media/wind.jpg)
+
+**Haze.** The weather page sets how far you see in it. It lies below the height where thermals stop. Above, the air is clear and you look down on its top. Towards a low sun it is so bright that hills disappear, as in life.
+
+**Close to the ground.** Woods, hedges and buildings hold back the wind for up to twenty times their height behind them, and shake it. On a windy day, keep some speed in hand for the end of the approach.
 
 **Mountain wave.** Choose the day of that name and start 2,500 m above the airfield. Fly north-west until the variometer rises, then turn into the wind and tack across it, like a boat, to stay in the same place over the ground. Smooth lens-shaped clouds mark the crests, higher than the cumulus.
 

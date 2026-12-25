@@ -23,6 +23,7 @@ pub mod gusts;
 pub mod live;
 pub mod pressure;
 pub mod region;
+pub mod shelter;
 pub mod surface;
 pub mod threads;
 pub mod vapour;

@@ -4,21 +4,21 @@ extends VBoxContainer
 
 signal changed
 
-const DETAILS := {"Fast (60 m cells)": 60.0, "Medium (40 m cells)": 40.0, "Fine (32 m cells)": 32.0}
+const DETAILS := {"Fast (60 m cells)": 60.0, "Medium (40 m cells)": 40.0, "Fine (32 m cells)": 32.0, "Very fine (24 m cells, in a smaller area)": 24.0}
 const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const USUAL := {
 	wind_from = 340, wind_speed = 25, wind_aloft = 30, month = 6, hour = 12.5, temperature = 25, dew_point = 15,
-	mixed_to = 1900, moist_at = 0, pressure = 1018}
+	mixed_to = 1900, moist_at = 0, visibility = 50, pressure = 1018}
 ## Typical days in the south of France. Whatever is not listed is as in `USUAL`.
 const DAYS := {
 	"Cumulus": {},
-	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, pressure = 1020},
-	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400},
-	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, pressure = 1014},
-	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, pressure = 1010},
-	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, pressure = 1012},
-	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, pressure = 1022},
+	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, visibility = 35, pressure = 1020},
+	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400, visibility = 40},
+	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, visibility = 90, pressure = 1014},
+	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, visibility = 110, pressure = 1010},
+	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, visibility = 90, pressure = 1012},
+	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, visibility = 25, pressure = 1022},
 }
 
 ## Works out where clouds form.
@@ -56,6 +56,7 @@ func build(new_settings: Settings) -> void:
 	_slider("dew_point", "Dew point", [-10, 25, 1], celsius)
 	_slider("mixed_to", "Thermals stop at", [600, 4000, 100], func(v: float) -> String: return "%d m" % v)
 	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return Words.say("none", [], "moist air") if v < 1.0 else "%d m" % v)
+	_slider("visibility", "Visibility in the haze", [10, 150, 5], func(v: float) -> String: return "%d km" % v)
 	_slider("pressure", "Pressure at sea level", [985, 1040, 1], func(v: float) -> String: return "%d hPa" % v)
 	_forecast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_forecast_label.custom_minimum_size.y = 60

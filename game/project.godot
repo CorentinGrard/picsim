@@ -32,6 +32,34 @@ shaders/enabled=true
 
 [shader_globals]
 
+haze_up={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+haze_to_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+haze_molecules={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+haze_particles={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1000)
+}
+haze_sunlight={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+haze_around={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+haze_light={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 cloud_map={
 "type": "sampler2D",
 "value": ""

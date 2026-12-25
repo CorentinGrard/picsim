@@ -767,6 +767,10 @@ msgid "Fine (32 m cells)"
 msgstr "Fin (mailles de 32 m)"
 
 #: weather_panel.gd
+msgid "Very fine (24 m cells, in a smaller area)"
+msgstr "Très fin (mailles de 24 m, sur une zone plus petite)"
+
+#: weather_panel.gd
 msgid "January"
 msgstr "janvier"
 
@@ -881,6 +885,10 @@ msgstr "Air humide, pour les lenticulaires"
 #: weather_panel.gd
 msgid "Pressure at sea level"
 msgstr "Pression au niveau de la mer (QNH)"
+
+#: weather_panel.gd
+msgid "Visibility in the haze"
+msgstr "Visibilité dans la brume"
 
 #: weather_panel.gd
 msgid "Detail of the air"
@@ -1098,3 +1106,7 @@ msgstr "Recentrer la vue (casque)"
 #: settings_page.gd
 msgid "VR headset (starts the game again)"
 msgstr "Casque VR (relance le jeu)"
+
+#: main.gd
+msgid "The air is coming back around the glider"
+msgstr "L'air se reforme autour du planeur"

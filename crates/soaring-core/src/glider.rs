@@ -4,6 +4,7 @@
 //! from the datum, the wing's leading edge at the root.
 
 use crate::gear::{Skid, Wheel};
+use crate::gliders;
 use crate::looks::Look;
 
 /// A point along the half wing, from the root outwards.
@@ -104,6 +105,11 @@ pub struct Glider {
     /// Centre of gravity, metres aft of the datum, and below it.
     pub cg_aft: f64,
     pub cg_below: f64,
+    /// Mass of both wings, and of the water in them, which `mass` includes, kg.
+    pub wing_mass: f64,
+    pub water: f64,
+    /// How often both tips swing up and down together in flight without water, Hz. None for wings that a strut holds.
+    pub wing_swings: Option<f64>,
     /// Moments of inertia about the x (pitch), y (yaw) and z (roll) axes, kg·m².
     pub inertia: [f64; 3],
     pub wing: Vec<Station>,
@@ -162,11 +168,14 @@ pub fn twin_iii() -> Glider {
         shape: Shape::T,
         hull: Hull { nose: -2.42, tail: 5.60, middle: 0.03, wide: 0.36, high: 0.51 }, // Drawing in [J].
         look: Look::of("twin3", None).expect("its shape"),
-        mass: 579.0,                       // [J], mass of the published polar.
-        empty: 421.0,                      // [J]
-        most: 600.0,                       // [E]
-        cg_aft: 0.375,                     // Middle of the allowed range, 0.270 to 0.480 m [E].
-        cg_below: 0.15,                    // Estimated.
+        mass: 579.0,      // [J], mass of the published polar.
+        empty: 421.0,     // [J]
+        most: 600.0,      // [E]
+        cg_aft: 0.375,    // Middle of the allowed range, 0.270 to 0.480 m [E].
+        cg_below: 0.15,   // Estimated.
+        wing_mass: 206.0, // [J]
+        water: 0.0,
+        wing_swings: Some(gliders::swings(Build::Late, false, 18.0)),
         inertia: [1200.0, 4200.0, 3100.0], // Estimated from [J]: 103 kg per wing, 421 kg empty.
         // Shape from the drawing in [J], scaled to 18 m [E] and to the 17.5 m² implied by the
         // wing loading printed on the polar. Washout estimated.

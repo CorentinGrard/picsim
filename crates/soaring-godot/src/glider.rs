@@ -15,6 +15,7 @@ use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as Terr
 use soaring_core::hands::{self, Hands};
 use soaring_core::looks::Tip;
 use soaring_core::tileset::Tileset;
+use soaring_core::yarn::{self, Yarn};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -57,6 +58,8 @@ pub struct GliderFlight {
     /// Still air until `start_air` has been called.
     air: Option<LiveAir>,
     weather: Weather,
+    waits: bool,
+    yarn: Option<Yarn>,
     /// Hold the stick for people who only have keys.
     hands: Option<Hands>,
     /// Load factor over the last two seconds or so.
@@ -106,12 +109,11 @@ impl GliderFlight {
         self.air.as_ref()?.waves()
     }
 
-    /// The wind for a few kilometres around, for as long as somebody is `looking`, the weather, and where the
-    /// glider is.
+    /// The wind for a few kilometres around, for as long as somebody is `looking`, the weather, and where that is:
+    /// around the glider, or around whoever watches without it.
     pub fn wide_wind(&self, looking: bool) -> Option<(Arc<Patch>, &Weather, Geodetic)> {
         let air = self.air.as_ref()?;
-        let place = Geodetic::from_ecef(self.flight.as_ref()?.state.position);
-        Some((air.wide(looking)?, air.weather(), place))
+        Some((air.wide(looking)?, air.weather(), air.place()))
     }
 
     pub fn coming_clouds(&self) -> Option<Arc<Picture>> {
@@ -210,9 +212,12 @@ impl GliderFlight {
         self.air = None;
         self.weather = self::weather(&weather);
         let weather = self.weather.clone();
-        // Keep the simulated square about as wide whatever the cells.
+        // Keep the simulated square about as wide whatever the cells, except the finest: there would be more of
+        // them than a computer can follow in a flight.
         let usual = Detail::default();
-        let cells = ((usual.cells as f64 * usual.width / detail / 16.0).round() as usize * 16).max(64);
+        let most = if detail < 30.0 { 256 } else { 320 };
+        let cells =
+            ((usual.cells as f64 * usual.width / detail / 16.0).round() as usize * 16).clamp(64, most);
         let detail = Detail {
             cells,
             width: detail,
@@ -241,14 +246,16 @@ impl GliderFlight {
     fn sun(&self, terrain: Gd<Terrain>, latitude: f64, longitude: f64) -> VarDictionary {
         let place = Geodetic::from_degrees(latitude, longitude, 0.0);
         let [east, north, up] = sun(self.weather.day, self.hour(), place.lat, place.lon);
-        let local = Frame::at(place).axes * DVec3::new(east, up, -north);
-        let d = terrain.bind().frame().axes.transpose() * local;
+        let turn = terrain.bind().frame().axes.transpose() * Frame::at(place).axes;
+        let (d, vertical) = (turn * DVec3::new(east, up, -north), turn * DVec3::Y);
         let (direct, sky) = clear_sky(up);
         let [red, green, blue] = sun_colour(up).map(|c| c as f32);
         vdict! {
             "direction" => Vector3::new(d.x as f32, d.y as f32, d.z as f32),
             "colour" => Color::from_rgb(red, green, blue),
             "strength" => (direct * up.max(0.0) + sky) / 1000.0,
+            "height" => up,
+            "up" => Vector3::new(vertical.x as f32, vertical.y as f32, vertical.z as f32),
         }
     }
 
@@ -359,14 +366,35 @@ impl GliderFlight {
         if let Some((tiles, runways)) = &self.world {
             flight.ground = Some(Box::new(TerrainGround::new(tiles.clone(), runways.clone())));
         }
+        flight.yarn = self.yarn.clone();
         self.flight = Some(flight);
         self.hands = None;
         self.load = 1.0;
     }
 
+    /// Lets `seconds` pass in the air around the camera while the glider hangs still. It may be 0, during a pause.
+    #[func]
+    fn watch(&mut self, terrain: Gd<Terrain>, camera: Vector3, seconds: f64) {
+        let (Some(flight), Some(air)) = (&self.flight, &mut self.air) else { return };
+        let camera = DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64);
+        let place = Geodetic::from_ecef(terrain.bind().frame().to_ecef(camera));
+        air.watch(seconds.min(0.1), place, Geodetic::from_ecef(flight.state.position));
+    }
+
+    /// Whether the glider hangs still until the air comes back around it, after a look at somewhere else.
+    #[func]
+    fn waits_for_air(&self) -> bool {
+        self.waits
+    }
+
     #[func]
     fn advance(&mut self, seconds: f64) {
         let Some(flight) = &mut self.flight else { return };
+        let place = Geodetic::from_ecef(flight.state.position);
+        self.waits = self.air.as_mut().is_some_and(|air| air.is_ready() && !air.surrounds(place));
+        if self.waits {
+            return;
+        }
         flight.instruments.subscale = self.subscale;
         let glider = &flight.airframe.glider;
         if self.automatic_flaps && !glider.flaps.is_empty() {
@@ -392,12 +420,42 @@ impl GliderFlight {
         };
         // After a long freeze, slow down rather than catch up all at once.
         let seconds = seconds.min(0.1);
-        let place = Geodetic::from_ecef(flight.state.position);
         let ground = flight.ground_height();
         match self.air.as_mut().and_then(|air| air.advance(seconds, place, ground)) {
             Some(air) => flight.advance(seconds, &air),
             None => flight.advance(seconds, &StillAir),
         }
+    }
+
+    /// Points of the yaw string, and its radius.
+    #[constant]
+    const YARN_POINTS: i32 = yarn::POINTS as i32;
+    #[func]
+    fn yarn_radius() -> f64 {
+        yarn::RADIUS
+    }
+
+    /// Sticks a yaw string on the canopy, at `place` from the datum, whose axes go to the right, off the glass and
+    /// to the rear along the glass. `bulge` is how much the glass curves away across and along, 1/m.
+    #[func]
+    fn tie_yarn(&mut self, place: Transform3D, bulge: Vector2) {
+        let double = |v: Vector3| DVec3::new(v.x as f64, v.y as f64, v.z as f64);
+        let axes = [place.basis.col_a(), place.basis.col_b(), place.basis.col_c()].map(double);
+        let from = double(place.origin + self.datum());
+        let axes = DMat3::from_cols(axes[0], axes[1], axes[2]);
+        let bulge = glam::DVec2::new(bulge.x as f64, bulge.y as f64);
+        self.yarn = Some(Yarn::new(from, axes, bulge));
+        if let Some(flight) = &mut self.flight {
+            flight.yarn = self.yarn.clone();
+        }
+    }
+
+    /// Where the yaw string is, from its fixed end on, in the axes given to `tie_yarn`.
+    #[func]
+    fn yarn(&self) -> PackedVector3Array {
+        let yarn = self.flight.as_ref().and_then(|f| f.yarn.as_ref()).or(self.yarn.as_ref());
+        let points = yarn.into_iter().flat_map(|y| y.points());
+        points.map(|p| Vector3::new(p.x as f32, p.y as f32, p.z as f32)).collect()
     }
 
     /// Where to draw the glider, in the terrain's coordinates. The origin is the centre of gravity.
@@ -540,6 +598,14 @@ impl GliderFlight {
             vdict! { "middle" => middle, "radius" => w.radius, "steering" => w.steering }
         };
         self.glider.wheels.iter().map(wheel).collect()
+    }
+
+    /// How the wings bend, the left one first: factors of u², u³, u⁴ and u⁵ in their height, metres, where u goes
+    /// from 0 at the hull to 1 at the tip.
+    #[func]
+    fn bent(&self) -> PackedVector4Array {
+        let bent = self.flight.as_ref().map_or([glam::DVec4::ZERO; 2], |f| f.bent());
+        bent.map(|b| Vector4::new(b.x as f32, b.y as f32, b.z as f32, b.w as f32)).into_iter().collect()
     }
 
     /// How far each wheel is pushed up now, metres.

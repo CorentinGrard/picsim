@@ -6,6 +6,7 @@
 pub mod aero;
 pub mod air;
 pub mod atmosphere;
+pub mod bending;
 pub mod flight;
 pub mod gear;
 pub mod geo;
@@ -21,4 +22,6 @@ pub mod mesh;
 pub mod models;
 pub mod scenery;
 pub mod select;
+pub mod sky;
 pub mod tileset;
+pub mod yarn;

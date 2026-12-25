@@ -86,11 +86,11 @@ pub fn clear_sky(up: f64) -> (f64, f64) {
 }
 
 /// Red, green and blue left in sunlight after crossing the air, compared with the same light above
-/// it. Molecules scatter blue most (Bodhaine and others 1999); fair-weather haze takes another tenth.
+/// it: see `sky`.
 pub fn sun_colour(up: f64) -> [f64; 3] {
     let degrees = up.max(0.0).asin().to_degrees();
     let mass = 1.0 / (up.max(0.0) + 0.50572 * (degrees + 6.07995).powf(-1.6364));
-    [0.042, 0.098, 0.22].map(|molecules| (-(molecules + 0.1) * mass).exp())
+    crate::sky::sunlight(mass)
 }
 
 #[cfg(test)]

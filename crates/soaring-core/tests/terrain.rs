@@ -1,7 +1,7 @@
 use glam::Vec3;
 use soaring_core::geo::{Geodetic, TileId};
 use soaring_core::mesh;
-use soaring_core::select::{View, select};
+use soaring_core::select::{Narrow, View, select};
 use soaring_core::tileset::{Relief, Tile, Tileset};
 use std::collections::HashSet;
 
@@ -25,7 +25,7 @@ fn tileset(max_zoom: u32) -> Tileset {
 
 fn view(height: f64) -> View {
     let eye = Geodetic::from_degrees(43.8008, 3.7825, height).to_ecef();
-    View { eye, pixels_per_radian: 935.0, max_error: 1.5 }
+    View { eye, pixels_per_radian: 935.0, max_error: 1.5, narrow: None }
 }
 
 /// Fraction of the root covered by the shown tiles: 1 means no hole and no overlap.
@@ -43,6 +43,48 @@ fn covers_everything_once_and_refines_near_the_eye() {
     let from_high_up = select(&tiles, &view(8000.0), |_| true);
     assert!((coverage(&from_high_up.show) - 1.0).abs() < 1e-12);
     assert!(from_high_up.show.len() < s.show.len());
+}
+
+/// Through a telephoto lens, only what it shows is worth more detail.
+#[test]
+fn a_narrow_view_only_refines_what_it_shows() {
+    let tiles = tileset(16);
+    let eyes = view(700.0);
+    let place = Geodetic::from_degrees(43.8008, 3.7825, 700.0);
+    let frame = soaring_core::geo::Frame::at(place);
+    // East, a little down.
+    let towards = (frame.axes * glam::DVec3::new(1.0, -0.15, 0.0)).normalize();
+    let (sin, cos) = 0.2f64.sin_cos();
+    let tele = |narrow| View { pixels_per_radian: 4.0 * eyes.pixels_per_radian, narrow, ..eyes };
+    let elsewhere = eyes.pixels_per_radian;
+    let all = select(&tiles, &tele(None), |_| true);
+    let some = select(&tiles, &tele(Some(Narrow { towards, cos, sin, elsewhere })), |_| true);
+    let wide = select(&tiles, &eyes, |_| true);
+    assert!((coverage(&some.show) - 1.0).abs() < 1e-12);
+    println!(
+        "tiles: eyes {}, lens {}, lens without looking {}",
+        wide.used.len(),
+        some.used.len(),
+        all.used.len()
+    );
+    assert!(some.used.len() < all.used.len() / 3);
+    // Nothing in the picture is coarser than it would be with the detail everywhere, nor anything else than with
+    // the eyes alone.
+    let finest = |s: &soaring_core::select::Selection, g: Geodetic| {
+        s.show.iter().copied().find(|t| *t == TileId::containing(t.z, g.lat, g.lon)).map(|t| t.z)
+    };
+    for i in 0..4000 {
+        let (away, turn) = (300.0 + 6.0 * i as f64, i as f64 * 2.399963);
+        let ground = frame.origin + frame.axes * (glam::DVec3::new(turn.cos(), 0.0, turn.sin()) * away);
+        let g = Geodetic { height: 350.0, ..Geodetic::from_ecef(ground) };
+        let (Some(got), Some(best), Some(usual)) = (finest(&some, g), finest(&all, g), finest(&wide, g))
+        else {
+            continue;
+        };
+        let to = (g.to_ecef() - frame.origin).normalize();
+        assert!(got >= usual);
+        assert!(to.dot(towards) < cos || got == best, "{away:.0} m away: {got} instead of {best}");
+    }
 }
 
 #[test]

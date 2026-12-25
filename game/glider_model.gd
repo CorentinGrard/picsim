@@ -18,13 +18,11 @@ const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
 ## Where ailerons, flaps and elevators start, compared with the chord.
 const HINGE := {wood = 0.76, metal = 0.78, glass = 0.82, late = 0.85}
 const ELEVATOR := {wood = 0.55, metal = 0.6, glass = 0.7, late = 0.74}
-## How far the tips of a 15 m glider rise when it flies level, metres: estimated from photographs.
-const SOFT := {wood = 0.12, metal = 0.12, glass = 0.36, late = 0.30}
 const SHADER := preload("res://glider.gdshader")
 
 var cockpit: Cockpit
 var _eye := Vector3.ZERO
-var _yaw_string: Node3D
+var _yarn: Array[ShaderMaterial] = []
 ## Everything except the wings and the yaw string: what a real cockpit replaces.
 var _hull: Array[GeometryInstance3D] = []
 ## Closed canopy, if there is one.
@@ -40,8 +38,6 @@ var _shape: Dictionary
 var _look: Dictionary
 var _rings: PackedVector4Array
 var _half := 7.5
-var _bends := 0.0
-var _bend := 0.0
 var _bending: Array[ShaderMaterial] = []
 var _brakes: Array[ShaderMaterial] = []
 var _brake_plates: Array[MeshInstance3D] = []
@@ -58,7 +54,7 @@ var _folded := 0.0
 func build(flight: GliderFlight, with_cockpit := true) -> void:
 	if _body:
 		_body.free()
-	for list: Array in [_wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
+	for list: Array in [_yarn, _wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
 		list.clear()
 	cockpit = null
 	_doors = null
@@ -88,12 +84,11 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 		_body.add_child(cockpit)
 		cockpit.position.x = _eye.x
 		cockpit.build(flight, self)
-		_add_yaw_string()
+		_add_yarn(flight)
 	# Lit by its own sun, which clouds dim where the glider is.
 	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
 		part.layers = 2
 	_folded = 1.0 if flight.wheel_up else 0.0
-	_bend = 0.7 * _bends
 	_show_controls(flight)
 
 
@@ -172,17 +167,14 @@ func _power(aft: float) -> float:
 func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight, delta: float) -> void:
 	if cockpit:
 		cockpit.update(readings, instruments, flight)
-		# The string points where the air goes: to the left when it comes from the right.
-		# In a breath of air it just lies on the canopy.
-		var blown := clampf(readings.airspeed / 20.0, 0.0, 1.0)
-		_yaw_string.rotation.y = -deg_to_rad(clampf(readings.sideslip * 1.5, -80, 80)) * blown
+		var yarn := flight.yarn()
+		for material in _yarn:
+			material.set_shader_parameter("points", yarn)
 	var pushed := flight.wheels_pushed()
 	_folded = move_toward(_folded, 1.0 if flight.wheel_up else 0.0, delta / 1.5)
-	var on_wheels := false
 	for i in _wheels.size():
 		var wheel: Dictionary = _wheels[i].get_meta("wheel")
 		var up: float = pushed[i] if i < pushed.size() else 0.0
-		on_wheels = on_wheels or up > 0.001
 		_wheels[i].position.y = wheel.middle.y + up
 		_wheels[i].rotation.y = -deg_to_rad(wheel.steering * flight.rudder)
 	if _shape.folds:
@@ -190,15 +182,14 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight,
 		_wheels[0].visible = _folded < 0.95
 		if _doors:
 			_doors.visible = _folded < 0.95
-	# Wings carry the glider, or hang from it when it stands.
-	var carried: float = minf(pow(readings.airspeed / 70.0, 2.0), 1.0) if on_wheels else readings.load
-	_bend = lerpf(_bend, (clampf(carried, -2.0, 5.0) - 0.3) * _bends, 1.0 - exp(-delta * 9.0))
 	_show_controls(flight)
 
 
 func _show_controls(flight: GliderFlight) -> void:
+	var bent := flight.bent()
 	for material in _bending:
-		material.set_shader_parameter("bend", _bend)
+		material.set_shader_parameter("bent_left", bent[0])
+		material.set_shader_parameter("bent_right", bent[1])
 	var droop := deg_to_rad(flight.flaps)
 	for part in _flaps:
 		part[0].set_shader_parameter("turned", -droop)
@@ -426,7 +417,6 @@ func _add_wings(flight: GliderFlight) -> void:
 	var hinge: float = HINGE[_shape.build]
 	var rises: PackedVector2Array = _look.rises
 	var braced: bool = not _look.strut.is_empty()
-	_bends = 0.0 if braced else SOFT[_shape.build] * pow(_half / 7.5, 3.0)
 	var height := func(out: float) -> float:
 		for i in rises.size() - 1:
 			if out <= rises[i + 1].x:
@@ -1023,33 +1013,81 @@ class Shell:
 		return mesh
 
 
-func _add_yaw_string() -> void:
-	var tilt := Node3D.new()
+func _add_yarn(flight: GliderFlight) -> void:
 	# On the glass, in front of the eyes.
 	var ahead := _eye.z - 0.68
 	# Where two sit side by side, each has one.
-	var top := func(aft: float) -> float:
+	var top := func(aft: float, aside := 0.0) -> float:
 		var here := hull_at(aft)
 		var power := _power(aft)
-		return here.x + here.z * pow(1.0 - pow(absf(_eye.x) / here.y, power), 1.0 / power)
+		return here.x + here.z * pow(1.0 - pow(minf(absf(_eye.x + aside) / here.y, 1.0), power), 1.0 / power)
+	var place := Transform3D.IDENTITY
+	var bulge := Vector2.ZERO
 	if _look.open:
 		# On top of the windshield.
-		tilt.position = Vector3(_eye.x, _ring(_look.glass[0].x).y + 0.235, _look.glass[0].x + 0.20)
+		place.origin = Vector3(_eye.x, _ring(_look.glass[0].x).y + 0.235, _look.glass[0].x + 0.20)
 	else:
 		# Where it shows above the compass.
 		while top.call(ahead) < _eye.y - 0.06 * (_eye.z - ahead) and ahead < _eye.z - 0.35:
 			ahead += 0.02
-		tilt.position = Vector3(_eye.x, top.call(ahead) + 0.004, ahead)
-		tilt.rotation.x = -atan2(top.call(ahead + 0.1) - top.call(ahead), 0.1)
-	_yaw_string = Node3D.new()
-	var thread := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = Vector3(0.004, 0.002, 0.13)
-	thread.mesh = shape
-	thread.position.z = 0.065
-	var red := _plain(Color(0.85, 0.05, 0.05), 1.0)
-	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	thread.material_override = red
-	_yaw_string.add_child(thread)
-	tilt.add_child(_yaw_string)
-	_body.add_child(tilt)
+		var here: float = top.call(ahead)
+		# What is drawn is the middle of flat pieces, a little lower than the true curve.
+		place = Transform3D(Basis(Vector3.RIGHT, -atan2(top.call(ahead + 0.1) - here, 0.1)), Vector3(_eye.x, here + 0.001, ahead))
+		const APART := 0.1
+		var curve := func(before: float, after: float) -> float: return maxf((2.0 * here - before - after) / APART / APART, 0.0)
+		bulge = Vector2(curve.call(top.call(ahead, -APART), top.call(ahead, APART)), curve.call(top.call(ahead - APART), top.call(ahead + APART)))
+	flight.tie_yarn(place, bulge)
+	for shader: Shader in [preload("res://yarn.gdshader"), preload("res://yarn_fuzz.gdshader")]:
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("points", flight.yarn())
+		material.set_shader_parameter("radius", GliderFlight.yarn_radius())
+		_yarn.append(material)
+		var wool := MeshInstance3D.new()
+		wool.mesh = _twisted_mesh(2 if _yarn.size() == 1 else 1)
+		wool.material_override = material
+		wool.custom_aabb = AABB(Vector3.ONE * -0.2, Vector3.ONE * 0.4)
+		wool.transform = place
+		_body.add_child(wool)
+	var tape := MeshInstance3D.new()
+	var piece := BoxMesh.new()
+	piece.size = Vector3(0.016, 0.0003, 0.022)
+	tape.mesh = piece
+	tape.transform = place * Transform3D(Basis.IDENTITY, Vector3(0, 0.0025, -0.004))
+	var white := _plain(Color(0.95, 0.94, 0.90, 0.55), 0.6)
+	white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Seen from inside, with the light behind it.
+	white.backlight_enabled = true
+	white.backlight = Color(0.9, 0.9, 0.85)
+	tape.material_override = white
+	_body.add_child(tape)
+
+
+## One or two threads, that the shaders of the yaw string put in place: UV.y goes along the wool, UV.x around each
+## thread, and UV2.x tells which one it is.
+static func _twisted_mesh(threads: int) -> ArrayMesh:
+	const RINGS := 180
+	const SIDES := 7
+	var corners := PackedVector3Array()
+	var around := PackedVector2Array()
+	var which := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for ply in threads:
+		for i in RINGS + 1:
+			for j in SIDES + 1:
+				if i > 0 and j > 0:
+					var at := corners.size()
+					var before := at - SIDES - 1
+					indices.append_array([before - 1, at, before, before - 1, at - 1, at])
+				corners.append(Vector3.ZERO)
+				around.append(Vector2(float(j) / SIDES, float(i) / RINGS))
+				which.append(Vector2(ply, 0))
+	var parts := []
+	parts.resize(Mesh.ARRAY_MAX)
+	parts[Mesh.ARRAY_VERTEX] = corners
+	parts[Mesh.ARRAY_TEX_UV] = around
+	parts[Mesh.ARRAY_TEX_UV2] = which
+	parts[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	return mesh

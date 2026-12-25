@@ -97,6 +97,15 @@ impl Region {
         self.cells(place).map(|c| (c / 2.0).round() as i64 * 2 - self.n as i64 / 2)
     }
 
+    /// Whether the square holds everything within so many cells of `place`.
+    pub fn holds(&self, place: Geodetic, reach: i64) -> bool {
+        let at = self.cells(place);
+        (0..2).all(|a| {
+            let from = at[a] as i64 - self.corner[a];
+            (reach..=self.n as i64 - reach).contains(&from)
+        })
+    }
+
     /// Moves the square under `place` if it has strayed from the middle by more than `slack` cells.
     pub fn follow(&mut self, place: Geodetic, slack: i64) -> bool {
         let wanted = self.centred(place);

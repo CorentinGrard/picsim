@@ -9,6 +9,7 @@ use crate::ground::Ground;
 use crate::instruments::{Around, Instruments};
 use crate::magnetism::Magnetism;
 use crate::scenery::{self, Moving, Obstacle};
+use crate::yarn::Yarn;
 use glam::{DMat3, DQuat, DVec3};
 
 pub const GRAVITY: f64 = 9.80665;
@@ -95,6 +96,8 @@ pub struct Flight {
     pub ground: Option<Box<dyn Ground>>,
     pub contacts: Contacts,
     pub landing: Option<Landing>,
+    /// The yaw string, once somebody has tied one.
+    pub yarn: Option<Yarn>,
     /// When the wheels last touched, and until when the ground is known to be far.
     touched: f64,
     far_until: f64,
@@ -104,7 +107,7 @@ pub struct Flight {
     flow: Vec<DVec3>,
     near_ground: Vec<DVec3>,
     pending: f64,
-    /// Position and attitude one step ago.
+    /// Position and attitude of the hull one step ago.
     before: (DVec3, DQuat),
 }
 
@@ -130,7 +133,6 @@ impl Flight {
             attitude,
             rotation: DVec3::ZERO,
         };
-        let before = (state.position, state.attitude);
         let flow = vec![DVec3::ZERO; airframe.sample_count()];
         let controls = Controls { trim: glide.trim, ..held };
         let magnetism = Magnetism::new(YEAR);
@@ -156,6 +158,7 @@ impl Flight {
             ground: None,
             contacts: Contacts::default(),
             landing: None,
+            yarn: None,
             touched: f64::MIN,
             far_until: 0.0,
             around: None,
@@ -163,7 +166,7 @@ impl Flight {
             near_ground: flow.clone(),
             flow,
             pending: 0.0,
-            before,
+            before: (DVec3::ZERO, DQuat::IDENTITY),
         };
         flight.step(air);
         flight.readings.total_energy_climb = -glide.sink;
@@ -187,8 +190,12 @@ impl Flight {
             attitude: DQuat::from_mat3(&(frame.axes * turn)).normalize(),
             rotation: DVec3::ZERO,
         };
-        self.before = (self.state.position, self.state.attitude);
         self.wake = Wake::default();
+        // The wings already hang from the hull.
+        if let Some(beam) = self.airframe.beam() {
+            beam.settle(&mut self.wake.swing, self.airframe.glider.mass * GRAVITY, 0.0, 1.0);
+        }
+        self.before = self.hull();
         self.contacts = Contacts::default();
         (self.landing, self.far_until, self.around) = (None, 0.0, None);
         self.readings = Readings::default();
@@ -207,8 +214,30 @@ impl Flight {
     /// Position and attitude to display. Steps and pictures rarely fall at the same instant, so
     /// this blends the last two steps; otherwise the view would shake.
     pub fn shown(&self) -> (DVec3, DQuat) {
-        let part = self.pending / STEP;
-        (self.before.0.lerp(self.state.position, part), self.before.1.slerp(self.state.attitude, part))
+        let (part, now) = (self.pending / STEP, self.hull());
+        (self.before.0.lerp(now.0, part), self.before.1.slerp(now.1, part))
+    }
+
+    /// Where the hull is: beside the state of the whole glider, by as much as it swings against the wings.
+    fn hull(&self) -> (DVec3, DQuat) {
+        let (s, swing) = (&self.state, &self.wake.swing);
+        let up = self.airframe.hull(&self.wake)[0];
+        let roll = self.airframe.beam().map_or(0.0, |b| -b.against.hull * swing.at[1]);
+        (s.position + s.attitude * DVec3::Y * up, s.attitude * DQuat::from_rotation_z(roll))
+    }
+
+    /// Height of the wing tips above where they would be without any load, seen from the hull, metres: the left one,
+    /// then the right one.
+    pub fn tips(&self) -> [f64; 2] {
+        let [together, against] = self.wake.swing.at;
+        [together - against, together + against]
+    }
+
+    /// For the drawing: factors of u², u³, u⁴ and u⁵ in the height of each wing, where `u` is a part of its span.
+    pub fn bent(&self) -> [glam::DVec4; 2] {
+        let Some(b) = self.airframe.beam() else { return [glam::DVec4::ZERO; 2] };
+        let [together, against] = self.wake.swing.at;
+        [-1.0, 1.0].map(|side| b.together.shape * together + b.against.shape * (side * against))
     }
 
     /// Wind at the glider: east, up and south, m/s.
@@ -220,7 +249,7 @@ impl Flight {
     }
 
     pub fn step(&mut self, air: &impl Air) {
-        self.before = (self.state.position, self.state.attitude);
+        self.before = self.hull();
         let place = Geodetic::from_ecef(self.state.position);
         let up = Frame::at(place).axes.y_axis;
         let weather = air.state(place.height);
@@ -245,10 +274,13 @@ impl Flight {
             load.moment += pushed.moment;
         }
 
+        self.airframe.swing(&load, &mut self.wake, STEP);
         let g = &self.airframe.glider;
         let s = &mut self.state;
         let felt = load.force / g.mass;
         let acceleration = s.attitude * felt - up * GRAVITY;
+        // People and instruments sit in the hull.
+        let felt = felt + DVec3::Y * self.airframe.hull(&self.wake)[2];
         s.velocity += acceleration * STEP;
         s.position += s.velocity * STEP;
 
@@ -291,6 +323,9 @@ impl Flight {
             rotation: self.state.rotation,
         };
         self.instruments.step(&around, STEP);
+        if let Some(yarn) = &mut self.yarn {
+            yarn.step(middle, self.state.rotation, felt, density, STEP);
+        }
         self.follow_landing();
     }
 

@@ -483,3 +483,36 @@ Still open:
 
 - **Signing** the Windows program, so that it doesn't warn. It takes a certificate, which costs money or an application as an open-source project.
 - **The name** (question 9), better settled before many people know the current one.
+
+## 27. What makes it more fluid and more real?
+
+**Decided, 2026-12-25:** make the game more fluid without losing quality. Then add wind disturbed by woods and buildings, flexible wings, finer air, a yaw string that looks like wool, and a real sky and haze. The free camera becomes the centre of what is worked out. Reason: project owner's request. Longer shadows, finer ground close up and more kinds of trees are left out for now, because the project owner is worried about their cost.
+
+Measured in the same flight, on a laptop with an RTX 3060 and a screen of 3840 × 2400, with wind threads:
+
+| | Before | After, with everything below |
+| --- | --- | --- |
+| Usual view, 64° | 72 pictures per second, 7.3% late | 132, none late |
+| Zoomed in, 15° | 19 per second, all late | 113, 0.3% late |
+| Memory of the graphics card, zoomed in | about 6.7 GB | 4.0 GB |
+
+Late means later than a 60 Hz screen allows. Two causes made most of the difference:
+
+- **The map of cloud shadows** was given to the shaders again at each picture, so the engine prepared every tile of terrain again. Now it is given only when it changes.
+- **A zoomed view** loaded detail all around the camera. Now it loads its extra detail only where it looks.
+
+**Proposed, 2026-12-25:**
+
+- **Sky and haze** come from the light that air and haze scatter, after Hillaire (2020), worked out away from the display in 10 ms whenever the sun or the camera has moved enough. The haze lies below the inversion. The brightness of a clear sky is 14 to 19% off the standard of the International Commission on Illumination on average, and far hills melt into the horizon within 2%. The visibility is chosen by the player.
+- **Wind near the ground.** Each tree and building up to 700 m up the wind slows it, on a grid of 5 m that is worked out again every 100 m, in 65 ms, in the background. Behind rows of trees, it is on average 3 to 7% of the open wind away from what farmers measured.
+- **Wings** swing as beams. The slowest swing is set from measurements, 2.4 Hz at 18 m and 2.5 Hz at 15 m. The next ones then fall within 15% of those measured on a JS1, or 20% with its water. For wood and metal it is estimated.
+- **Finer air:** cells of 24 m instead of 32 m, in a square of 6 km instead of 10 km. It keeps up with real time on that laptop, with little to spare, and a new day takes about two and a half minutes to prepare.
+
+Left out, and why:
+
+- **Wings don't twist.** No measurement of their stiffness was found for these gliders.
+- **The wind doesn't feel an obstacle before it reaches it,** and doesn't turn back right behind a wall. That needs the pressure, which costs much more.
+- **The threads don't show the wind behind trees.** Their air has cells of 64 m. Windsocks close to the glider do feel it.
+- **Haze has no shadows of clouds or mountains.**
+
+Sources: [Brandle and Finch, How Windbreaks Work](https://www.env.nm.gov/wp-content/uploads/sites/2/2017/02/How_windbreaks_work.pdf) for the wind behind trees; [Rossouw 2007](https://repository.nwu.ac.za/bitstreams/894347df-f4b2-4f89-ad39-7cfa34fe0760/download) for the wings of the JS1, [van Zyl](https://researchspace.csir.co.za/bitstreams/704bd8ea-4a68-4fd6-aaee-b3ab12f849ba/download) for their damping and [Schwochow 2025](https://www.dlr.de/en/ae/latest/technical-articles/the-flutter-problem-with-swept-back-flying-wings-investigations-on-two-extravagant-aircraft-designs-from-today-and-80-years-ago) for gliders of 15 m; CIE S 011 for the clear sky. To reproduce it: `cargo test --release -p soaring-core --lib`, with `sky`, `shelter`, `bending` or `yarn` after it, and the options `--fly --measure=12` of the game for the speed.

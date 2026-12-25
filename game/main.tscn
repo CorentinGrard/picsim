@@ -11,14 +11,7 @@
 [ext_resource type="Script" path="res://scenery_view.gd" id="scenery"]
 [ext_resource type="Shader" path="res://ground.gdshader" id="ground"]
 
-[sub_resource type="ProceduralSkyMaterial" id="sky_material"]
-sky_top_color = Color(0.2, 0.4, 0.72, 1)
-sky_horizon_color = Color(0.68, 0.78, 0.88, 1)
-ground_bottom_color = Color(0.55, 0.62, 0.68, 1)
-ground_horizon_color = Color(0.68, 0.78, 0.88, 1)
-
 [sub_resource type="Sky" id="sky"]
-sky_material = SubResource("sky_material")
 
 [sub_resource type="Environment" id="environment"]
 background_mode = 2
@@ -27,8 +20,6 @@ ambient_light_source = 3
 ambient_light_sky_contribution = 0.3
 ambient_light_energy = 0.7
 fog_enabled = true
-fog_light_color = Color(0.68, 0.78, 0.88, 1)
-fog_density = 1.5e-05
 fog_sky_affect = 0.0
 
 [node name="Main" type="Node3D"]

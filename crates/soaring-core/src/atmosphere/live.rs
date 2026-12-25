@@ -1,10 +1,13 @@
 //! Runs the simulation in the background, a little ahead of the glider, and tells the wind anywhere near it.
+//!
+//! The simulated square follows the glider, or whoever looks around on their own while it hangs still.
 
 use super::clouds::{Clouds, Layer, Picture};
 use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
 use super::region::{Region, sunlight};
+use super::shelter::{self, Shelters};
 use super::surface::{Cover, sun};
 use super::wave::Waves;
 use super::weather::Sounding;
@@ -442,6 +445,14 @@ impl Patch {
         patch
     }
 
+    /// Whether the wind is known at a place and as far as a wing reaches from it.
+    fn surrounds(&self, place: Geodetic) -> bool {
+        let (x, y) = geo::square(place.lat, place.lon);
+        let cells = [x, 1.0 - y].map(|a| a * self.around);
+        let last = self.side as f64 - 2.0;
+        (0..2).all(|a| (1.0..last).contains(&(cells[a] - self.corner[a] as f64)))
+    }
+
     /// Middle of the patch, at sea level.
     pub fn frame(&self) -> Frame {
         let [x, y] = self.corner.map(|c| (c as f64 + self.side as f64 / 2.0) / self.around);
@@ -552,9 +563,16 @@ const EDDIES: f32 = 7.0;
 /// 1976).
 const TALLEST: f32 = 5.9;
 
+/// Size of the largest eddies behind trees and buildings, metres, and how strong `Gusts` makes them in each direction
+/// for ε = 1, m/s: the square root of two thirds of the energy of its waves.
+const SHAKEN: f64 = 60.0;
+const SHAKEN_STRENGTH: f32 = 2.11;
+
 /// Turns patches into wind, with the small gusts added.
 pub struct Wind {
     gusts: Gusts,
+    /// Those from trees and buildings, which are no larger than `SHAKEN`.
+    shaken: Gusts,
     /// Width of a cell when the flight started. Constant, or the gusts would jump.
     width: f64,
     /// Speed at which gusts drift, eastwards and northwards, m/s.
@@ -569,6 +587,7 @@ impl Wind {
         let (sin, cos) = weather.wind_from.to_radians().sin_cos();
         Self {
             gusts: Gusts::new(EDDIES as f64 * width),
+            shaken: Gusts::new(SHAKEN),
             width,
             drift: [-weather.wind_speed * sin, -weather.wind_speed * cos],
             weather: weather.clone(),
@@ -600,6 +619,7 @@ impl Wind {
             breaking: patches[1].waves.roughness((x, y), place.height),
             part: ((time - patches[0].time) / length).clamp(0.0, 1.0) as f32,
             patches,
+            shelter: None,
         }
     }
 }
@@ -621,6 +641,8 @@ pub struct Nearby<'a> {
     breaking: f32,
     patches: [Arc<Patch>; 2],
     part: f32,
+    /// What woods and buildings do to it close to the ground, and the wind above them, m/s.
+    shelter: Option<(shelter::Now, f32)>,
 }
 
 impl Air for Nearby<'_> {
@@ -628,7 +650,7 @@ impl Air for Nearby<'_> {
         let l = self.frame.to_local(position);
         let cells = [self.cells[0] + l.x / self.width, self.cells[1] - l.z / self.width];
         let z = self.height + l.y;
-        let wind = self.patches[1].with_waves(&self.wind.weather, cells, z, || {
+        let mut wind = self.patches[1].with_waves(&self.wind.weather, cells, z, || {
             let [a, b] = self.patches.each_ref().map(|p| p.at(cells, z as f32, self.lower));
             std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part)
         });
@@ -639,8 +661,22 @@ impl Air for Nearby<'_> {
         // An eddy cannot go through the ground, so large ones hardly move up and down close to it. In
         // Kolmogorov's spectrum, speeds follow the cube root of size.
         let room = (TALLEST * wind[4] / (EDDIES * steady as f32)).clamp(0.0, 1.0).cbrt();
-        let [east, north, up] =
-            [(0, 1.0), (1, 1.0), (2, room)].map(|(i, part)| (wind[i] + rough * small[i] * part) as f64);
+        let mut more = [0.0; 3];
+        if let Some((shelter, high)) = &self.shelter
+            && (wind[4] as f64) < shelter::highest()
+        {
+            let [part, rise, shake] = shelter.at(position, wind[4] as f64);
+            wind[0] *= part;
+            wind[1] *= part;
+            wind[2] += rise * high;
+            if shake > 0.0 {
+                let place = [cells[0] * steady - self.drift[0], cells[1] * steady - self.drift[1], z];
+                more = self.wind.shaken.at(place).map(|v| v * shake * high / SHAKEN_STRENGTH);
+                more[2] *= (TALLEST * wind[4] / SHAKEN as f32).clamp(0.0, 1.0).cbrt();
+            }
+        }
+        let [east, north, up] = [(0, 1.0), (1, 1.0), (2, room)]
+            .map(|(i, part)| (wind[i] + rough * small[i] * part + more[i]) as f64);
         self.frame.axes * DVec3::new(east, up, -north)
     }
 
@@ -655,9 +691,11 @@ struct Shared {
 }
 
 struct State {
-    /// How far the glider is, in simulated seconds, and where.
+    /// How far the glider is, in simulated seconds, and where the square should be: around the glider, or around
+    /// whoever looks at the world without it.
     wanted: f64,
     place: Geodetic,
+    glider: Geodetic,
     patches: [Option<Arc<Patch>>; 2],
     /// Clouds at the same instants.
     pictures: [Option<Arc<Picture>>; 2],
@@ -673,6 +711,12 @@ struct State {
 }
 
 impl State {
+    /// Whether the larger part is of any use: to somebody who looks at the wind, or away from the glider, where
+    /// nothing else tells it.
+    fn needs_wide(&self) -> bool {
+        self.looking || self.place != self.glider
+    }
+
     /// The larger part, unless the glider has started again elsewhere since. In a flight it only goes a few
     /// hundred metres before the next one.
     fn wide(&self) -> Option<&Arc<Patch>> {
@@ -687,6 +731,7 @@ pub struct LiveAir {
     thread: Option<JoinHandle<()>>,
     wind: Wind,
     clock: f64,
+    shelters: Shelters,
 }
 
 /// Minutes simulated before the flight: roughly, then in full detail. Thermals turn the air over
@@ -704,6 +749,7 @@ impl LiveAir {
         let state = State {
             wanted: 0.0,
             place,
+            glider: place,
             patches: [None, None],
             pictures: [None, None],
             coming: None,
@@ -715,6 +761,7 @@ impl LiveAir {
             stop: false,
         };
         let shared = Arc::new(Shared { state: Mutex::new(state), news: Condvar::new() });
+        let shelters = Shelters::new(tiles.clone());
         let region = Region::new(tiles, place, detail.cells, detail.width);
         let wind = Wind::new(&weather, region.width());
         let work = shared.clone();
@@ -722,7 +769,7 @@ impl LiveAir {
             .name("air".into())
             .spawn(move || run(&work, region, weather, &detail, place))
             .expect("cannot start a thread");
-        Self { shared, thread: Some(thread), wind, clock: 0.0 }
+        Self { shared, thread: Some(thread), wind, clock: 0.0, shelters }
     }
 
     /// Part of the warm-up already done, 1 when the glider can fly.
@@ -767,7 +814,12 @@ impl LiveAir {
     /// The latest wind around the glider, and the height of the glider.
     pub fn patch(&self) -> Option<(Arc<Patch>, f32)> {
         let state = self.shared.state.lock().unwrap();
-        state.patches[1].clone().map(|p| (p, state.place.height as f32))
+        state.patches[1].clone().map(|p| (p, state.glider.height as f32))
+    }
+
+    /// Where the square is wanted: around the glider, or around whoever watches without it.
+    pub fn place(&self) -> Geodetic {
+        self.shared.state.lock().unwrap().place
     }
 
     /// The wind for a few kilometres around, for `Threads`. It costs a little, so it is only kept while
@@ -782,14 +834,46 @@ impl LiveAir {
         state.wide().cloned()
     }
 
-    /// Wind at a place, without gusts: east, north and up, m/s. Known within about 900 m of the glider.
+    /// Wind at a place, without gusts: east, north and up, m/s. Known within about 900 m of the glider, or a few
+    /// kilometres of whoever watches without it.
     pub fn wind_at(&self, place: Geodetic) -> Option<[f64; 3]> {
-        let (patch, _) = self.patch()?;
+        let patch = {
+            let state = self.shared.state.lock().unwrap();
+            let near = state.patches[1].as_ref().filter(|p| p.surrounds(place));
+            near.or_else(|| state.wide().filter(|p| p.surrounds(place)))?.clone()
+        };
         let (x, y) = geo::square(place.lat, place.lon);
         let cells = [x, 1.0 - y].map(|a| a * patch.around);
-        let inside = (0..2).all(|a| (1.0..SIDE as f64 - 2.0).contains(&(cells[a] - patch.corner[a] as f64)));
-        let [east, north, up, ..] = patch.at(cells, place.height as f32, 0.0);
-        inside.then_some([east, north, up].map(|v| v as f64))
+        let [east, north, up, _, above] = patch.at(cells, place.height as f32, 0.0);
+        let part = self.shelters.now().map_or(1.0, |now| now.at(place.to_ecef(), above as f64)[0]);
+        Some([east * part, north * part, up].map(|v| v as f64))
+    }
+
+    /// Lets time pass around `place`, where somebody looks from, while the glider hangs still at `glider`.
+    pub fn watch(&mut self, seconds: f64, place: Geodetic, glider: Geodetic) {
+        {
+            let mut state = self.shared.state.lock().unwrap();
+            let [Some(a), Some(b)] = &state.patches else { return };
+            self.clock = (self.clock + seconds).max(a.time).min(b.time);
+            (state.wanted, state.place, state.glider) = (self.clock, place, glider);
+        }
+        self.shared.news.notify_all();
+    }
+
+    /// Whether the glider can fly on from `place`: false for the seconds that the air takes to come back around it
+    /// after somebody has looked far away. Call it again meanwhile, which hurries the air.
+    pub fn surrounds(&mut self, place: Geodetic) -> bool {
+        {
+            let mut state = self.shared.state.lock().unwrap();
+            let [Some(a), Some(b)] = &state.patches else { return false };
+            if a.surrounds(place) && b.surrounds(place) {
+                return true;
+            }
+            self.clock = b.time;
+            (state.wanted, state.place, state.glider) = (self.clock, place, place);
+        }
+        self.shared.news.notify_all();
+        false
     }
 
     /// Lets time pass and returns the wind around `place`, or nothing during the warm-up.
@@ -802,12 +886,19 @@ impl LiveAir {
             let [Some(a), Some(b)] = &state.patches else { return None };
             let patches = [a.clone(), b.clone()];
             self.clock = (self.clock + seconds).max(a.time).min(b.time);
-            state.wanted = self.clock;
-            state.place = place;
+            (state.wanted, state.place, state.glider) = (self.clock, place, place);
             patches
         };
         self.shared.news.notify_all();
-        Some(self.wind.near(patches, self.clock, place, ground))
+        let mut near = self.wind.near(patches, self.clock, place, ground);
+        if let Some(ground) = ground {
+            // The wind that reaches the obstacles, and the one that they are compared with.
+            let [low, high] = [30.0, shelter::highest()]
+                .map(|above| near.patches[1].at(near.cells, (ground + above) as f32 + near.lower, 0.0));
+            self.shelters.follow(place, [low[0] as f64, low[1] as f64], seconds);
+            near.shelter = self.shelters.now().map(|now| (now, high[0].hypot(high[1])));
+        }
+        Some(near)
     }
 }
 
@@ -899,6 +990,11 @@ fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place
     let Some(mut air) = air else { return };
     let pool = pool(detail.threads.clamp(1, all));
     let mut place = place;
+    // Around the glider, unless it hangs somewhere outside the square.
+    let near = |air: &Atmosphere, place, glider| {
+        let known = air.region.holds(glider, SIDE as i64 / 2);
+        Arc::new(Patch::new(air, if known { glider } else { place }))
+    };
     let picture = |air: &Atmosphere| air.clouds().picture().map(Arc::new);
     let mut last = (Arc::new(Patch::new(&air, place)), pool.install(|| picture(&air)));
     shared.state.lock().unwrap().wanted = last.0.time;
@@ -907,24 +1003,36 @@ fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place
             air.step(place);
             picture(&air)
         });
-        let next = (Arc::new(Patch::new(&air, place)), clouds);
-        let look = |place| Some((place, Arc::new(Patch::wide(&air, place))));
+        let look = |place| {
+            let half = (WIDE.min(air.region.n / MERGED) * MERGED / 2) as i64;
+            // A square that small has no more to show.
+            let known = air.region.holds(place, half.min(air.region.n as i64 / 2 - 8));
+            known.then(|| (place, Arc::new(Patch::wide(&air, place))))
+        };
         // The glider has moved during the step.
-        let looking = Some(shared.state.lock().unwrap()).filter(|s| s.looking).map(|s| s.place);
+        let (glider, looking) = {
+            let state = shared.state.lock().unwrap();
+            (state.glider, state.needs_wide().then_some(state.place))
+        };
+        let next = (near(&air, place, glider), clouds);
         let wide = looking.and_then(look);
         let mut state = shared.state.lock().unwrap();
         state.coming = next.1.clone();
-        if state.looking {
+        if state.needs_wide() {
             state.wide = wide.or(state.wide.take());
         }
         // Hand it over once the glider has used up the one before.
         while state.patches[1].as_ref().is_some_and(|b| state.wanted < b.time) && !state.stop {
-            if state.looking && state.wide().is_none() {
+            if state.needs_wide() && state.wide().is_none() {
                 let place = state.place;
                 drop(state);
                 let wide = look(place);
                 state = shared.state.lock().unwrap();
-                state.wide = wide.filter(|_| state.looking);
+                state.wide = wide.filter(|_| state.needs_wide());
+                if state.wide.is_none() && state.place == place {
+                    // Somebody looks from outside the square, perhaps during a pause: it has to go there.
+                    break;
+                }
                 continue;
             }
             state = shared.news.wait(state).unwrap();
@@ -1023,6 +1131,9 @@ mod tests {
         // Whatever the air is doing at that moment.
         for i in 0..60 {
             let there = place(0.03 * (i % 2) as f64);
+            while !air.surrounds(there) {
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
             air.advance(1.0, there, None).expect("ready");
             let asked = std::time::Instant::now();
             for _ in 0..4 {
@@ -1039,5 +1150,80 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(3));
             }
         }
+    }
+
+    /// A glider that flies low over a row of trees meets less wind behind it than in front, and more shaking.
+    #[test]
+    fn trees_shelter_a_glider_that_flies_low() {
+        let (tiles, folder, row) = super::super::shelter::row_of_trees("glider");
+        let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None };
+        let weather = Weather { wind_from: 270.0, wind_speed: 10.0, wind_aloft: 10.0, ..Weather::default() };
+        let place = Geodetic { height: 60.0, ..row };
+        let mut air = LiveAir::start(Arc::new(tiles), weather, detail, place);
+        let asked = std::time::Instant::now();
+        let frame = Frame::at(row);
+        let mut winds = [vec![], vec![], vec![]];
+        while winds[0].len() < 200 {
+            assert!(asked.elapsed().as_secs() < 60, "waited too long");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            if !air.is_ready() {
+                continue;
+            }
+            let Some(near) = air.advance(0.05, place, Some(0.0)) else { continue };
+            if !near.shelter.as_ref().is_some_and(|(now, _)| now.at(row.to_ecef(), 5.0)[0] < 0.9) {
+                continue;
+            }
+            let places = [(-60.0, 6.0), (60.0, 6.0), (60.0, 200.0)];
+            for (winds, (east, up)) in winds.iter_mut().zip(places) {
+                let wind = near.velocity(frame.to_ecef(DVec3::new(east, up, 0.0)));
+                winds.push(frame.axes.transpose() * wind);
+            }
+        }
+        let [before, behind, above] = winds.map(|w| w.iter().map(|w| w.x).sum::<f64>() / w.len() as f64);
+        println!("{before:.1} m/s before the trees, {behind:.1} behind them, {above:.1} well above");
+        assert!(behind < 0.75 * before && above > before);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Somebody leaves the glider hanging and looks around far away, then comes back.
+    #[test]
+    fn the_air_follows_whoever_looks_and_comes_back_to_the_glider() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = |north: f64| Geodetic::from_degrees(43.8 + north, 3.8, 500.0);
+        let detail = Detail { cells: 64, width: 120.0, thickness: 90.0, threads: 2, saved: None };
+        let mut air = LiveAir::start(nowhere, Weather::default(), detail, place(0.0));
+        let wait = |done: &mut dyn FnMut() -> bool| {
+            let asked = std::time::Instant::now();
+            while !done() {
+                assert!(asked.elapsed().as_secs() < 20, "waited too long");
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+        };
+        wait(&mut || air.is_ready());
+        let glider = place(0.0);
+        assert!(air.surrounds(glider) && !air.surrounds(place(0.2)));
+        wait(&mut || air.surrounds(glider));
+        // 22 km away, even without letting any time pass, as in a pause: the threads and the windsocks have wind.
+        for (seconds, there) in [(0.0, place(0.2)), (0.02, place(0.4)), (0.02, place(0.401))] {
+            wait(&mut || {
+                air.watch(seconds, there, glider);
+                air.wind_at(there).is_some() && air.wide(true).is_some_and(|w| w.surrounds(there))
+            });
+            assert!(air.place() == there);
+        }
+        // Nobody looks at the threads any more, but there may still be windsocks.
+        air.wide(false);
+        wait(&mut || {
+            air.watch(0.02, place(0.4), glider);
+            air.wind_at(place(0.4)).is_some()
+        });
+        wait(&mut || air.surrounds(glider));
+        assert!(air.advance(0.02, glider, None).is_some() && air.place() == glider);
+        // Close by, the glider keeps its own wind and has nothing to wait for.
+        for _ in 0..40 {
+            air.watch(0.1, place(0.01), glider);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(air.surrounds(glider));
     }
 }

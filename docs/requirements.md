@@ -35,6 +35,9 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G23 | Words are easy to read on any screen: their size follows its size and density. |
 | G24 | Its source is public, with what visitors need to understand it, try it and take part, including pictures and a film. |
 | G25 | Each version is built and published automatically from its tag, and numbered by semantic versioning. |
+| G26 | It is fluid, without giving up quality for it. |
+| G27 | The air near the ground is disturbed by woods and buildings. Wings are flexible. The yaw string looks like wool. The sky and the haze look real. |
+| G28 | The free camera is the centre of what is worked out: the air and its threads follow it. |
 
 Everything below is **proposed**.
 
@@ -54,6 +57,7 @@ Everything below is **proposed**.
 | F10 | A new glider can be added from published figures, without changing the simulator. In flight, its best glide stays within 3% of them and its lowest sink within 8%. See G15. | 1 |
 | F11 | What is drawn and what flies have the same wing, hull and tail. The simulator says which shapes were measured on drawings and which are estimated. See G20. | 1 |
 | F12 | Seen from outside, control surfaces, airbrakes and wheel move, and the wings bend with the load. See G20. | 2 |
+| F13 | Wings bend and swing with the load, as fast as measured on real ones, and the pilot feels it. See G27. | 2 |
 
 ## Air
 
@@ -69,6 +73,7 @@ Everything below is **proposed**.
 | A8 | The simulated lift can be compared with recorded flights from the same day. | 3 |
 | A9 | Mountain waves come from the real relief, the wind and the temperature at each height. Smooth clouds mark their crests when the air is moist. See G13. | 1 |
 | A10 | Under strong waves, rotors form by themselves near the ground: rough air, sink, and wind that turns back. High waves that break are rough too. See G19. | 1 |
+| A11 | Behind woods, hedges and buildings, the wind is weaker and rougher, as far as measured behind real rows of trees. See G27. | 2 |
 
 ## World
 
@@ -80,6 +85,7 @@ Everything below is **proposed**.
 | W4 | Adding an area is a documented process that anyone can repeat. | 2 |
 | W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. See G12. | 2 |
 | W6 | Windsocks, other airfields, masts, water towers, wind turbines and small power lines stand where OpenStreetMap has them. See G17. | 2 |
+| W7 | The brightness of the sky, the haze and its top follow from the height of the sun, the visibility and the inversion. See G27. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 
@@ -104,7 +110,7 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | C8 | Instruments work from what real ones measure: pressures, the earth's field, acceleration. Exact figures can be hidden. See G14. | 1 |
 | C7 | In a VR headset, the pilot sees the cockpit and the landscape in life size, the picture keeps up with the headset, menu and messages can be read, and the flight stops when the headset is taken off. The same flight goes on without a headset. See G9. | 2 |
 | C10 | Head tracking without a headset is supported. | 3 |
-| C11 | Showing the wind doesn't change it. The threads follow the same air that the glider flies in, and tell rising from sinking air. See G22. | 1 |
+| C11 | Showing the wind doesn't change it. The threads follow the same air that the glider flies in, and tell rising from sinking air. They surround whoever looks, even far from the glider. See G22, G28. | 1 |
 | C12 | At any screen size from 1280 × 720 up, each page of the menu fits, and the player can make words larger or smaller. See G23. | 1 |
 
 ## Flying sessions

@@ -1,12 +1,15 @@
 // What leafy and simple trees share. A tree is 1 high with a crown of radius 1, stretched to its size.
 // Its colour is the one of the aerial image, and COLOR.a is a number of its own from 0 to 1.
 #include "res://cloud_shade.gdshaderinc"
+#include "res://haze.gdshaderinc"
 
 // Metres. See the `Scenery` node.
 uniform float leaves_to;
 uniform float trees_to;
 
 varying vec2 column;
+varying flat vec3 left;
+varying flat vec3 added;
 
 // Size of the tree now: it shrinks into the image far away, and only one of the two kinds shows.
 float size_now(mat4 model, vec3 eye, float number, bool leafy) {

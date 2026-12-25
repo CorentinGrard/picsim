@@ -2,6 +2,16 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
+## Not yet published
+
+- Much more fluid, with the same picture, above all when zoomed in.
+- The sky and the haze follow the sun, your height and the visibility you choose on the weather page. Haze lies below the inversion: climb above it and you see its top.
+- The free camera (F) takes the air with it, so the threads of wind show wherever you go. If you went far, the glider waits a few seconds for the air when you come back.
+- Woods, hedges and buildings shelter the ground and shake the wind behind them. Expect it on a windy final approach.
+- Wings are flexible: they bend with the load, swing after a gust and hang when the glider stands still.
+- The yaw string is a tuft of wool that flutters.
+- Finer air can be chosen on the weather page, for fast computers. A new day then takes a few minutes to prepare.
+
 ## 0.0.1 - 2026-12-25
 
 First public version, a prototype.

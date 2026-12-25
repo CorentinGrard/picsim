@@ -6,7 +6,7 @@ use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, Shader, Sha
 use godot::prelude::*;
 use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::mesh;
-use soaring_core::select::{View, select};
+use soaring_core::select::{Narrow, View, select};
 use soaring_core::tileset::{Relief, Tileset};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 /// Godot positions are single precision, exact to a fraction of a millimetre
 /// only near its origin. Past this distance the origin moves to the camera.
 const RECENTRE_DISTANCE: f64 = 4000.0;
+/// Half the height at one metre of a view that needs no more detail in front than elsewhere: 60 degrees tall.
+const EYES: f32 = 0.577;
 
 struct Shown {
     node: Gd<MeshInstance3D>,
@@ -95,21 +97,32 @@ impl Terrain {
         true
     }
 
-    /// Loads and shows what the camera needs. When the origin moves, returns the
-    /// transform to apply to everything else in the scene; otherwise the identity.
+    /// Loads and shows what the camera needs. `lens` is half the size of its view at one metre. When the
+    /// origin moves, returns the transform to apply to everything else in the scene; otherwise the identity.
     #[func]
-    fn update_view(&mut self, camera: Vector3, pixels_per_radian: f64) -> Transform3D {
+    fn update_view(&mut self, camera: Transform3D, lens: Vector2, pixels_per_radian: f64) -> Transform3D {
         let Some(source) = &self.source else { return Transform3D::IDENTITY };
         let tiles = source.tiles.clone();
         self.tick += 1;
         self.receive_tiles();
 
-        let local = DVec3::new(camera.x as f64, camera.y as f64, camera.z as f64);
+        let double = |v: Vector3| DVec3::new(v.x as f64, v.y as f64, v.z as f64);
+        let local = double(camera.origin);
         let eye = self.frame.to_ecef(local);
+        let narrow = (lens.y < EYES).then(|| {
+            // A little more than the picture shows, for small movements.
+            let corner = (lens.length() as f64).atan() + 0.05;
+            Narrow {
+                towards: (self.frame.axes * double(-camera.basis.col_c())).normalize(),
+                cos: corner.cos(),
+                sin: corner.sin(),
+                elsewhere: pixels_per_radian * (lens.y / EYES) as f64,
+            }
+        });
         let moved =
             if local.length() > RECENTRE_DISTANCE { self.recentre(eye) } else { Transform3D::IDENTITY };
 
-        let view = View { eye, pixels_per_radian, max_error: self.max_error };
+        let view = View { eye, pixels_per_radian, max_error: self.max_error, narrow };
         let chosen = select(&tiles, &view, |t| self.tiles.contains_key(&t));
         for id in &chosen.used {
             self.tiles.get_mut(id).unwrap().last_used = self.tick;

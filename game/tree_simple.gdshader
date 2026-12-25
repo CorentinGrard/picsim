@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode specular_disabled;
+render_mode specular_disabled, fog_disabled;
 
 #include "res://tree.gdshaderinc"
 
@@ -19,6 +19,9 @@ void vertex() {
 	NORMAL = stretched_normal(MODEL_MATRIX, NORMAL);
 	colour = leaf_colour(COLOR);
 	column = cloud_column(MODEL_MATRIX[3].xyz);
+	Veil veil = look_through_haze(MODEL_MATRIX[3].xyz - CAMERA_POSITION_WORLD);
+	left = veil.left;
+	added = veil.added;
 	COLOR.r = mix(0.35, 1.0, smoothstep(0.05, 0.85, VERTEX.y));
 	VERTEX *= vec3(bump, 1.0, bump) * size;
 }
@@ -33,7 +36,8 @@ void fragment() {
 	if (leaves * 0.8 > dot(NORMAL, VIEW) + 0.35) {
 		discard;
 	}
-	ALBEDO = colour * COLOR.r * mix(0.25, 1.9, leaves);
+	ALBEDO = colour * COLOR.r * mix(0.25, 1.9, leaves) * left;
+	EMISSION = added;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

@@ -9,6 +9,7 @@
 //! upside down below the surface, as in a mirror: it takes away part of the downwash, so the glider
 //! floats.
 
+use crate::bending::{Beam, Swing};
 use crate::glider::{Glider, Section, Station, Tail};
 use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
@@ -84,11 +85,13 @@ pub struct Airframe {
     slices: Vec<Slice>,
     /// Upward flow at slice `i` for a unit of circulation at slice `j`, row by row.
     influence: Vec<f64>,
+    beam: Option<Beam>,
 }
 
-/// What the air remembers from one step to the next.
+/// What the air remembers from one step to the next, and where the wings that it bends are.
 #[derive(Clone, Debug)]
 pub struct Wake {
+    pub swing: Swing,
     circulation: Vec<f64>,
     /// Upward flow at the tailplane. It arrives later than it leaves the wing.
     at_tail: f64,
@@ -96,7 +99,7 @@ pub struct Wake {
 
 impl Default for Wake {
     fn default() -> Self {
-        Self { circulation: vec![0.0; SLICES], at_tail: 0.0 }
+        Self { swing: Swing::default(), circulation: vec![0.0; SLICES], at_tail: 0.0 }
     }
 }
 
@@ -149,7 +152,8 @@ impl Airframe {
                 -(1.0 / (x - edge(j)) - 1.0 / (x - edge(j + 1))) / (4.0 * PI)
             })
             .collect();
-        Self { glider, slices, influence }
+        let beam = Beam::new(&glider);
+        Self { glider, slices, influence, beam }
     }
 
     /// Points where the air should be sampled: every wing slice, then the tail, then the fuselage.
@@ -197,6 +201,27 @@ impl Airframe {
         true
     }
 
+    /// How the wings bend, unless a strut holds them.
+    pub fn beam(&self) -> Option<&Beam> {
+        self.beam.as_ref()
+    }
+
+    /// Lets the wings swing under `load`, everything that acts on the glider but its weight.
+    pub fn swing(&self, load: &Load, wake: &mut Wake, dt: f64) {
+        if let Some(beam) = &self.beam {
+            beam.step(&mut wake.swing, load.force.y, load.moment.z, dt);
+        }
+    }
+
+    /// How far the hull is above where it would be without bending, how fast it goes up, and how that changes: the
+    /// wings and the hull swing against each other.
+    pub fn hull(&self, wake: &Wake) -> [f64; 3] {
+        let s = &wake.swing;
+        self.beam
+            .as_ref()
+            .map_or([0.0; 3], |b| [s.at[0], s.speed[0], s.pull[0]].map(|x| -b.together.hull * x))
+    }
+
     /// Forces and moments about the centre of gravity, in body axes.
     ///
     /// `flow` is the air's velocity relative to each of the `sample_points`.
@@ -211,10 +236,18 @@ impl Airframe {
         };
 
         let old = wake.circulation.clone();
+        let half = self.span() / 2.0;
+        let mut pushed = [0.0; 2];
         for (i, s) in self.slices.iter().enumerate() {
             let row = &self.influence[i * SLICES..(i + 1) * SLICES];
             let induced: f64 = row.iter().zip(&old).map(|(a, b)| a * b).sum();
-            let v = DVec2::new(flow[i].dot(s.rearward), flow[i].dot(s.upward) + induced);
+            let [rise, slope, rising] =
+                self.beam.as_ref().map_or([0.0; 3], |b| b.moved(half, s.at.x, &wake.swing));
+            let at = s.at + DVec3::Y * rise;
+            // Nearly flat, so that turning it by a small angle only tips it sideways.
+            let upward = s.upward - DVec3::X * (slope * s.upward.y);
+            let flow = flow[i] - DVec3::Y * rising;
+            let v = DVec2::new(flow.dot(s.rearward), flow.dot(upward) + induced);
             let speed = v.length().max(0.1);
             let deflection =
                 if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
@@ -226,17 +259,26 @@ impl Airframe {
             let wanted = 0.5 * speed * s.chord * lift;
             wake.circulation[i] += (wanted - old[i]) * s.response;
 
-            let along = (s.rearward * v.x + s.upward * v.y) / speed;
-            let across = (s.upward * v.x - s.rearward * v.y) / speed;
+            let along = (s.rearward * v.x + upward * v.y) / speed;
+            let across = (upward * v.x - s.rearward * v.y) / speed;
             let pressure = 0.5 * density * speed * speed * s.chord * s.width;
             let lift = density * speed * wake.circulation[i] * s.width;
-            load.add(s.at, across * lift + along * (pressure * drag));
+            let force = across * lift + along * (pressure * drag);
+            load.add(at, force);
+            if let Some(b) = &self.beam {
+                let u = s.at.x.abs() / half;
+                pushed[0] += force.y * b.together.height(u);
+                pushed[1] += force.y * b.against.height(u) * s.at.x.signum();
+            }
             // A lowered aileron or flap also twists the slice nose down.
             let moment = g.section.moment - 0.6 * (deflection + FLAP_EFFECT * c.flaps.to_radians());
             load.moment.x += pressure * s.chord * moment;
         }
 
-        let t = flow[SLICES];
+        wake.swing.push = pushed;
+
+        let hull = DVec3::Y * self.hull(wake)[1];
+        let t = flow[SLICES] - hull;
         let wash: f64 = self.slices.iter().zip(&wake.circulation).map(|(s, c)| s.wash_at_tail * c).sum();
         let delay = g.tailplane.aft / t.length().max(5.0);
         wake.at_tail += (wash - wake.at_tail) * (dt / delay).min(1.0);
@@ -250,7 +292,7 @@ impl Airframe {
         let (side, drag) = tail_force(&g.fin, DVec2::new(t.z, t.x), travel(c.rudder, g.fin.travel), density);
         load.add(self.point(&g.fin), DVec3::new(side, 0.0, drag));
 
-        let b = flow[SLICES + 1];
+        let b = flow[SLICES + 1] - hull;
         let half = 0.5 * density;
         let wheel = if c.wheel_up { 0.0 } else { g.wheel_drag.unwrap_or(0.0) };
         load.force += b * (half * b.length() * (g.body_drag + wheel));
@@ -267,8 +309,13 @@ impl Airframe {
         for _ in 0..250 {
             let before = load.force;
             load = self.load(flow, density, c, wake, 1.0);
+            let tips = wake.swing.at;
+            if let Some(beam) = &self.beam {
+                beam.settle(&mut wake.swing, load.force.y, load.moment.z, LIFT_RESPONSE);
+            }
+            let still = (0..2).all(|i| (wake.swing.at[i] - tips[i]).abs() < 1e-8);
             // Each step covers 5 to 15% of the way.
-            if (load.force - before).length() < 1e-8 * load.force.length() {
+            if still && (load.force - before).length() < 1e-8 * load.force.length() {
                 break;
             }
         }

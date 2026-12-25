@@ -1,12 +1,19 @@
 shader_type spatial;
-render_mode specular_disabled;
+render_mode specular_disabled, fog_disabled;
 
 #include "res://cloud_shade.gdshaderinc"
+#include "res://haze.gdshaderinc"
 
 varying vec2 column;
+varying vec3 left;
+varying vec3 added;
 
 void vertex() {
-	column = cloud_column((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	column = cloud_column(world);
+	Veil veil = look_through_haze(world - CAMERA_POSITION_WORLD);
+	left = veil.left;
+	added = veil.added;
 }
 
 float between(float low, float high, float x) {
@@ -29,6 +36,8 @@ void fragment() {
 		// Sheet metal.
 		ALBEDO *= 0.92 + 0.08 * sin(UV.x * 20.0) * (1.0 - smoothstep(0.05, 0.2, fwidth(UV.x)));
 	}
+	ALBEDO *= left;
+	EMISSION = added;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

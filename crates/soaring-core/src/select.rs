@@ -15,6 +15,30 @@ pub struct View {
     pub pixels_per_radian: f64,
     /// Largest size on screen of one image pixel before a finer tile is wanted.
     pub max_error: f64,
+    /// Where a narrow view looks, if it is one.
+    pub narrow: Option<Narrow>,
+}
+
+/// A view narrower than that of the eyes, as through binoculars. Only what it shows needs all its detail. The rest
+/// is kept as the eyes would see it, ready for when they look around.
+#[derive(Clone, Copy, Debug)]
+pub struct Narrow {
+    /// Direction, of length 1, and the cosine and sine of the angle to the corners of the picture.
+    pub towards: DVec3,
+    pub cos: f64,
+    pub sin: f64,
+    /// `pixels_per_radian` for the rest.
+    pub elsewhere: f64,
+}
+
+impl Narrow {
+    /// Whether any of a ball may show. `to` goes from the eye to its middle.
+    fn shows(&self, to: DVec3, radius: f64) -> bool {
+        let along = to.dot(self.towards);
+        let off = (to.length_squared() - along * along).max(0.0).sqrt();
+        // Distance to the side of the cone, or to the eye when it lies behind.
+        off * self.cos - along * self.sin < radius && (along > 0.0 || to.length() < radius)
+    }
 }
 
 #[derive(Default, Debug)]
@@ -30,7 +54,8 @@ pub struct Selection {
 /// Coarser tiles stay on screen until all four finer ones are ready, so there is never a hole.
 ///
 /// The direction of view is ignored on purpose: looking around quickly, in a
-/// headset for instance, must not reveal unloaded ground.
+/// headset for instance, must not reveal unloaded ground. Except for what only a `Narrow` view needs, or a
+/// telephoto lens would load its detail all around, more than a graphics card can hold.
 pub fn select(tiles: &Tileset, view: &View, ready: impl Fn(TileId) -> bool) -> Selection {
     let mut out = Selection::default();
     let mut wanted: Vec<(f64, TileId)> = Vec::new();
@@ -72,5 +97,16 @@ fn screen_error(tiles: &Tileset, id: TileId, view: &View, eye: Geodetic) -> f64 
         height: eye.height.clamp(low as f64, high as f64),
     };
     let distance = (nearest.to_ecef() - view.eye).length().max(1.0);
-    id.width() / TILE_PIXELS / distance * view.pixels_per_radian
+    let scale = match &view.narrow {
+        Some(narrow) => {
+            let corner = |lat, lon, height| Geodetic { lat, lon, height }.to_ecef();
+            let ends = [corner(south, west, low as f64), corner(north, east, high as f64)];
+            let to = (ends[0] + ends[1]) / 2.0 - view.eye;
+            // The earth is round: the middle of a wide tile bulges out of the line between its corners.
+            let radius = ends[0].distance(ends[1]) / 2.0 * 1.05;
+            if narrow.shows(to, radius) { view.pixels_per_radian } else { narrow.elsewhere }
+        }
+        None => view.pixels_per_radian,
+    };
+    id.width() / TILE_PIXELS / distance * scale
 }

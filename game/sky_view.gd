@@ -1,6 +1,6 @@
 class_name SkyView
 extends Node3D
-## Draws the sun, the simulated clouds and their shadows.
+## Draws the sky, the sun, the haze, the simulated clouds and their shadows.
 ##
 ## The clouds are drawn in a picture smaller than the screen, then put in the scene at their
 ## distance, so that hills hide them sharply.
@@ -8,15 +8,26 @@ extends Node3D
 const NOON := 1.1
 ## Aerial images are taken under a blue sky, and already corrected for it: more blue would tint them twice.
 const SHADE := Color(0.80, 0.78, 0.73)
+## Aerial images show land brighter than it is, so the sky must be too. By eye: clouds must stay brighter than it.
+const IMAGES := 1.6
 
 ## Size of the picture of the clouds, compared with the screen.
 var cloud_scale := 0.5
 var view := CloudView.new()
+## How far one sees in the haze, and its top, metres.
+var visibility := 50000.0
+var haze_top := 1900.0
+var _light := SkyLight.new()
+var _sky := ShaderMaterial.new()
+## Height of the camera and light when reflections of the sky were last drawn.
+var _reflected := Vector2.INF
 var _picture := SubViewport.new()
 var _march := ShaderMaterial.new()
 var _layer := ShaderMaterial.new()
 var _quad := MeshInstance3D.new()
 var _environment: Environment
+## The shadows of clouds that every shader has now.
+var _shadows: Texture2D
 
 @onready var _sun: DirectionalLight3D = $Sun
 @onready var _glider_sun: DirectionalLight3D = $GliderSun
@@ -24,6 +35,8 @@ var _environment: Environment
 
 func _ready() -> void:
 	_environment = $"../WorldEnvironment".environment
+	_sky.shader = preload("res://sky.gdshader")
+	_environment.sky.sky_material = _sky
 	_picture.use_hdr_2d = true
 	_picture.transparent_bg = true
 	_picture.disable_3d = true
@@ -62,9 +75,8 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 		light.light_energy = NOON if direction.y > 0.0 else 0.0
 	# Eyes adapt: a tenth of the light looks a third as bright.
 	var bright := pow(clampf(sun.strength, 0.0, 1.0), 0.5)
-	_environment.background_energy_multiplier = bright
-	_environment.fog_light_energy = bright
 	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)
+	_haze(sun, place[2])
 
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
@@ -103,9 +115,6 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))
 	# Sky and sunlit ground together, on a surface that sees both.
 	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
-	var haze := _environment.fog_light_color.srgb_to_linear() * bright
-	_layer.set_shader_parameter("haze", Vector3(haze.r, haze.g, haze.b))
-	_layer.set_shader_parameter("haze_density", _environment.fog_density)
 	_layer.set_shader_parameter("here", clouds.here if cumulus else 0.0)
 	if not cumulus:
 		return
@@ -114,7 +123,11 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var east: Vector3 = clouds.east / clouds.width / clouds.cells
 	var north: Vector3 = clouds.north / clouds.width / clouds.cells
 	var at := camera.global_position
-	RenderingServer.global_shader_parameter_set("cloud_map", clouds.map)
+	# Only when it is another one: the engine then prepares the material of every tile of terrain again, which takes
+	# several milliseconds. What the texture holds changes without this.
+	if _shadows != clouds.map:
+		_shadows = clouds.map
+		RenderingServer.global_shader_parameter_set("cloud_map", _shadows)
 	RenderingServer.global_shader_parameter_set("cloud_moved", clouds.moved / clouds.cells)
 	RenderingServer.global_shader_parameter_set("cloud_origin", Vector2(clouds.eye.x, clouds.eye.y) / clouds.cells - Vector2(at.dot(east), at.dot(north)))
 	RenderingServer.global_shader_parameter_set("cloud_east", east)
@@ -122,6 +135,36 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	RenderingServer.global_shader_parameter_set("cloud_part", clouds.part)
 
 
+## Gives the sky and the haze to the shaders. See haze.gdshaderinc.
+func _haze(sun: Dictionary, height: float) -> void:
+	var fresh := _light.update(visibility, haze_top, height, sun.height)
+	var set_global := RenderingServer.global_shader_parameter_set
+	# The sky loses less light than the ground when the sun sinks, and eyes make up for part of it.
+	var white := _white_balance(Color.WHITE) * NOON * IMAGES * pow(clampf(sun.strength, 0.02, 1.0), -0.15)
+	var light := Vector3(white.r, white.g, white.b)
+	set_global.call("haze_up", Vector4(sun.up.x, sun.up.y, sun.up.z, height))
+	set_global.call("haze_to_sun", sun.direction)
+	set_global.call("haze_light", light)
+	if not fresh:
+		return
+	var haze := _light.haze()
+	set_global.call("haze_molecules", haze.molecules)
+	set_global.call("haze_particles", Vector4(haze.haze.x, haze.haze.y, haze.haze.z, haze.top))
+	set_global.call("haze_sunlight", haze.sunlight * light)
+	set_global.call("haze_around", haze.around * light)
+	# Drawing the reflections takes the graphics card some time, and they hardly change.
+	var now := Vector2(height / 500.0, sun.strength / 0.03)
+	if now.distance_to(_reflected) > 1.0:
+		_reflected = now
+		_sky.set_shader_parameter("picture", _light.picture())
+		_sky.set_shader_parameter("version", randf())
+	# Small things that have no shader of their own: windsocks, cables.
+	var stops: Vector3 = haze.molecules + haze.haze
+	var colour: Vector3 = light * (haze.sunlight * 0.25 + haze.around)
+	_environment.fog_light_color = Color(colour.x, colour.y, colour.z).linear_to_srgb()
+	_environment.fog_density = stops.y if height < haze.top else haze.molecules.y
+
+
 ## Eyes take the light of a high sun for almost white.
 static func _white_balance(colour: Color) -> Color:
-	return Color(colour.r / 0.86, colour.g / 0.86, colour.b / 0.80)
+	return Color(colour.r / 0.835, colour.g / 0.84, colour.b / 0.765)

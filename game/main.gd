@@ -9,6 +9,7 @@ extends Node3D
 ##   --day=<name>        weather, see `DAYS` in weather_panel.gd
 ##   --set=<key>:<value>,...  weather, see `USUAL` there
 ##   --start=<name>      see `BEGINNINGS` in start_page.gd
+##   --measure=<seconds> with --fly: time each part of the flight, then quit (see flight_benchmark.gd)
 ##   --benchmark         fly a fixed path, print measurements and quit (see benchmark.gd)
 ##   --photos=<folder>   save pictures and quit (see photos.gd)
 ##   --air=<folder>      keep prepared air elsewhere
@@ -81,6 +82,8 @@ var _dials := DialStrip.new()
 var _lean := 0.0
 ## The flight is paused because the headset was taken off.
 var _taken_off := false
+## Times each part of a frame, while measuring.
+var _clock: Node = null
 
 
 func _ready() -> void:
@@ -169,6 +172,10 @@ func _ready() -> void:
 			add_child(photos)
 			_prepare_air(chosen, cells)
 		elif "--fly" in arguments:
+			if option("--measure=", "") != "":
+				_clock = preload("res://flight_benchmark.gd").new()
+				_clock.main = self
+				add_child(_clock)
 			_prepare_air(chosen, cells)
 		else:
 			_open_menu("main")
@@ -332,6 +339,9 @@ func _prepare_air(new_weather: Dictionary, new_detail: float) -> void:
 	flight.subscale = weather.get("pressure", 1013.0)
 	var home := _home()
 	weather.station = flight.ground_height(home[0], home[1])
+	# Haze reaches as high as thermals, which start from the ground.
+	sky.haze_top = maxf(weather.get("mixed_to", 1900.0), weather.station + 300.0)
+	sky.visibility = 1000.0 * weather.get("visibility", 50.0)
 	flight.start_air(folder, home[0], home[1], weather, detail, option("--air=", ProjectSettings.globalize_path("user://air")))
 	# The landscape loads there meanwhile.
 	_put_glider()
@@ -477,10 +487,14 @@ func _process(delta: float) -> void:
 		if done >= 1.0:
 			waiting = false
 			_restart()
-	# The free camera leaves the glider hanging in the air until the pilot is back.
-	if flying and not paused and view != View.FREE:
+	var t := Time.get_ticks_usec()
+	if flying and (paused or view == View.FREE):
+		# The free camera leaves the glider hanging in the air until the pilot is back, and takes the air with it.
+		flight.watch(terrain, camera.global_position, 0.0 if paused else delta)
+	elif flying:
 		pilot.move(flight, delta)
 		flight.advance(delta)
+	t = _count("flight", t)
 	model.global_transform = flight.placement(terrain)
 	_place_camera(delta)
 
@@ -491,8 +505,10 @@ func _process(delta: float) -> void:
 		lens = headset.lens()
 		camera.fov = 2.0 * rad_to_deg(atan(lens.y))
 	var scale_now := pixels_per_radian if pixels_per_radian > 0.0 else pixels.y / (2.0 * lens.y)
-	camera.global_transform = terrain.update_view(camera.global_position, scale_now) * camera.global_transform
+	camera.global_transform = terrain.update_view(camera.global_transform, lens, scale_now) * camera.global_transform
+	t = _count("terrain", t)
 	scenery.update(terrain, camera.global_position)
+	t = _count("scenery", t)
 	# The origin may just have moved.
 	model.global_transform = flight.placement(terrain)
 	if headset.on:
@@ -501,15 +517,24 @@ func _process(delta: float) -> void:
 	var readings := flight.readings()
 	var instruments := flight.instruments()
 	model.update(readings, instruments, flight, delta)
+	t = _count("glider", t)
 	if _dials.visible:
 		_dials.update(model.cockpit.dials(), instruments.compass)
 	_show_windsocks(delta)
+	t = _count("dials, socks", t)
 	wind.update(flight, terrain, camera, delta)
+	t = _count("wind", t)
 	sky.update(flight, terrain, headset.camera if headset.on else camera, lens, pixels, model.global_position)
+	t = _count("sky", t)
 	sound.update(readings, flight.airbrakes, flying and not paused and view != View.FREE)
 	_keep_above_ground()
 	_tell_landing()
 	_write_info(readings)
+	_count("words", t)
+
+
+func _count(part: String, from: int) -> int:
+	return _clock.count(part, from) if _clock else from
 
 
 func _place_headset() -> void:
@@ -560,6 +585,9 @@ func _keep_above_ground() -> void:
 
 func _tell_landing() -> void:
 	if not flying or waiting:
+		return
+	if flight.waits_for_air() and view != View.FREE:
+		$Message.text = Words.say("The air is coming back around the glider")
 		return
 	var landing := flight.landing()
 	if landing.is_empty():

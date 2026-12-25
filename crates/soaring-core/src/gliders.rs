@@ -208,6 +208,7 @@ impl Published {
         let heavy = self.most / 600.0;
 
         let up = self.folding_wheel;
+        let braced = look.strut.is_some();
         let radius = if self.seats > 1 || heavy > 0.9 { 0.20 } else { 0.17 };
         // Wheels that fold away hang further below the hull: 0.24 m on the drawing of the Discus, against 0.12 m
         // for the fixed one of the ASK 21.
@@ -306,6 +307,9 @@ impl Published {
             most: self.most,
             cg_aft,
             cg_below,
+            wing_mass: 0.49 * self.empty,
+            water: 0.0,
+            wing_swings: (!braced).then(|| swings(self.build, up, self.span)),
             inertia: [pitch, pitch + 0.95 * roll, roll],
             wing,
             section: Section {
@@ -373,6 +377,20 @@ impl Published {
     }
 }
 
+/// How often the tips of a wing swing up and down together in flight, Hz. Measured on few types: 2.40 Hz on the JS1,
+/// of 18 m, whose spar is made of carbon fibre (P. S. Rossouw, North-West University, Potchefstroom, 2007), and
+/// about 2.5 Hz for usual gliders of 15 m (J. Schwochow, DLR Institute of Aeroelasticity, 2025), taken here for glass
+/// fibre too. Others are estimated from those: longer wings swing more slowly, and those of wood are stiffer than glass
+/// fibre. Of late gliders, those whose wheel doesn't fold are trainers, made of glass fibre.
+pub fn swings(build: Build, wheel_folds: bool, span: f64) -> f64 {
+    let (swings, at) = match build {
+        Build::Late if wheel_folds && span > 15.5 => (2.4, 18.0f64),
+        Build::Late | Build::Glass => (2.5, 15.0),
+        Build::Wood | Build::Metal => (3.2, 15.0),
+    };
+    swings * (at / span).powf(1.5)
+}
+
 /// Usual settings, degrees: two to fly fast, one for the best glide, two to climb, one to land.
 pub const FLAPS: [f64; 6] = [-8.0, -4.0, 0.0, 5.0, 10.0, 18.0];
 
@@ -381,6 +399,7 @@ impl Glider {
     pub fn loaded(mut self, people: f64, water: f64) -> Self {
         let before = self.mass;
         self.mass = self.empty + people + water;
+        self.water = water;
         let half = self.wing.last().unwrap().span;
         // Tanks reach from the hull to about half of each wing.
         let turning = water * (0.3 * half).powi(2);

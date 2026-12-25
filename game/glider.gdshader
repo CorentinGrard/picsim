@@ -20,8 +20,9 @@ uniform float seam_at = 0.0;
 
 group_uniforms shape;
 uniform float half_span = 7.5;
-// How far the tips have risen, metres. Only wings bend.
-uniform float bend = 0.0;
+// Only wings bend: factors of u², u³, u⁴ and u⁵ in the height of each one, metres, where u is a part of its span.
+uniform vec4 bent_left = vec4(0.0);
+uniform vec4 bent_right = vec4(0.0);
 uniform vec3 hinge_at = vec3(0.0);
 uniform vec3 hinge_along = vec3(1.0, 0.0, 0.0);
 // Radians.
@@ -41,11 +42,12 @@ void vertex() {
 		NORMAL = turn(NORMAL, hinge_along, turned);
 	}
 	VERTEX += moved;
-	if (bend != 0.0) {
-		// A beam that carries the same load everywhere.
+	vec4 bent = VERTEX.x < 0.0 ? bent_left : bent_right;
+	if (bent != vec4(0.0)) {
 		float u = abs(VERTEX.x) / half_span;
-		float slope = bend / half_span * (12.0 * u - 12.0 * u * u + 4.0 * u * u * u) / 3.0 * sign(VERTEX.x);
-		VERTEX.y += bend * u * u * (6.0 - 4.0 * u + u * u) / 3.0;
+		vec4 powers = vec4(1.0, u, u * u, u * u * u) * u;
+		float slope = dot(bent, powers * vec4(2.0, 3.0, 4.0, 5.0)) / half_span * sign(VERTEX.x);
+		VERTEX.y += dot(bent, powers) * u;
 		NORMAL = normalize(vec3(NORMAL.x - slope * NORMAL.y, NORMAL.y + slope * NORMAL.x, NORMAL.z));
 	}
 }

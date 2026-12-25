@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
-NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|\d km|%d fps|T|X|V|OpenXR|Windows|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m)$")
-SILENT = ["benchmark.gd", "photos.gd", "words.gd"]
+NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|(?:\d|%d) km|%d fps|T|X|V|OpenXR|Windows|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m)$")
+SILENT = ["benchmark.gd", "flight_benchmark.gd", "photos.gd", "words.gd"]
 # Words of the simulation, by context: parts that break, and what stands or lies in the way.
 PARTS = ["gear.rs", "glider.rs", "gliders.rs"]
 THINGS = ["ground.rs", "scenery.rs"]
