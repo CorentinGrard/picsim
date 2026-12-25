@@ -86,7 +86,7 @@ It needs a published polar and flight manual, and ideally pilots who know it wel
 
 **Decided, 2026-12-24:** the Grob G 103 C Twin III. Reason: the project owner proposed it or the LS4. The Twin III is a two-seat trainer, which suits teaching, and its flight manual polar, a flight test report and its certification data could all be found. The LS4 can follow. It has, with many others: see question 15.
 
-Values without a published source are marked "estimated" in `crates/soaring-core/src/glider.rs`. Pilots who fly it need to judge them, above all how fast it rolls, how much pedal it needs, how it stalls and how well the airbrakes work.
+Values without a published source are marked "estimated" in `crates/soaring-core/src/glider.rs`. Pilots who fly it need to judge them, above all how fast it rolls, how much pedal it needs, how it stalls (question 33) and how well the airbrakes work.
 
 ## 7. Which area first?
 
@@ -301,7 +301,7 @@ Each glider is flown by the same equations as the Twin III. Its shape comes from
 | Turning with arrow keys, down to 1.15 times the slowest speed | No wing drops |
 
 - **Flaps, wheel and water** work on those that have them. Heavier, a glider glides as well but faster.
-- **Not known one by one:** how fast each rolls, how heavy its controls are, how it stalls. These are those of the Twin III in proportion. Pilots of each type will notice.
+- **How each handles,** where it is known: see question 33.
 - **Published figures** are often a little optimistic, and the table keeps them as they are.
 
 Sources: English and German Wikipedia articles on each type, which quote manufacturers and Idaflieg flight tests. Only figures were taken, no text. To reproduce it: `cargo test --release -p soaring-core --test gliders`.
@@ -649,3 +649,41 @@ What it does not do yet, or not well:
 - **The haze is not shaded** by any of them.
 
 Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public domain; IGN BD Forêt under the Etalab 2.0 licence; [Open-Meteo](https://open-meteo.com/en/docs) for the heights between which it counts high clouds. To reproduce it: `tools/ground.py`, `tools/terrain/scenery.py woods`, and `godot --path game -- --fly --photos=<folder>`.
+
+## 33. How does each glider handle?
+
+**Decided, 2026-12-25:** give each glider its own handling. Reason: project owner's request. Until then, all of them rolled and stalled like the Twin III, in proportion to their size.
+
+**Proposed, 2026-12-25:** a table of what test pilots measured or reported, `crates/soaring-core/data/handling.csv`: how fast it rolls for 20 gliders, how it stalls for 24, how far the controls move for 11, and which have a tailplane that turns as a whole. The `fit` example then finds the strength of the ailerons and the travel of the elevator that give the same. A glider that isn't in the table gets the middle of those that are.
+
+Stalls and spins themselves come from the physics, and four things in it had to change:
+
+- **A stalled wing** now pushes as measured on plates at large angles (Lindenburg). It pushed up to 15% too hard before, and a wing that pushes too hard when stalled never starts to spin.
+- **Tails stall too,** in the same way, and the elevator and rudder lose part of their effect at large angles.
+- **The slow air behind a stalled wing** reaches the tail, as measured by NACA. A high tail stands in it, a low one below it.
+- **The centre of gravity** has its height from the masses of wings, pilots and hull. It was guessed before.
+
+How far a glider goes into the stall depends mostly on its elevator: some can hold the wing well past its greatest lift, others can't quite reach it. That is why a Discus sinks away with the stick fully back while others drop a wing.
+
+| Check | Measured or reported | PicSim |
+| --- | --- | --- |
+| Roll from 45 degrees on one side to 45 on the other, 20 gliders | 3.0 to 5.6 s | The same within 6% |
+| Stick held fully back, 14 gliders said to sink gently | Wings held, nose near the horizon | At most 4 degrees of bank; 29 for the Ka 6 |
+| The same, 4 gliders said to drop | A wing or the nose falls | 39 to 70 degrees of bank |
+| Shaking before the stall, 22 gliders | From 1 to 8 km/h before | From 4 to 17, most of them 5 to 10 |
+| ASK 21, weight less than 315 mm behind the leading edge | Doesn't spin, only spirals | The same up to 300 mm |
+| Further back | Spins, at 90 to 140 degrees per second | Spins from 340 mm or a little less, at 138 to 147 |
+| Its recovery | Within a turn and a half | Within a turn |
+
+Before a stall the glider now shakes: one hears it, and on a screen the view trembles. On a headset it doesn't, because it would make people sick.
+
+What it does not do yet, or not well:
+
+- **A spin that goes on is too fast.** The ASK 21 kept 56 to 74 km/h in the real tests, with its nose 40 to 50 degrees down. Here it goes at 130 to 155 km/h, steeper and less deeply stalled, unless its weight is very far back. The entry and the recovery, which matter most, are closer.
+- **The balance is always the middle one.** Most gliders then turn a spin into a spiral dive, as their manuals say, but a player cannot move the weight back.
+- **The Ka 6 and the Twin III** stall more roughly than reported when the stick is held fully back for long: they drop a wing by 29 and 40 degrees.
+- **Forces on the stick** are not simulated: only a stick with motors could return them.
+- **84 gliders** have no known way to stall, and are given the middle one.
+- **The PIK-20, the ASW 17 and the first Janus and Jantar** were measured in versions a little different from ours.
+
+Sources, from which only figures were taken: E. Laurson and H. Zacher, [Flugmessungen an 35 Segelflugzeugen und Motorseglern](https://ts.ostiv.org/index.php/op/article/view/1770), and H. Zacher's [tests of 1965](https://ts.ostiv.org/index.php/op/article/view/1576), OSTIV; D. B. Janzen and C. J. Precourt's spin tests of the ASK 21 for the US Air Force, in [Technical Note 4b](https://www.alexander-schleicher.de/wp-content/uploads/2015/02/210_TM04B_E_HB.pdf) of its maker; R. H. Johnson's [test of the Twin III](https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf) and others in Soaring magazine; flight and maintenance manuals of the makers, named in the table; English Wikipedia for the whole tailplanes; C. Lindenburg, [Investigation into rotor blade aerodynamics](https://publications.ecn.nl/ECN-C--03-025), ECN, 2003; A. Silverstein and S. Katzoff, [NACA Report 648](https://ntrs.nasa.gov/citations/19930091726), 1939. To reproduce it: `cargo run --release -p soaring-core --example handling`, then `cargo test --release -p soaring-core --test handling`.

@@ -56,6 +56,8 @@ pub struct Readings {
     pub angle_of_attack: f64,
     /// Load on the pilot across the wing, in g.
     pub load_factor: f64,
+    /// How hard separated flow shakes the glider, m/s2 (root mean square). It can be felt from about `FELT`.
+    pub shaking: f64,
     /// Height of the lowest wheel above the ground, metres. Infinite when the ground is unknown.
     pub clearance: f64,
     /// Speed over the ground, m/s.
@@ -77,6 +79,9 @@ pub struct Landing {
     /// Whether it has come to a stop.
     pub stopped: bool,
 }
+
+/// The weakest shaking that half of all people notice, m/s2 (ISO 2631-1).
+pub const FELT: f64 = 0.015;
 
 /// A descent the gear must take without any damage, m/s (CS 22.473).
 pub const FIRM: f64 = 1.77;
@@ -359,6 +364,7 @@ impl Flight {
             sideslip: (-middle.x).atan2(middle.z).to_degrees(),
             angle_of_attack: middle.y.atan2(middle.z).to_degrees(),
             load_factor: felt.y / GRAVITY,
+            shaking: self.wake.shaking / self.airframe.glider.mass,
             clearance,
             ground_speed: (self.state.velocity - up * climb).length(),
         };

@@ -1,6 +1,6 @@
 class_name CockpitAudio
 extends AudioStreamPlayer
-## Variometer, wind noise and rolling wheels.
+## Variometer, wind noise, the trembling before a stall, and rolling wheels.
 
 var vario_on := true
 var _sound := CockpitSound.new()
@@ -23,4 +23,4 @@ func update(readings: Dictionary, airbrakes: float, active: bool) -> void:
 	var frames := playback.get_frames_available()
 	if frames > 0:
 		playback.push_buffer(_sound.next(frames, stream.mix_rate, readings.vario, readings.airspeed, readings.sideslip, airbrakes,
-			readings.ground_speed if readings.wheels > 0.0 else 0.0, readings.wheels, vario_on))
+			readings.ground_speed if readings.wheels > 0.0 else 0.0, readings.wheels, readings.shaking, vario_on))

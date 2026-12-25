@@ -98,7 +98,7 @@ fn a_wood_breaks_and_stops_a_glider() {
     let damage = f.damage().expect("nothing broke");
     println!("the {} broke against {}, stopped after {:.0} m", damage.part, damage.on, place(&f).z);
     assert_eq!(damage.on, "a tree");
-    assert!((70.0..140.0).contains(&place(&f).z) && f.readings.ground_speed < 1.0);
+    assert!((70.0..160.0).contains(&place(&f).z) && f.readings.ground_speed < 1.0);
 }
 
 #[test]

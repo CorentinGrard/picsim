@@ -45,6 +45,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G33 | The weather of a real day can be used. |
 | G34 | Clouds look as real as possible. What is heavy to draw has several levels of quality in the menu. |
 | G35 | The ground looks real close up. Trees and buildings cast shadows, and there are several kinds of trees. Far and high clouds are drawn. |
+| G36 | Each glider handles in its own way. |
 
 Everything below is **proposed**.
 
@@ -53,11 +54,11 @@ Everything below is **proposed**.
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | F1 | In still air, the sink rate stays within 5% of the published polar, from minimum sink to fast cruise. | 1 |
-| F2 | The controls feel right: adverse yaw, sideslip, and heavier or lighter controls with speed. | 1 |
+| F2 | The controls feel right: adverse yaw, sideslip, and heavier or lighter controls with speed. Where test pilots measured how fast a glider rolls, it rolls as fast, within 6%. See G36. | 1 |
 | F3 | Each part of the wing feels the air around it, so a thermal lifts one wing before the other. | 1 |
 | F4 | The flight behaves the same whatever the display's frame rate. | 1 |
 | F5 | Airbrakes and trim work. | 1 |
-| F6 | Stall, spin entry and spin recovery are realistic. Without orders to pull, the keyboard never leads to a spin. | 2 |
+| F6 | Stall, spin entry and spin recovery are realistic. Gliders sink gently or drop a wing as their test pilots reported, and shake before that. See G36. Without orders to pull, the keyboard never leads to a spin. | 2 |
 | F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard, in the wrong place, or when something is hit on the way. | 2 |
 | F8 | Winch launch and aerotow are available, and as high, fast and long as published ones. Cables and weak links can break. What happens depends on how the pilot flies. See G31. | 2 |
 | F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 1 |

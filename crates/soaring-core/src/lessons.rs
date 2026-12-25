@@ -808,7 +808,7 @@ impl Coach {
                 hint.unwrap_or(say("%d° of 360", &[r.turned.min(360.0)])),
             ],
             Task::Stall => vec![say(
-                "Wings level, raise the nose slowly and keep raising it until the glider stalls: the nose falls",
+                "Wings level, raise the nose slowly and keep raising it until the glider stalls: it shakes and sinks, and a wing may drop",
                 &[],
             )],
             Task::Recover => {

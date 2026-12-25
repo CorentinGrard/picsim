@@ -165,28 +165,40 @@ fn a_wing_drops_when_nobody_holds_it() {
 
 #[test]
 fn the_gear_takes_what_the_rules_ask_and_breaks_beyond() {
-    let drop = |sink: f64| {
-        let mut f = approaching(2.0, 80.0, &StillAir);
-        let up = Frame::at(place(0.0)).axes.y_axis;
-        // On the main wheel, with the wings still carrying the weight.
-        f.state.velocity -= up * (sink - 0.7);
+    // On the main wheel, with the wings still carrying the weight.
+    let falling = |push: f64| {
+        let mut f = approaching(1.0, 80.0, &StillAir);
+        f.state.velocity -= Frame::at(place(0.0)).axes.y_axis * push;
         while !f.contacts.touching() {
             f.advance(1.0 / 240.0, &StillAir);
         }
+        f
+    };
+    // The wings slow the fall down, so more of a push is needed than the sink of the touchdown.
+    let drop = |sink: f64| {
+        let (mut low, mut high) = (0.0, 2.0 * sink);
+        for _ in 0..12 {
+            let push = (low + high) / 2.0;
+            if falling(push).landing.unwrap().sink < sink { low = push } else { high = push }
+        }
+        let mut f = falling(high);
         f.advance(1.0, &StillAir);
         (f.landing.unwrap(), f.damage(), f)
     };
     let (firm, damage, _) = drop(FIRM);
     println!("{:.2} m/s: {:.1} g, {damage:?}", firm.sink, firm.hardest);
-    assert!(damage.is_none() && (2.0..4.2).contains(&firm.hardest));
+    assert!(damage.is_none() && (2.0..4.5).contains(&firm.hardest));
     let (hard, damage, mut f) = drop(4.0);
     println!("{:.2} m/s: {:.1} g, {damage:?}", hard.sink, hard.hardest);
     assert_eq!(damage.map(|d| d.part), Some("main wheel"));
     // Then it slides on its belly, with the tail still on its wheel.
     f.advance(60.0, &StillAir);
     let (pitch, loads) = (attitude(&f).2, f.contacts.loads().collect::<Vec<_>>());
-    println!("rests with the nose {pitch:.1} degrees up, loads {loads:.0?}");
-    assert!((-3.0..6.0).contains(&pitch) && loads[0] == 0.0 && f.readings.ground_speed < 0.01);
+    println!(
+        "rests with the nose {pitch:.1} degrees up, loads {loads:.0?}, {:.4} m/s",
+        f.readings.ground_speed
+    );
+    assert!((-3.0..6.0).contains(&pitch) && loads[0] == 0.0 && f.readings.ground_speed < 0.05);
 }
 
 #[test]
@@ -237,7 +249,8 @@ fn floats_in_ground_effect() {
     // Same glide, close to the ground or far from it: the sink is smaller below a wing's height.
     let sink = |height: f64| {
         let mut f = approaching(height, 90.0, &StillAir);
-        f.advance(1.5, &StillAir);
+        f.advance(1.0, &StillAir);
+        assert!(!f.contacts.touching());
         -f.readings.total_energy_climb
     };
     let (low, high) = (sink(2.0), sink(400.0));

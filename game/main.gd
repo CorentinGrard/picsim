@@ -943,7 +943,7 @@ func _place_camera(delta: float) -> void:
 		_lean = move_toward(_lean, 1.0 if closer else 0.0, 5.0 * delta)
 		var near := smoothstep(0.0, 1.0, _lean)
 		var head := Basis.from_euler(Vector3(lerpf(pilot.look.y + (0.10 if dials == "top" else -0.10), -0.50, near), -pilot.look.x, 0))
-		camera.global_transform = model.global_transform * Transform3D(head, model.eye() + Vector3(0, -0.05, -0.10) * near)
+		camera.global_transform = model.global_transform * Transform3D(_tremble() * head, model.eye() + Vector3(0, -0.05, -0.10) * near)
 		var tall: float = settings.value("view")
 		camera.fov = lerpf(tall, minf(tall, 42.0), near)
 	elif view == View.OUTSIDE:
@@ -954,6 +954,17 @@ func _place_camera(delta: float) -> void:
 		var nose := -model.global_basis.z
 		var turn := Basis(Vector3.UP, atan2(-nose.x, -nose.z) - pilot.look.x) * Basis(Vector3.RIGHT, pilot.look.y - 0.18)
 		camera.global_transform = Transform3D(turn, model.global_position + turn * Vector3(0, 1.0, 6.0 + 0.62 * _wing_span()))
+
+
+## Before a stall the glider shakes. A seat would make it felt, so a screen shows more of it than eyes would see. A
+## headset must not: the head is not what moves.
+func _tremble() -> Basis:
+	var readings := flight.readings()
+	var hard: float = readings.get("shaking", 0.0)
+	if hard == 0.0:
+		return Basis.IDENTITY
+	var t: float = TAU * readings.time
+	return Basis.from_euler(hard * Vector3(0.0022 * sin(11.0 * t) * sin(1.7 * t), 0.0, 0.0016 * sin(8.3 * t + 1.0)))
 
 
 func _wing_span() -> float:

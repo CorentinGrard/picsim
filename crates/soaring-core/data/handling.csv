@@ -1,0 +1,59 @@
+# How gliders handle, as measured or reported by the people who tested them, one per line. An empty field was not found,
+# and neither were gliders that are not here: gliders.rs and the `fit` example estimate how they handle from these.
+#
+# roll: seconds from a turn with 45 degrees of bank to 45 on the other side, with full aileron and pedals.
+# speed: km/h of that test, 1.4 times the slowest speed when empty. mass: kg, with pilots and no water when empty.
+# stall: what happens with the stick held fully back. "sinks": it goes on nearly level, sinking faster, and still
+# obeys. "either": it does, but a wing may drop. "drops": the nose or a wing falls.
+# warning: how many km/h before the slowest speed it shakes or feels soft.
+# tail: "whole" when the whole tailplane turns instead of an elevator.
+# elevator, aileron: travel up/down, degrees. rudder: to each side. Those given in millimetres were converted with the
+# distance from the hinge.
+#
+# Sources, only figures are taken from them:
+# LZ  E. Laurson and H. Zacher, "Flugmessungen an 35 Segelflugzeugen und Motorseglern", OSTIV Publications 13.
+# Z   H. Zacher, "Flugmessungen mit Standard-Segelflugzeugen", OSTIV, 1965.
+# FM, MM  the maker's flight manual, or maintenance manual.
+# J   R. H. Johnson's flight tests in Soaring magazine: 102 (January 1984), Twin II (1983), DG-101G, DG-1000.
+# FAA G24EU  type certificate data sheet of the Federal Aviation Administration.
+# WP  English Wikipedia, read on 2026-12-25, which is also where all of "tail" comes from.
+#
+# Versions that differ from ours: LZ flew the ASW 17 with 21 m, the PIK-20 A, the first Jantar Standard and the first
+# Janus.
+id,roll,speed,mass,stall,warning,tail,elevator,aileron,rudder,source
+ka6,4.0,,,sinks,5,,,,,Z; warning of the Ka 6 E from LZ
+spatz,5.0,,,drops,,,,,,Z
+club-libelle,3.9,,,sinks,2,,,,,LZ
+b4,3.8,,,either,3,,,,,LZ
+astir,3.8,,,sinks,5,,,,,LZ
+asw19,3.5,,,sinks,2,,,,,LZ
+dg100,3.2,,,sinks,2,whole,,,,LZ
+hornet,4.1,,,sinks,1,,,,,LZ
+ls1,3.2,,,sinks,2,,,,,LZ
+pik20,3.6,,,sinks,4,,,,,LZ
+std-cirrus,3.5,,,either,3,whole,,,,LZ
+jantar-std,4.2,,,sinks,3,,,,,LZ
+asw17,5.6,,,either,1,,,,,LZ
+604,5.3,,,drops,5,,,,,LZ
+nimbus2,4.9,,,either,4,whole,,,,LZ
+calif,5.5,,,drops,4,,,,,LZ
+janus,3.5,110,,either,3,,17.4/17.4,23.9/11.9,,FM for the roll and travel; the rest from LZ
+discus,4.0,95,333,either,4,,17.2/17.2,23.1/12.4,27.2,FM; travel from MM
+discus2,3.0,99,380,sinks,5,,,,,FM
+duo,4.8,97,620,sinks,8,,,,,FM
+ask23,,,,sinks,5,,20/20,25/12,30,FM; travel from MM
+asg29,,,,drops,6,,19.1/19.1,,31,FM; travel from MM
+dg1000,,,,sinks,,,,,,J
+twin2,,,,sinks,4,,,,,J
+asw15,,,,,,whole,,,,WP
+dart,,,,,,whole,,,,WP
+phoebus,,,,,,whole,,,,WP
+sf27,,,,,,whole,,,,WP
+shk,,,,,,whole,,,,WP
+ask21,,,,,,,22.6/16.3,26.5/10.8,27.8,MM; the roll to the other side was not found
+pegase,,,,,,,22/18,22/14,30,MM
+arcus,,,,,,,19.3/19.3,,26.8,MM
+ls4,,,,,,,27/21,23/14,28,MM of the LS4-b
+ls8,,,,,,,29/23,21.5/16.5,28,MM
+ls8-18,,,,,,,29/24,28/14,28,MM
+l13,,,,,,,32/25,34/13,30,FAA G24EU

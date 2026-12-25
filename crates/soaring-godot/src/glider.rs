@@ -9,7 +9,7 @@ use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
 use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::wave::Waves;
-use soaring_core::flight::{FIRM, Flight, GRAVITY};
+use soaring_core::flight::{FELT, FIRM, Flight, GRAVITY};
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::{Build, Glider, Shape, twin_iii};
 use soaring_core::gliders::{self, PILOT};
@@ -794,7 +794,8 @@ impl GliderFlight {
     }
 
     /// The truth. Speeds in km/h, heights in metres, climb in m/s, angles in degrees. `ground_speed` is in
-    /// m/s, and `wheels` is the weight they carry compared with that of the glider.
+    /// m/s, and `wheels` is the weight they carry compared with that of the glider. `shaking` goes from 0, when nobody
+    /// would notice, to 1 in a full stall.
     #[func]
     fn readings(&self) -> VarDictionary {
         let Some(flight) = &self.flight else { return VarDictionary::new() };
@@ -814,6 +815,7 @@ impl GliderFlight {
             "vario" => flight.instruments.vario,
             "sideslip" => r.sideslip,
             "load" => r.load_factor,
+            "shaking" => ((r.shaking / FELT).max(1.0).ln() / SHAKEN.ln()).min(1.0),
             "clearance" => r.clearance,
             "ground_speed" => r.ground_speed,
             "wheels" => flight.contacts.loads().sum::<f64>() / (g.mass * GRAVITY),
@@ -829,6 +831,9 @@ impl GliderFlight {
         }
     }
 }
+
+/// In a full stall, wings shake about this many times harder than people just notice.
+const SHAKEN: f64 = 12.0;
 
 /// Wing area, m².
 fn area(g: &Glider) -> f64 {

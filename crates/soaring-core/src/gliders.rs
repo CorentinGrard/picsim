@@ -7,10 +7,11 @@
 //! is spread. The drag that gives each one its published glide and sink is
 //! found by the `fit` example and kept in `data/fitted.csv`; `tests/gliders.rs` checks the result.
 //!
-//! So each performs as published, and heavy long wings roll slowly as they should, but finer habits,
-//! such as how one type drops a wing, are not known to be right.
+//! How fast some of them roll, how they stall and how far their controls move was measured or reported
+//! (`data/handling.csv`), and `fit` makes the model agree. The others get the middle of those. See
+//! `handling.rs` for the test flights, and `tests/handling.rs` for the comparison.
 
-use crate::aero::{Airframe, Controls, Wake};
+use crate::aero::{Airframe, Controls, Load, Wake};
 use crate::flight::{self, Trim};
 use crate::gear::{Skid, Wheel};
 use crate::glider::{Build, Glider, Hull, Section, Shape, Station, Tail, twin_iii};
@@ -54,10 +55,64 @@ pub struct Fitted {
     pub laminar_high: f64,
     /// Angle above zero lift where the wing stalls, degrees.
     pub stall: f64,
+    /// How far the stick pulls the elevator, degrees.
+    pub pull: f64,
+    /// Change in angle of attack per degree of aileron.
+    pub aileron: f64,
 }
+
+/// What happens to a glider whose stick is held fully back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stalls {
+    /// It goes on nearly level, sinking faster, and still obeys.
+    Sinks,
+    /// It does, but a wing may drop.
+    Either,
+    /// The nose or a wing falls.
+    Drops,
+}
+
+impl Stalls {
+    /// How far past its greatest lift the elevator can hold the wing, degrees; below zero, how far short of it. What
+    /// makes the difference between gliders is mostly there: a wing cannot stall for good if the tail cannot take it
+    /// that far. The ASG 29's flight manual explains its own gentle stall, with the weight at the front, in this way.
+    /// These three were chosen so that the test flights end as the pilots reported.
+    pub fn reach(self) -> f64 {
+        match self {
+            Stalls::Sinks => -1.5,
+            Stalls::Either => -0.6,
+            Stalls::Drops => 2.0,
+        }
+    }
+}
+
+/// One line of `data/handling.csv`.
+#[derive(Clone, Copy, Debug)]
+pub struct Handling {
+    pub id: &'static str,
+    /// Seconds from 45 degrees of bank to 45 on the other side, at this speed, km/h, and mass, kg.
+    pub roll: Option<f64>,
+    pub speed: Option<f64>,
+    pub mass: Option<f64>,
+    pub stalls: Option<Stalls>,
+    /// How long before the slowest speed it shakes, km/h.
+    pub warning: Option<f64>,
+    /// Whether the whole tailplane turns, rather than an elevator behind it.
+    pub whole_tail: bool,
+    /// Travel of the controls, degrees: elevator and ailerons up, then down, and rudder to each side.
+    pub elevator: Option<(f64, f64)>,
+    pub aileron: Option<(f64, f64)>,
+    pub rudder: Option<f64>,
+}
+
+/// Usual for the thick laminar sections of gliders, whose flow lets go little by little from the rear, and for wings
+/// whose tips are drawn to stall last, degrees. Both estimated.
+pub const STALL_WIDTH: f64 = 2.0;
+pub const TIP_LATER: f64 = 2.0;
 
 const PUBLISHED: &str = include_str!("../data/gliders.csv");
 const FITTED: &str = include_str!("../data/fitted.csv");
+const HANDLING: &str = include_str!("../data/handling.csv");
 
 /// Lines of a table, without its comments and its title.
 fn rows(table: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
@@ -111,7 +166,37 @@ pub fn published() -> impl Iterator<Item = Published> {
 fn fitted(id: &str) -> Option<Fitted> {
     let f = rows(FITTED).find(|f| f[0] == id)?;
     let number = |i: usize| f[i].parse().expect("a number in fitted.csv");
-    Some(Fitted { drag: number(1), laminar_high: number(2), stall: number(3) })
+    let [drag, laminar_high, stall, pull, aileron] = [1, 2, 3, 4, 5].map(number);
+    Some(Fitted { drag, laminar_high, stall, pull, aileron })
+}
+
+/// What test pilots measured, for the gliders where it was found.
+pub fn handling() -> impl Iterator<Item = Handling> {
+    rows(HANDLING).map(|f| {
+        let maybe = |i: usize| f[i].parse::<f64>().ok();
+        let both = |text: &str| {
+            let (up, down) = text.split_once('/')?;
+            Some((up.parse().ok()?, down.parse().ok()?))
+        };
+        Handling {
+            id: f[0],
+            roll: maybe(1),
+            speed: maybe(2),
+            mass: maybe(3),
+            stalls: match f[4] {
+                "sinks" => Some(Stalls::Sinks),
+                "either" => Some(Stalls::Either),
+                "drops" => Some(Stalls::Drops),
+                "" => None,
+                other => panic!("{}: \"{other}\" is no way to stall", f[0]),
+            },
+            warning: maybe(5),
+            whole_tail: f[6] == "whole",
+            elevator: both(f[7]),
+            aileron: both(f[8]),
+            rudder: maybe(9),
+        }
+    })
 }
 
 /// Every glider, as `id` and name, the Twin III first.
@@ -188,7 +273,8 @@ impl Published {
             }
         };
         let length = hull.tail - hull.nose;
-        let cg_below = if self.high_wing { 0.35 } else { 0.15 };
+        let rise: Vec<[f64; 2]> = look.rise.iter().map(|r| [r[0] * half, r[1]]).collect();
+        let cg_below = cg_below(self.polar_mass(), self.empty, self.seats, half, &rise, hull.middle);
 
         // Tail volumes of the Twin III: area times distance, compared with the wing. The places come from the shape.
         let [tail_aft, tail_height] = look.stabiliser.quarter();
@@ -260,7 +346,6 @@ impl Published {
             _ => tail_wheel(boom + 0.06, 0.0),
         });
 
-        let rise: Vec<[f64; 2]> = look.rise.iter().map(|r| [r[0] * half, r[1]]).collect();
         let tip = half - 0.05;
         let mut skids = vec![
             Skid { name: "left wing", at: [-tip, 0.0, 0.4 * root], strength: 4_000.0 },
@@ -295,6 +380,11 @@ impl Published {
             Build::Late => (0.35, 0.0050),
         };
         let (volume, side) = look.size();
+        let known = handling().find(|h| h.id == self.id);
+        let whole = known.is_some_and(|h| h.whole_tail);
+        // The usual travel is the middle of those in handling.csv. A whole tailplane needs less.
+        let push = known.and_then(|h| h.elevator).map_or(if whole { 8.0 } else { 19.0 }, |e| e.1);
+        let rudder = known.and_then(|h| h.rudder).unwrap_or(29.0);
         let mut glider = Glider {
             id: self.id,
             name: self.name,
@@ -317,7 +407,8 @@ impl Published {
                 zero_lift: -4.0f64.to_radians(),
                 lift_slope: 6.1,
                 stall: fitted.stall.to_radians(),
-                stall_width: 1.45f64.to_radians(),
+                stall_width: STALL_WIDTH.to_radians(),
+                tip: TIP_LATER.to_radians(),
                 drag: fitted.drag,
                 laminar_low: low,
                 laminar_high: fitted.laminar_high,
@@ -327,8 +418,8 @@ impl Published {
             },
             rise,
             aileron_span: (0.52 * half, 0.97 * half),
-            aileron_effect: 0.48,
-            aileron_travel: (20.0, 13.0),
+            aileron_effect: fitted.aileron,
+            aileron_travel: known.and_then(|h| h.aileron).unwrap_or((24.0, 13.0)),
             airbrake_span: (0.255 * half, 0.445 * half),
             airbrake_lift: 0.5,
             airbrake_drag: 0.48,
@@ -339,8 +430,8 @@ impl Published {
                 height: tail_height,
                 effective_aspect: 6.1,
                 incidence: 0.0,
-                effect: 0.55,
-                travel: (24.0, 18.0),
+                effect: if whole { 1.0 } else { 0.55 },
+                travel: (fitted.pull, push),
             },
             fin: Tail {
                 area: upright,
@@ -349,10 +440,11 @@ impl Published {
                 height: fin_height,
                 effective_aspect: if self.shape == Shape::T { 2.2 } else { 1.8 },
                 incidence: 0.0,
-                effect: 0.62,
-                travel: (30.0, 30.0),
+                effect: 0.72,
+                travel: (rudder, rudder),
             },
-            trim_travel: (14.0, 10.0),
+            // The same part of the elevator's travel as on the Twin III.
+            trim_travel: (0.57 * fitted.pull, if whole { 4.5 } else { 10.0 }),
             // The hull and the tail make about a third of the drag that does not come from lift.
             body_drag: 0.5 * fitted.drag * self.area,
             body_volume: volume,
@@ -376,6 +468,15 @@ impl Published {
         let manoeuvring = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
         Glider { manoeuvring, ..glider }
     }
+}
+
+/// How far the centre of gravity is below the wing root, metres, from where its parts are: the wings, which are half of
+/// the empty mass and rise towards their tips, the pilots, who sit low, and the hull with its tail.
+pub fn cg_below(mass: f64, empty: f64, seats: usize, half: f64, rise: &[[f64; 2]], middle: f64) -> f64 {
+    let pilots = (PILOT * seats as f64).min(mass - empty);
+    // The mass of a wing, which gets thinner and narrower, is on average at 38% of its length.
+    let wings = 0.49 * empty * crate::glider::height_of(rise, 0.38 * half);
+    -(wings + pilots * (middle - 0.12) + 0.51 * empty * middle) / (0.99 * empty + pilots)
 }
 
 /// How often the tips of a wing swing up and down together in flight, Hz. Measured on few types: 2.40 Hz on the JS1,
@@ -471,14 +572,38 @@ pub fn performance(frame: &Airframe) -> Performance {
 /// Slowest steady flight, km/h, with flaps set for climbing. From the greatest lift of the wing, which is
 /// quicker than looking for the last speed it can hold.
 pub fn slowest(frame: &Airframe) -> f64 {
-    let g = &frame.glider;
-    let flaps = g.flaps.iter().rev().nth(1).copied().unwrap_or(0.0);
-    let held = Controls { flaps, wheel_up: true, ..Default::default() };
-    let lift = |angle: f64| {
-        let flow = glam::DVec3::new(0.0, angle.sin(), angle.cos()) * 20.0;
-        let load = frame.settled_load(&vec![flow; frame.sample_count()], 1.225, &held, &mut Wake::default());
-        load.force.y
-    };
-    let most = (0..30).map(|i| lift((3.0 + 0.6 * i as f64).to_radians())).fold(0.0, f64::max);
-    20.0 * (g.mass * flight::GRAVITY / most).sqrt() * 3.6
+    20.0 * (frame.glider.mass * flight::GRAVITY / most_lift(frame).1).sqrt() * 3.6
+}
+
+/// Forces at 20 m/s with flaps set for climbing, for an angle of attack in degrees.
+fn slow_load(frame: &Airframe, angle: f64, elevator: f64) -> Load {
+    let flaps = frame.glider.flaps.iter().rev().nth(1).copied().unwrap_or(0.0);
+    let held = Controls { flaps, wheel_up: true, elevator, ..Default::default() };
+    let (sine, cosine) = angle.to_radians().sin_cos();
+    let flow = glam::DVec3::new(0.0, sine, cosine) * 20.0;
+    frame.settled_load(&vec![flow; frame.sample_count()], 1.225, &held, &mut Wake::default())
+}
+
+/// Angle of attack of the greatest lift, degrees, and that lift.
+fn most_lift(frame: &Airframe) -> (f64, f64) {
+    let tried = (0..30).map(|i| 3.0 + 0.6 * i as f64).map(|a| (a, slow_load(frame, a, 0.0).force.y));
+    tried.fold((0.0, 0.0), |most, now| if now.1 > most.1 { now } else { most })
+}
+
+/// Part of the stick's way back that holds the wing this far past its greatest lift, degrees, in a straight glide.
+/// More than 1 when it cannot.
+pub fn stick_for(frame: &Airframe, reach: f64) -> f64 {
+    let angle = most_lift(frame).0 + reach;
+    let turns = |stick: f64| slow_load(frame, angle, stick).moment.x;
+    let (at_rest, back) = (turns(0.0), turns(1.0));
+    // Not quite in proportion: the tail levels off.
+    let (mut low, mut high) = (0.0, 1.0);
+    if (at_rest > 0.0) == (back > 0.0) {
+        return if at_rest > 0.0 { 0.0 } else { f64::INFINITY };
+    }
+    for _ in 0..12 {
+        let middle = (low + high) / 2.0;
+        if turns(middle) < 0.0 { low = middle } else { high = middle }
+    }
+    high
 }

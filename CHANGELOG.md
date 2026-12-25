@@ -10,6 +10,8 @@ New:
 - **Shadows** of trees and buildings, which follow the sun. "Shadows up to" in the settings sets how far.
 - **Pines, firs and cypresses** beside the leafy trees. Pines and firs need the terrain of this version.
 - **High clouds** on real days, from thin streaks to a grey sky. They cover as much of the sky as the weather says, but their shapes are made up.
+- **Each glider handles in its own way.** Twenty roll as fast as test pilots measured. Some sink gently when the stick is held back, others drop a wing, as was reported of them. All shake before they stall: you hear it, and the view trembles.
+- **Spins.** With full pedal at the stall, some gliders now spin, and others dive in a spiral. To stop it: opposite pedal, then stick forward, then raise the nose gently.
 
 Better:
 

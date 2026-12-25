@@ -74,6 +74,8 @@ struct Slice {
     /// Fraction covered by the aileron, positive on the right wing and negative on the left.
     aileron: f64,
     airbrake: f64,
+    /// Part of the way to the tip.
+    out: f64,
     /// Upward flow at the tailplane for a unit of circulation here.
     wash_at_tail: f64,
     /// Share of the way it moves towards its new lift at every step.
@@ -95,13 +97,30 @@ pub struct Wake {
     circulation: Vec<f64>,
     /// Upward flow at the tailplane. It arrives later than it leaves the wing.
     at_tail: f64,
+    /// Drag coefficient of the middle of the wing, whose slow air reaches the tail as late.
+    slowed: f64,
+    /// How hard flow that lets go shakes the glider, newtons (root mean square).
+    pub shaking: f64,
 }
 
 impl Default for Wake {
     fn default() -> Self {
-        Self { swing: Swing::default(), circulation: vec![0.0; SLICES], at_tail: 0.0 }
+        Self {
+            swing: Swing::default(),
+            circulation: vec![0.0; SLICES],
+            at_tail: 0.0,
+            slowed: 0.0,
+            shaking: 0.0,
+        }
     }
 }
+
+/// Shares of the hull's side that stand in front and behind, and where, as parts of the way from the centre of
+/// gravity to the tailplane. From the drawing of the Twin III.
+const HULL: [(f64, f64); 2] = [(0.7, -0.21), (0.3, 0.49)];
+
+/// The middle of the wing, whose wake may meet the tail: this part of the way to the tips.
+const BEFORE_TAIL: f64 = 0.2;
 
 impl Airframe {
     pub fn new(glider: Glider) -> Self {
@@ -141,6 +160,7 @@ impl Airframe {
                     upward,
                     aileron: covered(glider.aileron_span) * x.signum(),
                     airbrake: covered(glider.airbrake_span),
+                    out: x.abs() / tip,
                     wash_at_tail,
                     response: LIFT_RESPONSE.min(1.0 / (1.0 + own)),
                 }
@@ -238,6 +258,8 @@ impl Airframe {
         let old = wake.circulation.clone();
         let half = self.span() / 2.0;
         let mut pushed = [0.0; 2];
+        let mut middle = DVec2::ZERO;
+        let mut unsteady = 0.0;
         for (i, s) in self.slices.iter().enumerate() {
             let row = &self.influence[i * SLICES..(i + 1) * SLICES];
             let induced: f64 = row.iter().zip(&old).map(|(a, b)| a * b).sum();
@@ -252,9 +274,14 @@ impl Airframe {
             let deflection =
                 if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
             let brake = s.airbrake * c.airbrakes;
-            let (mut lift, mut drag) = g.section.coefficients(v.y.atan2(v.x), deflection, c.flaps);
+            let [mut lift, mut drag, moment, separated] =
+                g.section.coefficients(v.y.atan2(v.x), s.out, deflection, c.flaps);
             lift -= g.airbrake_lift * brake;
             drag += g.airbrake_drag * brake;
+
+            if s.out < BEFORE_TAIL {
+                middle += DVec2::new(drag, 1.0) * s.width;
+            }
 
             let wanted = 0.5 * speed * s.chord * lift;
             wake.circulation[i] += (wanted - old[i]) * s.response;
@@ -265,13 +292,12 @@ impl Airframe {
             let lift = density * speed * wake.circulation[i] * s.width;
             let force = across * lift + along * (pressure * drag);
             load.add(at, force);
+            unsteady += UNSTEADY * pressure * separated;
             if let Some(b) = &self.beam {
                 let u = s.at.x.abs() / half;
                 pushed[0] += force.y * b.together.height(u);
                 pushed[1] += force.y * b.against.height(u) * s.at.x.signum();
             }
-            // A lowered aileron or flap also twists the slice nose down.
-            let moment = g.section.moment - 0.6 * (deflection + FLAP_EFFECT * c.flaps.to_radians());
             load.moment.x += pressure * s.chord * moment;
         }
 
@@ -282,25 +308,58 @@ impl Airframe {
         let wash: f64 = self.slices.iter().zip(&wake.circulation).map(|(s, c)| s.wash_at_tail * c).sum();
         let delay = g.tailplane.aft / t.length().max(5.0);
         wake.at_tail += (wash - wake.at_tail) * (dt / delay).min(1.0);
+        wake.slowed += (middle.x / middle.y - wake.slowed) * (dt / delay).min(1.0);
 
         let elevator = travel(c.elevator, g.tailplane.travel) + travel(c.trim, g.trim_travel);
         let elevator = elevator.clamp(-g.tailplane.travel.0, g.tailplane.travel.1);
         // Elevator up (stick back) pushes the tail down.
-        let (lift, drag) = tail_force(&g.tailplane, DVec2::new(t.z, t.y + wake.at_tail), elevator, density);
+        let shade = self.shade(flow[SLICES + 1], wake, self.point(&g.tailplane));
+        let slower = 1.0 - shade;
+        let beaten = SWIRLS * shade * PI * density * t.length_squared() * g.tailplane.area;
+        wake.shaking = beaten.hypot(unsteady);
+        let (lift, drag) =
+            tail_force(&g.tailplane, DVec2::new(t.z, t.y + wake.at_tail), t.x, elevator, density * slower);
         load.add(self.point(&g.tailplane), DVec3::new(0.0, lift, drag));
         // Right pedal pushes the tail to the left.
-        let (side, drag) = tail_force(&g.fin, DVec2::new(t.z, t.x), travel(c.rudder, g.fin.travel), density);
+        let slower = 1.0 - self.shade(flow[SLICES + 1], wake, self.point(&g.fin));
+        let (side, drag) =
+            tail_force(&g.fin, DVec2::new(t.z, t.x), t.y, travel(c.rudder, g.fin.travel), density * slower);
         load.add(self.point(&g.fin), DVec3::new(side, 0.0, drag));
 
         let b = flow[SLICES + 1] - hull;
         let half = 0.5 * density;
         let wheel = if c.wheel_up { 0.0 } else { g.wheel_drag.unwrap_or(0.0) };
         load.force += b * (half * b.length() * (g.body_drag + wheel));
-        load.force.x += half * b.x.abs() * b.x * g.body_side * 0.6;
+        // Wide in front and slender behind, it balances when it slips, and resists being turned.
+        let behind = self.point(&g.tailplane).z;
+        for (share, place) in HULL {
+            let side = b.x + (t.x - b.x) * place;
+            let push = half * side * side.hypot(b.y) * share * g.body_side * 0.6;
+            load.add(DVec3::Z * (place * behind), DVec3::X * push);
+        }
         // A slender body turns away from the flow (Munk).
         load.moment.x += density * g.body_volume * 0.9 * b.z * b.y;
         load.moment.y -= density * g.body_volume * 0.9 * b.z * b.x;
         load
+    }
+
+    /// Part of the air's push that a place of the tail loses in the slow air behind the wing, from NACA's
+    /// measurements (Silverstein and Katzoff, Report 648, 1939). There is little of it until the wing stalls. Then a
+    /// high tail stands in it, and a low one below.
+    fn shade(&self, flow: DVec3, wake: &Wake, place: DVec3) -> f64 {
+        let root = &self.glider.wing[0];
+        let rear = root.leading_edge + root.chord - self.glider.cg_aft;
+        // The wing turns the flow down on its way.
+        let way = DVec2::new(flow.z, flow.y + 0.5 * wake.at_tail).normalize_or(DVec2::X);
+        let to = DVec2::new(place.z - rear, place.y - self.glider.cg_below) / root.chord;
+        let (behind, beside) = (to.dot(way), to.perp_dot(way));
+        if behind <= 0.0 {
+            return 0.0;
+        }
+        let slowed = wake.slowed.max(0.0);
+        let half = 0.68 * (slowed * (behind + 0.15)).sqrt();
+        let most = 2.42 * slowed.sqrt() / (behind + 0.3);
+        if beside.abs() >= half { 0.0 } else { (most * (0.5 * PI * beside / half).cos().powi(2)).min(0.9) }
     }
 
     /// Lets the wake settle for a steady flow.
@@ -328,18 +387,47 @@ fn travel(position: f64, (positive, negative): (f64, f64)) -> f64 {
     -if position > 0.0 { position * positive } else { position * negative }
 }
 
-/// Force across and along the axis. `flow` is (rearward, across).
-fn tail_force(tail: &Tail, flow: DVec2, control: f64, density: f64) -> (f64, f64) {
+/// Drag coefficient of a plate square to the flow, about six times as long as wide (Hoerner).
+const PLATE: f64 = 1.2;
+
+/// Coefficient of the force square to a surface whose flow has separated, `aspect` times as long as wide, for the
+/// sine of its angle to the flow (C. Lindenburg, "Investigation into rotor blade aerodynamics", ECN-C--03-025, 2003,
+/// sections 2.2.4 and 2.3.1). A long surface has more than a short one, and all the less so as the force is weak.
+fn plate(sine: f64, aspect: f64) -> f64 {
+    let endless = 1.98 / (0.56 + 0.44 * sine.abs());
+    let seems = aspect * 2.0 / (endless * sine.abs()).max(1e-3);
+    sine * (endless - 1.98 * 0.41 * (1.0 - (-17.0 / seems).exp()))
+}
+
+/// Lift coefficient at which the thin, symmetrical aerofoils of tails let go, and how gradual that is, radians.
+const TAIL_STALLS: (f64, f64) = (1.0, 0.035);
+
+/// Force across and along the axis. `flow` is (rearward, across), and `lengthwise` the flow from root to tip, or
+/// the other way.
+fn tail_force(tail: &Tail, flow: DVec2, lengthwise: f64, control: f64, density: f64) -> (f64, f64) {
     let speed = flow.length().max(0.1);
-    let angle = flow.y.atan2(flow.x);
+    let (sine, cosine) = (flow.y / speed, flow.x / speed);
+    let angle = flow.y.atan2(flow.x) + tail.incidence.to_radians();
     let slope = 2.0 * PI * tail.effective_aspect / (tail.effective_aspect + 2.2);
-    let wanted = slope * (angle + (tail.incidence + tail.effect * control).to_radians());
+    // At large angles the air no longer follows a plain flap: 25 degrees do about 70% of what small angles
+    // promise, as usual in wind tunnels.
+    let turned = if tail.effect == 1.0 { control } else { control / (1.0 + (control / 40.0).powi(2)) };
     // Levels off near its largest lift instead of growing for ever.
-    let lift = 1.15 * (wanted / 1.15).tanh() * angle.cos();
-    let drag = 0.007 + lift * lift / (PI * tail.effective_aspect) + 1.2 * angle.sin().powi(2);
+    let lift = 1.15 * (slope * (angle + tail.effect * turned.to_radians()) / 1.15).tanh();
+    let drag = 0.007 + lift * lift / (PI * tail.effective_aspect);
+    // The fixed part stalls, whatever the control does: then it is a plate, bent where the control starts. The
+    // control's share of it is close to the square of its effect (thin aerofoil theory).
+    let whole = if tail.effect == 1.0 { control.to_radians() } else { 0.0 };
+    let separated = 1.0 / (1.0 + (-((angle + whole).abs() - TAIL_STALLS.0 / slope) / TAIL_STALLS.1).exp());
+    let bent = (angle + tail.effect * tail.effect * control.to_radians()).sin();
+    let square = plate(bent, tail.effective_aspect);
+    let lift = lift * (1.0 - separated) + square * cosine * separated;
+    let drag = drag * (1.0 - separated) + (0.02 + (square * sine).abs()) * separated;
     let pressure = 0.5 * density * speed * speed * tail.area;
-    let (along, across) = (flow.x / speed, flow.y / speed);
-    (pressure * (lift * along + drag * across), pressure * (drag * along - lift * across))
+    // Air that also flows along it pushes harder on its side. This is what slows a flat spin, where the air comes
+    // from below and the fin sweeps sideways through it.
+    let swept = PLATE * 0.5 * density * tail.area * flow.y * (flow.y.hypot(lengthwise) - flow.y.abs());
+    (pressure * (lift * cosine + drag * sine) + swept, pressure * (drag * cosine - lift * sine))
 }
 
 /// What a flap over the last 17% of the chord does, from thin aerofoil theory (Glauert 1927): the part of its
@@ -348,28 +436,54 @@ fn tail_force(tail: &Tail, flow: DVec2, control: f64, density: f64) -> (f64, f64
 pub const FLAP_EFFECT: f64 = 0.43;
 pub const FLAP_SHIFT: f64 = 1.50;
 
+/// How far behind the quarter chord the lift of separated flow stands, in chords: at usual angles, as measured on
+/// stalled aerofoils (Leishman and Beddoes, 1989), then up to the middle of a plate square to the flow.
+const SHIFTS: [f64; 2] = [0.12, 0.13];
+
+/// How much the push on a stalled wing changes from moment to moment, compared with the pressure of the wind.
+/// Estimated: aeroplanes that shake heavily while they stall have 0.02 to 0.05.
+const UNSTEADY: f64 = 0.03;
+/// Swirls behind the wing, compared with the pressure lost there. Half of that is the loss of speed, and swirls in a
+/// wake have about 0.3 of it (Wygnanski, Champagne and Marasli, 1986).
+const SWIRLS: f64 = 0.15;
+
+/// Length of a glider's wings compared with their chord, where it hardly matters: once stalled.
+const SLENDER: f64 = 18.0;
+
 impl Section {
-    /// Lift and drag coefficients. `aileron` is the change in angle of attack that it causes, and `flaps` an
-    /// angle in degrees.
-    pub fn coefficients(&self, angle: f64, aileron: f64, flaps: f64) -> (f64, f64) {
+    /// Lift, drag and pitching moment coefficients, the last about the quarter chord, and which part of the flow has
+    /// separated. `out` is the part of the way to the tip, `aileron` the change in angle of attack that it causes,
+    /// and `flaps` an angle in degrees.
+    ///
+    /// The flow lets go from the trailing edge first, then further and further forward. While it does, lift is lost
+    /// at once, drag grows with the square of what is lost (Kirchhoff's flow past a plate), and what lift is left
+    /// moves back, which pushes the nose down.
+    pub fn coefficients(&self, angle: f64, out: f64, aileron: f64, flaps: f64) -> [f64; 4] {
         let flaps = flaps.to_radians();
         let a = angle - self.zero_lift + aileron + FLAP_EFFECT * flaps;
         // A lowered aileron makes its slice stall earlier. Lowered flaps give more lift before the stall,
         // by about 60% of what they add below it (usual in wind tunnels).
-        let limit = self.stall - 0.3 * aileron + 0.6 * FLAP_EFFECT * flaps;
+        let limit = self.stall + self.tip * out * out - 0.3 * aileron + 0.6 * FLAP_EFFECT * flaps;
         let shift = FLAP_SHIFT * flaps;
         let above = 1.0 / (1.0 + (-(a - limit) / self.stall_width).exp());
         let below = 1.0 / (1.0 + ((a + 0.8 * self.stall) / self.stall_width).exp());
         let separated = above + below;
         let attached = self.lift_slope * a.clamp(-0.6, 0.6);
-        let lift = attached * (1.0 - separated) + (2.0 * angle).sin() * 0.9 * separated;
+        // A plate, which the camber, the round nose and the control turn a little.
+        let sine = angle.sin();
+        let square = plate((angle + 0.5 * (a - angle)).sin(), SLENDER);
+        let lift = attached * (1.0 - separated) + square * angle.cos() * separated;
         let outside = self.drag_below * (self.laminar_low + shift - attached).max(0.0).powi(2)
             + self.drag_above * (attached - self.laminar_high - shift).max(0.0).powi(2);
         // Past about 12 degrees, the air no longer follows a flap.
         let outside = outside + 0.08 * (flaps.abs() - 0.21).max(0.0);
         let drag = (self.drag + outside).min(0.1) * (1.0 - separated)
-            + (0.03 + 1.8 * angle.sin().powi(2)) * separated;
-        (lift, drag)
+            + (0.03 + square * sine) * separated * separated;
+        // A lowered aileron or flap also twists the wing nose down.
+        let own = self.moment - 0.6 * (aileron + FLAP_EFFECT * flaps);
+        let square = lift * angle.cos() + drag * sine;
+        let back = (SHIFTS[0] + SHIFTS[1] * sine * sine) * separated * (2.0 - separated);
+        [lift, drag, own * (1.0 - separated) - back * square, separated]
     }
 }
 

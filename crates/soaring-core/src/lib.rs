@@ -16,6 +16,7 @@ pub mod geo;
 pub mod glider;
 pub mod gliders;
 pub mod ground;
+pub mod handling;
 pub mod hands;
 pub mod igc;
 pub mod instruments;

@@ -28,6 +28,8 @@ pub struct Section {
     /// Angle above `zero_lift` where half of the flow has separated, and how gradual that is, radians.
     pub stall: f64,
     pub stall_width: f64,
+    /// How much later the aerofoil of the wing tip lets go than that of the root, radians.
+    pub tip: f64,
     /// Lowest drag coefficient, inside the laminar range.
     pub drag: f64,
     /// Lift coefficients bounding the laminar range, and drag added outside it, per squared lift coefficient.
@@ -50,7 +52,7 @@ pub struct Tail {
     pub effective_aspect: f64,
     /// Angle of the fixed part to the fuselage axis, degrees.
     pub incidence: f64,
-    /// Change in angle of attack per degree of control movement.
+    /// Change in angle of attack per degree of control movement: 1 when the whole of it turns.
     pub effect: f64,
     /// Control travel, degrees: towards nose up (or right), then nose down (or left).
     pub travel: (f64, f64),
@@ -172,7 +174,7 @@ pub fn twin_iii() -> Glider {
         empty: 421.0,     // [J]
         most: 600.0,      // [E]
         cg_aft: 0.375,    // Middle of the allowed range, 0.270 to 0.480 m [E].
-        cg_below: 0.15,   // Estimated.
+        cg_below: -0.06,  // Estimated from the masses of wings, pilots and hull, see `gliders::cg_below`.
         wing_mass: 206.0, // [J]
         water: 0.0,
         wing_swings: Some(gliders::swings(Build::Late, false, 18.0)),
@@ -191,18 +193,21 @@ pub fn twin_iii() -> Glider {
         section: Section {
             zero_lift: -4.0f64.to_radians(),
             lift_slope: 6.1,
-            stall: 18.2f64.to_radians(),
-            stall_width: 1.45f64.to_radians(),
-            drag: 0.0058,
+            stall: 18.0f64.to_radians(),
+            stall_width: gliders::STALL_WIDTH.to_radians(),
+            tip: gliders::TIP_LATER.to_radians(),
+            drag: 0.0060,
             laminar_low: 0.57,
             laminar_high: 1.15,
             drag_below: 0.0058,
             drag_above: 0.16,
             moment: -0.09,
         },
-        rise: vec![[0.0, 3.5]],       // Drawing in [J].
-        aileron_span: (4.6, 8.7),     // Drawing in [J].
-        aileron_effect: 0.48,         // From the hinge radius [F] and chord, thin aerofoil theory, less 15%.
+        rise: vec![[0.0, 3.5]],   // Drawing in [J].
+        aileron_span: (4.6, 8.7), // Drawing in [J].
+        // Thin aerofoil theory gives 0.56 for the hinge radius [F] and chord. The gliders whose rolling was measured
+        // (data/handling.csv) get 30% less than that from theirs.
+        aileron_effect: 0.39,
         aileron_travel: (20.1, 13.4), // [F], converted from distance and radius.
         airbrake_span: (2.3, 4.0),    // [J]: 1.70 m each.
         airbrake_lift: 0.5,           // Estimated, like the drag below, to give a steep but usual approach.
@@ -224,7 +229,7 @@ pub fn twin_iii() -> Glider {
             height: 0.55,
             effective_aspect: 2.2,
             incidence: 0.0,
-            effect: 0.62,
+            effect: 0.72, // Thin aerofoil theory for 40% of the chord, less 15%, plus 12% for a short fin.
             travel: (30.0, 30.0), // [F]
         },
         trim_travel: (14.0, 10.0), // Estimated.
@@ -287,15 +292,16 @@ pub fn twin_iii() -> Glider {
     }
 }
 
+/// Height above its root, this far out, of a wing that rises so many degrees from each distance on.
+pub fn height_of(rise: &[[f64; 2]], out: f64) -> f64 {
+    let ends = rise.iter().skip(1).map(|r| r[0]).chain([f64::INFINITY]);
+    rise.iter().zip(ends).map(|(r, end)| (out.min(end) - r[0]).max(0.0) * r[1].to_radians().tan()).sum()
+}
+
 impl Glider {
     /// Height of the wing above its root at this distance out, metres.
     pub fn height_at(&self, out: f64) -> f64 {
-        let ends = self.rise.iter().skip(1).map(|r| r[0]).chain([f64::INFINITY]);
-        self.rise
-            .iter()
-            .zip(ends)
-            .map(|(r, end)| (out.min(end) - r[0]).max(0.0) * r[1].to_radians().tan())
-            .sum()
+        height_of(&self.rise, out)
     }
 
     /// How far the nose points up when the glider stands on its first two wheels, or on one and its skid, radians.

@@ -290,7 +290,8 @@ fn lands(f: &mut Flight, nose: &mut Nose, aim: f64, speed: f64) -> [f64; 2] {
     if height > 9.0 {
         let path = (aim - past) / 10.0 + 6.0;
         f.controls.airbrakes = ((height - path) / 15.0 + 0.4).clamp(0.0, 1.0);
-        [level, nose.keep(f, speed)]
+        // Lower down, a steady nose matters more than the last km/h.
+        [level, if height > 25.0 { nose.keep(f, speed) } else { key(angle, -5.0, 1.0) }]
     } else if f.landing.is_none() {
         f.controls.airbrakes = 0.4;
         // Sinks less and less.

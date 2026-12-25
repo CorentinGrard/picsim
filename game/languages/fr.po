@@ -1791,8 +1791,8 @@ msgid "%d° of 360"
 msgstr "%d° sur 360"
 
 #: lessons.rs
-msgid "Wings level, raise the nose slowly and keep raising it until the glider stalls: the nose falls"
-msgstr "Ailes à plat, levez le nez lentement et continuez jusqu'au décrochage : le nez tombe"
+msgid "Wings level, raise the nose slowly and keep raising it until the glider stalls: it shakes and sinks, and a wing may drop"
+msgstr "Ailes à plat, levez le nez lentement et continuez jusqu'au décrochage : il tremble, s'enfonce, et une aile peut tomber"
 
 #: lessons.rs
 msgid "Stick forward, then level the wings, then raise the nose gently"

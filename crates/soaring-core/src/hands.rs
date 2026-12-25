@@ -47,7 +47,7 @@ const LANDING: f64 = 8.0;
 
 /// Bank to the right, nose above the horizon, and nose to the right of the way it goes over the ground,
 /// in degrees; then how fast each changes, in degrees per second.
-fn attitude(flight: &Flight) -> [[f64; 3]; 2] {
+pub(crate) fn attitude(flight: &Flight) -> [[f64; 3]; 2] {
     let s = &flight.state;
     let back = Frame::at(Geodetic::from_ecef(s.position)).axes.transpose();
     let of = |v: DVec3| back * (s.attitude * v);
@@ -333,7 +333,9 @@ impl Hands {
             self.back = self.back.min(self.edge.back);
             self.lower = self.lower.max(self.nose - nose);
         }
-        [right, back.clamp(-0.6, 1.0)]
+        // Without its cable, a glider that climbs steeply needs a firm push.
+        let push = if self.recovers { 0.8 } else { 0.6 };
+        [right, back.clamp(-push, 1.0)]
     }
 }
 
