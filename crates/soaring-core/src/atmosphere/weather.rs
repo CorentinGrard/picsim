@@ -2,6 +2,7 @@
 
 use super::flow::{Background, GRAVITY, REFERENCE};
 use super::grid::Grid;
+use super::real_day::Profile;
 use super::vapour::{Vapour, condensation_height, from_dew_point, saturation};
 use super::wave::Upstream;
 use crate::air::density_of;
@@ -33,6 +34,11 @@ pub struct Weather {
     pub moist_at: f64,
     /// Pressure at sea level, hPa.
     pub pressure: f64,
+    /// Part of the sunlight that clouds far above the thermals keep from the ground, from 0 to 1.
+    pub veil: f64,
+    /// The air of a real day. It replaces what the numbers above say of wind, temperature and moisture at each
+    /// height; they still describe it.
+    pub profile: Option<Profile>,
 }
 
 impl Default for Weather {
@@ -53,6 +59,8 @@ impl Default for Weather {
             station: 180.0,
             moist_at: 0.0,
             pressure: 1018.0,
+            veil: 0.0,
+            profile: None,
         }
     }
 }
@@ -68,9 +76,11 @@ const DRY: f64 = 0.35;
 /// lenticular clouds show such layers a few hundred metres thick.
 const LAYER_HUMIDITY: f64 = 0.88;
 const LAYER: f64 = 700.0;
+/// Clouds of a real day grow by themselves: the air starts with a little less water than makes one everywhere.
+const FULL: f64 = 0.97;
 /// The wind stops changing here, and the air becomes much more stable: the stratosphere, metres.
 const TROPOPAUSE: f64 = 11_000.0;
-const STRATOSPHERE: f64 = 0.018;
+pub(super) const STRATOSPHERE: f64 = 0.018;
 /// Height at which `wind_aloft` is given, metres.
 const ALOFT: f64 = 5000.0;
 
@@ -86,13 +96,16 @@ impl Weather {
     }
 
     /// Pa.
-    fn pressure_at_station(&self) -> f64 {
+    pub(super) fn pressure_at_station(&self) -> f64 {
         let kelvin = self.temperature + 273.15;
         self.pressure * 100.0 * (-(GRAVITY as f64) * self.station / (287.04 * kelvin)).exp()
     }
 
     /// Wind towards the east and the north at a height above sea level, m/s, without thermals or relief.
     pub fn wind(&self, z: f64) -> [f64; 2] {
+        if let Some(profile) = &self.profile {
+            return profile.at(z).wind;
+        }
         let (sin, cos) = self.wind_from.to_radians().sin_cos();
         let from = self.mixed_to.min(ALOFT - 1000.0);
         let part = ((z.min(TROPOPAUSE) - from) / (ALOFT - from)).max(0.0);
@@ -102,6 +115,9 @@ impl Weather {
 
     /// Potential temperature at a height above sea level, minus `REFERENCE`, K.
     pub fn potential(&self, z: f64) -> f64 {
+        if let Some(profile) = &self.profile {
+            return profile.at(z).potential;
+        }
         let ground =
             (self.temperature + 273.15) * (1e5 / self.pressure_at_station()).powf(0.2857) - REFERENCE as f64;
         let clouds = self.condensation().min(self.mixed_to);
@@ -115,6 +131,9 @@ impl Weather {
 
     /// Relative humidity above the inversion.
     fn humidity_above(&self, z: f64) -> f64 {
+        if let Some(profile) = &self.profile {
+            return profile.at(z).humidity;
+        }
         if self.moist_at < 1.0 {
             return DRY;
         }
@@ -185,6 +204,9 @@ impl Weather {
                 let part = ((z - clouds) / (self.mixed_to - clouds).max(1.0)).clamp(0.0, 1.0);
                 let above = ((z - self.mixed_to) / 150.0).clamp(0.0, 1.0);
                 let most = holds.holds(k, t[k]) as f64;
+                if let Some(profile) = &self.profile {
+                    return (profile.at(z).humidity.min(FULL) * most) as f32;
+                }
                 let humidity = 1.0 + (MOIST - 1.0) * if self.mixed_to > clouds { part } else { 0.0 };
                 let below = water.min(humidity * most);
                 (below + (self.humidity_above(z) * most - below).min(0.0) * above) as f32

@@ -1,6 +1,6 @@
 # How to fly
 
-Press Fly, then choose a glider, the weather and where to start: high above an airfield, in the circuit, or on the final approach facing the wind. The menu remembers your last choice. The first time, preparing the air takes a minute or two; the same weather then starts in a few seconds.
+Press Fly, then choose a glider, the weather and where to start: on the ground behind a winch or an aeroplane, high above an airfield, in the circuit, or on the final approach facing the wind. If you have never flown a glider, press Lessons instead. The menu remembers your last choice. The first time, preparing the air takes one to four minutes, the longest in a strong wind; the same weather then starts in a few seconds.
 
 **Gliders.** From the Grunau Baby to the eta, each with its polar as the simulator flies it. Load water in those that carry some. Flaps follow the speed by themselves until you move them. Each has its own shape and colours. The page says whether the shape was measured on a drawing or estimated from photographs. Press C to look at it from outside.
 
@@ -15,6 +15,20 @@ With the usual weather, the wind blows on the north face of Pic Saint-Loup. The 
 **Haze.** The weather page sets how far you see in it. It lies below the height where thermals stop. Above, the air is clear and you look down on its top. Towards a low sun it is so bright that hills disappear, as in life.
 
 **Close to the ground.** Woods, hedges and buildings hold back the wind for up to twenty times their height behind them, and shake it. On a windy day, keep some speed in hand for the end of the approach.
+
+**Lessons.** There are nine, best taken in their order: speed, turns, stall, thermal, aerotow, winch, circuit, a broken cable, and a landing in a field. They use the glider and the airfield of your last flight, in calm air, or under cumulus for the thermal. The instructor's words are at the top of the picture. At the end, the debrief says what was good and what to work on. The marks show how steadily you fly, not whether you could fly a real glider: only a real instructor can tell that.
+
+**Winch launch.** Close the airbrakes and press L. The cable tightens, then pulls. Keep the wings level, let the glider leave the ground by itself, and raise the nose little by little to about 45 degrees. The cable unhooks at the top, or when you press L. If it breaks, lower the nose at once and wait for the speed. With the keyboard, simulated hands move the stick until you press an arrow key, and take over again two seconds after you let go of it.
+
+**Aerotow.** Press L, keep the wings level, and stay about 2 m above the ground until the aeroplane climbs. Then stay just above its path, and turn where it turned. When it rocks its wings, press L to let the rope go. If you climb or drift too far away, the tow pilot lets you go. The Start page sets how high it takes you.
+
+Both need room: on short runways, or with trees at the end, the other one takes its place, or the flight starts in the air.
+
+**A real day.** On the weather page, choose a date and press "Get its weather". The sliders then show the day, and the hour of the start moves through it. It works from 2022 up to 15 days ahead. The wind, the temperature and the moisture at all heights come from weather models, whose cells are some kilometres wide: the simulator works out the rest over the real relief, so clouds and thermals will be alike, not the same. Moving another slider, except the visibility, turns it into a day of your own. Days that you have already asked for stay on the computer. High clouds weaken the sun and the thermals, but are not drawn.
+
+**Watching flights again.** Each flight longer than a minute is kept, unless you turn that off in the settings. Press Flights in the menu, or "Watch this flight" in the pause. Use C and F to look from outside or from anywhere, and the bar at the bottom to go to any moment. "Fly on from here" gives you the controls at that moment. The weather is the same, but not each single cloud: the air is worked out again.
+
+**Real flights.** Drop the IGC file of a flight recorder on the window, or bring it in from the Flights page. Choose which glider to show, and the weather of that day or another. A recorder only knows where the glider was, so its bank, its speed through the air and the wind are worked out from its track. A line compares the lift that the real glider had with that of the simulated air at the same place and time. Don't expect them to agree for each thermal.
 
 **Mountain wave.** Choose the day of that name and start 2,500 m above the airfield. Fly north-west until the variometer rises, then turn into the wind and tack across it, like a boat, to stay in the same place over the ground. Smooth lens-shaped clouds mark the crests, higher than the cumulus.
 
@@ -42,12 +56,15 @@ To land, fly the final approach at about 95 km/h with the airbrakes half open, r
 | Show the wind | V |
 | Look straight ahead again, with a VR headset | Home |
 | Variometer sound on or off | M |
+| Launch, then let the cable or the rope go | L |
 | Same flight again, in the same air | Enter |
 | Show or hide the keys | H |
 | Pause | Space |
 | Menu | Escape |
 
-**Stick, pedals and levers.** Plug them in, open Controls in the menu and choose "Set up stick, pedals and airbrakes". The screen asks for one movement after another, and goes on by itself once you hold each still, so you can stay in the cockpit. They may be on several devices and wired either way round. A trim lever, a flap lever and buttons can be added one by one. The same page shows what each control does now, and can reverse it. The setup is kept for next time.
+While you watch a flight: Space stops it and goes on, left and right arrows move by 10 seconds, up and down change its speed, and T gives you the controls.
+
+**Stick, pedals and levers.** Plug them in, open Controls in the menu and choose "Set up stick, pedals and airbrakes". The screen asks for one movement after another, and goes on by itself once you hold each still, so you can stay in the cockpit. They may be on several devices and wired either way round. A trim lever, a flap lever and buttons can be added one by one, among them one for the launch. The same page shows what each control does now, and can reverse it. The setup is kept for next time.
 
 - With real pedals, turns are no longer coordinated for you.
 - An airbrake lever counts as closed until it first moves, because it says nothing before.

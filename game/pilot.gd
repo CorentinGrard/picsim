@@ -36,6 +36,8 @@ var automatic_pedals := true
 var mouse := 1.0
 ## Where the pilot looks: right, up.
 var look := Vector2.ZERO
+## A kept flight is shown: only looking around is left.
+var watching := false
 ## The device of a joystick that nobody has assigned.
 var _joystick := -1
 ## Arrow keys, until something else moves it: without a pilot, the air would soon tip the glider over.
@@ -75,11 +77,14 @@ func coordinates() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-			look += Vector2(event.relative.x, -event.relative.y) * LOOK
-			look = look.clamp(Vector2(-2.6, -1.2), Vector2(2.6, 1.4))
-		elif not rig.has_stick() and (_hold != Hold.ARROWS or event.relative.length() > KNOCK):
+	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		look += Vector2(event.relative.x, -event.relative.y) * LOOK
+		look = look.clamp(Vector2(-2.6, -1.2), Vector2(2.6, 1.4))
+	elif watching:
+		# Somebody else holds the controls.
+		return
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if not rig.has_stick() and (_hold != Hold.ARROWS or event.relative.length() > KNOCK):
 			stick = (stick + event.relative * MOUSE * mouse).clampf(-1, 1)
 			_hold = Hold.MOUSE
 	elif event is InputEventJoypadMotion and not rig.has_axes():
@@ -135,14 +140,27 @@ func move(flight: GliderFlight, delta: float) -> void:
 		_follow_flap_lever(flight)
 	else:
 		_move_flaps(flight, delta)
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		look = look.lerp(Vector2.ZERO, 1.0 - exp(-6.0 * delta))
+	_look_back(delta)
 
 	flight.aileron = stick.x
 	flight.elevator = stick.y
 	flight.rudder = rudder
 	flight.airbrakes = airbrakes
 	flight.trim = trim
+
+
+func _look_back(delta: float) -> void:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		look = look.lerp(Vector2.ZERO, 1.0 - exp(-6.0 * delta))
+
+
+## Shows what the controls do in a kept flight.
+func watch(flight: GliderFlight, delta: float) -> void:
+	stick = Vector2(flight.aileron, flight.elevator)
+	rudder = flight.rudder
+	airbrakes = flight.airbrakes
+	trim = flight.trim
+	_look_back(delta)
 
 
 func _choose_hold(arrows: Vector2) -> void:

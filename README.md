@@ -7,15 +7,19 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 
 [![A flight along Pic Saint-Loup, with the wind made visible, then in a mountain wave, and a landing](docs/media/flight.webp)](docs/media/flight.mp4)
 
-> **Status:** prototype. You can soar and land, but there is no take-off yet, and only one area: 25 km around LFNL (Saint-Martin-de-Londres, in the south of France), with the landscape visible for 100 km.
+> **Status:** prototype. You can take off, soar, land and take lessons, but in only one area: 25 km around LFNL (Saint-Martin-de-Londres, in the south of France), with the landscape visible for 100 km.
 
 - **Air that is simulated, not placed by hand.** The wind meets the real relief and the sun heats the real ground. Ridge lift, thermals, cumulus, mountain waves and rotors come out of that.
 - **The wind made visible.** Press V: threads flow with it, red where it rises and blue where it sinks.
+- **The weather of a real day,** past or forecast, if you want it.
+- **Winch launch and aerotow.**
+- **Nine lessons with a debrief,** from the first turn to a broken cable and a landing in a field.
+- **Watch your flights again,** or real ones from their IGC file, in the air of that day.
 - **108 gliders**, from the Grunau Baby to the eta, each flying by its published polar.
 - **Real instruments**, with the delays and errors of real ones.
 - **Real terrain** from French open data, with each tree, building and power line where it stands.
 - **At home or in a real cockpit:** keyboard and mouse, sticks, pedals and levers, a television in front of a cockpit, or a VR headset (new, not yet tried on a real one).
-- **Linux and Windows**, in English and French. No account, no tracking.
+- **Linux and Windows**, in English and French. No account, no tracking. The only thing it ever asks the internet is the weather of a real day, when you want it: [Open-Meteo.com](https://open-meteo.com) then learns a place, to the nearest kilometre, and a date.
 
 | | |
 | --- | --- |
@@ -28,7 +32,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 2. Unpack it. Nothing needs installing.
 3. Start `soaring-sim.exe` on Windows, or `soaring-sim` on Linux.
 
-Windows may warn that it doesn't know the program: choose "More info", then "Run anyway". On Linux, it needs a system from 2022 or later. The graphics card must support Vulkan. The first time, preparing the air takes a minute or two; the same weather then starts in a few seconds.
+Windows may warn that it doesn't know the program: choose "More info", then "Run anyway". On Linux, it needs a system from 2022 or later. The graphics card must support Vulkan. The first time, preparing the air takes one to four minutes, the longest in a strong wind; the same weather then starts in a few seconds.
 
 [**How to fly**](docs/flying.md) explains the controls, the instruments, the weather, VR and real cockpits. In short: Fly in the menu, arrow keys to steer, S and W for the airbrakes, H to see all keys.
 
@@ -64,11 +68,11 @@ Then start it:
 godot --path game
 ```
 
-`-- --fly` skips the menu, and `-- --still` flies in still air. With either, `--glider=ls8`, `--day="Mountain wave"` and `--start=final` choose the glider, the weather and the start. All options are listed in `game/main.gd`. `-- --benchmark` measures performance, with its options in `game/benchmark.gd`, and `-- --photos=<folder>` takes pictures of the sky, with its options in `game/photos.gd`.
+`-- --fly` skips the menu, and `-- --still` flies in still air. With either, `--glider=ls8`, `--day="Mountain wave"` and `--start=winch` choose the glider, the weather and the start, and `--lesson=circuit` a lesson. All options are listed in `game/main.gd`. `-- --benchmark` measures performance, with its options in `game/benchmark.gd`, and `-- --photos=<folder>` takes pictures of the sky, with its options in `game/photos.gd`.
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
+| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `game/tests` | Tests the controls with a simulated cockpit: `godot --headless --path game -s tests/controls.gd` |
@@ -96,5 +100,7 @@ The terrain is not covered by it and keeps its own licences:
 - Windsocks, runways, masts and small power lines: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database Licence 1.0. They are in a file of their own, `landmarks.csv`.
 
 The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
+
+The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for uses that earn nothing. One day of it is in `crates/soaring-core/tests/data`.
 
 This project is not affiliated with Condor.

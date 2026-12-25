@@ -23,7 +23,7 @@ pub struct Wheel {
     pub damping: f64,
     /// Load that breaks it, N.
     pub strength: f64,
-    /// Largest angle it turns with the pedals, degrees.
+    /// Angle it turns to the right with the right pedal, degrees. Negative behind the glider.
     pub steering: f64,
     /// Largest braking force for each newton it carries, on a surface that can hold it.
     pub brake: f64,
@@ -114,6 +114,12 @@ impl Contacts {
     /// Force square to the ground on each wheel, then on each skid, N.
     pub fn loads(&self) -> impl Iterator<Item = f64> {
         self.touches.iter().map(|t| t.load)
+    }
+
+    /// Carries this much, N, all on the first wheel, to show a flight again.
+    pub fn rest_on(&mut self, load: f64) {
+        self.touches = vec![Touch { load, ..Default::default() }];
+        self.damage = None;
     }
 
     pub fn touching(&self) -> bool {

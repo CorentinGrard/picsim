@@ -24,6 +24,7 @@ const AXES := {
 const USUAL: Array[String] = ["roll", "pitch", "pedals", "airbrakes"]
 ## Buttons do what a key does.
 const BUTTONS := {
+	launch = {name = "Ready for the launch, then let the cable go", key = KEY_L},
 	trim_now = {name = "Trim for this speed", key = KEY_T},
 	wheel = {name = "Wheel up or down", key = KEY_G},
 	flaps_up = {name = "Flaps up", key = KEY_Q},

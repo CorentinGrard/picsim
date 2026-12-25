@@ -7,6 +7,7 @@ use crate::geo::{Frame, Geodetic};
 use crate::glider::Glider;
 use crate::ground::Ground;
 use crate::instruments::{Around, Instruments};
+use crate::launch::Launch;
 use crate::magnetism::Magnetism;
 use crate::scenery::{self, Moving, Obstacle};
 use crate::yarn::Yarn;
@@ -90,25 +91,31 @@ pub struct Flight {
     /// The truth, and what the cockpit shows.
     pub readings: Readings,
     pub instruments: Instruments,
-    magnetism: Magnetism,
+    pub(crate) magnetism: Magnetism,
     pub time: f64,
     /// The ground below, if the glider can touch it.
     pub ground: Option<Box<dyn Ground>>,
     pub contacts: Contacts,
     pub landing: Option<Landing>,
+    /// What pulls it off the ground, until the cable has been put away.
+    pub launch: Option<Launch>,
     /// The yaw string, once somebody has tied one.
     pub yarn: Option<Yarn>,
     /// When the wheels last touched, and until when the ground is known to be far.
-    touched: f64,
-    far_until: f64,
+    pub(crate) touched: f64,
+    pub(crate) far_until: f64,
     /// What stands around, and the frame it is seen from. Looked up again after some metres.
-    around: Option<(Frame, Vec<Obstacle>)>,
-    wake: Wake,
-    flow: Vec<DVec3>,
+    pub(crate) around: Option<(Frame, Vec<Obstacle>)>,
+    pub(crate) wake: Wake,
+    pub(crate) flow: Vec<DVec3>,
     near_ground: Vec<DVec3>,
-    pending: f64,
+    pub(crate) pending: f64,
+    /// What the pilot feels, m/s², in body axes.
+    pub(crate) felt: DVec3,
     /// Position and attitude of the hull one step ago.
-    before: (DVec3, DQuat),
+    pub(crate) before: (DVec3, DQuat),
+    /// The instruments show another place and time.
+    woken: bool,
 }
 
 impl Flight {
@@ -158,6 +165,7 @@ impl Flight {
             ground: None,
             contacts: Contacts::default(),
             landing: None,
+            launch: None,
             yarn: None,
             touched: f64::MIN,
             far_until: 0.0,
@@ -166,7 +174,9 @@ impl Flight {
             near_ground: flow.clone(),
             flow,
             pending: 0.0,
+            felt: DVec3::Y * GRAVITY,
             before: (DVec3::ZERO, DQuat::IDENTITY),
+            woken: false,
         };
         flight.step(air);
         flight.readings.total_energy_climb = -glide.sink;
@@ -178,11 +188,7 @@ impl Flight {
         let mut place = Geodetic { lat: latitude, lon: longitude, height: 0.0 };
         place.height = ground.height(place, 0.0, 0.0) + self.below();
         let frame = Frame::at(place);
-        let g = &self.airframe.glider;
-        let skid = || g.skids.iter().find(|s| s.name == "nose skid").map(|s| (s.at[1], s.at[2]));
-        let main = (g.wheels[0].height - g.wheels[0].radius, g.wheels[0].aft);
-        let other = g.wheels.get(1).map(|w| (w.height - w.radius, w.aft)).or_else(skid);
-        let pitch = other.map_or(0.0, |other| ((main.0 - other.0) / (main.1 - other.1)).atan());
+        let pitch = self.airframe.glider.stance();
         let turn = DMat3::from_rotation_y(-heading) * DMat3::from_rotation_x(pitch);
         self.state = State {
             position: frame.origin,
@@ -197,8 +203,8 @@ impl Flight {
         }
         self.before = self.hull();
         self.contacts = Contacts::default();
-        (self.landing, self.far_until, self.around) = (None, 0.0, None);
-        self.readings = Readings::default();
+        (self.landing, self.launch, self.far_until, self.around) = (None, None, 0.0, None);
+        (self.readings, self.woken) = (Readings::default(), true);
         self.ground = Some(ground);
     }
 
@@ -219,7 +225,7 @@ impl Flight {
     }
 
     /// Where the hull is: beside the state of the whole glider, by as much as it swings against the wings.
-    fn hull(&self) -> (DVec3, DQuat) {
+    pub(crate) fn hull(&self) -> (DVec3, DQuat) {
         let (s, swing) = (&self.state, &self.wake.swing);
         let up = self.airframe.hull(&self.wake)[0];
         let roll = self.airframe.beam().map_or(0.0, |b| -b.against.hull * swing.at[1]);
@@ -260,7 +266,14 @@ impl Flight {
             .ground
             .is_some()
             .then(|| Mirror { up: self.state.attitude.inverse() * up, height: clearance + self.below() });
-        let mut load = self.air_load(air, density, mirror);
+        // A tow plane leaves its whirls in the air.
+        let whirls = self.launch.as_ref().and_then(|l| l.whirls(self.state.position, density));
+        let mut load = match whirls {
+            Some(whirls) => {
+                self.air_load(&|place: DVec3| air.velocity(place) + whirls.at(place), density, mirror)
+            }
+            None => self.air_load(air, density, mirror),
+        };
         // A wing tip may touch long before the wheels, in a steep bank or along a slope.
         if clearance < self.airframe.span() {
             let pushed = self.touch(place, axes);
@@ -272,6 +285,15 @@ impl Flight {
             let pushed = self.collide(place);
             load.force += pushed.force;
             load.moment += pushed.moment;
+        }
+
+        if let (Some(launch), Some(ground)) = (&mut self.launch, &self.ground) {
+            let pulled = launch.step(&self.state, air, ground.as_ref(), self.contacts.touching(), STEP);
+            load.force += pulled.force;
+            load.moment += pulled.moment;
+            if launch.is_over() {
+                self.launch = None;
+            }
         }
 
         self.airframe.swing(&load, &mut self.wake, STEP);
@@ -290,28 +312,14 @@ impl Flight {
         s.attitude = (s.attitude * DQuat::from_scaled_axis(s.rotation * STEP)).normalize();
         self.time += STEP;
 
-        let middle = *self.flow.last().unwrap();
-        let speed = middle.length();
-        let climb = s.velocity.dot(up);
-        let last = &self.readings;
-        let gaining = if last.true_airspeed > 0.0 {
-            (speed * speed - last.true_airspeed.powi(2)) / (2.0 * GRAVITY * STEP)
-        } else {
-            0.0
-        };
-        let total_energy_climb = climb + gaining;
-        self.readings = Readings {
-            indicated_airspeed: speed * (density / air::SEA_LEVEL_DENSITY).sqrt(),
-            true_airspeed: speed,
-            height: place.height,
-            climb,
-            total_energy_climb,
-            sideslip: (-middle.x).atan2(middle.z).to_degrees(),
-            angle_of_attack: middle.y.atan2(middle.z).to_degrees(),
-            load_factor: felt.y / GRAVITY,
-            clearance,
-            ground_speed: (s.velocity - up * climb).length(),
-        };
+        let last = self.readings;
+        self.felt = felt;
+        self.read(felt, clearance, weather);
+        let speed = self.readings.true_airspeed;
+        if last.true_airspeed > 0.0 {
+            let gaining = (speed * speed - last.true_airspeed.powi(2)) / (2.0 * GRAVITY * STEP);
+            self.readings.total_energy_climb += gaining;
+        }
         let field = self.state.attitude.inverse() * (axes * self.magnetism.at(place));
         let around = Around {
             static_pressure: weather.0,
@@ -322,11 +330,38 @@ impl Flight {
             field,
             rotation: self.state.rotation,
         };
+        if self.woken {
+            // They have been standing here for a while.
+            self.instruments = Instruments::new(&around, self.instruments.subscale);
+            self.instruments.settle(0.0, &around);
+            self.woken = false;
+        }
         self.instruments.step(&around, STEP);
         if let Some(yarn) = &mut self.yarn {
-            yarn.step(middle, self.state.rotation, felt, density, STEP);
+            yarn.step(*self.flow.last().unwrap(), self.state.rotation, felt, density, STEP);
         }
         self.follow_landing();
+    }
+
+    /// Works out what can be read from the state and from the air at the middle of the glider.
+    pub(crate) fn read(&mut self, felt: DVec3, clearance: f64, weather: (f64, f64)) {
+        let middle = *self.flow.last().unwrap();
+        let place = Geodetic::from_ecef(self.state.position);
+        let up = Frame::at(place).axes.y_axis;
+        let speed = middle.length();
+        let climb = self.state.velocity.dot(up);
+        self.readings = Readings {
+            indicated_airspeed: speed * (air::density_of(weather) / air::SEA_LEVEL_DENSITY).sqrt(),
+            true_airspeed: speed,
+            height: place.height,
+            climb,
+            total_energy_climb: climb,
+            sideslip: (-middle.x).atan2(middle.z).to_degrees(),
+            angle_of_attack: middle.y.atan2(middle.z).to_degrees(),
+            load_factor: felt.y / GRAVITY,
+            clearance,
+            ground_speed: (self.state.velocity - up * climb).length(),
+        };
     }
 
     /// Height above sea level of the ground below, if the glider is close to it.
@@ -410,6 +445,11 @@ impl Flight {
         /// Longer than any bounce, shorter than any circuit, seconds.
         const AWAY: f64 = 30.0;
         let r = self.readings;
+        if self.launch.as_ref().is_some_and(|l| l.holds()) {
+            // Rolling behind a cable is no landing.
+            self.landing = None;
+            return;
+        }
         if self.contacts.touching() {
             if self.landing.is_none() || self.time - self.touched > AWAY {
                 self.landing = Some(Landing {

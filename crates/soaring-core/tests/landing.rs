@@ -5,6 +5,7 @@ use soaring_core::air::{Air, StillAir};
 use soaring_core::flight::{FIRM, Flight, GRAVITY};
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::twin_iii;
+use soaring_core::gliders::glider;
 use soaring_core::ground::{ASPHALT, Ground, Plain, Runway, SHORT_GRASS, Surface, Terrain};
 use soaring_core::tileset::Tileset;
 use std::path::PathBuf;
@@ -214,16 +215,21 @@ fn turns_into_the_wind_when_left_alone() {
     assert!((2.0..40.0).contains(&heading));
 }
 
+/// At the front or at the back, the wheel takes the nose to the side of the pedal.
 #[test]
-fn pedals_steer_the_nose_wheel() {
+fn pedals_steer_the_glider() {
     let axes = Frame::at(place(0.0)).axes;
-    let mut f = standing(ASPHALT);
-    f.state.velocity = axes.z_axis * -5.0;
-    f.controls.rudder = 1.0;
-    f.advance(2.0, &StillAir);
-    let heading = attitude(&f).1;
-    println!("turned {heading:.1} degrees in 2 s");
-    assert!(heading > 10.0);
+    for id in ["twin3", "ls4", "astir", "discus"] {
+        let mut f = Flight::new(glider(id).unwrap(), place(100.0), 0.0, 28.0, &StillAir);
+        let p = place(0.0);
+        f.stand(p.lat, p.lon, 0.0, Box::new(Plain { height: FIELD, surface: ASPHALT }));
+        f.state.velocity = axes.z_axis * -5.0;
+        f.controls.rudder = 1.0;
+        f.advance(2.0, &StillAir);
+        let heading = attitude(&f).1;
+        println!("{id} turned {heading:.1} degrees in 2 s");
+        assert!(heading > 4.0);
+    }
 }
 
 #[test]

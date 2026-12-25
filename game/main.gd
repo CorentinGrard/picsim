@@ -9,16 +9,19 @@ extends Node3D
 ##   --day=<name>        weather, see `DAYS` in weather_panel.gd
 ##   --set=<key>:<value>,...  weather, see `USUAL` there
 ##   --start=<name>      see `BEGINNINGS` in start_page.gd
+##   --lesson=<id>       with --fly: take a lesson, see crates/soaring-core/src/lessons.rs
 ##   --measure=<seconds> with --fly: time each part of the flight, then quit (see flight_benchmark.gd)
 ##   --benchmark         fly a fixed path, print measurements and quit (see benchmark.gd)
 ##   --photos=<folder>   save pictures and quit (see photos.gd)
 ##   --air=<folder>      keep prepared air elsewhere
+##   --flights=<folder>  keep flights elsewhere
+##   --weather=<folder>  keep the weather of real days elsewhere
 ##   --settings=<file>   keep settings elsewhere
 
 enum View { COCKPIT, OUTSIDE, FREE }
 
 ## Letters in brackets are replaced by those printed on the player's keyboard.
-const HELP := "Arrows: bank, and nose up or down   {S} {W}: open, close airbrakes (fully open: wheel brake)   {X}: closer to the instruments
+const HELP := "Arrows: bank, and nose up or down   {S} {W}: open, close airbrakes (fully open: wheel brake)   {L}: launch, then let the cable go   {X}: closer to the instruments
 Right button: look around   {C}: outside view   Space: pause   Escape: menu and all controls   {H}: hide this"
 const CONTROLS := "FLYING
 Arrow keys: bank, and nose up or down. The glider stays as you leave it.
@@ -26,6 +29,7 @@ Or click, then the mouse is the stick. Or a joystick, best set up on the other t
 {A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse or a stick)
 {S} {W}: open and close the airbrakes. Fully open, they pull the wheel brake.
 {Q} {E}: flaps up and down, on gliders that have some    {R}: flaps by themselves again    {G}: wheel up or down
+{L}: ready for the launch. Later, let the cable or the rope go.
 Page up, page down: pressure set on the altimeter
 
 LOOKING
@@ -36,10 +40,27 @@ Home: with a headset, look straight ahead, then press it
 SHOWING
 {V}: show the wind (red air rises, blue air sinks, and it flows three times faster than in life)    {M}: variometer sound    {H}: hide the keys
 
-Space: pause    Enter: same flight again    Escape: menu"
+Space: pause    Enter: same flight again    Escape: menu
+
+WATCHING A KEPT FLIGHT
+Space: stop and go on    Left, right: 10 seconds back or ahead    Up, down: faster or slower
+{T}: fly on from here    {C}, {F}: other views    Right mouse button: look around"
 ## Nothing in a glider warns of it, except this in most of them.
 const WHEEL_WARNING := "Airbrakes open with the wheel up"
 const UNPLUGGED := "A control is unplugged. The keyboard replaces it."
+## Open ground that a launch needs ahead of the start, metres, and the strongest wind from behind, km/h.
+const NEEDS := {winch = 400.0, tow = 430.0}
+const TAILWIND := 10.0
+## What to say once nothing holds the glider any more, and for how long, seconds.
+const LET_GO := {
+	pilot = "", hook = "The cable is off, %d m up", "weak link" = "The weak link broke: lower the nose", cable = "The cable broke: lower the nose",
+	tug = "The tow pilot let you go: you were too high or too far to the side"}
+const SAID_FOR := 7.0
+## A lesson above open country begins so high above it, metres, and lessons are towed up to so many metres.
+const IN_COUNTRY := {height = 400.0}
+const LESSON_TOW := 500.0
+## Seconds between the end of a lesson and the words of the instructor.
+const LOOKS_BACK := 3.0
 ## Heights of the view from the cockpit that make sense, degrees.
 const VIEWS: Array[float] = [15.0, 85.0]
 
@@ -51,6 +72,8 @@ const VIEWS: Array[float] = [15.0, 85.0]
 @onready var sound: CockpitAudio = $Sound
 @onready var wind: WindView = $Wind
 @onready var sky: SkyView = $Sky
+var pulls := LaunchView.new()
+var trail := TrailView.new()
 
 var settings: Settings
 var menu := Menu.new()
@@ -64,24 +87,49 @@ var pixels_per_radian := 0.0
 var placed := false
 var flying := false
 var paused := false
-## The air is being prepared.
+## The air is being prepared, or the weather is being asked for.
 var waiting := false
+var asking := false
 var weather := {}
 var detail := 32.0
 var folder: String
-## Name of one of the `BEGINNINGS`.
+## Name of one of the `BEGINNINGS`, and how far an aeroplane tows, metres.
 var begin := "high"
+var tow := 600.0
 var runways: Array = []
 ## The one the flight starts from.
 var runway := {}
+var real_weather: RealWeather
+var logbook: Logbook
+var replay := ReplayBar.new()
+## Describes the kept flight that is shown again (see `_about`), with its `path`. Empty while the player flies.
+var replayed := {}
+## The glider and its load, hour of the start, UTC, and the highest point so far, metres.
+var _load := {}
+var _began := 0.0
+var _highest := 0.0
 var _windsocks: Array[Windsock] = []
 var _credits: Array[String] = []
 ## Large dials for those who sit in a real cockpit.
 var _dials := DialStrip.new()
+## The lesson that is being taken (see `GliderFlight.lessons`). Empty outside lessons.
+var lesson := {}
+## Open country where a lesson begins, far from airfields: latitude and longitude.
+var _country := []
+## Seconds since the lesson ended. Less than 0 once the player has read about it.
+var _lesson_over := 0.0
+## What the instructor asks, and when it was asked, in seconds of flight.
+var _asked := ""
+var _asked_at := 0.0
 ## How far the pilot leans towards the board, from 0 to 1.
 var _lean := 0.0
 ## The flight is paused because the headset was taken off.
 var _taken_off := false
+## Something that the player should know, and until when, in seconds of flight.
+var _notice := ""
+var _notice_until := 0.0
+## When the glider was let go, in seconds of flight, and how high.
+var _let_go := Vector2(-1.0, 0.0)
 ## Times each part of a frame, while measuring.
 var _clock: Node = null
 
@@ -113,6 +161,8 @@ func _ready() -> void:
 			_credits.append(info[key])
 	_credits.append_array(CREDITS)
 	Words.speak(settings.value("language"))
+	add_child(pulls)
+	add_child(trail)
 	add_child(headset)
 	if not headset.start() and _look_for_headset():
 		return
@@ -123,7 +173,19 @@ func _ready() -> void:
 	move_child(_dials, $Controls.get_index())
 	pilot.rig = rig
 	add_child(menu)
-	menu.build(settings, flight, flight.ground_height(start.lat, start.lon), runways, rig)
+	logbook = Logbook.new(option("--flights=", ProjectSettings.globalize_path("user://flights")))
+	real_weather = RealWeather.new(option("--weather=", ProjectSettings.globalize_path("user://weather")))
+	add_child(real_weather)
+	menu.build(settings, flight, [start.lat, start.lon], flight.ground_height(start.lat, start.lon), runways, rig, logbook, real_weather)
+	add_child(replay)
+	replay.build(flight, menu.theme())
+	replay.taken_over.connect(_take_over)
+	replay.air_wanted.connect(_air_of_now)
+	menu.flights.watch.connect(_watch)
+	menu.watched.connect(_watch_this)
+	menu.taught.connect(_teach)
+	menu.debrief.next.connect(func() -> void: _teach(menu.lessons.after(lesson.id)))
+	get_window().files_dropped.connect(_bring_in)
 	menu.fly.connect(_fly)
 	menu.resumed.connect(_resume)
 	menu.restarted.connect(_same_again)
@@ -135,15 +197,16 @@ func _ready() -> void:
 
 	camera.global_position = Vector3(0, 1000, 0)
 	$Controls.pilot = pilot
+	_load = menu.gliders.load_of()
 	var known: String = option("--glider=", "")
 	if known != "":
-		flight.choose(known, settings.value("people"), 0.0)
-	else:
-		menu.gliders.apply(flight)
+		_load = {glider = known, name = menu.gliders.name_of(known), people = settings.value("people"), water = 0.0}
+	_choose_glider()
 	runway = menu.starts.runway()
 	begin = option("--start=", menu.starts.begin())
 	if not StartPage.BEGINNINGS.has(begin):
 		begin = "high"
+	tow = menu.starts.tow()
 	_put_glider()
 	model.build(flight)
 	var arguments := OS.get_cmdline_user_args()
@@ -163,7 +226,8 @@ func _ready() -> void:
 			chosen.merge(WeatherPanel.DAYS[option("--day=", "")], true)
 		for pair in option("--set=", "").split(",", false):
 			chosen[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
-		chosen.day = chosen.month * 30.4 - 15.0
+		if not chosen.has("levels"):
+			chosen.day = chosen.month * 30.4 - 15.0
 		var cells := float(option("--detail=", str(menu.weather.detail())))
 		if option("--photos=", "") != "":
 			var photos := preload("res://photos.gd").new()
@@ -176,7 +240,11 @@ func _ready() -> void:
 				_clock = preload("res://flight_benchmark.gd").new()
 				_clock.main = self
 				add_child(_clock)
-			_prepare_air(chosen, cells)
+			var wanted := menu.lessons.lessons.filter(func(l: Dictionary) -> bool: return l.id == option("--lesson=", ""))
+			if wanted.is_empty():
+				_prepare_air(chosen, cells)
+			else:
+				_teach(wanted[0])
 		else:
 			_open_menu("main")
 	if settings.value("headset") and not headset.on:
@@ -190,6 +258,7 @@ const CREDITS: Array[String] = [
 	"Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty.",
 	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
 	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs.",
+	"Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence.",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
 ]
 
@@ -221,7 +290,7 @@ func _apply(key: String) -> void:
 func _speak(language: String) -> void:
 	Words.speak(language)
 	var letters := {}
-	for key in [KEY_A, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_M, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_V, KEY_W, KEY_X]:
+	for key in [KEY_A, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_L, KEY_M, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_V, KEY_W, KEY_X]:
 		letters[OS.get_keycode_string(key)] = _letter(key)
 	$Help.text = Words.say(HELP).format(letters)
 	menu.reword(Words.say(CONTROLS).format(letters), "\n\n".join(_credits.map(func(line: String) -> String: return Words.say(line))))
@@ -291,6 +360,8 @@ func _size_words() -> void:
 
 func _open_menu(page: String) -> void:
 	paused = true
+	_keep_flight()
+	menu.can_watch = flying and not flight.is_replay() and flight.kept_time() > 5.0
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if headset.on else Input.MOUSE_MODE_VISIBLE
 	menu.open(page)
 	_show(view)
@@ -303,6 +374,7 @@ func _resume() -> void:
 
 
 func _same_again() -> void:
+	_keep_flight()
 	menu.close()
 	if weather.is_empty():
 		_restart()
@@ -312,21 +384,220 @@ func _same_again() -> void:
 
 ## Back to the main page. The glider waits in the sky behind it.
 func _leave() -> void:
+	_keep_flight()
+	if not replayed.is_empty():
+		_stop_watching()
+		_put_glider()
 	waiting = false
 	flying = false
+	lesson = {}
 	$Message.text = ""
 	view = View.OUTSIDE
 	_open_menu("main")
 
 
 func _fly() -> void:
-	menu.gliders.apply(flight)
+	_keep_flight()
+	_stop_watching()
+	lesson = {}
+	menu.gliders.remember()
+	_load = menu.gliders.load_of()
+	_choose_glider()
 	menu.weather.remember()
 	menu.starts.remember()
 	runway = menu.starts.runway()
 	begin = menu.starts.begin()
+	tow = menu.starts.tow()
 	menu.close()
 	_prepare_air(menu.weather.weather(), menu.weather.detail())
+
+
+## Begins a lesson, with the glider and at the airfield of the last flight, in air that suits it.
+func _teach(new_lesson: Dictionary) -> void:
+	_keep_flight()
+	_stop_watching()
+	flying = false
+	lesson = new_lesson
+	_load = menu.gliders.load_of()
+	_choose_glider()
+	runway = menu.starts.runway()
+	begin = lesson.begin
+	tow = LESSON_TOW
+	menu.close()
+	weather = WeatherPanel.of("Calm evening" if lesson.calm else "Cumulus")
+	if begin == "fields":
+		var home: Array = [start.lat, start.lon] if runway.is_empty() else runway.ends[0]
+		_country = Array(flight.open_country(home[0], home[1], randf()))
+	if _country.is_empty() if begin == "fields" else not _find_room(begin):
+		_leave()
+		menu.tell("Lessons", "There is no room for this lesson in this terrain.")
+		return
+	_prepare_air(weather, menu.weather.detail())
+
+
+## Takes the chosen runway, or else the nearest one where a glider can be launched like this, if it must be.
+func _find_room(launched: String) -> bool:
+	if runway.is_empty():
+		return false
+	if not StartPage.BEGINNINGS[launched].has("by"):
+		return true
+	var here: Array = runway.ends[0]
+	var near := runways.duplicate()
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _metres(here, a.ends[0]).length() < _metres(here, b.ends[0]).length())
+	for r: Dictionary in near:
+		runway = r
+		if _hook_on(launched):
+			return true
+	return false
+
+
+## Tells the player how a lesson went, a moment after its end.
+func _end_lesson(delta: float) -> void:
+	if lesson.is_empty() or _lesson_over < 0.0 or paused:
+		return
+	var now := flight.lesson()
+	if now.is_empty() or now.state == "flying":
+		return
+	_lesson_over += delta
+	if _lesson_over < LOOKS_BACK:
+		return
+	_lesson_over = -1.0
+	if now.state == "passed":
+		menu.lessons.remember(lesson.id, DebriefPage.good(now), now.marks.size())
+	menu.debrief.tell(lesson.title, now, menu.lessons.after(lesson.id).is_empty(), flight.landing().is_empty())
+	_open_menu("debrief")
+
+
+## What the instructor asks for now.
+func _lesson_words(time: float) -> String:
+	var now := {} if lesson.is_empty() else flight.lesson()
+	if now.is_empty():
+		return ""
+	if now.state == "failed":
+		return Words.say(now.why)
+	if now.state == "passed":
+		return Words.say("The lesson is over") if _lesson_over >= 0.0 else ""
+	var lines: Array = now.says.map(func(said: Array) -> String: return Words.say(said[0], Array(said[1])))
+	if lines[0] != _asked:
+		_asked = lines[0]
+		_asked_at = time
+	# In a headset, words hang in front of everything.
+	if headset.on:
+		return lines[0] if time < _asked_at + SAID_FOR else ""
+	return "\n".join(lines)
+
+
+func _choose_glider() -> void:
+	flight.choose(_load.glider, _load.people, _load.water)
+
+
+## Everything that it takes to see the flight again.
+func _about() -> Dictionary:
+	var date: Array = weather.get("date", [])
+	if date.is_empty():
+		date = [Time.get_date_dict_from_system().year, int(weather.get("month", 6)), 15]
+	return _load.merged({
+		weather = weather, detail = detail, date = date, hour = _began, at = _home(), place = runway.get("name", ""),
+		begin = begin, tow = tow, highest = _highest, lesson = lesson.get("title", "")})
+
+
+## Keeps the flight so far, unless it is too short, already kept, or the player doesn't want it.
+func _keep_flight() -> void:
+	if flying and replayed.is_empty() and settings.value("keep_flights") and _clock == null and not weather.is_empty():
+		logbook.keep(flight, _about())
+
+
+## Shows a kept flight again.
+func _watch(about: Dictionary) -> void:
+	_keep_flight()
+	flying = false
+	lesson = {}
+	replayed = about
+	_load = {glider = about.glider, name = menu.gliders.name_of(about.glider), people = about.people, water = about.water}
+	_choose_glider()
+	for r: Dictionary in runways:
+		if r.name == about.get("place", ""):
+			runway = r
+	menu.close()
+	if about.get("that_day", false):
+		about.weather = await _weather_then(about)
+		if replayed != about:
+			# The player has gone elsewhere meanwhile.
+			return
+	_prepare_air(about.weather, about.get("detail", menu.weather.detail()))
+
+
+## The weather of a real flight, from the internet, or that which the player has chosen.
+func _weather_then(about: Dictionary) -> Dictionary:
+	waiting = true
+	asking = true
+	$Message.text = Words.say("Asking Open-Meteo.com for the weather of that day")
+	var date: Array = Array(about.date)
+	var hours: Variant = await real_weather.fetch(about.at[0], about.at[1], date)
+	asking = false
+	if hours is Array:
+		about.hours = hours
+		var day := WeatherPanel.real(hours, date, about.hour, flight.ground_height(about.at[0], about.at[1]))
+		if not day.is_empty():
+			return day.merged({visibility = about.weather.get("visibility", 50.0)})
+		hours = Words.say("Open-Meteo.com does not know the air of that day.")
+	menu.tell(Words.say("The weather of that day"), "%s\n%s" % [hours, Words.say("The flight is shown in the weather that you chose.")])
+	return about.weather
+
+
+## Prepares the air for the time that is shown: far into a long flight, it is no longer that of the start.
+func _air_of_now() -> void:
+	var hour := flight.readings().hour as float
+	var day := {}
+	if replayed.has("hours"):
+		day = WeatherPanel.real(replayed.hours, Array(replayed.date), hour, weather.station)
+	replayed.from = flight.replay_time()
+	_prepare_air(weather.merged(day, true).merged({hour = hour}, true), detail)
+
+
+## The flight that has just been flown, from its start.
+func _watch_this() -> void:
+	var path := logbook.keep(flight, _about(), 0.0)
+	if path != "":
+		_watch(_about().merged({path = path}))
+
+
+func _stop_watching() -> void:
+	replayed = {}
+	replay.close()
+	trail.visible = false
+	pilot.watching = false
+
+
+## The player flies on from the middle of a kept flight.
+func _take_over() -> void:
+	if not flying or not flight.is_replay():
+		return
+	var again := replayed
+	pilot.reset(flight)
+	flight.take_over()
+	pilot.trim = flight.trim
+	pilot.airbrakes = flight.airbrakes
+	_stop_watching()
+	_began = again.hour
+	begin = again.get("begin", "high")
+	logbook.begin()
+	paused = false
+	_note(Words.say("You fly"), flight.readings().time)
+	_show(View.COCKPIT)
+
+
+## Files dropped on the window.
+func _bring_in(files: PackedStringArray) -> void:
+	if not menu.is_open():
+		_open_menu("pause" if flying else "main")
+	menu.show_flights()
+	menu.flights.bring_in(files)
+
+
+## The game ends.
+func _exit_tree() -> void:
+	_keep_flight()
 
 
 ## Air already prepared for the same weather is ready in a second, and always the same.
@@ -355,19 +626,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if waiting or menu.is_open():
 		return
+	var watching := flight.is_replay()
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			MOUSE_BUTTON_LEFT:
+				if not watching:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			MOUSE_BUTTON_WHEEL_UP: settings.store("view", maxf(settings.value("view") - 5.0, VIEWS[0]))
 			MOUSE_BUTTON_WHEEL_DOWN: settings.store("view", minf(settings.value("view") + 5.0, VIEWS[1]))
 	elif event is InputEventKey and event.pressed:
 		match event.physical_keycode:
 			KEY_PAGEUP: flight.subscale = minf(flight.subscale + 1.0, 1050.0)
 			KEY_PAGEDOWN: flight.subscale = maxf(flight.subscale - 1.0, 950.0)
+		if watching and replay.press(event.physical_keycode):
+			return
 		if event.echo:
 			return
 		match event.physical_keycode:
 			KEY_SPACE: paused = not paused
+			KEY_L:
+				if flying and flight.launch().get("phase") == "stands":
+					flight.ready()
+				else:
+					flight.release()
 			KEY_ENTER: _same_again()
 			KEY_C: _show(View.COCKPIT if view == View.OUTSIDE else View.OUTSIDE)
 			KEY_F: _show(View.COCKPIT if view == View.FREE else View.FREE)
@@ -408,13 +689,18 @@ func _show(new_view: View) -> void:
 	_dials.on_top = settings.value("dials") == "top"
 	for text: Label in [$Info, $Help]:
 		text.offset_top = 12.0 + (_dials.height() if _dials.visible and _dials.on_top else 0.0)
+	# A flight recorder knows nothing of them.
+	$Controls.visible = $Controls.visible and not replayed.has("recorded")
+	replay.visible = not replayed.is_empty() and flying and playing
 	if free:
 		camera.rotation.z = 0.0
 		camera.fov = 60.0
 
 
-## Where the flight starts: the middle of the runway, or of the terrain.
+## Where the air is prepared, and most flights start: the middle of the runway, or of the terrain.
 func _home() -> Array:
+	if not replayed.is_empty():
+		return replayed.at
 	if runway.is_empty():
 		return [start.lat, start.lon]
 	return [(runway.ends[0][0] + runway.ends[1][0]) / 2.0, (runway.ends[0][1] + runway.ends[1][1]) / 2.0]
@@ -422,36 +708,119 @@ func _home() -> Array:
 
 ## Hangs the glider where the flight begins.
 func _put_glider() -> void:
-	var from: Dictionary = StartPage.BEGINNINGS[begin]
-	if from.has("before") and not runway.is_empty():
+	if not replayed.is_empty() and _put_replay():
+		return
+	var from: Dictionary = StartPage.BEGINNINGS.get(begin, IN_COUNTRY)
+	_notice = ""
+	_let_go = Vector2(-1.0, 0.0)
+	if from.has("by") and not (_hook_on(from.by) or _hook_on("tow" if from.by == "winch" else "winch")):
+		_note(Words.say("There is no room here for a launch"))
+		from = StartPage.BEGINNINGS.high
+	if from.has("by"):
+		pass
+	elif from.has("before") and not runway.is_empty():
 		_start_near_runway(from)
 	else:
-		var home := _home()
+		# The air follows the glider to the open country of a lesson, sooner than new air would be ready there.
+		var home := _country if begin == "fields" and not _country.is_empty() else _home()
 		flight.start(home[0], home[1], flight.ground_height(home[0], home[1]) + from.height, from.get("heading", 135.0), flight.usual_speed())
 	# Low down, pilots have already lowered it.
-	if from.has("before"):
+	if not from.has("height") or from.has("before"):
 		flight.wheel_up = false
 	pilot.reset(flight)
+	$Message.add_theme_font_size_override("font_size", 32 if lesson.is_empty() else 24)
+	if not lesson.is_empty():
+		_lesson_over = 0.0
+		_asked = ""
+		var ends := [] if runway.is_empty() else _ends_in_use()
+		flight.teach(lesson.id, PackedFloat64Array([] if ends.is_empty() else ends[0] + ends[1]), runway.get("width", 0.0))
+
+
+## Puts the glider where the kept flight starts. Returns whether it could be read.
+func _put_replay() -> bool:
+	if not flight.is_replay() and not flight.replay(replayed.path, replayed.hour, replayed.has("recorded")):
+		menu.tell(Words.say("Not a flight"), Words.say("This flight cannot be read again."))
+		_stop_watching()
+		return false
+	flight.show(replayed.get("from", 0.0), 0.0)
+	pilot.watching = true
+	return true
 
 
 func _restart() -> void:
 	_put_glider()
+	logbook.begin()
+	_began = flight.readings().hour
+	_highest = 0.0
 	flying = true
+	if flight.is_replay():
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if headset.on else Input.MOUSE_MODE_VISIBLE
+		var path := flight.trail()
+		trail.build(path)
+		replay.open(replayed.hour, replayed.has("recorded"), path.heights)
 	paused = false
 	$Message.text = ""
 	_show(View.COCKPIT if view == View.OUTSIDE else view)
 
 
-## Threshold and end of the runway, landing against the wind, in the terrain's coordinates.
-func _runway_in_use() -> Array[Vector3]:
-	var ends: Array[Vector3] = []
-	for end in runway.ends:
-		ends.append(terrain.position_at(end[0], end[1], flight.ground_height(end[0], end[1])))
+## Latitude and longitude of the threshold and of the end of the runway, against the wind.
+func _ends_in_use() -> Array:
+	var ends: Array = runway.ends.duplicate()
 	var from := deg_to_rad(weather.get("wind_from", 0.0))
-	var upwind := Vector3(sin(from), 0, -cos(from))
-	if (ends[1] - ends[0]).dot(upwind) < 0.0:
+	var there := _metres(ends[0], ends[1])
+	if there.dot(Vector2(sin(from), cos(from))) < 0.0:
 		ends.reverse()
 	return ends
+
+
+## East and north from one place to another nearby.
+static func _metres(from: Array, to: Array) -> Vector2:
+	return Vector2((to[1] - from[1]) * cos(deg_to_rad(from[0])), to[0] - from[0]) * 111200.0
+
+
+## The same in the terrain's coordinates.
+func _runway_in_use() -> Array[Vector3]:
+	var ends: Array[Vector3] = []
+	for end in _ends_in_use():
+		ends.append(terrain.position_at(end[0], end[1], flight.ground_height(end[0], end[1])))
+	return ends
+
+
+## Stands the glider on the runway, hooked on to a "winch" or for a "tow". Returns whether there is room for that.
+func _hook_on(by: String) -> bool:
+	if runway.is_empty():
+		return false
+	var ends := _ends_in_use()
+	var ways: Array = [ends]
+	var wind := deg_to_rad(weather.get("wind_from", 0.0))
+	var along := _metres(ends[0], ends[1]).normalized().dot(Vector2(sin(wind), cos(wind))) * float(weather.get("wind_speed", 0.0))
+	if along < TAILWIND:
+		ways.append([ends[1], ends[0]])
+	for way: Array in ways:
+		var there := _metres(way[0], way[1])
+		var heading := rad_to_deg(atan2(there.x, there.y))
+		# The tail stays on the runway.
+		var part := 8.0 / there.length()
+		var latitude := lerpf(way[0][0], way[1][0], part)
+		var longitude := lerpf(way[0][1], way[1][1], part)
+		var room := flight.launch_room(latitude, longitude, heading)
+		if room < NEEDS[by]:
+			continue
+		flight.stand(latitude, longitude, heading)
+		if by == "winch":
+			flight.hook_winch(room, randf_range(40.0, minf(180.0, 0.22 * room)) if lesson.get("breaks", false) else 0.0)
+		else:
+			flight.hook_tug(tow)
+		if StartPage.BEGINNINGS[begin].by != by:
+			_note(Words.say("There is no room here for a winch: an aeroplane tows you" if by == "tow" else "There is no room here for an aeroplane: a winch launches you"))
+		return true
+	return false
+
+
+## Says something for some seconds, from this time of the flight on.
+func _note(words: String, time := 0.0) -> void:
+	_notice = words
+	_notice_until = time + SAID_FOR
 
 
 func _start_near_runway(from: Dictionary) -> void:
@@ -465,6 +834,7 @@ func _start_near_runway(from: Dictionary) -> void:
 
 func _add_windsock(latitude: float, longitude: float) -> void:
 	var sock := Windsock.new()
+	sock.number = _windsocks.size()
 	sock.place = [latitude, longitude, flight.ground_height(latitude, longitude)]
 	add_child(sock)
 	_windsocks.append(sock)
@@ -473,22 +843,28 @@ func _add_windsock(latitude: float, longitude: float) -> void:
 func _show_windsocks(delta: float) -> void:
 	for sock in _windsocks:
 		var at := sock.place
-		sock.visible = terrain.position_at(at[0], at[1], at[2]).distance_to(camera.global_position) < 2500.0
+		sock.global_position = terrain.position_at(at[0], at[1], at[2])
+		sock.visible = sock.global_position.distance_to(camera.global_position) < 2500.0
 		if sock.visible:
-			sock.update(terrain, flight.wind_at(at[0], at[1], at[2] + Windsock.POLE), delta)
+			sock.hang(flight.blow_windsock(sock.number, at[2], 0.0 if paused else delta))
 
 
 func _process(delta: float) -> void:
 	if not placed and not is_nan(terrain.ground_height(camera.global_position)):
 		placed = true
-	if waiting and placed:
+	if waiting and placed and not asking:
 		var done := flight.air_progress()
 		$Message.text = Words.say("Preparing the air: %d%%", done * 100)
 		if done >= 1.0:
 			waiting = false
 			_restart()
 	var t := Time.get_ticks_usec()
-	if flying and (paused or view == View.FREE):
+	if flying and flight.is_replay():
+		var step := replay.advance(0.0 if paused else delta)
+		pilot.watch(flight, delta)
+		# The air follows whoever looks.
+		flight.watch(terrain, camera.global_position if view == View.FREE else model.global_position, step)
+	elif flying and (paused or view == View.FREE):
 		# The free camera leaves the glider hanging in the air until the pilot is back, and takes the air with it.
 		flight.watch(terrain, camera.global_position, 0.0 if paused else delta)
 	elif flying:
@@ -518,17 +894,25 @@ func _process(delta: float) -> void:
 	var instruments := flight.instruments()
 	model.update(readings, instruments, flight, delta)
 	t = _count("glider", t)
+	replay.above(_dials.height() if _dials.visible and not _dials.on_top else 0.0)
+	$Controls.offset_top = -170.0 - replay.height()
 	if _dials.visible:
 		_dials.update(model.cockpit.dials(), instruments.compass)
 	_show_windsocks(delta)
 	t = _count("dials, socks", t)
 	wind.update(flight, terrain, camera, delta)
 	t = _count("wind", t)
+	pulls.update(flight, terrain, camera, delta)
+	trail.update(flight, terrain, camera)
+	if flying and not flight.is_replay():
+		_highest = maxf(_highest, readings.height)
 	sky.update(flight, terrain, headset.camera if headset.on else camera, lens, pixels, model.global_position)
 	t = _count("sky", t)
 	sound.update(readings, flight.airbrakes, flying and not paused and view != View.FREE)
 	_keep_above_ground()
 	_tell_landing()
+	if flying and not waiting:
+		_end_lesson(delta)
 	_write_info(readings)
 	_count("words", t)
 
@@ -586,13 +970,25 @@ func _keep_above_ground() -> void:
 func _tell_landing() -> void:
 	if not flying or waiting:
 		return
+	if flight.is_replay():
+		$Message.text = ""
+		return
 	if flight.waits_for_air() and view != View.FREE:
 		$Message.text = Words.say("The air is coming back around the glider")
 		return
 	var landing := flight.landing()
 	if landing.is_empty():
 		var forgotten: bool = flight.wheel_folds() and flight.wheel_up and flight.airbrakes > 0.05
-		$Message.text = WHEEL_WARNING if forgotten else UNPLUGGED if not rig.unplugged.is_empty() else ""
+		var time: float = flight.readings().time
+		var pulled := _launch_words(time)
+		var asked := _lesson_words(time)
+		if asked != "" and pulled != "":
+			# One thing at a time: the instructor waits for the tow pilot, and says better what to do afterwards.
+			match flight.launch().phase:
+				"goes": asked = ""
+				"free": pulled = ""
+		var lines := [_notice if time < _notice_until else "", pulled, asked].filter(func(line: String) -> bool: return line != "")
+		$Message.text = WHEEL_WARNING if forgotten else UNPLUGGED if not rig.unplugged.is_empty() else "\n".join(lines)
 		return
 	var lines := []
 	if landing.broken != "":
@@ -612,6 +1008,28 @@ func _tell_landing() -> void:
 		lines.append(Words.say("Rolled %d m, stopped on %s", [landing.distance, Words.say(landing.on, [], "against")]))
 	lines.append(Words.say("Press Enter to fly again"))
 	$Message.text = "\n".join(lines)
+
+
+## What to do now for the launch, or nothing.
+func _launch_words(time: float) -> String:
+	var launch := flight.launch()
+	if launch.is_empty():
+		return ""
+	var key := _letter(KEY_L)
+	match launch.phase:
+		"stands":
+			var lines := [Words.say("Hooked on behind an aeroplane" if launch.tow else "Hooked on to the cable of a winch")]
+			lines.append(Words.say("Close the airbrakes first" if flight.airbrakes > 0.02 else "Press {key} when you are ready").format({key = key}))
+			return "\n".join(lines)
+		"slack":
+			return Words.say("The rope is being tightened" if launch.tow else "The cable is being tightened")
+		"goes":
+			return Words.say("The aeroplane rocks its wings: let the rope go with {key}").format({key = key}) if launch.rocks else ""
+	if _let_go.x < 0.0:
+		_let_go = Vector2(time, flight.readings().clearance)
+	if launch.why == "pilot" or time > _let_go.x + SAID_FOR:
+		return ""
+	return Words.say(LET_GO[launch.why], _let_go.y if launch.why == "hook" else [])
 
 
 func _write_info(readings: Dictionary) -> void:

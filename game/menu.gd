@@ -7,6 +7,10 @@ signal fly
 signal resumed
 signal restarted
 signal left
+## The player wants to see the present flight again.
+signal watched
+## The player wants to take a lesson.
+signal taught(lesson: Dictionary)
 
 const ACCENT := Color(0.98, 0.63, 0.20)
 const DARK := Color(0.045, 0.060, 0.085, 0.90)
@@ -16,6 +20,15 @@ var gliders: GliderPage
 var weather: WeatherPanel
 var starts: StartPage
 var rig_page := ControlsPage.new()
+var flights := FlightsPage.new()
+var lessons: LessonsPage
+var debrief := DebriefPage.new()
+## Whether there is a flight to see again.
+var can_watch := false:
+	set(value):
+		can_watch = value
+		_watch_button.visible = value
+var _watch_button: Button
 ## Pages by name, and the way back from each.
 var _pages := {}
 var _trail: Array[String] = []
@@ -27,7 +40,8 @@ var _credits := _text("")
 
 
 ## Builds the pages. `flight` answers questions about gliders and weather.
-func build(new_settings: Settings, flight: GliderFlight, station: float, runways: Array, rig: Rig) -> void:
+## `place` is the latitude and longitude of the middle of the terrain, and `station` the height of the ground there.
+func build(new_settings: Settings, flight: GliderFlight, place: Array, station: float, runways: Array, rig: Rig, logbook: Logbook, service: RealWeather) -> void:
 	settings = new_settings
 	layer = 5
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -40,8 +54,10 @@ func build(new_settings: Settings, flight: GliderFlight, station: float, runways
 	_pages.flight = _flight_page()
 	gliders.build(settings)
 	weather.flight = flight
-	weather.build(settings)
+	weather.service = service
+	weather.place = place
 	weather.station = station
+	weather.build(settings)
 	starts.build(settings, runways)
 	_pages.settings = _framed("Settings", _scrolled(SettingsPage.new().build(settings)), 900)
 	var controls := TabContainer.new()
@@ -49,6 +65,17 @@ func build(new_settings: Settings, flight: GliderFlight, station: float, runways
 		part[1].name = part[0]
 		controls.add_child(part[1])
 	_pages.controls = _framed("Controls", controls, 1100)
+	_pages.flights = _framed("Flights", flights.build(logbook, flight, gliders, weather), 1000)
+	flights.told.connect(tell)
+	lessons = LessonsPage.new()
+	_pages.lessons = _framed("Lessons", lessons.build(settings, func() -> String:
+		return Words.say("With the glider and the airfield of your last flight:") + " %s   ·   %s" % [gliders.summary(), starts.runway().get("name", "")]), 900)
+	lessons.chosen.connect(func(lesson: Dictionary) -> void: taught.emit(lesson))
+	_pages.debrief = _framed("", debrief.build(), 1080, false)
+	debrief.again.connect(func() -> void: restarted.emit())
+	debrief.watched.connect(func() -> void: watched.emit())
+	debrief.resumed.connect(func() -> void: resumed.emit())
+	debrief.left.connect(func() -> void: left.emit())
 	_pages.credits = _framed("Credits", _scrolled(_credits), 1000)
 	_pages.pause = _pause_page()
 	for page: Control in _pages.values():
@@ -115,6 +142,21 @@ func back() -> bool:
 	return true
 
 
+func show_flights() -> void:
+	if _trail[-1] != "flights":
+		_go("flights")
+	flights.refresh()
+
+
+func show_lessons() -> void:
+	lessons.refresh()
+	_go("lessons")
+
+
+func theme() -> Theme:
+	return _root.theme
+
+
 func _go(page: String) -> void:
 	_trail.append(page)
 	_show()
@@ -154,6 +196,8 @@ func _main_page() -> Control:
 	rows.add_child(under)
 	rows.add_child(_gap(28))
 	_button(rows, "Fly", func(): _go("flight"), true)
+	_button(rows, "Lessons", show_lessons)
+	_button(rows, "Flights", show_flights)
 	_button(rows, "Settings", func(): _go("settings"))
 	_button(rows, "Controls", func(): _go("controls"))
 	_button(rows, "Credits", func(): _go("credits"))
@@ -168,6 +212,7 @@ func _pause_page() -> Control:
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 12)
 	_button(rows, "Resume", func(): resumed.emit(), true)
+	_watch_button = _button(rows, "Watch this flight", func(): watched.emit())
 	_button(rows, "Same flight again", func(): restarted.emit())
 	_button(rows, "Another flight", func(): _go("flight"))
 	_button(rows, "Settings", func(): _go("settings"))
@@ -187,6 +232,8 @@ func _flight_page() -> Control:
 	page.add_child(frame)
 	var rows := _rows(frame, 24, 14)
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# The largest of them decides how large words may be.
+	_tabs.use_hidden_tabs_for_min_size = true
 	rows.add_child(_tabs)
 	for part: Array in [["Glider", gliders], ["Weather", weather], ["Start", starts]]:
 		part[1].name = part[0]
@@ -214,7 +261,8 @@ func _framed(title: String, inside: Control, width: float, with_back := true) ->
 	frame.custom_minimum_size.x = width
 	page.add_child(frame)
 	var rows := _rows(frame, 32, 16)
-	rows.add_child(_label(title, 28))
+	if title != "":
+		rows.add_child(_label(title, 28))
 	rows.add_child(inside)
 	if with_back:
 		_button(rows, "Back", back, true)

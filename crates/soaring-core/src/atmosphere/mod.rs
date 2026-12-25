@@ -22,6 +22,7 @@ pub mod grid;
 pub mod gusts;
 pub mod live;
 pub mod pressure;
+pub mod real_day;
 pub mod region;
 pub mod shelter;
 pub mod surface;

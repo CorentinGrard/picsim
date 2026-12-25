@@ -64,6 +64,7 @@ func build(settings: Settings) -> SettingsPage:
 	bar.call("Speed of the mouse", "mouse", [0.3, 3.0, 0.1])
 	tick.call("Numbers in the corner", "numbers")
 	tick.call("Keys on the screen", "help")
+	tick.call("Keep each flight, to see it again", "keep_flights")
 	return self
 
 

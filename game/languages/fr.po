@@ -75,6 +75,122 @@ msgstr "Appuyez sur le bouton voulu"
 msgid "Hold it there until the bar is full"
 msgstr "Tenez la position jusqu'à ce que la barre soit pleine"
 
+#: debrief_page.gd
+msgid "Next lesson"
+msgstr "Leçon suivante"
+
+#: debrief_page.gd
+msgid "The same lesson again"
+msgstr "Refaire cette leçon"
+
+#: menu.gd
+msgid "Watch this flight"
+msgstr "Revoir ce vol"
+
+#: debrief_page.gd
+msgid "Fly on"
+msgstr "Continuer le vol"
+
+#: menu.gd
+msgid "Main menu"
+msgstr "Menu principal"
+
+#: debrief_page.gd
+msgid "Try it again."
+msgstr "Réessayez."
+
+#: debrief_page.gd
+msgid "Very well done!"
+msgstr "Très bien !"
+
+#: debrief_page.gd
+msgid "Passed. %d of %d were good. Here is what to work on."
+msgstr "Réussi. %d points sur %d étaient bons. Voici ce qu'il faut travailler."
+
+#: debrief_page.gd
+msgid "Good"
+msgstr "Bien"
+
+#: flights_page.gd
+msgid "Shown as"
+msgstr "Montré comme"
+
+#: flights_page.gd
+msgid "The weather of that day, from the internet"
+msgstr "La météo de ce jour, par internet"
+
+#: flights_page.gd
+msgid "The weather chosen for the next flight"
+msgstr "La météo choisie pour le prochain vol"
+
+#: flights_page.gd
+msgid "Air around it"
+msgstr "L'air autour"
+
+#: flights_page.gd
+msgid "Watch"
+msgstr "Regarder"
+
+#: flights_page.gd
+msgid "Bring in an IGC file…"
+msgstr "Ajouter un fichier IGC…"
+
+#: flights_page.gd
+msgid "Open the folder"
+msgstr "Ouvrir le dossier"
+
+#: flights_page.gd
+msgid "Delete"
+msgstr "Supprimer"
+
+#: flights_page.gd
+msgid "Move to the bin"
+msgstr "Mettre à la corbeille"
+
+#: flights_page.gd
+msgid "Keep it"
+msgstr "Le garder"
+
+#: flights_page.gd
+msgid "real flight"
+msgstr "vol réel"
+
+#: flights_page.gd
+msgid "No flights yet. Each flight longer than a minute is kept here by itself. Bring in the IGC file of a real flight, or drop it on the window, to see it here in the same air."
+msgstr "Pas encore de vol. Chaque vol de plus d'une minute est gardé ici tout seul. Ajoutez le fichier IGC d'un vol réel, ou déposez-le sur la fenêtre, pour le voir ici dans le même air."
+
+#: flights_page.gd
+msgid "up to %d m"
+msgstr "jusqu'à %d m"
+
+#: flights_page.gd
+msgid "This flight is not above the terrain that you have."
+msgstr "Ce vol n'est pas au-dessus du terrain que vous avez."
+
+#: weather_panel.gd
+msgid "wind %d° %d km/h, %d °C"
+msgstr "vent %d° %d km/h, %d °C"
+
+#: flights_page.gd
+msgid "Flights of flight recorders"
+msgstr "Vols d'enregistreurs"
+
+#: main.gd
+msgid "Not a flight"
+msgstr "Ce n'est pas un vol"
+
+#: flights_page.gd
+msgid "No flight could be read in:"
+msgstr "Aucun vol n'a pu être lu dans :"
+
+#: flights_page.gd
+msgid "Move this flight to the bin of the computer?"
+msgstr "Mettre ce vol à la corbeille de l'ordinateur ?"
+
+#: flights_page.gd
+msgid "The flight could not be moved to the bin."
+msgstr "Le vol n'a pas pu être mis à la corbeille."
+
 #: glider_page.gd
 msgid "All"
 msgstr "Tous"
@@ -195,12 +311,20 @@ msgstr "VNE %d   Air agité %d km/h   Max %d kg"
 msgid "OUTSIDE %+d °C     FLIGHT %d:%02d:%02d"
 msgstr "DEHORS %+d °C     VOL %d:%02d:%02d"
 
+#: lessons_page.gd
+msgid "Take this lesson"
+msgstr "Prendre cette leçon"
+
+#: lessons_page.gd
+msgid "passed, %d of %d good"
+msgstr "réussie, %d bons points sur %d"
+
 #: main.gd
 msgid ""
-"Arrows: bank, and nose up or down   {S} {W}: open, close airbrakes (fully open: wheel brake)   {X}: closer to the instruments\n"
+"Arrows: bank, and nose up or down   {S} {W}: open, close airbrakes (fully open: wheel brake)   {L}: launch, then let the cable go   {X}: closer to the instruments\n"
 "Right button: look around   {C}: outside view   Space: pause   Escape: menu and all controls   {H}: hide this"
 msgstr ""
-"Flèches : incliner, monter ou baisser le nez   {S} {W} : sortir, rentrer les aérofreins (à fond : frein de roue)   {X} : se pencher vers les instruments\n"
+"Flèches : incliner, monter ou baisser le nez   {S} {W} : sortir, rentrer les aérofreins (à fond : frein de roue)   {L} : lancement, puis larguer le câble   {X} : se pencher vers les instruments\n"
 "Bouton droit : regarder autour   {C} : vue extérieure   Espace : pause   Échap : menu et toutes les commandes   {H} : cacher ceci"
 
 #: main.gd
@@ -211,6 +335,7 @@ msgid ""
 "{A} {D}: pedals    {P}: pedals by themselves, or not    {T}: trim for this speed (with the mouse or a stick)\n"
 "{S} {W}: open and close the airbrakes. Fully open, they pull the wheel brake.\n"
 "{Q} {E}: flaps up and down, on gliders that have some    {R}: flaps by themselves again    {G}: wheel up or down\n"
+"{L}: ready for the launch. Later, let the cable or the rope go.\n"
 "Page up, page down: pressure set on the altimeter\n"
 "\n"
 "LOOKING\n"
@@ -221,7 +346,11 @@ msgid ""
 "SHOWING\n"
 "{V}: show the wind (red air rises, blue air sinks, and it flows three times faster than in life)    {M}: variometer sound    {H}: hide the keys\n"
 "\n"
-"Space: pause    Enter: same flight again    Escape: menu"
+"Space: pause    Enter: same flight again    Escape: menu\n"
+"\n"
+"WATCHING A KEPT FLIGHT\n"
+"Space: stop and go on    Left, right: 10 seconds back or ahead    Up, down: faster or slower\n"
+"{T}: fly on from here    {C}, {F}: other views    Right mouse button: look around"
 msgstr ""
 "PILOTER\n"
 "Flèches : incliner, monter ou baisser le nez. Le planeur reste comme vous le laissez.\n"
@@ -229,6 +358,7 @@ msgstr ""
 "{A} {D} : palonnier    {P} : palonnier automatique, ou non    {T} : compenser à cette vitesse (avec la souris ou un manche)\n"
 "{S} {W} : sortir et rentrer les aérofreins. Sortis à fond, ils serrent le frein de roue.\n"
 "{Q} {E} : volets vers le haut et vers le bas, s'il y en a    {R} : volets de nouveau automatiques    {G} : rentrer ou sortir le train\n"
+"{L} : prêt pour le lancement. Plus tard, larguer le câble.\n"
 "Page précédente, page suivante : calage de l'altimètre\n"
 "\n"
 "REGARDER\n"
@@ -239,7 +369,11 @@ msgstr ""
 "AFFICHER\n"
 "{V} : montrer le vent (l'air rouge monte, le bleu descend, et il s'écoule trois fois plus vite que dans la réalité)    {M} : son du variomètre    {H} : cacher les touches\n"
 "\n"
-"Espace : pause    Entrée : refaire le même vol    Échap : menu"
+"Espace : pause    Entrée : refaire le même vol    Échap : menu\n"
+"\n"
+"REVOIR UN VOL\n"
+"Espace : arrêter et reprendre    Gauche, droite : 10 secondes en arrière ou en avant    Haut, bas : plus vite ou moins vite\n"
+"{T} : piloter à partir d'ici    {C}, {F} : autres vues    Bouton droit de la souris : regarder autour"
 
 #: main.gd
 msgid "Airbrakes open with the wheel up"
@@ -250,12 +384,42 @@ msgid "A control is unplugged. The keyboard replaces it."
 msgstr "Une commande est débranchée. Le clavier la remplace."
 
 #: main.gd
+msgid "The cable is off, %d m up"
+msgstr "Le câble est largué, à %d m"
+
+#: main.gd
+msgid "The weak link broke: lower the nose"
+msgstr "Le fusible a cassé : baissez le nez"
+
+#: main.gd
+msgid "The cable broke: lower the nose"
+msgstr "Le câble a cassé : baissez le nez"
+
+#: main.gd
+msgid "The tow pilot let you go: you were too high or too far to the side"
+msgstr "Le remorqueur vous a largué : vous étiez trop haut ou trop sur le côté"
+
+#: main.gd
 msgid ""
 "No terrain in %s\n"
 "See the README to download and build it."
 msgstr ""
 "Pas de terrain dans %s\n"
 "Le README explique comment le télécharger et le préparer."
+
+#: main.gd
+msgid "No headset"
+msgstr "Pas de casque"
+
+#: main.gd
+msgid ""
+"The game found no VR headset, so it uses the screen.\n"
+"Start SteamVR, or the program that came with the headset, then start the game again.\n"
+"To stop looking for one, change it in the settings."
+msgstr ""
+"Le jeu n'a pas trouvé de casque VR : il utilise l'écran.\n"
+"Démarrez SteamVR, ou le programme fourni avec le casque, puis relancez le jeu.\n"
+"Pour ne plus en chercher, changez-le dans les réglages."
 
 #: main.gd
 msgid "Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty."
@@ -270,12 +434,76 @@ msgid "Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew 
 msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par Andrew Watson (CC BY 4.0), CambridgePerson et NiD.29 (CC BY-SA 4.0), Kaboldy et Bob Kuykendall (CC BY-SA 3.0) et Frank Murmann (CC BY 3.0), sinon estimées d'après des photos."
 
 #: main.gd
+msgid "Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence."
+msgstr "Météo de jours réels : données météo de Open-Meteo.com, issues des modèles des services météorologiques nationaux, sous licence CC BY 4.0."
+
+#: main.gd
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d'aéronomie."
+
+#: weather_panel.gd
+msgid "Calm evening"
+msgstr "Soirée calme"
+
+#: weather_panel.gd
+msgid "Cumulus"
+msgstr "Cumulus"
+
+#: menu.gd
+msgid "Lessons"
+msgstr "Leçons"
+
+#: main.gd
+msgid "There is no room for this lesson in this terrain."
+msgstr "Il n'y a pas la place pour cette leçon sur ce terrain."
+
+#: main.gd
+msgid "The lesson is over"
+msgstr "La leçon est finie"
+
+#: main.gd
+msgid "Asking Open-Meteo.com for the weather of that day"
+msgstr "La météo de ce jour est demandée à Open-Meteo.com"
+
+#: weather_panel.gd
+msgid "Open-Meteo.com does not know the air of that day."
+msgstr "Open-Meteo.com ne connaît pas l'air de ce jour."
+
+#: main.gd
+msgid "The weather of that day"
+msgstr "La météo de ce jour"
+
+#: main.gd
+msgid "The flight is shown in the weather that you chose."
+msgstr "Le vol est montré dans la météo que vous avez choisie."
+
+#: main.gd
+msgid "You fly"
+msgstr "Vous pilotez"
+
+#: main.gd
+msgid "There is no room here for a launch"
+msgstr "Il n'y a pas la place ici pour un lancement"
+
+#: main.gd
+msgid "This flight cannot be read again."
+msgstr "Ce vol ne peut pas être relu."
+
+#: main.gd
+msgid "There is no room here for a winch: an aeroplane tows you"
+msgstr "Il n'y a pas la place ici pour un treuil : un avion vous remorque"
+
+#: main.gd
+msgid "There is no room here for an aeroplane: a winch launches you"
+msgstr "Il n'y a pas la place ici pour un avion : un treuil vous lance"
 
 #: main.gd
 msgid "Preparing the air: %d%%"
 msgstr "Préparation de l'air : %d%%"
+
+#: main.gd
+msgid "The air is coming back around the glider"
+msgstr "L'air se reforme autour du planeur"
 
 #: main.gd
 msgid "Crash: the %s broke against %s"
@@ -304,6 +532,34 @@ msgstr "Arrêt après %d m, sur %s"
 #: main.gd
 msgid "Press Enter to fly again"
 msgstr "Entrée pour revoler"
+
+#: main.gd
+msgid "Hooked on behind an aeroplane"
+msgstr "Accroché derrière un avion"
+
+#: main.gd
+msgid "Hooked on to the cable of a winch"
+msgstr "Accroché au câble d'un treuil"
+
+#: main.gd
+msgid "Close the airbrakes first"
+msgstr "Rentrez d'abord les aérofreins"
+
+#: main.gd
+msgid "Press {key} when you are ready"
+msgstr "Appuyez sur {key} quand vous êtes prêt"
+
+#: main.gd
+msgid "The rope is being tightened"
+msgstr "Le câble se tend"
+
+#: main.gd
+msgid "The cable is being tightened"
+msgstr "Le câble se tend"
+
+#: main.gd
+msgid "The aeroplane rocks its wings: let the rope go with {key}"
+msgstr "L'avion bat des ailes : larguez avec {key}"
 
 #: main.gd
 msgid "Altitude %d m, %d m above ground"
@@ -350,6 +606,14 @@ msgid "Controls"
 msgstr "Commandes"
 
 #: menu.gd
+msgid "Flights"
+msgstr "Vols"
+
+#: menu.gd
+msgid "With the glider and the airfield of your last flight:"
+msgstr "Avec le planeur et l'aérodrome de votre dernier vol :"
+
+#: menu.gd
 msgid "Credits"
 msgstr "Crédits"
 
@@ -382,10 +646,6 @@ msgid "Another flight"
 msgstr "Un autre vol"
 
 #: menu.gd
-msgid "Main menu"
-msgstr "Menu principal"
-
-#: menu.gd
 msgid "Glider"
 msgstr "Planeur"
 
@@ -404,6 +664,38 @@ msgstr "Retour"
 #: polar_chart.gd
 msgid "sink in m/s, speed in km/h"
 msgstr "chute en m/s, vitesse en km/h"
+
+#: real_weather.gd
+msgid "The air at all heights is known since %d only."
+msgstr "L'air à toutes les hauteurs n'est connu que depuis %d."
+
+#: real_weather.gd
+msgid "Forecasts reach %d days ahead."
+msgstr "Les prévisions vont jusqu'à %d jours."
+
+#: real_weather.gd
+msgid "Open-Meteo.com, which knows the weather, could not be reached."
+msgstr "Open-Meteo.com, qui connaît la météo, n'a pas répondu."
+
+#: rig.gd
+msgid "Pause"
+msgstr "Pause"
+
+#: replay_bar.gd
+msgid "Air of this time"
+msgstr "Air de cette heure"
+
+#: replay_bar.gd
+msgid "Fly on from here"
+msgstr "Piloter à partir d'ici"
+
+#: replay_bar.gd
+msgid "Play"
+msgstr "Lecture"
+
+#: replay_bar.gd
+msgid "The air here: %+.1f m/s in the real flight, %+.1f m/s in the simulated air"
+msgstr "L'air ici : %+.1f m/s dans le vol réel, %+.1f m/s dans l'air simulé"
 
 #: rig.gd
 msgid "Stick, left and right"
@@ -478,6 +770,10 @@ msgid "Flaps fully up, as for flying fast"
 msgstr "Volets à fond en négatif, comme pour voler vite"
 
 #: rig.gd
+msgid "Ready for the launch, then let the cable go"
+msgstr "Prêt pour le lancement, puis larguer"
+
+#: rig.gd
 msgid "Trim for this speed"
 msgstr "Compenser à cette vitesse"
 
@@ -505,9 +801,13 @@ msgstr "Son du variomètre"
 msgid "Outside view"
 msgstr "Vue extérieure"
 
+#: settings_page.gd
+msgid "Show the wind"
+msgstr "Montrer le vent"
+
 #: rig.gd
-msgid "Pause"
-msgstr "Pause"
+msgid "Look straight ahead (headset)"
+msgstr "Recentrer la vue (casque)"
 
 #: rig.gd
 msgid "Menu"
@@ -602,6 +902,10 @@ msgid "View from the cockpit"
 msgstr "Vue du poste de pilotage"
 
 #: settings_page.gd
+msgid "VR headset (starts the game again)"
+msgstr "Casque VR (relance le jeu)"
+
+#: settings_page.gd
 msgid "Instruments"
 msgstr "Instruments"
 
@@ -670,6 +974,10 @@ msgid "Keys on the screen"
 msgstr "Touches à l'écran"
 
 #: settings_page.gd
+msgid "Keep each flight, to see it again"
+msgstr "Garder chaque vol, pour le revoir"
+
+#: settings_page.gd
 msgid "Everything looks as large as in life"
 msgstr "Tout paraît grandeur nature"
 
@@ -680,6 +988,14 @@ msgstr "Tout paraît %.1f fois plus grand que nature"
 #: settings_page.gd
 msgid "Everything looks %.1f times smaller than in life; life size would be %d°"
 msgstr "Tout paraît %.1f fois plus petit que nature ; grandeur nature : %d°"
+
+#: start_page.gd
+msgid "On the ground, behind a winch"
+msgstr "Au sol, au treuil"
+
+#: start_page.gd
+msgid "On the ground, behind an aeroplane"
+msgstr "Au sol, derrière un avion"
 
 #: start_page.gd
 msgid "900 m above the airfield"
@@ -704,6 +1020,10 @@ msgstr "Terrain"
 #: start_page.gd
 msgid "Begin"
 msgstr "Commencer"
+
+#: start_page.gd
+msgid "Towed up to"
+msgstr "Remorqué jusqu'à"
 
 #: start_page.gd
 msgid "%d m of %s, %d m wide"
@@ -819,10 +1139,6 @@ msgid "December"
 msgstr "décembre"
 
 #: weather_panel.gd
-msgid "Cumulus"
-msgstr "Cumulus"
-
-#: weather_panel.gd
 msgid "Blue thermals"
 msgstr "Thermiques bleus"
 
@@ -841,10 +1157,6 @@ msgstr "Onde"
 #: weather_panel.gd
 msgid "Wave and rotor"
 msgstr "Onde et rotor"
-
-#: weather_panel.gd
-msgid "Calm evening"
-msgstr "Soirée calme"
 
 #: weather_panel.gd
 msgid "Wind from"
@@ -883,20 +1195,36 @@ msgid "Moist air for wave clouds"
 msgstr "Air humide, pour les lenticulaires"
 
 #: weather_panel.gd
-msgid "Pressure at sea level"
-msgstr "Pression au niveau de la mer (QNH)"
-
-#: weather_panel.gd
 msgid "Visibility in the haze"
 msgstr "Visibilité dans la brume"
+
+#: weather_panel.gd
+msgid "Pressure at sea level"
+msgstr "Pression au niveau de la mer (QNH)"
 
 #: weather_panel.gd
 msgid "Detail of the air"
 msgstr "Finesse de l'air simulé"
 
 #: weather_panel.gd
-msgid "wind %d° %d km/h, %d °C"
-msgstr "vent %d° %d km/h, %d °C"
+msgid "A real day"
+msgstr "Un jour réel"
+
+#: weather_panel.gd
+msgid "Get its weather"
+msgstr "Obtenir sa météo"
+
+#: weather_panel.gd
+msgid "There is no such day."
+msgstr "Ce jour n'existe pas."
+
+#: weather_panel.gd
+msgid "Asking Open-Meteo.com…"
+msgstr "Demande à Open-Meteo.com…"
+
+#: weather_panel.gd
+msgid "weather of %s, %02d:%02d"
+msgstr "météo du %s, %02d:%02d"
 
 #: weather_panel.gd
 msgid "Blue sky, dry thermals up to about %d m."
@@ -921,6 +1249,14 @@ msgstr "Rotors sous leurs crêtes : air agité, fortes descendances soudaines."
 #: weather_panel.gd
 msgid "The moist layer is too close to the thermals to show wave clouds."
 msgstr "La couche humide est trop près des thermiques pour montrer des lenticulaires."
+
+#: weather_panel.gd
+msgid "High clouds, which are not drawn, weaken the sun and the thermals."
+msgstr "Des nuages élevés, qui ne sont pas dessinés, affaiblissent le soleil et les thermiques."
+
+#: weather_panel.gd
+msgid "Weather data by Open-Meteo.com"
+msgstr "Données météo de Open-Meteo.com"
 
 #: glider_page.gd, start_page.gd
 msgid "grass"
@@ -969,6 +1305,522 @@ msgstr "la queue"
 #: gliders.rs
 msgid "nose skid"
 msgstr "le patin avant"
+
+#: lessons.rs
+msgid "Speed"
+msgstr "Vitesse"
+
+#: lessons.rs
+msgid "The nose sets the speed: hold it still, and look at the horizon rather than at the needle."
+msgstr "Le nez règle la vitesse : tenez-le immobile, et regardez l'horizon plutôt que l'aiguille."
+
+#: lessons.rs
+msgid "Turns"
+msgstr "Virages"
+
+#: lessons.rs
+msgid "Bank, then keep the bank and the speed through a full circle, gentle first, then steep."
+msgstr "Inclinez, puis gardez l'inclinaison et la vitesse pendant un tour complet, doux d'abord, puis serré."
+
+#: lessons.rs
+msgid "Stall and recovery"
+msgstr "Décrochage et récupération"
+
+#: lessons.rs
+msgid "Feel the wings stall, and give them their lift back by lowering the nose, before anything else."
+msgstr "Sentez les ailes décrocher, et rendez-leur leur portance en baissant le nez, avant toute autre chose."
+
+#: lessons.rs
+msgid "Climb in a thermal"
+msgstr "Monter en thermique"
+
+#: lessons.rs
+msgid "Look for rising air under the clouds, circle in it, and move the circles to where it rises most."
+msgstr "Cherchez l'air qui monte sous les nuages, spiralez dedans, et déplacez la spirale là où il monte le plus."
+
+#: lessons.rs
+msgid "Behind an aeroplane"
+msgstr "Derrière un avion"
+
+#: lessons.rs
+msgid "Stay a little above the path of the aeroplane, and turn where it turned, not before."
+msgstr "Restez un peu au-dessus de la trajectoire de l'avion, et tournez là où il a tourné, pas avant."
+
+#: lessons.rs
+msgid "Behind a winch"
+msgstr "Au treuil"
+
+#: lessons.rs
+msgid "Raise the nose gently after leaving the ground, climb steeply, then let the cable go at the top."
+msgstr "Levez le nez doucement après le décollage, montez fort, puis larguez le câble en haut."
+
+#: lessons.rs
+msgid "Circuit and landing"
+msgstr "Tour de piste et atterrissage"
+
+#: lessons.rs
+msgid "Fly along the runway, turn twice, and come down at a steady speed towards the start of the runway."
+msgstr "Longez la piste, tournez deux fois, et descendez à vitesse constante vers le début de la piste."
+
+#: lessons.rs
+msgid "The cable breaks"
+msgstr "Le câble casse"
+
+#: lessons.rs
+msgid "Lower the nose at once, wait for the speed, and only then choose: straight ahead, or a short circuit."
+msgstr "Baissez le nez tout de suite, attendez la vitesse, et choisissez seulement alors : tout droit, ou un circuit court."
+
+#: lessons.rs
+msgid "Landing in a field"
+msgstr "Atterrir dans un champ"
+
+#: lessons.rs
+msgid "No airfield is in reach: choose a long, open, level field, and land there against the wind."
+msgstr "Aucun aérodrome n'est à portée : choisissez un champ long, dégagé et plat, et posez-vous-y face au vent."
+
+#: lessons.rs
+msgid "The glider is broken."
+msgstr "Le planeur est cassé."
+
+#: lessons.rs
+msgid "The glider landed before the end of the lesson."
+msgstr "Le planeur s'est posé avant la fin de la leçon."
+
+#: lessons.rs
+msgid "Too low to go on: exercises stop 300 m above the ground."
+msgstr "Trop bas pour continuer : les exercices s'arrêtent à 300 m du sol."
+
+#: lessons.rs
+msgid "Level the wings"
+msgstr "Mettez les ailes à plat"
+
+#: lessons.rs
+msgid "Too fast: raise the nose a little"
+msgstr "Trop vite : levez un peu le nez"
+
+#: lessons.rs
+msgid "Too slow: lower the nose a little"
+msgstr "Trop lent : baissez un peu le nez"
+
+#: lessons.rs
+msgid "Steady speed"
+msgstr "Vitesse constante"
+
+#: lessons.rs
+msgid "%d km/h, on average %.1f km/h off"
+msgstr "%d km/h, à %.1f km/h près en moyenne"
+
+#: lessons.rs
+msgid "Hold the nose still against the horizon, and wait for the needle: it lags behind."
+msgstr "Tenez le nez immobile sur l'horizon, et attendez l'aiguille : elle est en retard."
+
+#: lessons.rs
+msgid "Time to find it"
+msgstr "Temps pour la trouver"
+
+#: lessons.rs
+msgid "Move the nose once, a little, then wait before correcting."
+msgstr "Bougez le nez une seule fois, un peu, puis attendez avant de corriger."
+
+#: lessons.rs
+msgid "More bank"
+msgstr "Plus d'inclinaison"
+
+#: lessons.rs
+msgid "Less bank"
+msgstr "Moins d'inclinaison"
+
+#: lessons.rs
+msgid "Bank in the turn"
+msgstr "Inclinaison en virage"
+
+#: lessons.rs
+msgid "%d°, on average %.1f° off"
+msgstr "%d°, à %.1f° près en moyenne"
+
+#: lessons.rs
+msgid "Choose the bank against the horizon, then stop it with a little opposite stick."
+msgstr "Choisissez l'inclinaison sur l'horizon, puis arrêtez-la d'un peu de manche opposé."
+
+#: lessons.rs
+msgid "Speed in the turn"
+msgstr "Vitesse en virage"
+
+#: lessons.rs
+msgid "A turn needs some pull on the stick, all the more the steeper it is."
+msgstr "En virage, il faut tirer un peu sur le manche, d'autant plus qu'il est incliné."
+
+#: lessons.rs
+msgid "Yaw string"
+msgstr "Fil de laine"
+
+#: lessons.rs
+msgid "on average %.1f° off"
+msgstr "à %.1f° du milieu en moyenne"
+
+#: lessons.rs
+msgid "Stick and pedals go together: when the string points to the left, push the right pedal, and the other way round."
+msgstr "Le manche et le palonnier vont ensemble : quand le fil part à gauche, poussez le pied droit, et inversement."
+
+#: lessons.rs
+msgid "Height lost"
+msgstr "Hauteur perdue"
+
+#: lessons.rs
+msgid "Lower the nose only a little below the horizon, then raise it as soon as the speed is back."
+msgstr "Baissez le nez juste un peu sous l'horizon, puis relevez-le dès que la vitesse est revenue."
+
+#: lessons.rs
+msgid "Wings"
+msgstr "Ailes"
+
+#: lessons.rs
+msgid "at most %d° of bank"
+msgstr "au plus %d° d'inclinaison"
+
+#: lessons.rs
+msgid "First the stick forward, then level the wings: ailerons make a stalled wing drop more."
+msgstr "D'abord le manche en avant, puis les ailes à plat : les ailerons font tomber davantage une aile décrochée."
+
+#: lessons.rs
+msgid "Fastest"
+msgstr "Vitesse la plus haute"
+
+#: lessons.rs
+msgid "Don't dive so steeply: a little forward is enough."
+msgstr "Ne piquez pas autant : un peu vers l'avant suffit."
+
+#: lessons.rs
+msgid "Search"
+msgstr "Recherche"
+
+#: lessons.rs
+msgid "Fly from cloud to cloud, under their sunny side."
+msgstr "Allez de nuage en nuage, sous leur côté au soleil."
+
+#: lessons.rs
+msgid "Climb"
+msgstr "Montée"
+
+#: lessons.rs
+msgid "%.1f m/s on average"
+msgstr "%.1f m/s en moyenne"
+
+#: lessons.rs
+msgid "Where the lift gets stronger, open the circle for a moment, so that it moves there."
+msgstr "Là où la montée devient plus forte, élargissez la spirale un moment, pour la déplacer."
+
+#: lessons.rs
+msgid "Bank in the circles"
+msgstr "Inclinaison en spirale"
+
+#: lessons.rs
+msgid "%d° on average"
+msgstr "%d° en moyenne"
+
+#: lessons.rs
+msgid "Bank by 30 to 40 degrees: flatter circles leave the lift, steeper ones sink too fast."
+msgstr "Inclinez de 30 à 40 degrés : plus à plat, vous sortez de l'ascendance, plus incliné, vous descendez trop vite."
+
+#: lessons.rs
+msgid "Speed in the circles"
+msgstr "Vitesse en spirale"
+
+#: lessons.rs
+msgid "%d km/h on average"
+msgstr "%d km/h en moyenne"
+
+#: lessons.rs
+msgid "Circle slowly, at the speed of the least sink: the circles get smaller."
+msgstr "Spiralez lentement, à la vitesse de chute minimale : les cercles sont plus petits."
+
+#: lessons.rs
+msgid "The weak link broke: the climb was too steep for the speed."
+msgstr "Le fusible a cassé : la montée était trop forte pour la vitesse."
+
+#: lessons.rs
+msgid "The cable was let go too early."
+msgstr "Le câble a été largué trop tôt."
+
+#: lessons.rs
+msgid "Height of the launch"
+msgstr "Hauteur du lancement"
+
+#: lessons.rs
+msgid "%d m with %d m of cable"
+msgstr "%d m avec %d m de câble"
+
+#: lessons.rs
+msgid "Once safely away from the ground, climb at 40 to 45 degrees, until the cable pulls the nose down."
+msgstr "Une fois loin du sol, montez à 40 ou 45 degrés, jusqu'à ce que le câble tire le nez vers le bas."
+
+#: lessons.rs
+msgid "Slowest on the cable"
+msgstr "Vitesse la plus basse au câble"
+
+#: lessons.rs
+msgid "When the speed falls, lower the nose. If it stays low, let the cable go."
+msgstr "Quand la vitesse baisse, baissez le nez. Si elle reste basse, larguez."
+
+#: lessons.rs
+msgid "Wings on the cable"
+msgstr "Ailes au câble"
+
+#: lessons.rs
+msgid "Look left and right at the wing tips: they should be as high as each other above the horizon."
+msgstr "Regardez les bouts d'aile à gauche et à droite : ils doivent être à la même hauteur sur l'horizon."
+
+#: lessons.rs
+msgid "The cable was let go before it broke."
+msgstr "Le câble a été largué avant de casser."
+
+#: lessons.rs
+msgid "Nose down"
+msgstr "Nez en bas"
+
+#: lessons.rs
+msgid "%.1f s after the cable broke"
+msgstr "%.1f s après la casse du câble"
+
+#: lessons.rs
+msgid "Push at once, as far below the horizon as the nose was above it."
+msgstr "Poussez tout de suite, autant sous l'horizon que le nez était au-dessus."
+
+#: lessons.rs
+msgid "Slowest after it broke"
+msgstr "Vitesse la plus basse après la casse"
+
+#: lessons.rs
+msgid "Push sooner and further: the glider loses its speed within two or three seconds."
+msgstr "Poussez plus tôt et plus loin : le planeur perd sa vitesse en deux ou trois secondes."
+
+#: lessons.rs
+msgid "The tow pilot let you go: you were too high or too far to the side."
+msgstr "Le remorqueur vous a largué : vous étiez trop haut ou trop sur le côté."
+
+#: lessons.rs
+msgid "The rope broke: it was slack, then pulled hard."
+msgstr "Le câble a cassé : il était détendu, puis a tiré fort."
+
+#: lessons.rs
+msgid "The rope was let go too early."
+msgstr "Le câble a été largué trop tôt."
+
+#: lessons.rs
+msgid "Place behind the aeroplane"
+msgstr "Place derrière l'avion"
+
+#: lessons.rs
+msgid "on average %.1f m off"
+msgstr "à %.1f m près en moyenne"
+
+#: lessons.rs
+msgid "Keep the aeroplane at the same place on the canopy, just above the horizon."
+msgstr "Gardez l'avion au même endroit de la verrière, juste au-dessus de l'horizon."
+
+#: lessons.rs
+msgid "Furthest from there"
+msgstr "Écart le plus grand"
+
+#: lessons.rs
+msgid "Correct early and little: first stop moving away, then drift back."
+msgstr "Corrigez tôt et peu : arrêtez d'abord de vous éloigner, puis revenez lentement."
+
+#: lessons.rs
+msgid "Height of the tow"
+msgstr "Hauteur du remorquage"
+
+#: lessons.rs
+msgid "Height of the last turn"
+msgstr "Hauteur du dernier virage"
+
+#: lessons.rs
+msgid "Turn towards the runway higher and sooner: there is no way back up."
+msgstr "Tournez vers la piste plus haut et plus tôt : on ne peut pas remonter."
+
+#: lessons.rs
+msgid "Speed of the approach"
+msgstr "Vitesse d'approche"
+
+#: lessons.rs
+msgid "%d km/h, yellow triangle at %d"
+msgstr "%d km/h, triangle jaune à %d"
+
+#: lessons.rs
+msgid "Hold the speed of the yellow triangle, plus half of the wind, with the nose. Airbrakes set the height."
+msgstr "Tenez la vitesse du triangle jaune, plus la moitié du vent, avec le nez. Les aérofreins règlent la hauteur."
+
+#: lessons.rs
+msgid "Slowest before landing"
+msgstr "Vitesse la plus basse avant l'atterrissage"
+
+#: lessons.rs
+msgid "Low down, never be slower than the yellow triangle: a stall there cannot be stopped."
+msgstr "Près du sol, jamais plus lent que le triangle jaune : un décrochage ne se rattrape pas."
+
+#: lessons.rs
+msgid "Touchdown"
+msgstr "Toucher"
+
+#: lessons.rs
+msgid "sinking at %.1f m/s"
+msgstr "à %.1f m/s de descente"
+
+#: lessons.rs
+msgid "Look far ahead, and raise the nose little by little while the glider floats just above the ground."
+msgstr "Regardez loin devant, et levez le nez peu à peu pendant que le planeur flotte juste au-dessus du sol."
+
+#: lessons.rs
+msgid "Place of the touchdown"
+msgstr "Endroit du toucher"
+
+#: lessons.rs
+msgid "%d m after the start of the runway"
+msgstr "%d m après le début de la piste"
+
+#: lessons.rs
+msgid "Too short: turn in higher, and close the airbrakes as soon as the runway seems to rise."
+msgstr "Trop court : tournez plus haut, et rentrez les aérofreins dès que la piste semble monter."
+
+#: lessons.rs
+msgid "Too far: open the airbrakes sooner, or start the approach lower or further away."
+msgstr "Trop long : sortez les aérofreins plus tôt, ou commencez l'approche plus bas ou plus loin."
+
+#: lessons.rs
+msgid "Middle of the runway"
+msgstr "Milieu de la piste"
+
+#: lessons.rs
+msgid "%d m off"
+msgstr "à %d m"
+
+#: lessons.rs
+msgid "Line up with the runway early, then point a little into the wind to stay there."
+msgstr "Alignez-vous tôt sur la piste, puis pointez un peu dans le vent pour y rester."
+
+#: lessons.rs
+msgid "Stop"
+msgstr "Arrêt"
+
+#: lessons.rs
+msgid "on the runway"
+msgstr "sur la piste"
+
+#: lessons.rs
+msgid "outside the runway"
+msgstr "hors de la piste"
+
+#: lessons.rs
+msgid "Keep straight with the pedals, and use the wheel brake before the end."
+msgstr "Restez droit au palonnier, et freinez avant le bout."
+
+#: lessons.rs
+msgid "The field"
+msgstr "Le champ"
+
+#: lessons.rs
+msgid "%d m from the first touch to the stop"
+msgstr "%d m du toucher à l'arrêt"
+
+#: lessons.rs
+msgid "Choose open ground: bushes and trees break gliders."
+msgstr "Choisissez un sol dégagé : les buissons et les arbres cassent les planeurs."
+
+#: lessons.rs
+msgid "Against the wind"
+msgstr "Face au vent"
+
+#: lessons.rs
+msgid "%d° off"
+msgstr "à %d° du vent"
+
+#: lessons.rs
+msgid "Smoke, dust and the drift of the glider show the wind. Land against it: the glider stops sooner."
+msgstr "La fumée, la poussière et la dérive du planeur montrent le vent. Posez-vous face à lui : le planeur s'arrête plus tôt."
+
+#: lessons.rs
+msgid "Fly straight at %d km/h"
+msgstr "Volez tout droit à %d km/h"
+
+#: lessons.rs
+msgid "%d s of %d"
+msgstr "%d s sur %d"
+
+#: lessons.rs
+msgid "Turn left through a full circle: %d° of bank, %d km/h"
+msgstr "Un tour complet à gauche : %d° d'inclinaison, %d km/h"
+
+#: lessons.rs
+msgid "Turn right through a full circle: %d° of bank, %d km/h"
+msgstr "Un tour complet à droite : %d° d'inclinaison, %d km/h"
+
+#: lessons.rs
+msgid "%d° of 360"
+msgstr "%d° sur 360"
+
+#: lessons.rs
+msgid "Wings level, raise the nose slowly and keep raising it until the glider stalls: the nose falls"
+msgstr "Ailes à plat, levez le nez lentement et continuez jusqu'au décrochage : le nez tombe"
+
+#: lessons.rs
+msgid "Stick forward, then level the wings, then raise the nose gently"
+msgstr "Manche en avant, puis ailes à plat, puis levez le nez doucement"
+
+#: lessons.rs
+msgid "Find a thermal and climb %d m in it"
+msgstr "Trouvez un thermique et montez-y de %d m"
+
+#: lessons.rs
+msgid "%d m so far"
+msgstr "%d m jusqu'ici"
+
+#: lessons.rs
+msgid "Keep the wings level and climb. At the top, let the cable go"
+msgstr "Gardez les ailes à plat et montez. En haut, larguez"
+
+#: lessons.rs
+msgid "The cable will break somewhere on the way up. Be ready"
+msgstr "Le câble cassera quelque part dans la montée. Soyez prêt"
+
+#: lessons.rs
+msgid "Nose down! Wait for the speed"
+msgstr "Nez en bas ! Attendez la vitesse"
+
+#: lessons.rs
+msgid "Stay behind the aeroplane until it rocks its wings"
+msgstr "Restez derrière l'avion jusqu'à ce qu'il batte des ailes"
+
+#: lessons.rs
+msgid "%d m too high"
+msgstr "%d m trop haut"
+
+#: lessons.rs
+msgid "%d m too low"
+msgstr "%d m trop bas"
+
+#: lessons.rs
+msgid "%d m too far to the right"
+msgstr "%d m trop à droite"
+
+#: lessons.rs
+msgid "%d m too far to the left"
+msgstr "%d m trop à gauche"
+
+#: lessons.rs
+msgid "Keep the wings level, and stay 2 m above the ground until the aeroplane climbs"
+msgstr "Gardez les ailes à plat, et restez à 2 m du sol jusqu'à ce que l'avion monte"
+
+#: lessons.rs
+msgid "Choose a field, and land in it against the wind"
+msgstr "Choisissez un champ, et posez-vous-y face au vent"
+
+#: lessons.rs
+msgid "Land: ahead if there is enough runway left, else after a short circuit"
+msgstr "Posez-vous : devant s'il reste assez de piste, sinon après un circuit court"
+
+#: lessons.rs
+msgid "Land at the start of the runway, at %d km/h or a little more"
+msgstr "Posez-vous au début de la piste, à %d km/h ou un peu plus"
 
 #: ground.rs
 msgctxt "against"
@@ -1080,33 +1932,3 @@ msgstr "Relief : IGN LiDAR HD et RGE ALTI. Images : IGN BD ORTHO. Licence ouvert
 #: terrain.py
 msgid "Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium, CC BY 4.0."
 msgstr "Couverture du sol : © projet ESA WorldCover 2021, contient des données Copernicus Sentinel modifiées (2021), traitées par le consortium ESA WorldCover, CC BY 4.0."
-
-#: main.gd
-msgid "No headset"
-msgstr "Pas de casque"
-
-#: main.gd
-msgid ""
-"The game found no VR headset, so it uses the screen.\n"
-"Start SteamVR, or the program that came with the headset, then start the game again.\n"
-"To stop looking for one, change it in the settings."
-msgstr ""
-"Le jeu n'a pas trouvé de casque VR : il utilise l'écran.\n"
-"Démarrez SteamVR, ou le programme fourni avec le casque, puis relancez le jeu.\n"
-"Pour ne plus en chercher, changez-le dans les réglages."
-
-#: settings_page.gd
-msgid "Show the wind"
-msgstr "Montrer le vent"
-
-#: rig.gd
-msgid "Look straight ahead (headset)"
-msgstr "Recentrer la vue (casque)"
-
-#: settings_page.gd
-msgid "VR headset (starts the game again)"
-msgstr "Casque VR (relance le jeu)"
-
-#: main.gd
-msgid "The air is coming back around the glider"
-msgstr "L'air se reforme autour du planeur"

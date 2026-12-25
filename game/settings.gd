@@ -18,9 +18,11 @@ const USUAL := {
 	volume = 0.8, vario_sound = true,
 	# What the real stick, pedals and levers do (see rig.gd), and how far they move before anything happens.
 	rig = {}, slack = 0.04,
-	automatic_pedals = true, automatic_flaps = true, mouse = 1.0, numbers = true, help = true,
+	automatic_pedals = true, automatic_flaps = true, mouse = 1.0, numbers = true, help = true, keep_flights = true,
 	# The last flight.
-	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", runway = "",
+	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", tow = 600.0, runway = "",
+	# Lessons that were passed: how many marks were good, and how many there were.
+	lessons = {},
 }
 
 var _file := ConfigFile.new()

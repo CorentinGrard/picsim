@@ -298,6 +298,31 @@ impl Glider {
             .sum()
     }
 
+    /// How far the nose points up when the glider stands on its first two wheels, or on one and its skid, radians.
+    pub fn stance(&self) -> f64 {
+        let skid = || self.skids.iter().find(|s| s.name == "nose skid").map(|s| (s.at[1], s.at[2]));
+        let main = (self.wheels[0].height - self.wheels[0].radius, self.wheels[0].aft);
+        let other = self.wheels.get(1).map(|w| (w.height - w.radius, w.aft)).or_else(skid);
+        other.map_or(0.0, |other| ((main.0 - other.0) / (main.1 - other.1)).atan())
+    }
+
+    /// Hook for the winch, under the hull and a little ahead of the middle of gravity, and hook for the tow, near the
+    /// nose: height above the datum and distance aft of it, metres. Estimated, as makers place them.
+    pub fn hooks(&self) -> [[f64; 2]; 2] {
+        let wheel = &self.wheels[0];
+        let ahead = (self.cg_aft - (wheel.aft - wheel.radius)).clamp(0.08, 0.30);
+        [self.cg_aft - ahead, self.hull.nose + 0.45].map(|aft| [self.look.ring(aft)[1], aft])
+    }
+
+    /// Pull that breaks the weak link of a launch, N: the makers' choice among those that Tost sells, 1000 to 300 daN.
+    /// For the winch, the British Gliding Association lists brown (850) for the Twin III and mostly 1.3 to 1.5 times
+    /// the weight for others. Behind an aeroplane, a weaker one.
+    pub fn weak_link(&self, winch: bool) -> f64 {
+        let least = self.most * 0.981 * if winch { 1.36 } else { 0.9 };
+        let sold = [300.0, 400.0, 500.0, 600.0, 750.0, 850.0, 1000.0];
+        sold.into_iter().find(|link| *link >= least).unwrap_or(1000.0) * 10.0
+    }
+
     /// Its dihedral there, degrees.
     pub fn rise_at(&self, out: f64) -> f64 {
         self.rise.iter().rev().find(|r| r[0] <= out).map_or(0.0, |r| r[1])

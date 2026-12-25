@@ -195,7 +195,6 @@ What needs a pilot's judgement, because no published value was found: how stiff 
 What it does not do yet:
 
 - **Slope and bumps** come from the relief, which has no ditches, fences or furrows smaller than about 1 m.
-- **Take-off**, by winch or aerotow. Postponed by the project owner on 2026-12-24: how the glider feels in flight comes first.
 
 Sources: [CS-22](https://regulatorylibrary.caa.co.uk/2018-1976/Content/CS/CS%2022%20473%20Ground%20load%20conditions.htm) for the loads; the [Twin II manual](https://esgc.co.uk/wp-content/uploads/2014/01/Grob103_Flight_Manual.pdf) for wheels, brake and speeds; the [type certificate of the Twin III](https://www.easa.europa.eu/en/downloads/7216/en); [Wieselsberger 1922](https://ntrs.nasa.gov/citations/19930081293); Pacejka, *Tire and Vehicle Dynamics*, for tyres.
 
@@ -516,3 +515,75 @@ Left out, and why:
 - **Haze has no shadows of clouds or mountains.**
 
 Sources: [Brandle and Finch, How Windbreaks Work](https://www.env.nm.gov/wp-content/uploads/sites/2/2017/02/How_windbreaks_work.pdf) for the wind behind trees; [Rossouw 2007](https://repository.nwu.ac.za/bitstreams/894347df-f4b2-4f89-ad39-7cfa34fe0760/download) for the wings of the JS1, [van Zyl](https://researchspace.csir.co.za/bitstreams/704bd8ea-4a68-4fd6-aaee-b3ab12f849ba/download) for their damping and [Schwochow 2025](https://www.dlr.de/en/ae/latest/technical-articles/the-flutter-problem-with-swept-back-flying-wings-investigations-on-two-extravagant-aircraft-designs-from-today-and-80-years-ago) for gliders of 15 m; CIE S 011 for the clear sky. To reproduce it: `cargo test --release -p soaring-core --lib`, with `sky`, `shelter`, `bending` or `yarn` after it, and the options `--fly --measure=12` of the game for the speed.
+
+## 28. How do gliders leave the ground?
+
+**Decided, 2026-12-25:** by winch and behind an aeroplane, in version 0.1.0. Reason: project owner's request. They had been postponed the day before, so that flying came first.
+
+**Proposed, 2026-12-25:** the cable is simulated as a chain of masses with its own weight and drag, and only its pull acts on the glider, at the hook where it really is. So a nose that rises too fast, a weak link that breaks and a rope that goes slack need no rule of their own.
+
+- **The winch** pulls with a chosen force, as modern ones do, and eases off when the glider gets too fast.
+- **The aeroplane** is a Robin DR 400 with 180 horsepower, common in French clubs. Its drag, power and lift follow its flight manual. Its pilot flies a wide circuit above the airfield, and lets go of a glider that pulls its tail too far.
+- **With the keyboard,** simulated hands follow the launch until a key is pressed.
+
+| Compared with | Published | Simulated |
+| --- | --- | --- |
+| Winch, 1,000 m of cable, ASK 21 of 510 kg, no wind: height | 439 m | 396 m |
+| The same: time | 33 s | 30 s |
+| Aeroplane alone: climb at sea level | 7.2 m/s at 115 km/h | 6.9 m/s at 118 km/h |
+| Its take-off run with a glider of 300 kg | 225 m | 206 m |
+| Its take-off run with a glider of 600 kg | 330 m | 277 m |
+
+The published launch by winch is itself a simulation, and the figures of the aeroplane come from its flight manual.
+
+At LFNL, there is room for 540 m of cable. A Twin III gets to 163 m there in calm air, 209 m against 18 km/h of wind, and 283 m against 36 km/h. In such a wind it takes cable back from the drum, like a kite.
+
+What is not there: a winch driver who makes mistakes, a car that brings the cable back, other gliders waiting, and engine noise. How the winch eases off and gives cable back, and the size of the circuit are estimated.
+
+Sources: [Santel, numerical simulation of a glider winch launch](https://www.pas.rochester.edu/~cline/FLSC/21179423-Numeric-Simulation-of-a-Glider-Winch-Launch.pdf), [flight manual of the DR 400/180](https://cockpitseeker.com/wp-content/uploads/goodies/ac/DR400/POH_DR400-180.pdf), and the [table of weak links of the British Gliding Association](https://www.gliding.co.uk/wp-content/uploads/sites/3/2015/04/1430312153_weaklinks.pdf). To reproduce it: `cargo test --release -p soaring-core --test launch -- --nocapture`, and the `launches` example for each runway of a terrain.
+
+## 29. How are flights kept and shown again?
+
+**Decided, 2026-12-25:** flights are recorded and can be shown again, and IGC files can be brought in. Reason: project owner's request.
+
+**Proposed, 2026-12-25:** what is kept is where the glider was and how it moved, not what the pilot did. Doing the same again would never give the same flight, because the air takes the time that the computer has. So a replay is exact, to less than a millimetre and 0.2 degrees, and stays so when the simulation changes. An hour takes 5 MB. The air around it is worked out again from the same weather, so its clouds are alike but not the same.
+
+Each flight also makes an IGC file, for other programs. It says that the flight was simulated, has no signature, and so cannot pass for a real one.
+
+An IGC file only holds places and times, once every few seconds. The rest is worked out from them:
+
+- **The bank** from the turns, and the nose from the climb.
+- **The wind** from the circles: the ground speed is highest with the wind and lowest against it. Between circles, it comes from the weather of that day, corrected by what the last circles said.
+- **The lift** from the climb, the change of speed, and the sink of that glider at that speed and bank.
+
+A simulated flight that goes through an IGC file and back stays within 1.5 m, 3 degrees of bank and 5 km/h. The lift differs by 0.06 m/s on average. If the weather service is wrong about the wind by 7 m/s, the wind found is off by 0.24 m/s on average.
+
+**Not checked:** a file from a real flight recorder. The rules of the format were followed, and damaged files are refused, but every maker has its own habits. The comparison of the lift with real flights (A8) can now be done, but hasn't been yet: it takes flights made around LFNL.
+
+To reproduce it: `cargo test --release -p soaring-core --test recording -- --nocapture`.
+
+## 30. Where does the weather of a real day come from?
+
+**Decided, 2026-12-25:** the weather of a real day can be used. Reason: project owner's request.
+
+**Proposed, 2026-12-25:** from [Open-Meteo](https://open-meteo.com), which gives the forecasts of the national weather services for any place, at all heights, without an account, from 2022 up to 15 days ahead. Its [data](https://open-meteo.com/en/licence) are under the CC BY 4.0 licence, and [asking for them](https://open-meteo.com/en/terms) is free for uses that earn nothing.
+
+- **Wind, temperature and moisture** at 15 pressures, hour by hour, replace the simple curves behind the sliders. The simulated air is drawn towards them above the thermals, and makes its own thermals, clouds, waves and rotors below.
+- **High clouds** weaken the sun. They are not drawn.
+- **What is sent:** a place, to 0.01 degrees, and a date, and only when the player asks. Answers are kept on the computer.
+
+Checked with 14 June 2025 at LFNL, a hot blue day with wind from the south above. Over flat grass, the simulated wind stays within 1.3 m/s of the forecast at all heights. Thermals still have half their strength at about 1,250 m, where the service has 1,180 m of mixed air. The sky stays blue, as forecast.
+
+**Still open:** the service belongs to somebody else. If it stops or changes, real days stop, and the rest goes on. A game that earns money would need another agreement.
+
+To reproduce it: `cargo test --release -p soaring-core --test real_day -- --nocapture`.
+
+## 31. What do the lessons teach?
+
+**Decided, 2026-12-25:** there are prepared lessons. Reason: project owner's request.
+
+**Proposed, 2026-12-25:** nine, from the easier to the harder: speed, turns, stall and recovery, thermal, aerotow, winch, circuit and landing, a broken cable, and a landing in a field. Each has tasks that watch the flight and give marks, with one piece of advice for each thing that went wrong. Speeds follow the glider that is flown. The lesson on landing in a field finds open country around the airfield by itself, wherever the terrain is.
+
+Simulated students take each lesson in the tests, with the keys that players have, good ones and bad ones. The good ones pass, and the bad ones hear why they don't.
+
+**What needs an instructor's judgement:** the limits between good and not, which are estimated, and the wording of the advice. They are in `crates/soaring-core/src/lessons.rs`. Lessons are no official training (see question 2).

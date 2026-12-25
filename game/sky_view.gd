@@ -72,7 +72,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	for light: DirectionalLight3D in [_sun, _glider_sun]:
 		light.global_basis = Basis.looking_at(-direction, up)
 		light.light_color = _white_balance(sun.colour).linear_to_srgb()
-		light.light_energy = NOON if direction.y > 0.0 else 0.0
+		light.light_energy = NOON * (1.0 - sun.veil) if direction.y > 0.0 else 0.0
 	# Eyes adapt: a tenth of the light looks a third as bright.
 	var bright := pow(clampf(sun.strength, 0.0, 1.0), 0.5)
 	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)

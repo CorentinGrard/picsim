@@ -15,7 +15,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP: speed = minf(speed * 1.25, SPEED_MAX)
 			MOUSE_BUTTON_WHEEL_DOWN: speed = maxf(speed / 1.25, SPEED_MIN)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
 		rotation.y -= event.relative.x * 0.002
 		rotation.x = clampf(rotation.x - event.relative.y * 0.002, -1.55, 1.55)
 

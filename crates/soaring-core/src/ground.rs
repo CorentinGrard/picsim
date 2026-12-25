@@ -140,6 +140,14 @@ impl Terrain {
         }
     }
 
+    /// Whether the relief is known in some detail at a place, rather than as a far horizon.
+    pub fn knows(&self, place: Geodetic) -> bool {
+        const DETAILED: u32 = 13;
+        let (x, y) = Self::square(place, 0.0, 0.0);
+        let n = (1u64 << DETAILED) as f64;
+        self.tiles.height_range(TileId::new(DETAILED, (x * n) as u32, (y * n) as u32)).is_some()
+    }
+
     /// Position on the Mercator square, a few metres away from a place.
     fn square(place: Geodetic, east: f64, south: f64) -> (f64, f64) {
         let (x, y) = geo::square(place.lat, place.lon);

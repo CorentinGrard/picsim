@@ -1,3 +1,4 @@
+use crate::flights::Replay;
 use crate::terrain::Terrain;
 use glam::{DMat3, DVec3};
 use godot::prelude::*;
@@ -5,6 +6,7 @@ use soaring_core::aero::{Airframe, Controls};
 use soaring_core::air::StillAir;
 use soaring_core::atmosphere::clouds::Picture;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
+use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::wave::Waves;
 use soaring_core::flight::{FIRM, Flight, GRAVITY};
@@ -13,8 +15,11 @@ use soaring_core::glider::{Build, Glider, Shape, twin_iii};
 use soaring_core::gliders::{self, PILOT};
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
 use soaring_core::hands::{self, Hands};
+use soaring_core::lessons::Coach;
 use soaring_core::looks::Tip;
+use soaring_core::recording::Recording;
 use soaring_core::tileset::Tileset;
+use soaring_core::windsock::{self, Windsock};
 use soaring_core::yarn::{self, Yarn};
 use std::path::Path;
 use std::sync::Arc;
@@ -27,45 +32,54 @@ use std::sync::Arc;
 pub struct GliderFlight {
     /// Stick to the right, stick back and right pedal are positive, from -1 to 1.
     #[var]
-    aileron: f64,
+    pub(crate) aileron: f64,
     #[var]
-    elevator: f64,
+    pub(crate) elevator: f64,
     #[var]
-    rudder: f64,
+    pub(crate) rudder: f64,
     /// 0 closed, 1 open.
     #[var]
-    airbrakes: f64,
+    pub(crate) airbrakes: f64,
     /// Nose up is positive.
     #[var]
-    trim: f64,
+    pub(crate) trim: f64,
     /// Degrees down, one of the settings of the glider.
     #[var]
-    flaps: f64,
+    pub(crate) flaps: f64,
     /// Whether the flaps follow the speed by themselves.
     #[var]
     #[init(val = true)]
     automatic_flaps: bool,
     #[var]
-    wheel_up: bool,
+    pub(crate) wheel_up: bool,
     /// Pressure at sea level set on the altimeter, hPa.
     #[var]
     #[init(val = 1013.0)]
-    subscale: f64,
+    pub(crate) subscale: f64,
     /// The one being flown, or the next.
     #[init(val = twin_iii())]
-    glider: Glider,
-    flight: Option<Flight>,
+    pub(crate) glider: Glider,
+    pub(crate) flight: Option<Flight>,
     /// Still air until `start_air` has been called.
-    air: Option<LiveAir>,
-    weather: Weather,
-    waits: bool,
-    yarn: Option<Yarn>,
+    pub(crate) air: Option<LiveAir>,
+    pub(crate) weather: Weather,
+    pub(crate) waits: bool,
+    pub(crate) yarn: Option<Yarn>,
     /// Hold the stick for people who only have keys.
-    hands: Option<Hands>,
+    pub(crate) hands: Option<Hands>,
     /// Load factor over the last two seconds or so.
-    load: f64,
+    pub(crate) load: f64,
     /// The world to land on. There is none until `open_ground` has been called.
-    world: Option<(Arc<Tileset>, Vec<Runway>)>,
+    pub(crate) world: Option<(Arc<Tileset>, Vec<Runway>)>,
+    socks: Vec<Windsock>,
+    /// This flight so far.
+    pub(crate) kept: Recording,
+    /// The flight that is shown again, if any.
+    pub(crate) replay: Option<Replay>,
+    /// The instructor, during a lesson.
+    pub(crate) coach: Option<Coach>,
+    /// How far the clock is ahead of that of the air, hours, after taking over from the middle of a flight.
+    pub(crate) ahead: f64,
 }
 
 /// Weather described in Godot; anything missing is as usual.
@@ -90,8 +104,54 @@ fn weather(numbers: &VarDictionary) -> Weather {
         station: number("station", usual.station),
         moist_at: number("moist_at", usual.moist_at),
         pressure: number("pressure", usual.pressure),
+        veil: number("veil", 0.0),
+        profile: profile(numbers),
         ..usual
     }
+}
+
+/// The air of a real day, five numbers for each height: that height, wind towards the east and the north, potential
+/// temperature and humidity.
+fn profile(numbers: &VarDictionary) -> Option<Profile> {
+    let levels = numbers.get("levels")?;
+    // A flight that was kept or a setting may give them as an ordinary array.
+    let levels = match levels.try_to::<PackedFloat64Array>() {
+        Ok(levels) => levels.to_vec(),
+        Err(_) => {
+            levels.try_to::<VarArray>().ok()?.iter_shared().map(|v| v.try_to().ok()).collect::<Option<_>>()?
+        }
+    };
+    let level = |l: &[f64; 5]| Level { height: l[0], wind: [l[1], l[2]], potential: l[3], humidity: l[4] };
+    let levels: Vec<Level> = levels.as_chunks().0.iter().map(level).collect();
+    let good = levels.len() > 1 && levels.windows(2).all(|l| l[1].height > l[0].height);
+    good.then_some(Profile(levels))
+}
+
+/// What a weather service said, hour by hour: dictionaries with `temperature`, `dew_point`, `pressure`, `middle`, `high`,
+/// `mixed` and `levels`, six numbers for each pressure (see `Said`).
+fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
+    let hour = |h: VarDictionary| {
+        let number = |key: &str| h.get(key)?.try_to::<f64>().ok();
+        let levels = h.get("levels")?.try_to::<PackedFloat64Array>().ok()?;
+        let said = |l: &[f64; 6]| Said {
+            pressure: l[0],
+            height: l[1],
+            temperature: l[2],
+            humidity: l[3],
+            wind_from: l[4],
+            wind_speed: l[5],
+        };
+        Some(Hour {
+            temperature: number("temperature")?,
+            dew_point: number("dew_point")?,
+            pressure: number("pressure")?,
+            middle: number("middle")?,
+            high: number("high")?,
+            mixed: number("mixed")?,
+            levels: levels.as_slice().as_chunks().0.iter().map(said).collect(),
+        })
+    };
+    hours.iter_shared().map(hour).collect::<Option<_>>().map(RealDay)
 }
 
 impl GliderFlight {
@@ -120,8 +180,11 @@ impl GliderFlight {
         self.air.as_ref()?.coming_clouds()
     }
 
-    fn hour(&self) -> f64 {
-        self.air.as_ref().map_or(self.weather.hour, |air| air.conditions().0)
+    pub(crate) fn hour(&self) -> f64 {
+        if let Some(replay) = &self.replay {
+            return replay.hour();
+        }
+        self.air.as_ref().map_or(self.weather.hour, |air| air.conditions().0) + self.ahead
     }
 }
 
@@ -234,6 +297,34 @@ impl GliderFlight {
         }
     }
 
+    /// The weather of a real day for `start_air`, from what a weather service said of each of its hours (see `real_day`),
+    /// if a flight starts at this hour, UTC, where the ground is `station` metres high. `day` counts from 1 to 365.
+    /// Empty if the service left too much out.
+    #[func]
+    fn weather_of(hours: Array<VarDictionary>, day: f64, hour: f64, station: f64) -> VarDictionary {
+        let Some(w) = real_day(&hours).and_then(|d| d.weather(day, hour, station)) else {
+            return VarDictionary::new();
+        };
+        let levels = w.profile.iter().flat_map(|p| &p.0);
+        let levels: PackedFloat64Array =
+            levels.flat_map(|l| [l.height, l.wind[0], l.wind[1], l.potential, l.humidity]).collect();
+        vdict! {
+            "day" => w.day,
+            "hour" => w.hour,
+            "wind_from" => w.wind_from,
+            "wind_speed" => w.wind_speed * 3.6,
+            "wind_aloft" => w.wind_aloft * 3.6,
+            "mixed_to" => w.mixed_to,
+            "temperature" => w.temperature,
+            "dew_point" => w.dew_point,
+            "station" => w.station,
+            "moist_at" => w.moist_at,
+            "pressure" => w.pressure,
+            "veil" => w.veil,
+            "levels" => &levels,
+        }
+    }
+
     /// Height above sea level from which cumulus form in such weather. Above `mixed_to`, the day is blue.
     #[func]
     fn cloud_base(&self, weather: VarDictionary) -> f64 {
@@ -255,6 +346,7 @@ impl GliderFlight {
             "colour" => Color::from_rgb(red, green, blue),
             "strength" => (direct * up.max(0.0) + sky) / 1000.0,
             "height" => up,
+            "veil" => self.weather.veil,
             "up" => Vector3::new(vertical.x as f32, vertical.y as f32, vertical.z as f32),
         }
     }
@@ -350,7 +442,7 @@ impl GliderFlight {
 
     /// Starts in a steady glide. Angles in degrees, height in metres above sea level, speed in km/h.
     #[func]
-    fn start(&mut self, latitude: f64, longitude: f64, height: f64, heading: f64, speed: f64) {
+    pub(crate) fn start(&mut self, latitude: f64, longitude: f64, height: f64, heading: f64, speed: f64) {
         let place = Geodetic::from_degrees(latitude, longitude, height);
         let (heading, speed) = (heading.to_radians(), speed / 3.6);
         let glider = self.glider.clone();
@@ -370,6 +462,8 @@ impl GliderFlight {
         self.flight = Some(flight);
         self.hands = None;
         self.load = 1.0;
+        (self.kept, self.replay, self.ahead) = (Recording::default(), None, 0.0);
+        self.coach = None;
     }
 
     /// Lets `seconds` pass in the air around the camera while the glider hangs still. It may be 0, during a pause.
@@ -424,6 +518,10 @@ impl GliderFlight {
         match self.air.as_mut().and_then(|air| air.advance(seconds, place, ground)) {
             Some(air) => flight.advance(seconds, &air),
             None => flight.advance(seconds, &StillAir),
+        }
+        self.kept.follow(flight);
+        if let Some(coach) = &mut self.coach {
+            coach.follow(flight, seconds);
         }
     }
 
@@ -645,18 +743,21 @@ impl GliderFlight {
         }
     }
 
-    /// Wind at a place near the glider: its speed in km/h and where it comes from in degrees. Empty when
-    /// the place is too far to know.
+    /// Lets the wind blow for a while on the windsock of that number in `windsocks`, and returns the ends of its
+    /// stripes from the top of its pole, metres: x east, y up, z south. Too far away to know the wind, it stays as
+    /// it was.
     #[func]
-    fn wind_at(&self, latitude: f64, longitude: f64, height: f64) -> PackedFloat64Array {
-        let place = Geodetic::from_degrees(latitude, longitude, height);
-        let wind = match &self.air {
-            Some(air) => air.wind_at(place),
-            None => Some([0.0; 3]),
-        };
-        let Some([east, north, _]) = wind else { return PackedFloat64Array::new() };
-        let from = (-east).atan2(-north).to_degrees().rem_euclid(360.0);
-        PackedFloat64Array::from([east.hypot(north) * 3.6, from])
+    fn blow_windsock(&mut self, number: i64, ground: f64, seconds: f64) -> PackedVector3Array {
+        let Some((tiles, _)) = &self.world else { return PackedVector3Array::new() };
+        let place = tiles.landmarks.windsocks[number as usize];
+        let top = Geodetic { height: ground + windsock::POLE, ..place };
+        let wind = self.air.as_ref().map_or(Some([0.0; 3]), |air| air.wind_at(top, ground));
+        self.socks.resize_with(tiles.landmarks.windsocks.len(), Windsock::default);
+        let sock = &mut self.socks[number as usize];
+        if let Some([east, north, _]) = wind {
+            sock.blow([east, north], seconds);
+        }
+        sock.points().iter().map(|p| Vector3::new(p.x as f32, p.y as f32, p.z as f32)).collect()
     }
 
     /// What the instruments show, with their delays and errors: `airspeed` in km/h, `altitude` in metres,
@@ -693,7 +794,7 @@ impl GliderFlight {
         let axes = Frame::at(place).axes.transpose() * DMat3::from_quat(flight.state.attitude);
         let nose = -axes.z_axis;
         let level = nose.cross(DVec3::Y).normalize_or_zero();
-        let (hour, thermals) = self.air.as_ref().map_or((self.weather.hour, 0.0), |air| air.conditions());
+        let thermals = self.air.as_ref().map_or(0.0, |air| air.conditions().1);
         let wind = flight.wind();
         vdict! {
             "airspeed" => r.indicated_airspeed * 3.6,
@@ -706,7 +807,7 @@ impl GliderFlight {
             "clearance" => r.clearance,
             "ground_speed" => r.ground_speed,
             "wheels" => flight.contacts.loads().sum::<f64>() / (g.mass * GRAVITY),
-            "hour" => hour,
+            "hour" => self.hour(),
             "time" => flight.time,
             "thermals" => thermals as f64,
             "wind_speed" => wind.x.hypot(wind.z) * 3.6,

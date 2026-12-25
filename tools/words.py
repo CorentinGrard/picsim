@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
-NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|(?:\d|%d) km|%d fps|T|X|V|OpenXR|Windows|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m)$")
+NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|(?:\d|%d) km|%d fps|T|X|V|OpenXR|Windows|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m|%d min|weak link|\*\.igc.*|[a-z_]+=.*|(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
 SILENT = ["benchmark.gd", "flight_benchmark.gd", "photos.gd", "words.gd"]
 # Words of the simulation, by context: parts that break, and what stands or lies in the way.
 PARTS = ["gear.rs", "glider.rs", "gliders.rs"]
@@ -54,6 +54,12 @@ def wanted():
     for name in PARTS:
         for text in re.findall(r'name: "([a-z ]+)"', (core / name).read_text()):
             found["", text] = name
+    # What the instructor says. Tests lie elsewhere, and other strings are names of things for the program.
+    code = re.sub(r"(?m)^\s*//.*$", "", (core / "lessons.rs").read_text())
+    for text in re.findall(STRING, re.sub(r"\\\n\s*", "", code)):
+        letters = re.sub(r"%[+0-9.]*[a-z%]|km/h|m/s|min\b", "", text)
+        if re.search(r"[A-Za-z]{2}", letters) and not re.match(r"^[a-z]+$", text):
+            found["", text] = "lessons.rs"
     for name in THINGS:
         code = (core / name).read_text().split("#[cfg(test)]")[0]
         for text in re.findall(r'"((?:a|an|the) [a-z ]+|asphalt|grass|bare ground|scrub)"', code):

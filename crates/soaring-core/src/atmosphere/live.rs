@@ -273,12 +273,13 @@ impl Atmosphere {
         self.shaded = time;
         let shade = self.clouds().shade;
         let (direct, sky) = &self.light;
+        let bright = 1.0 - self.weather.veil as f32;
         let part = if self.fresh { 1.0 } else { 1.0 - (-SHADOWS_MOVE / GROUND_DELAY).exp() as f32 };
         self.fresh = false;
         let flow = &mut self.flow;
         for c in 0..shade.len() {
             // Clouds also brighten the sky around them, which is left out.
-            let light = (direct[c] + sky) * shade[c];
+            let light = (direct[c] + sky) * shade[c] * bright;
             let (heat, moisture) = (&mut flow.ground.heat[c], &mut flow.ground.moisture[c]);
             *heat += (self.covers[c].heat(light) - *heat) * part;
             *moisture += (self.covers[c].moisture(light) - *moisture) * part;
@@ -380,6 +381,8 @@ pub struct Patch {
     /// Cells around the earth, and the width of one, metres.
     pub(super) around: f64,
     pub(super) width: f32,
+    /// Simulated cells in each of them, each way.
+    merged: usize,
     centres: Vec<f32>,
     faces: Vec<f32>,
     /// East, north, up, and the cube root of the dissipation.
@@ -414,6 +417,7 @@ impl Patch {
             corner,
             around: region.around() as f64 / merged as f64,
             width: flow.grid.dx * merged as f32,
+            merged,
             centres: flow.grid.centres.clone(),
             faces: flow.grid.faces[..nz].to_vec(),
             values: Vec::with_capacity(side * side * nz),
@@ -645,6 +649,14 @@ pub struct Nearby<'a> {
     shelter: Option<(shelter::Now, f32)>,
 }
 
+impl Nearby<'_> {
+    /// Simulated wind some metres above the ground there: towards east and north, m/s.
+    fn above(&self, ground: f64, metres: f64) -> [f32; 2] {
+        let [east, north, ..] = self.patches[1].at(self.cells, (ground + metres) as f32 + self.lower, 0.0);
+        [east, north]
+    }
+}
+
 impl Air for Nearby<'_> {
     fn velocity(&self, position: DVec3) -> DVec3 {
         let l = self.frame.to_local(position);
@@ -655,12 +667,12 @@ impl Air for Nearby<'_> {
             std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part)
         });
         let rough = wind[3].max(self.breaking);
-        let steady = self.wind.width;
+        let steady = self.wind.width * self.patches[1].merged as f64;
         let small =
             self.wind.gusts.at([cells[0] * steady - self.drift[0], cells[1] * steady - self.drift[1], z]);
         // An eddy cannot go through the ground, so large ones hardly move up and down close to it. In
         // Kolmogorov's spectrum, speeds follow the cube root of size.
-        let room = (TALLEST * wind[4] / (EDDIES * steady as f32)).clamp(0.0, 1.0).cbrt();
+        let room = (TALLEST * wind[4] / (EDDIES * self.wind.width as f32)).clamp(0.0, 1.0).cbrt();
         let mut more = [0.0; 3];
         if let Some((shelter, high)) = &self.shelter
             && (wind[4] as f64) < shelter::highest()
@@ -834,19 +846,29 @@ impl LiveAir {
         state.wide().cloned()
     }
 
-    /// Wind at a place, without gusts: east, north and up, m/s. Known within about 900 m of the glider, or a few
-    /// kilometres of whoever watches without it.
-    pub fn wind_at(&self, place: Geodetic) -> Option<[f64; 3]> {
-        let patch = {
+    /// Wind at a place, as a glider would feel it there: east, north and up, m/s. `ground` is the height of the ground
+    /// below. Known within about 900 m of the glider, or a few kilometres of whoever watches without it.
+    pub fn wind_at(&self, place: Geodetic, ground: f64) -> Option<[f64; 3]> {
+        let patches = {
             let state = self.shared.state.lock().unwrap();
-            let near = state.patches[1].as_ref().filter(|p| p.surrounds(place));
-            near.or_else(|| state.wide().filter(|p| p.surrounds(place)))?.clone()
+            let known = |p: &&Arc<Patch>| p.surrounds(place);
+            if let [Some(a), Some(b)] = [0, 1].map(|i| state.patches[i].as_ref().filter(known)) {
+                [a.clone(), b.clone()]
+            } else {
+                let wide = state.wide().filter(known)?;
+                [wide.clone(), wide.clone()]
+            }
         };
-        let (x, y) = geo::square(place.lat, place.lon);
-        let cells = [x, 1.0 - y].map(|a| a * patch.around);
-        let [east, north, up, _, above] = patch.at(cells, place.height as f32, 0.0);
-        let part = self.shelters.now().map_or(1.0, |now| now.at(place.to_ecef(), above as f64)[0]);
-        Some([east * part, north * part, up].map(|v| v as f64))
+        let near = self.sheltered(self.wind.near(patches, self.clock, place, Some(ground)), ground);
+        let wind = near.frame.axes.transpose() * near.velocity(near.frame.origin);
+        Some([wind.x, -wind.z, wind.y])
+    }
+
+    /// Adds what woods and buildings do close to the ground.
+    fn sheltered<'a>(&self, mut near: Nearby<'a>, ground: f64) -> Nearby<'a> {
+        let high = near.above(ground, shelter::highest());
+        near.shelter = self.shelters.now().map(|now| (now, high[0].hypot(high[1])));
+        near
     }
 
     /// Lets time pass around `place`, where somebody looks from, while the glider hangs still at `glider`.
@@ -892,11 +914,10 @@ impl LiveAir {
         self.shared.news.notify_all();
         let mut near = self.wind.near(patches, self.clock, place, ground);
         if let Some(ground) = ground {
-            // The wind that reaches the obstacles, and the one that they are compared with.
-            let [low, high] = [30.0, shelter::highest()]
-                .map(|above| near.patches[1].at(near.cells, (ground + above) as f32 + near.lower, 0.0));
+            // The wind that reaches the obstacles.
+            let low = near.above(ground, 30.0);
             self.shelters.follow(place, [low[0] as f64, low[1] as f64], seconds);
-            near.shelter = self.shelters.now().map(|now| (now, high[0].hypot(high[1])));
+            near = self.sheltered(near, ground);
         }
         Some(near)
     }
@@ -933,7 +954,9 @@ pub fn prepare(
     let saved = detail.saved.as_ref().map(|folder| {
         let mut hash = DefaultHasher::new();
         let size = (detail.cells, detail.width, detail.thickness);
-        format!("{SAVED_VERSION} {WARM_UP:?} {weather:?} {size:?} {:?}", region.corner).hash(&mut hash);
+        // Skies saved before real days were known are still good.
+        let weather = format!("{weather:?}").replace(", veil: 0.0, profile: None", "");
+        format!("{SAVED_VERSION} {WARM_UP:?} {weather} {size:?} {:?}", region.corner).hash(&mut hash);
         folder.join(format!("{:016x}.air", hash.finish()))
     });
     if let Some(path) = saved.as_ref().filter(|p| p.exists()) {
@@ -1178,6 +1201,10 @@ mod tests {
                 let wind = near.velocity(frame.to_ecef(DVec3::new(east, up, 0.0)));
                 winds.push(frame.axes.transpose() * wind);
             }
+            // A windsock there shows the same.
+            let sock = Geodetic::from_ecef(frame.to_ecef(DVec3::new(60.0, 6.0, 0.0)));
+            let [east, north, up] = air.wind_at(sock, 0.0).expect("near the glider");
+            assert!((DVec3::new(east, up, -north) - winds[1].last().unwrap()).length() < 0.05);
         }
         let [before, behind, above] = winds.map(|w| w.iter().map(|w| w.x).sum::<f64>() / w.len() as f64);
         println!("{before:.1} m/s before the trees, {behind:.1} behind them, {above:.1} well above");
@@ -1207,7 +1234,7 @@ mod tests {
         for (seconds, there) in [(0.0, place(0.2)), (0.02, place(0.4)), (0.02, place(0.401))] {
             wait(&mut || {
                 air.watch(seconds, there, glider);
-                air.wind_at(there).is_some() && air.wide(true).is_some_and(|w| w.surrounds(there))
+                air.wind_at(there, 0.0).is_some() && air.wide(true).is_some_and(|w| w.surrounds(there))
             });
             assert!(air.place() == there);
         }
@@ -1215,7 +1242,7 @@ mod tests {
         air.wide(false);
         wait(&mut || {
             air.watch(0.02, place(0.4), glider);
-            air.wind_at(place(0.4)).is_some()
+            air.wind_at(place(0.4), 0.0).is_some()
         });
         wait(&mut || air.surrounds(glider));
         assert!(air.advance(0.02, glider, None).is_some() && air.place() == glider);

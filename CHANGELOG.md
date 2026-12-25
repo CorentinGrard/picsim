@@ -2,7 +2,17 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
-## Not yet published
+## 0.1.0 - 2026-12-25
+
+New:
+
+- **Winch launch and aerotow.** Choose them on the Start page, press L when you are ready, and L again to let the cable go. With the keyboard, simulated hands follow the cable or the aeroplane until you press an arrow key. Cables and weak links can break.
+- **Nine lessons with a debrief,** from holding a speed to the circuit, a broken cable and a landing in a field. An instructor says what to do, then what went well and what to work on.
+- **Flights are kept and can be watched again,** from inside, outside or anywhere else, faster or slower. Fly on from any moment of them. Each is also saved as an IGC file.
+- **Flights of real flight recorders** can be brought in, by dropping their IGC file on the window. They are shown in the weather of their day, and the climb of the real glider is compared with the simulated air.
+- **The weather of a real day,** past or forecast, from Open-Meteo.com. It is asked for only when you want it, and only told a place and a date.
+
+Better:
 
 - Much more fluid, with the same picture, above all when zoomed in.
 - The sky and the haze follow the sun, your height and the visibility you choose on the weather page. Haze lies below the inversion: climb above it and you see its top.
@@ -11,6 +21,14 @@ What changed for players, by version. Versions follow [Semantic Versioning](http
 - Wings are flexible: they bend with the load, swing after a gust and hang when the glider stands still.
 - The yaw string is a tuft of wool that flutters.
 - Finer air can be chosen on the weather page, for fast computers. A new day then takes a few minutes to prepare.
+- With the down arrow held after a stall, the glider recovers instead of stalling again and again.
+
+Corrected:
+
+- Windsocks pointed into the wind instead of away from it. They now hang and swing with the wind where they stand.
+- Gliders with a steered tail wheel swerved off the runway.
+
+Known limits: the high clouds of a real day weaken the sun but are not drawn. A flight that is watched again has clouds of the same day, but not exactly the same ones. There is still a single area.
 
 ## 0.0.1 - 2026-12-25
 

@@ -94,12 +94,26 @@ func summary() -> String:
 	return _glider.name
 
 
-## Gives the chosen glider to a flight, and remembers it.
-func apply(flight: GliderFlight) -> void:
-	settings.store("glider", _glider.id)
-	settings.store("people", _people.value)
-	settings.store("water", _water.value)
-	flight.choose(_glider.id, _people.value, _water.value)
+func chosen() -> String:
+	return _glider.id
+
+
+## The chosen glider and its load.
+func load_of() -> Dictionary:
+	return {glider = _glider.id, name = _glider.name, people = _people.value, water = _water.value}
+
+
+func remember() -> void:
+	for key: String in ["glider", "people", "water"]:
+		settings.store(key, load_of()[key])
+
+
+## Name of a glider that this program knows.
+func name_of(id: String) -> String:
+	for g in _all:
+		if g.id == id:
+			return g.name
+	return id
 
 
 ## The picture costs something: only while it is seen.

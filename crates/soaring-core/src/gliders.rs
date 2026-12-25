@@ -254,8 +254,9 @@ impl Published {
             });
         }
         wheels.push(match self.other {
-            // Sits on it, so it must not be too low, or the wing would lift too soon.
-            "tail" => tail_wheel((boom + 0.04).max(below + 0.30), 25.0),
+            // Sits on it, so it must not be too low, or the wing would lift too soon. Behind the glider, it turns
+            // against the pedals, as the rudder does.
+            "tail" => tail_wheel((boom + 0.04).max(below + 0.30), -25.0),
             _ => tail_wheel(boom + 0.06, 0.0),
         });
 

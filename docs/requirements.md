@@ -38,6 +38,11 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G26 | It is fluid, without giving up quality for it. |
 | G27 | The air near the ground is disturbed by woods and buildings. Wings are flexible. The yaw string looks like wool. The sky and the haze look real. |
 | G28 | The free camera is the centre of what is worked out: the air and its threads follow it. |
+| G29 | Flights are recorded, and can be shown again. |
+| G30 | Real flights can be brought in from their IGC files. |
+| G31 | Gliders are launched by winch and by aeroplane. |
+| G32 | There are prepared lessons. |
+| G33 | The weather of a real day can be used. |
 
 Everything below is **proposed**.
 
@@ -52,7 +57,7 @@ Everything below is **proposed**.
 | F5 | Airbrakes and trim work. | 1 |
 | F6 | Stall, spin entry and spin recovery are realistic. Without orders to pull, the keyboard never leads to a spin. | 2 |
 | F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard, in the wrong place, or when something is hit on the way. | 2 |
-| F8 | Winch launch and aerotow are available. | 2 |
+| F8 | Winch launch and aerotow are available, and as high, fast and long as published ones. Cables and weak links can break. What happens depends on how the pilot flies. See G31. | 2 |
 | F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 1 |
 | F10 | A new glider can be added from published figures, without changing the simulator. In flight, its best glide stays within 3% of them and its lowest sink within 8%. See G15. | 1 |
 | F11 | What is drawn and what flies have the same wing, hull and tail. The simulator says which shapes were measured on drawings and which are estimated. See G20. | 1 |
@@ -69,8 +74,8 @@ Everything below is **proposed**.
 | A4 | Cumulus clouds show where the thermals are, with a believable delay. Their base and amount follow from temperature and moisture, and their shade cools the ground. | 2 |
 | A5 | Thermals start depending on sun, slope and ground cover. | 2 |
 | A6 | There is a wind gradient near the ground, and turbulence. | 2 |
-| A7 | The weather of a real day can be loaded. | 3 |
-| A8 | The simulated lift can be compared with recorded flights from the same day. | 3 |
+| A7 | The weather of a real day, past or forecast, can be loaded, with the wind, temperature and moisture at all heights. It is asked for only when the player wants it, and only a place and a date are sent. See G33. | 3 |
+| A8 | The simulated lift can be compared with recorded flights from the same day. See G30. | 3 |
 | A9 | Mountain waves come from the real relief, the wind and the temperature at each height. Smooth clouds mark their crests when the air is moist. See G13. | 1 |
 | A10 | Under strong waves, rotors form by themselves near the ground: rough air, sink, and wind that turns back. High waves that break are rough too. See G19. | 1 |
 | A11 | Behind woods, hedges and buildings, the wind is weaker and rougher, as far as measured behind real rows of trees. See G27. | 2 |
@@ -119,9 +124,9 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | --- | --- | --- |
 | S1 | You can pause, restart, and start in the air or on the ground. | 1 |
 | S8 | A menu gives the choice of glider, load, weather, airfield and start, and of settings for picture, sound and controls. It works with keyboard or mouse, and remembers the last choice. See G16. | 1 |
-| S2 | Flights can be saved as IGC files. | 2 |
-| S3 | Flights can be replayed. | 2 |
-| S4 | Training exercises cover the circuit, a cable break and an outlanding, with a debrief. | 3 |
+| S2 | Flights are saved as IGC files that say they were simulated, and IGC files of real flights can be shown. See G29, G30. | 2 |
+| S3 | Flights can be shown again exactly as they were flown, from any side and at any speed. The player can fly on from any moment. See G29. | 2 |
+| S4 | Lessons cover speed, turns, stalls, thermals, both launches, the circuit, a cable break and an outlanding. Each ends with a debrief that says what was good and what to do better. See G32. | 3 |
 | S5 | Cross-country tasks can be set and scored. | 3 |
 | S6 | Several people can fly together online. | 3 |
 | S7 | Online results can be checked, because anyone can modify an open-source program. | 3 |
