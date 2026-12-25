@@ -31,7 +31,9 @@ const BUTTONS := {
 	closer = {name = "Closer to the instruments", key = KEY_X},
 	vario = {name = "Variometer sound", key = KEY_M},
 	outside = {name = "Outside view", key = KEY_C},
+	wind = {name = "Show the wind", key = KEY_V},
 	pause = {name = "Pause", key = KEY_SPACE},
+	centre = {name = "Look straight ahead (headset)", key = KEY_HOME},
 	again = {name = "Same flight again", key = KEY_ENTER},
 	menu = {name = "Menu", key = KEY_ESCAPE},
 }

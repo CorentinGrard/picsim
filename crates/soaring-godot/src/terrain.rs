@@ -152,10 +152,11 @@ impl Terrain {
             .unwrap_or(f64::NAN)
     }
 
-    /// Counters: tiles `loaded`, `shown` and still `missing`, and `finest` zoom shown.
+    /// Counters: tiles `known` on disk, `loaded`, `shown` and still `missing`, and `finest` zoom shown.
     #[func]
     fn stats(&self) -> VarDictionary {
         vdict! {
+            "known" => self.source.as_ref().map_or(0, |s| s.tiles.len()) as i64,
             "loaded" => self.tiles.len() as i64,
             "shown" => self.visible.len() as i64,
             "missing" => self.missing as i64,

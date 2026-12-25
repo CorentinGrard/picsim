@@ -2,11 +2,13 @@
 
 mod bomex;
 
+use glam::DVec3;
 use soaring_core::air::Air;
 use soaring_core::atmosphere::flow::{Background, Flow, Ground, REFERENCE};
 use soaring_core::atmosphere::grid::{FINE, Grid, Openings};
 use soaring_core::atmosphere::live::{Atmosphere, Detail, LiveAir, Patch, Weather, Wind};
 use soaring_core::atmosphere::region::Region;
+use soaring_core::atmosphere::threads::{APART, FASTER, POINTS, Threads};
 use soaring_core::flight::Flight;
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::twin_iii;
@@ -286,6 +288,81 @@ fn the_square_of_air_follows_the_glider_without_a_jump() {
 }
 
 #[test]
+fn threads_show_the_wind_as_it_is() {
+    let place = Geodetic::from_degrees(43.8, 3.8, 600.0);
+    let region = Region::new(nowhere(), place, 128, 100.0);
+    let weather = Weather { wind_speed: 6.0, wind_from: 270.0, ..Default::default() };
+    let mut air = Atmosphere::new(region, weather.clone(), 90.0, 12.0);
+    while air.flow.time < 900.0 {
+        air.step(place);
+    }
+    let patch = Patch::wide(&air, place);
+    let mut threads = Threads::new(1000);
+    threads.advance(&patch, &weather, place, 0.0);
+    let start: Vec<[f32; 8]> = threads.heads().collect();
+    for _ in 0..20 {
+        threads.advance(&patch, &weather, place, 0.05);
+    }
+    // Those that did not start again elsewhere went where the wind blows, as much faster as they should.
+    let moves = |a: &[f32; 8], b: &[f32; 8]| [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let near_enough = |m: &[f32; 3]| m.iter().all(|m| m.abs() < 75.0);
+    let kept: Vec<[f32; 3]> =
+        start.iter().zip(threads.heads()).map(|(a, b)| moves(a, &b)).filter(near_enough).collect();
+    assert!(kept.len() > 800, "{} threads left", kept.len());
+    let mean = |a: usize| kept.iter().map(|m| m[a]).sum::<f32>() / kept.len() as f32 / FASTER;
+    // The air itself where each thread was, looked up with what moves the glider, gusts left aside.
+    let wind = Wind::new(&weather, air.region.width());
+    let near = Arc::new(Patch::new(&air, place));
+    let frame = threads.frame().unwrap();
+    let mut air_mean = DVec3::ZERO;
+    for h in &start {
+        let at = Geodetic::from_ecef(frame.to_ecef(DVec3::new(h[0] as f64, h[1] as f64, h[2] as f64)));
+        let felt = wind.near([near.clone(), near.clone()], air.flow.time, at, None).velocity(at.to_ecef());
+        air_mean += frame.axes.transpose() * felt / start.len() as f64;
+    }
+    let moved = DVec3::from([0, 1, 2].map(|a| mean(a) as f64));
+    println!("threads move at {moved:.1} m/s towards east, up and south, and the air at {air_mean:.1}");
+    assert!(air_mean.x > 4.0 && (moved - air_mean).length() < 0.4);
+
+    // Each point follows the one before, without a gap, even in threads that have just started.
+    let (latest, _) = threads.latest();
+    let points = threads.trails().unwrap().to_vec();
+    for (head, points) in threads.heads().zip(points.as_chunks::<POINTS>().0) {
+        assert!(points.iter().all(|p| p[1] > 0.0), "under the ground");
+        let ordered = (0..POINTS).map(|back| points[(latest + POINTS - back) % POINTS]);
+        let mut last = [head[0], head[1], head[2]];
+        for p in ordered {
+            let gap = (0..3).map(|a| (p[a] - last[a]).powi(2)).sum::<f32>().sqrt();
+            assert!(gap < 25.0 * APART * FASTER, "a gap of {gap:.0} m");
+            last = [p[0], p[1], p[2]];
+        }
+    }
+
+    // When the glider has gone far, coordinates start elsewhere, but the threads stay where they are.
+    let on_earth = |threads: &Threads| -> Vec<_> {
+        let frame = threads.frame().unwrap();
+        // The earth is round: whoever draws them must lower them as much.
+        let lower = |h: &[f32; 8]| (h[0] * h[0] + h[2] * h[2]) as f64 / (2.0 * 6_371_000.0);
+        let place = |h: [f32; 8]| DVec3::new(h[0] as f64, h[1] as f64 - lower(&h), h[2] as f64);
+        threads.heads().map(|h| frame.to_ecef(place(h))).collect()
+    };
+    let before = on_earth(&threads);
+    let far = Geodetic::from_degrees(43.8, 3.88, 600.0);
+    threads.advance(&patch, &weather, far, 0.0);
+    let glider = far.to_ecef();
+    let mut stayed: Vec<f64> = before
+        .iter()
+        .zip(on_earth(&threads))
+        .filter(|(a, _)| (**a - glider).length() < 2500.0)
+        .map(|(a, b)| (*a - b).length())
+        .collect();
+    stayed.sort_by(f64::total_cmp);
+    let half = stayed[stayed.len() / 2];
+    println!("after moving the origin, half of the {} threads nearby are within {half:.1} m", stayed.len());
+    assert!(stayed.len() > 10 && half < 2.5);
+}
+
+#[test]
 fn the_air_runs_in_the_background() {
     let place = Geodetic::from_degrees(43.8, 3.8, 500.0);
     let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None };
@@ -293,6 +370,15 @@ fn the_air_runs_in_the_background() {
     while !air.is_ready() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    // The larger part that shows the wind comes at once when somebody looks, even if time stands still.
+    assert!(air.wide(false).is_none());
+    let asked = std::time::Instant::now();
+    while air.wide(true).is_none() {
+        assert!(asked.elapsed().as_secs() < 10, "no wind to show");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(air.wide(false).is_none());
+
     let near = air.advance(0.0, place, None).expect("ready");
     let mut flight = Flight::new(twin_iii(), place, 0.0, 100.0 / 3.6, &near);
     // The glider starts at its airspeed relative to the wind.

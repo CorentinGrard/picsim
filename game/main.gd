@@ -29,10 +29,11 @@ Page up, page down: pressure set on the altimeter
 
 LOOKING
 Right mouse button: look around    Mouse wheel: narrower or wider view    {X}: closer to the instruments
+Home: with a headset, look straight ahead, then press it
 {C}: outside view    {F}: free camera ({W} {A} {S} {D}, {Q} {E}, Shift to go faster)
 
 SHOWING
-{V}: show the air (red rises, blue sinks)    {M}: variometer sound    {H}: hide the keys
+{V}: show the wind (red air rises, blue air sinks, and it flows three times faster than in life)    {M}: variometer sound    {H}: hide the keys
 
 Space: pause    Enter: same flight again    Escape: menu"
 ## Nothing in a glider warns of it, except this in most of them.
@@ -47,12 +48,13 @@ const VIEWS: Array[float] = [15.0, 85.0]
 @onready var model: GliderModel = $Glider
 @onready var pilot: Pilot = $Pilot
 @onready var sound: CockpitAudio = $Sound
-@onready var air: AirView = $Air
+@onready var wind: WindView = $Wind
 @onready var sky: SkyView = $Sky
 
 var settings: Settings
 var menu := Menu.new()
 var rig := Rig.new()
+var headset := Headset.new()
 var flight := GliderFlight.new()
 var start: Dictionary
 var view := View.OUTSIDE
@@ -77,6 +79,8 @@ var _credits: Array[String] = []
 var _dials := DialStrip.new()
 ## How far the pilot leans towards the board, from 0 to 1.
 var _lean := 0.0
+## The flight is paused because the headset was taken off.
+var _taken_off := false
 
 
 func _ready() -> void:
@@ -92,6 +96,8 @@ func _ready() -> void:
 	if not terrain.open(folder, start.lat, start.lon):
 		set_process(false)
 		return
+	# For fault reports, and for the checks of each release.
+	print("Soaring Sim %s with %d tiles of terrain" % [ProjectSettings.get_setting("application/config/version"), terrain.stats().known])
 	scenery.open(folder)
 	flight.open_ground(folder, info.get("runways", []))
 	for r in info.get("runways", []):
@@ -104,6 +110,10 @@ func _ready() -> void:
 			_credits.append(info[key])
 	_credits.append_array(CREDITS)
 	Words.speak(settings.value("language"))
+	add_child(headset)
+	if not headset.start() and _look_for_headset():
+		return
+	headset.worn.connect(_wear)
 	add_child(rig)
 	rig.use(settings)
 	add_child(_dials)
@@ -116,7 +126,8 @@ func _ready() -> void:
 	menu.restarted.connect(_same_again)
 	menu.left.connect(_leave)
 	settings.changed.connect(_apply)
-	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "trees", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
+	get_window().size_changed.connect(_size_words)
+	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "trees", "wind", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
 		_apply(key)
 
 	camera.global_position = Vector3(0, 1000, 0)
@@ -161,8 +172,13 @@ func _ready() -> void:
 			_prepare_air(chosen, cells)
 		else:
 			_open_menu("main")
+	if settings.value("headset") and not headset.on:
+		menu.tell("No headset", NO_HEADSET)
 
 
+const NO_HEADSET := "The game found no VR headset, so it uses the screen.
+Start SteamVR, or the program that came with the headset, then start the game again.
+To stop looking for one, change it in the settings."
 const CREDITS: Array[String] = [
 	"Soaring Sim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty.",
 	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
@@ -177,12 +193,16 @@ func _apply(key: String) -> void:
 	match key:
 		"language": _speak(value)
 		"fullscreen": get_window().mode = Window.MODE_FULLSCREEN if value else Window.MODE_WINDOWED
-		"vsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value else DisplayServer.VSYNC_DISABLED)
-		"interface": get_window().content_scale_factor = value
-		"render_scale": get_viewport().scaling_3d_scale = value
-		"msaa": get_viewport().msaa_3d = value
+		"vsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value and not headset.on else DisplayServer.VSYNC_DISABLED)
+		"headset":
+			if value != headset.on:
+				_start_again("vulkan" if value else "")
+		"interface", "screen", "distance": _size_words()
+		"render_scale": _picture().scaling_3d_scale = value
+		"msaa": _picture().msaa_3d = value
 		"clouds": sky.cloud_scale = value
 		"trees": scenery.show_trees_to(value)
+		"wind": wind.visible = value
 		"volume": AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value, 0.0001)))
 		"vario_sound": sound.vario_on = value
 		"automatic_pedals": pilot.automatic_pedals = value
@@ -200,9 +220,71 @@ func _speak(language: String) -> void:
 	menu.reword(Words.say(CONTROLS).format(letters), "\n\n".join(_credits.map(func(line: String) -> String: return Words.say(line))))
 
 
+## Where the landscape is drawn.
+func _picture() -> Viewport:
+	return headset.eyes if headset.on else get_viewport()
+
+
+## Looks for a headset, if the player wants one, by starting again. Returns whether the game is about to do so.
+func _look_for_headset() -> bool:
+	if not settings.value("headset"):
+		return false
+	match option("--headset-through=", ""):
+		"":
+			_start_again("vulkan")
+			return true
+		# On Windows, Microsoft's own support for headsets only takes pictures from Direct3D.
+		"vulkan" when OS.get_name() == "Windows":
+			_start_again("d3d12")
+			return true
+	return false
+
+
+## Starts the game again, and looks for a headset `through` a graphics system, or not at all if empty. The engine
+## hides its own options from the game, so one of ours tells what has been tried.
+func _start_again(through: String) -> void:
+	var options := OS.get_cmdline_args()
+	if through != "":
+		options.append_array(["--xr-mode", "on", "--rendering-driver", through])
+	options.append("--")
+	for old in OS.get_cmdline_user_args():
+		if not old.begins_with("--headset-through="):
+			options.append(old)
+	if through != "":
+		options.append("--headset-through=" + through)
+	OS.set_restart_on_exit(true, options)
+	set_process(false)
+	set_process_unhandled_input(false)
+	get_tree().quit()
+
+
+## Time stands still while the headset is off.
+func _wear(is_worn: bool) -> void:
+	if is_worn and _taken_off:
+		paused = menu.is_open()
+	elif not is_worn and flying and not paused:
+		paused = true
+	else:
+		return
+	_taken_off = not is_worn
+
+
+## Words follow the size and the density of the screen, and how far it is.
+func _size_words() -> void:
+	var window := get_window()
+	var needed := menu.needed() if menu.is_open() else WordSize.FLYING
+	if headset.on:
+		# The panel always looks the same, whatever the window.
+		window.content_scale_factor = minf(window.size.x / needed.x, window.size.y / needed.y)
+		return
+	var farther := WordSize.farther(settings.value("screen"), settings.value("distance"))
+	var density := 0.0 if DisplayServer.get_name() == "headless" else float(DisplayServer.screen_get_dpi(window.current_screen))
+	window.content_scale_factor = WordSize.enlarged(window.size, density, settings.value("interface"), farther, needed)
+
+
 func _open_menu(page: String) -> void:
 	paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if headset.on else Input.MOUSE_MODE_VISIBLE
 	menu.open(page)
 	_show(view)
 
@@ -279,10 +361,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ENTER: _same_again()
 			KEY_C: _show(View.COCKPIT if view == View.OUTSIDE else View.OUTSIDE)
 			KEY_F: _show(View.COCKPIT if view == View.FREE else View.FREE)
-			KEY_V: air.visible = not air.visible
+			KEY_V: settings.store("wind", not settings.value("wind"))
 			KEY_M: settings.store("vario_sound", not sound.vario_on)
 			KEY_P: settings.store("automatic_pedals", not pilot.automatic_pedals)
 			KEY_H: settings.store("help", not settings.value("help"))
+			KEY_HOME: headset.centre()
 
 
 func _escape() -> void:
@@ -296,17 +379,20 @@ func _escape() -> void:
 
 
 func _show(new_view: View) -> void:
-	view = new_view
+	# A view that turns by itself makes people sick in a headset.
+	view = View.COCKPIT if headset.on and new_view == View.OUTSIDE and not flying else new_view
+	_size_words()
 	var free := view == View.FREE
 	var playing := not menu.is_open()
 	camera.controlled = free and playing
 	rig.playing = playing
 	pilot.set_process_unhandled_input(not free and playing)
-	$Controls.visible = not free and playing and settings.value("numbers")
+	$Controls.visible = not free and playing and settings.value("numbers") and not headset.on
 	$Info.visible = playing and (free or settings.value("numbers"))
-	$Help.visible = playing and settings.value("help")
+	$Help.visible = playing and settings.value("help") and not headset.on
 	$Message.visible = playing
-	var real_cockpit: bool = settings.value("dials") != "cockpit"
+	# The headset hides the real cockpit, if there is one.
+	var real_cockpit: bool = settings.value("dials") != "cockpit" and not headset.on
 	model.set_inside(view == View.COCKPIT, real_cockpit)
 	_dials.visible = view == View.COCKPIT and real_cockpit and playing
 	_dials.on_top = settings.value("dials") == "top"
@@ -398,13 +484,19 @@ func _process(delta: float) -> void:
 	model.global_transform = flight.placement(terrain)
 	_place_camera(delta)
 
-	var scale_now := pixels_per_radian
-	if scale_now == 0.0:
-		scale_now = get_viewport().size.y / (2.0 * tan(deg_to_rad(camera.fov) / 2.0))
+	var pixels := Vector2(get_viewport().size)
+	var lens := tan(deg_to_rad(camera.fov) / 2.0) * Vector2(pixels.x / pixels.y, 1.0)
+	if headset.on:
+		pixels = headset.size()
+		lens = headset.lens()
+		camera.fov = 2.0 * rad_to_deg(atan(lens.y))
+	var scale_now := pixels_per_radian if pixels_per_radian > 0.0 else pixels.y / (2.0 * lens.y)
 	camera.global_transform = terrain.update_view(camera.global_position, scale_now) * camera.global_transform
 	scenery.update(terrain, camera.global_position)
 	# The origin may just have moved.
 	model.global_transform = flight.placement(terrain)
+	if headset.on:
+		_place_headset()
 
 	var readings := flight.readings()
 	var instruments := flight.instruments()
@@ -412,16 +504,28 @@ func _process(delta: float) -> void:
 	if _dials.visible:
 		_dials.update(model.cockpit.dials(), instruments.compass)
 	_show_windsocks(delta)
-	air.update(flight, terrain, delta)
-	sky.update(flight, terrain, camera, model.global_position)
+	wind.update(flight, terrain, camera, delta)
+	sky.update(flight, terrain, headset.camera if headset.on else camera, lens, pixels, model.global_position)
 	sound.update(readings, flight.airbrakes, flying and not paused and view != View.FREE)
 	_keep_above_ground()
 	_tell_landing()
 	_write_info(readings)
 
 
+func _place_headset() -> void:
+	var seat := camera.global_transform
+	if view != View.COCKPIT:
+		# The horizon stays level.
+		seat.basis = Basis(Vector3.UP, seat.basis.get_euler().y)
+	# In flight, only what must be read.
+	$Info.visible = paused and not menu.is_open()
+	headset.update(seat, menu.is_open() or paused or $Message.text != "", menu.is_open())
+
+
 func _place_camera(delta: float) -> void:
-	if view == View.COCKPIT:
+	if view == View.COCKPIT and headset.on:
+		camera.global_transform = model.global_transform * Transform3D(Basis.IDENTITY, model.eye())
+	elif view == View.COCKPIT:
 		var dials: String = settings.value("dials")
 		var closer := Input.is_physical_key_pressed(KEY_X) and not menu.is_open() and dials == "cockpit"
 		_lean = move_toward(_lean, 1.0 if closer else 0.0, 5.0 * delta)
@@ -498,7 +602,7 @@ func _write_info(readings: Dictionary) -> void:
 			lines.append(Words.say("Altitude %d m", readings.height))
 		if readings.wind_speed > 1.0:
 			lines.append(Words.say("Wind %d km/h from %03d°", [readings.wind_speed, roundi(readings.wind_from / 10.0) * 10 % 360]))
-		if air.visible:
+		if wind.visible:
 			lines.append(Words.say("Air here %+.1f m/s", readings.lift))
 		if readings.airspeed > readings.never_exceed:
 			lines.append(Words.say("ABOVE NEVER-EXCEED SPEED"))
@@ -508,7 +612,7 @@ func _write_info(readings: Dictionary) -> void:
 
 
 static func _letter(key: Key) -> String:
-	var label := DisplayServer.keyboard_get_label_from_physical(key)
+	var label := key if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_label_from_physical(key)
 	# The sign itself rather than its English name, such as "Comma".
 	return String.chr(label) if label > KEY_SPACE and label < KEY_SPECIAL else OS.get_keycode_string(label)
 

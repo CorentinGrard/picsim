@@ -215,10 +215,11 @@ msgid ""
 "\n"
 "LOOKING\n"
 "Right mouse button: look around    Mouse wheel: narrower or wider view    {X}: closer to the instruments\n"
+"Home: with a headset, look straight ahead, then press it\n"
 "{C}: outside view    {F}: free camera ({W} {A} {S} {D}, {Q} {E}, Shift to go faster)\n"
 "\n"
 "SHOWING\n"
-"{V}: show the air (red rises, blue sinks)    {M}: variometer sound    {H}: hide the keys\n"
+"{V}: show the wind (red air rises, blue air sinks, and it flows three times faster than in life)    {M}: variometer sound    {H}: hide the keys\n"
 "\n"
 "Space: pause    Enter: same flight again    Escape: menu"
 msgstr ""
@@ -232,10 +233,11 @@ msgstr ""
 "\n"
 "REGARDER\n"
 "Bouton droit de la souris : regarder autour    Molette : vue plus étroite ou plus large    {X} : se pencher vers les instruments\n"
+"Origine (Home, ↖) : avec un casque, regardez droit devant, puis appuyez\n"
 "{C} : vue extérieure    {F} : caméra libre ({W} {A} {S} {D}, {Q} {E}, Maj pour aller plus vite)\n"
 "\n"
 "AFFICHER\n"
-"{V} : montrer l'air (rouge monte, bleu descend)    {M} : son du variomètre    {H} : cacher les touches\n"
+"{V} : montrer le vent (l'air rouge monte, le bleu descend, et il s'écoule trois fois plus vite que dans la réalité)    {M} : son du variomètre    {H} : cacher les touches\n"
 "\n"
 "Espace : pause    Entrée : refaire le même vol    Échap : menu"
 
@@ -1070,3 +1072,29 @@ msgstr "Relief : IGN LiDAR HD et RGE ALTI. Images : IGN BD ORTHO. Licence ouvert
 #: terrain.py
 msgid "Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium, CC BY 4.0."
 msgstr "Couverture du sol : © projet ESA WorldCover 2021, contient des données Copernicus Sentinel modifiées (2021), traitées par le consortium ESA WorldCover, CC BY 4.0."
+
+#: main.gd
+msgid "No headset"
+msgstr "Pas de casque"
+
+#: main.gd
+msgid ""
+"The game found no VR headset, so it uses the screen.\n"
+"Start SteamVR, or the program that came with the headset, then start the game again.\n"
+"To stop looking for one, change it in the settings."
+msgstr ""
+"Le jeu n'a pas trouvé de casque VR : il utilise l'écran.\n"
+"Démarrez SteamVR, ou le programme fourni avec le casque, puis relancez le jeu.\n"
+"Pour ne plus en chercher, changez-le dans les réglages."
+
+#: settings_page.gd
+msgid "Show the wind"
+msgstr "Montrer le vent"
+
+#: rig.gd
+msgid "Look straight ahead (headset)"
+msgstr "Recentrer la vue (casque)"
+
+#: settings_page.gd
+msgid "VR headset (starts the game again)"
+msgstr "Casque VR (relance le jeu)"

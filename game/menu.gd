@@ -49,7 +49,7 @@ func build(new_settings: Settings, flight: GliderFlight, station: float, runways
 		part[1].name = part[0]
 		controls.add_child(part[1])
 	_pages.controls = _framed("Controls", controls, 1100)
-	_pages.credits = _framed("Credits", _credits, 1000)
+	_pages.credits = _framed("Credits", _scrolled(_credits), 1000)
 	_pages.pause = _pause_page()
 	for page: Control in _pages.values():
 		page.visible = false
@@ -71,6 +71,14 @@ func reword(controls: String, credits: String) -> void:
 	_sum_up()
 
 
+## Room that the largest page takes before words are enlarged.
+func needed() -> Vector2:
+	var most := Vector2.ONE
+	for page: Control in _pages.values():
+		most = most.max(page.get_combined_minimum_size())
+	return most
+
+
 func is_open() -> bool:
 	return visible
 
@@ -84,6 +92,16 @@ func open(page: String) -> void:
 func close() -> void:
 	visible = false
 	gliders.show_preview(false)
+
+
+## Shows a few words that must be read.
+func tell(title: String, words: String) -> void:
+	var box := AcceptDialog.new()
+	box.title = title
+	box.dialog_text = words
+	box.theme = _root.theme
+	add_child(box)
+	box.popup_centered()
 
 
 ## Goes back by one page. Returns false when there is nowhere to go.
@@ -140,6 +158,9 @@ func _main_page() -> Control:
 	_button(rows, "Controls", func(): _go("controls"))
 	_button(rows, "Credits", func(): _go("credits"))
 	_button(rows, "Quit", func(): get_tree().quit())
+	var version := _label(ProjectSettings.get_setting("application/config/version"), 14)
+	version.modulate.a = 0.5
+	rows.add_child(version)
 	return page
 
 
@@ -159,9 +180,9 @@ func _pause_page() -> Control:
 func _flight_page() -> Control:
 	var page := MarginContainer.new()
 	for side in ["left", "right"]:
-		page.add_theme_constant_override("margin_" + side, 60)
+		page.add_theme_constant_override("margin_" + side, 30)
 	for side in ["top", "bottom"]:
-		page.add_theme_constant_override("margin_" + side, 36)
+		page.add_theme_constant_override("margin_" + side, 24)
 	var frame := PanelContainer.new()
 	page.add_child(frame)
 	var rows := _rows(frame, 24, 14)
@@ -204,7 +225,7 @@ func _framed(title: String, inside: Control, width: float, with_back := true) ->
 static func _scrolled(inside: Control) -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = 560
+	scroll.custom_minimum_size.y = 440
 	inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(inside)
 	return scroll

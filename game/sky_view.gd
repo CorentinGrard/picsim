@@ -49,8 +49,9 @@ func _ready() -> void:
 	add_child(_quad)
 
 
-## Call it once everything has moved for this frame.
-func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, glider: Vector3) -> void:
+## Call it once everything has moved for this frame. `lens` is half the size of the view at one metre, and
+## `pixels` its size on the screen.
+func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vector2, pixels: Vector2, glider: Vector3) -> void:
 	var place := terrain.to_geographic(camera.global_position)
 	var sun := flight.sun(terrain, place[0], place[1])
 	var direction: Vector3 = sun.direction
@@ -87,15 +88,16 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, glider: Ve
 			_march.set_shader_parameter(key, clouds[key])
 	else:
 		_march.set_shader_parameter("eye", Vector3(0, 0, lenses.height))
-	var size := Vector2i(Vector2(camera.get_viewport().size) * cloud_scale)
+	var size := Vector2i(pixels * cloud_scale)
 	if _picture.size != size:
 		_picture.size = size
 	var axes := camera.global_basis
 	var local := func(v: Vector3) -> Vector3: return Vector3(v.dot(axis.east), v.dot(axis.north), v.dot(axis.up))
 	_march.set_shader_parameter("turn", Basis(local.call(axes.x), local.call(axes.y), local.call(axes.z)))
 	_march.set_shader_parameter("sun", local.call(direction))
-	var high := tan(deg_to_rad(camera.fov) / 2.0)
-	_march.set_shader_parameter("lens", Vector2(high * size.x / size.y, high))
+	_march.set_shader_parameter("lens", lens)
+	_layer.set_shader_parameter("axes", axes)
+	_layer.set_shader_parameter("lens", lens)
 
 	var shine := _white_balance(sun.colour) * _sun.light_energy
 	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))

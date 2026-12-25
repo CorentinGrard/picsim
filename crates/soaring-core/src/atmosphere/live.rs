@@ -364,14 +364,19 @@ impl Atmosphere {
 
 /// Cells along the side of the part handed to the glider.
 const SIDE: usize = 48;
+/// The same for the larger part that shows the wind, where a cell stands for `MERGED` ones each way.
+const WIDE: usize = 76;
+const MERGED: usize = 2;
 
 /// The wind around the glider at one instant.
 pub struct Patch {
     pub time: f64,
-    corner: [i64; 2],
+    /// Cells along each side.
+    pub(super) side: usize,
+    pub(super) corner: [i64; 2],
     /// Cells around the earth, and the width of one, metres.
-    around: i64,
-    width: f32,
+    pub(super) around: f64,
+    pub(super) width: f32,
     centres: Vec<f32>,
     faces: Vec<f32>,
     /// East, north, up, and the cube root of the dissipation.
@@ -387,15 +392,25 @@ const HIDDEN_DISSIPATION: f32 = 1.6;
 
 impl Patch {
     pub fn new(air: &Atmosphere, place: Geodetic) -> Self {
+        Self::cut(air, place, SIDE, 1)
+    }
+
+    /// A larger and coarser part, to look at the wind from afar.
+    pub fn wide(air: &Atmosphere, place: Geodetic) -> Self {
+        Self::cut(air, place, WIDE.min(air.region.n / MERGED), MERGED)
+    }
+
+    /// `side` cells each way, each of them the average of `merged` ones each way.
+    fn cut(air: &Atmosphere, place: Geodetic, side: usize, merged: usize) -> Self {
         let (flow, region) = (&air.flow, &air.region);
         let (n, nz) = (region.n, flow.grid.nz);
-        let corner = region.cells(place).map(|c| c.round() as i64 - SIDE as i64 / 2);
-        let side = SIDE.min(n);
+        let corner = region.cells(place).map(|c| (c / merged as f64).round() as i64 - side as i64 / 2);
         let mut patch = Self {
             time: flow.time,
+            side,
             corner,
-            around: region.around(),
-            width: flow.grid.dx,
+            around: region.around() as f64 / merged as f64,
+            width: flow.grid.dx * merged as f32,
             centres: flow.grid.centres.clone(),
             faces: flow.grid.faces[..nz].to_vec(),
             values: Vec::with_capacity(side * side * nz),
@@ -404,15 +419,23 @@ impl Patch {
             waves: air.guide.waves.clone(),
         };
         let wrap = |a: i64| a.rem_euclid(n as i64) as usize;
-        for j in 0..SIDE as i64 {
-            for i in 0..SIDE as i64 {
-                let c = wrap(corner[1] + j) * n + wrap(corner[0] + i);
-                patch.height.push(flow.open.height[c]);
-                patch.roughness.push(flow.ground.roughness[c]);
+        let m = merged as i64;
+        for j in 0..side as i64 {
+            for i in 0..side as i64 {
+                let column =
+                    |x: i64, y: i64| wrap((corner[1] + j) * m + y) * n + wrap((corner[0] + i) * m + x);
+                let mean = |of: &dyn Fn(usize) -> f32| {
+                    (0..m * m).map(|a| of(column(a % m, a / m))).sum::<f32>() / (m * m) as f32
+                };
+                patch.height.push(mean(&|c| flow.open.height[c]));
+                patch.roughness.push(mean(&|c| flow.ground.roughness[c]));
                 for k in 0..nz {
-                    let a = c * nz + k;
-                    let fading = (HIDDEN_DISSIPATION * flow.dissipation(c, k)).cbrt();
-                    patch.values.push([flow.now.u[a], flow.now.v[a], flow.now.w[a], fading]);
+                    // Winds are known on the west and south faces of cells.
+                    let u = (0..m).map(|y| flow.now.u[column(0, y) * nz + k]).sum::<f32>() / m as f32;
+                    let v = (0..m).map(|x| flow.now.v[column(x, 0) * nz + k]).sum::<f32>() / m as f32;
+                    let w = mean(&|c| flow.now.w[c * nz + k]);
+                    let fading = mean(&|c| (HIDDEN_DISSIPATION * flow.dissipation(c, k)).cbrt());
+                    patch.values.push([u, v, w, fading]);
                 }
             }
         }
@@ -421,39 +444,19 @@ impl Patch {
 
     /// Middle of the patch, at sea level.
     pub fn frame(&self) -> Frame {
-        let [x, y] = self.corner.map(|c| (c as f64 + SIDE as f64 / 2.0) / self.around as f64);
+        let [x, y] = self.corner.map(|c| (c as f64 + self.side as f64 / 2.0) / self.around);
         let (lat, lon) = geo::from_square(x, 1.0 - y);
         Frame::at(Geodetic { lat, lon, height: 0.0 })
-    }
-
-    /// A sparse set of places and the wind there, to draw them: east, up, south of `frame`, then
-    /// the wind towards east, north and up. `glider` is the height around which to look.
-    pub fn arrows(&self, glider: f32) -> impl Iterator<Item = ([f32; 3], [f32; 3])> {
-        const APART: usize = 2;
-        let (nz, width) = (self.centres.len(), self.width);
-        (0..SIDE / APART * (SIDE / APART)).flat_map(move |c| {
-            let (i, j) = (c % (SIDE / APART) * APART, c / (SIDE / APART) * APART);
-            let column = (j * SIDE + i) * nz;
-            let ground = self.height[j * SIDE + i];
-            (0..nz).step_by(3).filter_map(move |k| {
-                let z = self.centres[k];
-                let near = z > ground + 30.0 && (z - glider).abs() < 700.0;
-                let middle = SIDE as f32 / 2.0;
-                let at = [(i as f32 + 0.5 - middle) * width, z, -(j as f32 + 0.5 - middle) * width];
-                let [east, north, up, _] = self.values[column + k];
-                near.then_some((at, [east, north, up]))
-            })
-        })
     }
 
     /// Wind and gust strength at a position in cells of the whole earth and a height, metres, then the
     /// height above the ground. `lower` is how far the true ground is below the smooth one kept here.
     fn at(&self, cells: [f64; 2], z: f32, lower: f32) -> [f32; 5] {
-        let nz = self.centres.len();
+        let (nz, side) = (self.centres.len(), self.side);
         let x = (cells[0] - self.corner[0] as f64) as f32;
         let y = (cells[1] - self.corner[1] as f64) as f32;
         let split = |a: f32| {
-            let a = a.clamp(0.0, SIDE as f32 - 1.001);
+            let a = a.clamp(0.0, side as f32 - 1.001);
             (a as usize, a - a.floor())
         };
         let level = |of: &[f32], z: f32| {
@@ -462,15 +465,15 @@ impl Patch {
         };
         let blend = |(i, fx): (usize, f32), (j, fy): (usize, f32), (k, fz): (usize, f32), which: usize| {
             let column = |i: usize, j: usize| {
-                let a = (j * SIDE + i) * nz + k;
+                let a = (j * side + i) * nz + k;
                 self.values[a][which] * (1.0 - fz) + self.values[a + 1][which] * fz
             };
             (column(i, j) * (1.0 - fx) + column(i + 1, j) * fx) * (1.0 - fy)
                 + (column(i, j + 1) * (1.0 - fx) + column(i + 1, j + 1) * fx) * fy
         };
         let flat = |of: &[f32], (i, fx): (usize, f32), (j, fy): (usize, f32)| {
-            (of[j * SIDE + i] * (1.0 - fx) + of[j * SIDE + i + 1] * fx) * (1.0 - fy)
-                + (of[(j + 1) * SIDE + i] * (1.0 - fx) + of[(j + 1) * SIDE + i + 1] * fx) * fy
+            (of[j * side + i] * (1.0 - fx) + of[j * side + i + 1] * fx) * (1.0 - fy)
+                + (of[(j + 1) * side + i] * (1.0 - fx) + of[(j + 1) * side + i + 1] * fx) * fy
         };
         // Close to the ground, what matters is the height above it.
         let here = flat(&self.height, split(x - 0.5), split(y - 0.5));
@@ -498,13 +501,45 @@ impl Patch {
         [east, north, up, fading, above]
     }
 
+    /// Completes the simulated wind, `low`, with that of the waves above it. Same numbers as `at`.
+    fn with_waves(
+        &self,
+        weather: &Weather,
+        cells: [f64; 2],
+        z: f64,
+        low: impl FnOnce() -> [f32; 5],
+    ) -> [f32; 5] {
+        let top = *self.centres.last().unwrap() as f64;
+        // Above the simulated air, only the waves are left.
+        let above = ((z - (top - HANDED_OVER.0)) / HANDED_OVER.1).clamp(0.0, 1.0) as f32;
+        let mut wind = [0.0f32; 5];
+        if above < 1.0 {
+            wind = low().map(|w| w * (1.0 - above));
+        }
+        if above > 0.0 {
+            let place = (cells[0] / self.around, 1.0 - cells[1] / self.around);
+            let moves = self.waves.at(place, z);
+            let usual = weather.wind(z);
+            wind[0] += (usual[0] as f32 + moves[0]) * above;
+            wind[1] += (usual[1] as f32 + moves[1]) * above;
+            wind[2] += moves[2] * above;
+        }
+        wind
+    }
+
+    /// Wind towards east, north and up at a position in cells of the whole earth and a height, without gusts.
+    pub(super) fn wind(&self, weather: &Weather, cells: [f64; 2], z: f32) -> [f32; 3] {
+        let [east, north, up, ..] = self.with_waves(weather, cells, z as f64, || self.at(cells, z, 0.0));
+        [east, north, up]
+    }
+
     /// Height of the ground as the simulation knows it, above sea level.
-    fn ground(&self, cells: [f64; 2]) -> f64 {
-        let at =
-            |axis: usize| ((cells[axis] - self.corner[axis] as f64) as f32).clamp(0.5, SIDE as f32 - 1.5);
+    pub(super) fn ground(&self, cells: [f64; 2]) -> f64 {
+        let last = self.side as f32 - 1.5;
+        let at = |axis: usize| ((cells[axis] - self.corner[axis] as f64) as f32).clamp(0.5, last);
         let (x, y) = (at(0) - 0.5, at(1) - 0.5);
         let (i, j, fx, fy) = (x as usize, y as usize, x.fract(), y.fract());
-        let of = |i: usize, j: usize| self.height[j * SIDE + i];
+        let of = |i: usize, j: usize| self.height[j * self.side + i];
         let (south, north) =
             (of(i, j) * (1.0 - fx) + of(i + 1, j) * fx, of(i, j + 1) * (1.0 - fx) + of(i + 1, j + 1) * fx);
         (south * (1.0 - fy) + north * fy) as f64
@@ -551,7 +586,7 @@ impl Wind {
         ground: Option<f64>,
     ) -> Nearby<'_> {
         let length = (patches[1].time - patches[0].time).max(1e-3);
-        let around = patches[1].around as f64;
+        let around = patches[1].around;
         let (x, y) = geo::square(place.lat, place.lon);
         let cells = [x * around, (1.0 - y) * around];
         Nearby {
@@ -593,24 +628,10 @@ impl Air for Nearby<'_> {
         let l = self.frame.to_local(position);
         let cells = [self.cells[0] + l.x / self.width, self.cells[1] - l.z / self.width];
         let z = self.height + l.y;
-        let last = &self.patches[1];
-        let top = *last.centres.last().unwrap() as f64;
-        // Above the simulated air, only the waves are left.
-        let above = ((z - (top - HANDED_OVER.0)) / HANDED_OVER.1).clamp(0.0, 1.0) as f32;
-        let mut wind = [0.0f32; 5];
-        if above < 1.0 {
+        let wind = self.patches[1].with_waves(&self.wind.weather, cells, z, || {
             let [a, b] = self.patches.each_ref().map(|p| p.at(cells, z as f32, self.lower));
-            wind = std::array::from_fn(|i| (a[i] * (1.0 - self.part) + b[i] * self.part) * (1.0 - above));
-        }
-        if above > 0.0 {
-            let around = last.around as f64;
-            let place = (cells[0] / around, 1.0 - cells[1] / around);
-            let moves = last.waves.at(place, z);
-            let usual = self.wind.weather.wind(z);
-            wind[0] += (usual[0] as f32 + moves[0]) * above;
-            wind[1] += (usual[1] as f32 + moves[1]) * above;
-            wind[2] += moves[2] * above;
-        }
+            std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part)
+        });
         let rough = wind[3].max(self.breaking);
         let steady = self.wind.width;
         let small =
@@ -642,10 +663,22 @@ struct State {
     pictures: [Option<Arc<Picture>>; 2],
     /// Those that come after, once they are ready.
     coming: Option<Arc<Picture>>,
+    /// The larger part that shows the wind, if somebody looks, and the place it was cut around.
+    wide: Option<(Geodetic, Arc<Patch>)>,
+    looking: bool,
     progress: f32,
     hour: f64,
     convection: f32,
     stop: bool,
+}
+
+impl State {
+    /// The larger part, unless the glider has started again elsewhere since. In a flight it only goes a few
+    /// hundred metres before the next one.
+    fn wide(&self) -> Option<&Arc<Patch>> {
+        let (around, patch) = self.wide.as_ref()?;
+        (around.to_ecef().distance(self.place.to_ecef()) < ELSEWHERE).then_some(patch)
+    }
 }
 
 /// Air that keeps itself simulated around the glider.
@@ -659,6 +692,8 @@ pub struct LiveAir {
 /// Minutes simulated before the flight: roughly, then in full detail. Thermals turn the air over
 /// in about ten minutes; after four times that, they have forgotten how they started.
 const WARM_UP: (f64, f64) = (40.0, 4.0);
+/// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
+const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
 const SAVED_VERSION: u32 = 4;
 /// Prepared skies kept on disk, about 130 MB each.
@@ -672,6 +707,8 @@ impl LiveAir {
             patches: [None, None],
             pictures: [None, None],
             coming: None,
+            wide: None,
+            looking: false,
             progress: 0.0,
             hour: weather.hour,
             convection: 0.0,
@@ -733,11 +770,23 @@ impl LiveAir {
         state.patches[1].clone().map(|p| (p, state.place.height as f32))
     }
 
+    /// The wind for a few kilometres around, for `Threads`. It costs a little, so it is only kept while
+    /// somebody is `looking`, and comes a moment after they start.
+    pub fn wide(&self, looking: bool) -> Option<Arc<Patch>> {
+        let mut state = self.shared.state.lock().unwrap();
+        if state.looking != looking {
+            state.looking = looking;
+            state.wide = None;
+            self.shared.news.notify_all();
+        }
+        state.wide().cloned()
+    }
+
     /// Wind at a place, without gusts: east, north and up, m/s. Known within about 900 m of the glider.
     pub fn wind_at(&self, place: Geodetic) -> Option<[f64; 3]> {
         let (patch, _) = self.patch()?;
         let (x, y) = geo::square(place.lat, place.lon);
-        let cells = [x, 1.0 - y].map(|a| a * patch.around as f64);
+        let cells = [x, 1.0 - y].map(|a| a * patch.around);
         let inside = (0..2).all(|a| (1.0..SIDE as f64 - 2.0).contains(&(cells[a] - patch.corner[a] as f64)));
         let [east, north, up, ..] = patch.at(cells, place.height as f32, 0.0);
         inside.then_some([east, north, up].map(|v| v as f64))
@@ -859,10 +908,25 @@ fn run(shared: &Shared, region: Region, weather: Weather, detail: &Detail, place
             picture(&air)
         });
         let next = (Arc::new(Patch::new(&air, place)), clouds);
+        let look = |place| Some((place, Arc::new(Patch::wide(&air, place))));
+        // The glider has moved during the step.
+        let looking = Some(shared.state.lock().unwrap()).filter(|s| s.looking).map(|s| s.place);
+        let wide = looking.and_then(look);
         let mut state = shared.state.lock().unwrap();
         state.coming = next.1.clone();
+        if state.looking {
+            state.wide = wide.or(state.wide.take());
+        }
         // Hand it over once the glider has used up the one before.
         while state.patches[1].as_ref().is_some_and(|b| state.wanted < b.time) && !state.stop {
+            if state.looking && state.wide().is_none() {
+                let place = state.place;
+                drop(state);
+                let wide = look(place);
+                state = shared.state.lock().unwrap();
+                state.wide = wide.filter(|_| state.looking);
+                continue;
+            }
             state = shared.news.wait(state).unwrap();
         }
         if state.stop {
@@ -945,5 +1009,35 @@ mod tests {
         let critical = weak + (1.0 - slowed) / (turned - slowed) * (strong - weak);
         println!("the wind turns back from a ratio of {critical:.0}");
         assert!((130.0..300.0).contains(&critical));
+    }
+
+    #[test]
+    fn the_wind_to_look_at_follows_a_glider_that_starts_elsewhere() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = |north: f64| Geodetic::from_degrees(43.8 + north, 3.8, 500.0);
+        let detail = Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None };
+        let mut air = LiveAir::start(nowhere, Weather::default(), detail, place(0.0));
+        while !air.is_ready() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // Whatever the air is doing at that moment.
+        for i in 0..60 {
+            let there = place(0.03 * (i % 2) as f64);
+            air.advance(1.0, there, None).expect("ready");
+            let asked = std::time::Instant::now();
+            for _ in 0..4 {
+                let patch = loop {
+                    if let Some(patch) = air.wide(true) {
+                        break patch;
+                    }
+                    assert!(asked.elapsed().as_secs() < 10, "no wind to show");
+                    std::thread::sleep(std::time::Duration::from_micros(200));
+                };
+                let south = (1.0 - crate::geo::square(there.lat, there.lon).1) * patch.around;
+                let middle = patch.corner[1] as f64 + patch.side as f64 / 2.0;
+                assert!((south - middle).abs() * (patch.width as f64) < 200.0, "the wind of another place");
+                std::thread::sleep(std::time::Duration::from_millis(3));
+            }
+        }
     }
 }

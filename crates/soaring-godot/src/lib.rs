@@ -6,6 +6,7 @@ mod loader;
 mod scenery;
 mod sound;
 mod terrain;
+mod threads;
 
 use godot::prelude::*;
 

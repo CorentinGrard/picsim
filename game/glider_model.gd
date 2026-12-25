@@ -27,6 +27,8 @@ var _eye := Vector3.ZERO
 var _yaw_string: Node3D
 ## Everything except the wings and the yaw string: what a real cockpit replaces.
 var _hull: Array[GeometryInstance3D] = []
+## Closed canopy, if there is one.
+var _canopy: GeometryInstance3D
 var _body: Node3D
 ## The person whose eyes are used, and what surrounds them, for those who look from outside.
 var _pilot: Node3D
@@ -67,6 +69,7 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 	_body.position = flight.datum()
 	add_child(_body)
 	_place_eye()
+	_canopy = null
 	_add_hull()
 	var before := _body.get_child_count()
 	_add_wings(flight)
@@ -117,6 +120,9 @@ func board_from_eye() -> Vector2:
 ## around it. The hull then only throws its shadow.
 func set_inside(is_inside: bool, real_cockpit := false) -> void:
 	_pilot.visible = not is_inside
+	# Seen from inside, it is perfectly clear. A head in a headset may go through it.
+	if _canopy:
+		_canopy.visible = not is_inside
 	for part in _hull:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if cockpit:
@@ -346,7 +352,7 @@ func _add_hull() -> void:
 	if _look.open:
 		_add_windshield(clear)
 	else:
-		_add(panes.commit(), clear)
+		_canopy = _add(panes.commit(), clear)
 	# A wall behind the seats.
 	var wall := Shell.new()
 	_add_ring(wall, to - 0.01, INF, false, 0.0)

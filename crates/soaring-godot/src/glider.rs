@@ -4,7 +4,7 @@ use godot::prelude::*;
 use soaring_core::aero::{Airframe, Controls};
 use soaring_core::air::StillAir;
 use soaring_core::atmosphere::clouds::Picture;
-use soaring_core::atmosphere::live::{Detail, LiveAir, Weather};
+use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::wave::Waves;
 use soaring_core::flight::{FIRM, Flight, GRAVITY};
@@ -104,6 +104,14 @@ impl GliderFlight {
     /// The mountain waves, once the air is ready.
     pub fn waves(&self) -> Option<Arc<Waves>> {
         self.air.as_ref()?.waves()
+    }
+
+    /// The wind for a few kilometres around, for as long as somebody is `looking`, the weather, and where the
+    /// glider is.
+    pub fn wide_wind(&self, looking: bool) -> Option<(Arc<Patch>, &Weather, Geodetic)> {
+        let air = self.air.as_ref()?;
+        let place = Geodetic::from_ecef(self.flight.as_ref()?.state.position);
+        Some((air.wide(looking)?, air.weather(), place))
     }
 
     pub fn coming_clouds(&self) -> Option<Arc<Picture>> {
@@ -248,40 +256,6 @@ impl GliderFlight {
     #[func]
     fn air_progress(&self) -> f64 {
         self.air.as_ref().map_or(1.0, |air| air.progress() as f64)
-    }
-
-    /// Arrows that show the air around the glider: 16 numbers each, for a `MultiMesh` with colours.
-    /// Coordinates are relative to `air_frame`. Red rises, blue sinks.
-    #[func]
-    fn air_arrows(&self) -> PackedFloat32Array {
-        let Some(patch) = self.air.as_ref().and_then(|air| air.patch()) else {
-            return PackedFloat32Array::new();
-        };
-        let mut numbers = Vec::new();
-        for ([x, y, z], [east, north, up]) in patch.0.arrows(patch.1) {
-            // Red or blue is the strength of lift or sink; weak air is left out.
-            let strength = (up.abs() / 4.0).min(1.0);
-            if up.abs() < 1.0 {
-                continue;
-            }
-            let along = Vector3::new(east, up, -north);
-            let long = along.normalized();
-            let side = long.cross(Vector3::new(0.31, 0.17, 0.93)).normalized();
-            let other = long.cross(side);
-            let (thick, length) = (3.0 + 5.0 * strength, 12.0 * along.length().min(6.0));
-            let (a, b, c) = (side * thick, long * length, other * thick);
-            numbers.extend([a.x, b.x, c.x, x, a.y, b.y, c.y, y, a.z, b.z, c.z, z]);
-            numbers.extend(if up > 0.0 { [0.95, 0.25, 0.1] } else { [0.15, 0.4, 1.0] });
-            numbers.push(0.15 + 0.6 * strength);
-        }
-        numbers.into()
-    }
-
-    /// Where the coordinates of `air_arrows` start.
-    #[func]
-    fn air_frame(&self, terrain: Gd<Terrain>) -> Transform3D {
-        let Some(patch) = self.air.as_ref().and_then(|air| air.patch()) else { return Transform3D::IDENTITY };
-        crate::terrain::placement(&terrain.bind().frame(), &patch.0.frame())
     }
 
     /// Every glider there is: `id`, `name`, `seats`, `span` and `length` in metres, `area` in m², masses

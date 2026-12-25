@@ -29,7 +29,7 @@ func build(new_settings: Settings) -> void:
 	settings = new_settings
 	add_theme_constant_override("separation", 24)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 360
+	left.custom_minimum_size.x = 300
 	add_child(left)
 	_search.placeholder_text = Words.say("Search %d gliders", _all.size())
 	_search.clear_button_enabled = true
@@ -47,20 +47,23 @@ func build(new_settings: Settings) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 10)
 	add_child(right)
-	var holder := SubViewportContainer.new()
-	holder.stretch = true
+	var holder := TextureRect.new()
+	holder.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	holder.custom_minimum_size.y = 220
+	holder.custom_minimum_size.y = 180
 	right.add_child(holder)
 	_build_view()
-	holder.add_child(_view)
+	add_child(_view)
+	holder.texture = _view.get_texture()
+	# As fine as the screen, however much words are enlarged.
+	holder.resized.connect(func() -> void: _view.size = Vector2i(holder.size * get_window().content_scale_factor).max(Vector2i(2, 2)))
 	var below := HBoxContainer.new()
 	below.add_theme_constant_override("separation", 20)
 	right.add_child(below)
-	_facts.custom_minimum_size.x = 400
+	_facts.custom_minimum_size.x = 330
 	_facts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	below.add_child(_facts)
-	_chart.custom_minimum_size = Vector2(430, 210)
+	_chart.custom_minimum_size = Vector2(380, 200)
 	below.add_child(_chart)
 	var kilos := func(v: float) -> String: return "%d kg" % v
 	_people = Menu.slider(right, "Pilots and luggage", [55, 220, 5], settings.value("people"), kilos, func(_v: float) -> void: _load_changed())

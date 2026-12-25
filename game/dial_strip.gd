@@ -4,8 +4,8 @@ extends Control
 ##
 ## A dial 80 mm wide at arm's length looks as large as this one does across a room.
 
-## Part of the height of the picture that a dial takes. On a large television across a room, this looks like a
-## small real dial (57 mm wide) seen from 0.75 m.
+## Part of the height of the picture that a dial takes. On a television that fills 18 degrees from top to
+## bottom, this looks like a small real dial (57 mm wide) seen from 0.75 m.
 const HEIGHT := 0.24
 const GAP := 0.10
 ## Degrees of the compass that show at once.
