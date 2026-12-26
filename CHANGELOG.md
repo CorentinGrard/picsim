@@ -2,7 +2,7 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
-## Next version
+## 0.2.0 - 2026-12-26
 
 New:
 
@@ -24,6 +24,8 @@ Better:
 - Clouds have a fourth quality in the settings, "Very fine", for fast graphics cards. "Coarse" is much lighter than before. "Fine" is more beautiful but heavier: choose "Medium" if the game has become less fluid.
 - Clouds far away no longer stand in rows of the same ones, and haze hides them as much as it hides the land.
 - Clouds are lighter to draw on very dense screens, such as 4K ones, where they look the same.
+
+Known limits: air prepared by an older version is prepared again, which takes one to four minutes for each weather. A real day is known at one place only, so its fog and its storms may be elsewhere than they were. The rain of wide fronts is missing. There is still a single area.
 
 ## 0.1.0 - 2026-12-25
 

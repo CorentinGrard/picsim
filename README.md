@@ -42,7 +42,7 @@ Windows may warn that it doesn't know the program: choose "More info", then "Run
 
 [**How to fly**](docs/flying.md) explains the controls, the instruments, the weather, VR and real cockpits. In short: Fly in the menu, arrow keys to steer, S and W for the airbrakes, H to see all keys.
 
-The terrain is most detailed near the airfield, and has trees and buildings for 15 km around it. For the same everywhere, unpack all the `lfnl-fine` files of the [terrain](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-1) over the folder of the game, 2.3 GB more.
+The terrain is most detailed near the airfield, and has trees and buildings for 15 km around it. For the same everywhere, unpack all the `lfnl-fine` files of the [terrain](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-2) over the folder of the game, 2.3 GB more.
 
 ## Goal
 
@@ -56,7 +56,7 @@ What it must do is in the [requirements](docs/requirements.md). What is decided 
 
 You need [Godot 4.8](https://godotengine.org/download) and Rust 1.94 or later.
 
-First, the terrain. The quickest is to unpack `lfnl-light.zip` from the [terrain files](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-1) in the folder of the project. To make it from the sources, or for another area in France, see the [terrain tools](tools/terrain/README.md).
+First, the terrain. The quickest is to unpack `lfnl-light.zip` from the [terrain files](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-2) in the folder of the project. To make it from the sources, or for another area in France, see the [terrain tools](tools/terrain/README.md).
 
 Then build the code and import the project:
 

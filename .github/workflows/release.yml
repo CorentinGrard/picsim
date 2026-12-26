@@ -20,7 +20,7 @@ env:
   # The same as in check.yml.
   RUST: "1.101.0"
   # The release that holds the terrain. See `package.py terrain`.
-  TERRAIN: terrain-lfnl-1
+  TERRAIN: terrain-lfnl-2
 
 jobs:
   check:

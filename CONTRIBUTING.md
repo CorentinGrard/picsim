@@ -56,4 +56,4 @@ git push origin main v0.2.0
 
 It runs every check, packs both systems with the published terrain, starts each package, the Windows one on a real Windows, and only then publishes. It stops if the tag, the files and the changelog don't agree. A tag such as `v0.2.0-beta.1` is published as a trial version.
 
-The terrain is too large to be made there, and rarely changes. It has a release of its own, whose name is in `.github/workflows/release.yml`. After changing the terrain, `python3 tools/package.py terrain` makes its files in `dist/terrain`. Publish them under a new name, such as `terrain-lfnl-2`, and change it in that file.
+The terrain is too large to be made there, and rarely changes. It has a release of its own, whose name is in `.github/workflows/release.yml`. After changing the terrain, `python3 tools/package.py terrain` makes its files in `dist/terrain`. Publish them under a new name, such as `terrain-lfnl-3`, and change it in that file.

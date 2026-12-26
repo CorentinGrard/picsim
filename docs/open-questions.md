@@ -495,7 +495,7 @@ They show more than a pilot can see. They are for learning, and off by default.
 **Proposed, 2026-12-24:** GitHub does the work. Each change is checked on Linux and Windows. A tag such as `v0.2.0` also makes both packages, starts them, and publishes them with what `CHANGELOG.md` says. The steps are in `CONTRIBUTING.md`.
 
 - **Below 1.0.0**, a new middle number means that something may stop working as before, such as saved settings.
-- **Terrain** is not made there: it takes hours and 4.5 GB. It has its own release, made once.
+- **Terrain** is not made there: it takes hours and 4.5 GB. It has its own release, made only when the terrain changes. The second one, of 26 December 2026, adds the kinds of trees of question 32.
 - **Two sizes of terrain.** GitHub takes files up to 2 GiB. The game comes with images of 1.7 m per pixel for the whole flying area. Trees, buildings and 0.9 m images reach 15 km from the airfield, and 0.2 m images 2.5 km. The rest is a second download.
 - **Linux** is built on Ubuntu 22.04, so it runs on systems from 2022 on. **Windows** is built on Fedora, because the library made with the tools of Ubuntu 22.04 and 24.04 doesn't load. It is then started on a real Windows.
 
