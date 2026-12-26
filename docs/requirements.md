@@ -104,12 +104,12 @@ Everything below is **proposed**.
 | W2 | Aerial images on the ground, good enough to choose a field to land in. | 2 |
 | W3 | All data may be redistributed, and its sources are credited. | 1 |
 | W4 | Adding an area is a documented process that anyone can repeat. | 2 |
-| W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. See G12. | 2 |
+| W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. Nothing built is shown as a tree, and bushes are shown as bushes. See G12 and G41. | 2 |
 | W6 | Windsocks, other airfields, masts, water towers, wind turbines and small power lines stand where OpenStreetMap has them. See G17. | 2 |
 | W7 | The brightness of the sky, the haze and its top follow from the height of the sun, the visibility and the inversion. See G27. | 2 |
 | W8 | Cumulus have flat bases, round tops, and shade of their own that follows the sun. Whatever the quality chosen, clouds stand in the same places with the same shapes. See G34. | 2 |
 | W9 | While landing, the ground shows its height and speed: grass, soil or stone where the land cover has them, in the colours of the aerial image. See G35. | 2 |
-| W10 | Shadows of trees and buildings follow the sun. Pines, firs and leafy trees stand where the forest inventory has them. See G35. | 2 |
+| W10 | Shadows of trees and buildings follow the sun. Pines, firs and leafy trees stand where the images and the forest inventory have them. See G35. | 2 |
 | W11 | The high clouds of a real day cover as much of the sky as its weather says. Far away, no pattern of clouds repeats visibly, and near the glider each cumulus stays on its lift. See G35. | 2 |
 | W12 | Storms can be seen from afar: their towers, their tops spread by the wind, their rain and their lightning. Lightning never makes the whole view flicker fast. See G39. | 2 |
 | W13 | Fog hides the ground, the trees and the cables as much as its water says. Hills stand out of it, and the light under it is grey and without shadows. See G39. | 2 |
@@ -120,6 +120,7 @@ Sources for France, from IGN under the Etalab 2.0 open licence:
 - **Aerial images:** [BD ORTHO](https://www.data.gouv.fr/datasets/bd-ortho-r), 20 cm.
 - **Trees:** [LiDAR HD height model](https://geoservices.ign.fr/lidarhd), 50 cm grid. It covers the whole flying area around LFNL.
 - **Buildings and high-voltage lines:** [BD TOPO](https://geoservices.ign.fr/bdtopo).
+- **What covers the ground,** and buildings missing from BD TOPO: [CoSIA](https://www.data.gouv.fr/datasets/cosia), cells of 20 cm.
 - **Kinds of woods:** [BD Forêt](https://geoservices.ign.fr/bdforet).
 
 What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), under the Open Database Licence.

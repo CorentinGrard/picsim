@@ -26,6 +26,23 @@ impl<'a> Plot<'a> {
         let ground = self.relief.sample(u, v) - self.height;
         DVec3::new((u - 0.5) * self.width, ground + above, (v - 0.5) * self.width)
     }
+
+    /// Length of its sides, metres.
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    /// Which way the ground faces there, over some 7 m.
+    pub fn normal(&self, at: [f32; 2]) -> [f32; 3] {
+        const NEAR: f32 = 1.0 / 128.0;
+        let rise = |du: f32, dv: f32| {
+            self.place([at[0] + du, at[1] + dv], 0.0).y - self.place([at[0] - du, at[1] - dv], 0.0).y
+        };
+        // At the border, one of the two points is on it.
+        let far = |v: f32| (((v + NEAR).min(1.0) - (v - NEAR).max(0.0)) as f64 * self.width).max(0.1);
+        let (east, south) = (rise(NEAR, 0.0) / far(at[0]), rise(0.0, NEAR) / far(at[1]));
+        DVec3::new(-east, 1.0, -south).normalize().as_vec3().to_array()
+    }
 }
 
 /// What a surface is, for the shader.

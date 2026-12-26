@@ -238,6 +238,12 @@ impl Terrain {
         self.frame
     }
 
+    /// The image of a tile, or of the smallest loaded one around it, and how many zooms coarser that is.
+    pub fn image_around(&self, id: TileId) -> Option<(Gd<ImageTexture>, u32)> {
+        let around = std::iter::successors(Some(id), |t| t.parent());
+        around.zip(0..).find_map(|(t, up)| Some((self.tiles.get(&t)?.image.clone()?, up)))
+    }
+
     fn geodetic(&self, p: Vector3) -> Geodetic {
         Geodetic::from_ecef(self.frame.to_ecef(DVec3::new(p.x as f64, p.y as f64, p.z as f64)))
     }

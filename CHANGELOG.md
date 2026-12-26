@@ -2,6 +2,14 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
+## Not released yet
+
+Better:
+
+- **Trees look like trees.** They are pictures of real, scanned ones, with depth close up. Bushes are bushes. Woods far away are one uneven surface in the colours of the aerial images.
+- **No more trees on houses, roads and rocks,** and no more several trees for one crown near the airfield. 9,621 huts, garden houses and cabins that were missing now stand there. All this needs the new terrain.
+- Landscapes with many trees are more fluid.
+
 ## 0.2.0 - 2026-12-26
 
 New:

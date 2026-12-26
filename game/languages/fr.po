@@ -445,6 +445,10 @@ msgid "Ground close up: photographs of materials from ambientCG.com, in the publ
 msgstr "Sol vu de près : photographies de matériaux d'ambientCG.com, dans le domaine public (CC0 1.0)."
 
 #: main.gd
+msgid "Trees: pictures of scanned trees from PolyHaven.com, by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain (CC0 1.0)."
+msgstr "Arbres : images d'arbres numérisés de PolyHaven.com, par Rob Tuytel, Rico Cilliers, James Ray Cock et Jenelle van Heerden, dans le domaine public (CC0 1.0)."
+
+#: main.gd
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d'aéronomie."
 
@@ -2053,8 +2057,8 @@ msgid "Kinds of trees: IGN BD Forêt. Etalab 2.0 open licence."
 msgstr "Espèces d'arbres : IGN BD Forêt. Licence ouverte Etalab 2.0."
 
 #: scenery.py
-msgid "Trees, buildings and power lines: IGN LiDAR HD and BD TOPO. Etalab 2.0 open licence."
-msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD et BD TOPO. Licence ouverte Etalab 2.0."
+msgid "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Etalab 2.0 open licence."
+msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD, BD TOPO et CoSIA. Licence ouverte Etalab 2.0."
 
 #: terrain.py
 msgid "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."

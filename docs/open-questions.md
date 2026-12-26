@@ -263,7 +263,7 @@ Still open: whether the project owner finds it flyable now that this is fixed, a
 **Proposed, 2026-12-24:** buildings and high-voltage lines come from IGN's BD TOPO, which gives outlines, pylons and heights. Roofs are shaped with the LiDAR.
 
 - **Trees.** The canopy is split into crowns: each point belongs to the treetop reached by always climbing. Each tree keeps its place, height, crown width and colour on the aerial image. On cliffs, where the height above the ground is partly that of the cliff, trees that look too high are left out. The area has 16.5 million of them, 475,000 buildings and 1,600 pylons, in 180 MB.
-- **Drawing.** Trees have leaves up to 350 m, a simpler shape up to 2 km, then only the image. The measured height is real; the shape of the crown is not.
+- **Drawing.** Trees show up to 2 km, then only the image. The measured height is real; the shape of the crown is not. How they are drawn changed with question 41.
 - **Hitting them.** A tree holds the glider back and breaks it, a building stops it, and a cable breaks it. A broken wing no longer carries. How strongly each holds it back is estimated.
 
 | Check | Result |
@@ -891,3 +891,56 @@ Time to draw each picture at 3840 × 2400 on an RTX 3060 laptop, still air witho
 So FSR 2 costs more than it saves here. With less than half of the pixels, two thirds of the time remain: most of it doesn't go into pixels, but probably into the many trees. Fewer and better trees (step 2 of the [roadmap](roadmap.md)) should gain more than any of these.
 
 **To look at again** when the renderer is chosen (step 1), when cockpits get real reflections, which ray tracing does best, or if a licence changes.
+
+## 41. How do trees come closer to real ones?
+
+**Decided, 2026-12-26:** trees become pictures of scanned trees, woods far away become one surface, and what is no tree goes. Reason: project owner's request, as buildings were shown as trees and there were too many. How it is done was proposed, and is still to be tried by the project owner.
+
+**What is a tree.** IGN's [CoSIA](https://www.data.gouv.fr/datasets/cosia) says what covers the ground, in cells of 20 cm. IGN's own names of its classes are not in the pictures its server sends, so they were checked against other data, on 48 squares of 1.8 km:
+
+| Class | What was found there |
+| --- | --- |
+| Building | 91% lies on a mapped building, and 93% is more than 2 m high |
+| Greenhouse | 93% lies on a mapped greenhouse |
+| Leaves | 86% lies in broadleaved woods, 86% is more than 2 m high |
+| Needles | 66% lies in pine woods, 8% among firs, 89% is more than 2 m high |
+| Shrubs | Half of it is lower than 0.5 m |
+| Fields and vines | Less than 1% is more than 2 m high |
+
+Leaves and needles make up 93% of all that is more than 2 m high outside buildings. So:
+
+- **A tree must be green** on that map, for a third of its crown at least. Nothing on roofs, roads, bare rock, fields or vines becomes a tree.
+- **Leaves or needles** come from it, tree by tree. The forest inventory still tells pines from firs.
+- **Bushes** are what the map calls shrubs, and what is lower than 3 to 4 m. Estimated.
+- **Buildings that BD TOPO lacks** are added where both the map and the survey have one, of 25 m² at least: 9,621 around LFNL, mostly huts, garden houses, cabins, and extensions of houses. Of 32 chosen at random and seen on the images, nearly all are on a roof; 3 are uncertain.
+- **Crowns are no longer split.** Close to the airfield, where the survey was read every 0.9 m instead of 1.7 m, each bough became a tree. That was the reason for too many trees there.
+
+| Around the airfield, 9.5 km² | Before | Now |
+| --- | --- | --- |
+| Trees | 79,107 | 49,358 |
+| In the whole area | 16.5 million | 15.4 million |
+
+**What a tree looks like.** Eight scanned trees and shrubs from [Poly Haven](https://polyhaven.com), in the public domain. They have up to 4 million triangles each, so they are photographed once, by `tools/trees/trees.py`:
+
+- **From 90 m to 2 km,** each tree is one picture on two triangles, taken from the side where the camera is, out of 32.
+- **Closer,** it is 16 slices of the tree, each at its place, so that it has depth in a headset.
+- **Its size, place and green** stay those of the survey and of the aerial image. The scanned tree is chosen by its kind and by how wide it is.
+- **From 500 m on, closed woods are one uneven surface** over the crowns, with the colours of the aerial image. Closed means that crowns cover 60% of the ground around. Estimated.
+
+Time to draw each picture at 3840 × 2400 on an RTX 3060 laptop, in still air without clouds, camera at rest, both versions in turns:
+
+| | 0.2.0 | Now |
+| --- | --- | --- |
+| Low over a field beside a wood | 8.3 ms | 5.6 ms |
+| 160 m above it | 8.4 ms | 5.7 ms |
+| Along the ridge | 10.6 ms | 7.1 ms |
+| Inside the crowns of a wood | 12.1 ms | 11.1 ms |
+
+There are less than half of the triangles. The pictures of both eyes of a headset agree, and terrain made before still works, with its old trees.
+
+**What could be better:**
+
+- **The scanned trees are not those of the south of France,** as no free scan of a holm oak or an Aleppo pine was found. They are African shrubs, a Scots pine, a fir and trees of islands. Only their shape is seen, not their leaves.
+- **Trees don't move in the wind.**
+- **Shadows** are still those of simple shapes.
+- **In a cliff or on old images,** some real trees may be missing: what isn't green on the map is no tree.

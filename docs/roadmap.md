@@ -38,12 +38,12 @@ What was found around LFNL on 2026-12-26:
 | Woods are balls side by side | In closed woods there are about 70 round crowns per hectare, often 10 to 14 m wide. Real ones form one uneven surface |
 | Places are right | Over the aerial image, most circles fall on real crowns |
 
-So removing trees at random would not help. What would:
+So removing trees at random would not help.
 
-- **No more trees on buildings.** Compare each one with [CoSIA](https://www.data.gouv.fr/datasets/cosia), IGN's map of land cover in cells of 20 cm. Use it too for the buildings that BD TOPO lacks.
-- **Woods as one surface,** from the heights of the survey, with single trees at their edges, near the glider and where they stand alone. That means fewer trees to draw, and a truer look from the air.
-- **Bushes as bushes:** low, irregular, in clumps. Hedges as lines, from BD TOPO.
-- **Real shapes of trees.** Several models for each common kind: holm and downy oak, Aleppo pine, cypress, plane tree, poplar, fir, beech. Trunks and branches show, and leaves let light through.
+**Started on 2026-12-26** ([question 41](open-questions.md#41-how-do-trees-come-closer-to-real-ones)): no more trees on buildings, 9,621 missing buildings added, woods as one surface, bushes, and trees from scans. It also turned out that crowns were split into several trees close to the airfield. What remains is below, with trees of the south of France among the shapes:
+
+- **Hedges as lines,** from BD TOPO.
+- **Real shapes of trees.** Several models for each common kind: holm and downy oak, Aleppo pine, cypress, plane tree, poplar, fir, beech. The free scans found so far are of other trees.
 - **Buildings.** Roof shapes from the points of the LiDAR survey, tiles or slate from BD TOPO where it says so (about half of the buildings around LFNL), and walls with colours of the region. Churches, castles, farms, greenhouses and solar farms can be told apart.
 - **Ground.** Roads, rivers and lakes drawn sharply from BD TOPO, water that shines, rows of vines and orchards that stand up. The kind of crop of each field from the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique), so that a student learns to choose one to land in.
 - **Images without their old shadows,** and colours that follow the season.

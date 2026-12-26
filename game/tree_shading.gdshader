@@ -10,7 +10,7 @@ varying float number;
 
 // The shape that trees show to the sun. Nobody else sees it.
 void vertex() {
-	int outline = int(COLOR.a);
+	int outline = int(COLOR.a) % OUTLINES;
 	number = fract(COLOR.a);
 	ball = VERTEX;
 	VERTEX = shaped(VERTEX, outline);

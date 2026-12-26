@@ -20,8 +20,11 @@ from terrain import HALF, ROOT, describe, fetch, read_tile, region_tiles, tile_a
 # Height of everything above the bare ground.
 HEIGHTS = "IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"
 WFS = "https://data.geopf.fr/wfs/ows"
+# What covers the ground, found by IGN on its aerial images in cells of 20 cm (CoSIA): the newest images first, then
+# those that fill its gaps. The server only gives it as a picture, so a colour stands for each class.
+COVERS = ("IGNF_COSIA_2024-2026", "IGNF_COSIA_2021-2023")
 WOODS_CREDITS = "Kinds of trees: IGN BD Forêt. Etalab 2.0 open licence."
-CREDITS = "Trees, buildings and power lines: IGN LiDAR HD and BD TOPO. Etalab 2.0 open licence."
+CREDITS = "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Etalab 2.0 open licence."
 
 ZOOM = 16                   # one file covers one tile of this zoom, 440 m wide in France
 TOPO_ZOOM = 12              # buildings and lines are asked for by tiles of this zoom
@@ -34,6 +37,12 @@ BLOCK = 2048                # pixels per side of one request for heights
 # Height samples per tile: 1.7 m apart at LFNL, or 0.9 m where the relief has finer tiles too.
 COARSE, FINE = 256, 512
 RAW = ROOT / "data" / "raw" / "ign"
+
+# Classes of CoSIA, from 1. 0 is not known.
+CLASSES = (("building", 0xce7079), ("sealed", 0xa6aab7), ("gravel", 0x987752), ("pool", 0x62d0ff), ("water", 0x3375a1),
+           ("snow", 0xe9effe), ("greenhouse", 0xb9e2d4), ("bare", 0xbbb096), ("conifer", 0x126421), ("leafy", 0x4c9129),
+           ("shrub", 0xb5c335), ("grass", 0x8cd76a), ("crop", 0xdecf55), ("ploughed", 0xd0a349), ("vine", 0xb08290))
+CLASS = {name: i for i, (name, _) in enumerate(CLASSES, 1)}
 
 
 # --- Download ----------------------------------------------------------------
@@ -66,6 +75,34 @@ def download_heights(samples, x, y):
     packed = io.BytesIO()
     np.savez_compressed(packed, quarters=np.round(np.where(known, metres, 0) * 4).clip(0, 255).astype("u1"))
     write_atomic(heights_path(samples, x, y), packed.getvalue())
+
+
+def cover_path(samples, x, y):
+    return RAW / "cover" / str(samples) / f"{x}_{y}.npz"
+
+
+def classes_of(picture):
+    """The class of each pixel of a picture of CoSIA. Between two classes the server mixes their colours: not known."""
+    rgba = np.asarray(picture.convert("RGBA")).astype("i2")
+    classes = np.zeros(rgba.shape[:2], "u1")
+    for i, (_, colour) in enumerate(CLASSES, 1):
+        there = np.array([colour >> 16, colour >> 8 & 255, colour & 255], "i2")
+        classes[(np.abs(rgba[..., :3] - there) <= 12).all(-1) & (rgba[..., 3] > 0)] = i
+    return classes
+
+
+def download_cover(samples, x, y):
+    size, n = 2 * HALF / 2 ** ZOOM, BLOCK // samples
+    box = (-HALF + x * size, HALF - (y + n) * size, -HALF + (x + n) * size, HALF - y * size)
+    classes = np.zeros((BLOCK, BLOCK), "u1")
+    for layer in COVERS:
+        found = classes_of(Image.open(io.BytesIO(fetch(layer, "image/png", box, BLOCK))))
+        classes = np.where(classes == 0, found, classes)
+        if (classes == 0).mean() < 0.15:    # only borders between classes are left
+            break
+    packed = io.BytesIO()
+    np.savez_compressed(packed, classes=classes)
+    write_atomic(cover_path(samples, x, y), packed.getvalue())
 
 
 def topo_path(kind, x, y):
@@ -115,6 +152,7 @@ def download(area, workers):
     jobs = [(download_topo, (kind, x, y)) for kind in TOPO for x, y in topo_tiles(area)
             if not topo_path(kind, x, y).exists()]
     jobs += [(download_heights, b) for b in blocks(area) if not heights_path(*b).exists()]
+    jobs += [(download_cover, b) for b in blocks(area) if not cover_path(*b).exists()]
     print(f"{len(jobs)} requests to make", flush=True)
     start, failed = time.time(), 0
     with ThreadPoolExecutor(workers) as pool:
@@ -133,6 +171,17 @@ def download(area, workers):
 
 SHORTEST = 2.0              # metres. Vines and bushes lower than this stay flat, as in the image.
 TALLEST_TREE = 45.0         # anything higher is a mast or an error
+# What can stand 2 m high without being a tree, and what a crown is made of: a part of it at least, as grass shows
+# between branches, and as the images are of another day than the survey.
+BUILT = ("building", "sealed", "gravel", "pool", "greenhouse", "bare", "crop", "ploughed", "vine")
+GREEN = ("leafy", "conifer", "shrub")
+GREEN_PART = 0.3
+# Kinds of trees, as `Leaves` in scenery.rs reads them.
+LEAFY, CONIFER, SHRUB = 1, 2, 3
+# A building that the map lacks: square metres, height, and part of the box around it that it fills. A large one that
+# fills less is a row of cabins.
+SMALLEST_HOUSE, LARGE_HOUSE, LOWEST_HOUSE = 25.0, 80.0, 1.7
+BOXY, LARGE_BOXY = 0.5, 0.7
 # On a cliff, the height above the ground is partly that of the cliff. Slopes (metres up per metre) and the
 # tallest tree to believe there.
 CLIFFS = ([0.7, 1.0, 2.0], [TALLEST_TREE, 15.0, 5.0])
@@ -140,15 +189,19 @@ SAG = 1500.0                # metres: a cable hangs like a curve of this radius 
 CABLE_GAP = 4.0             # metres between the three cables. Estimated.
 
 
-def find_crowns(heights, reach):
+def find_crowns(heights, reach, smooth):
     """Splits the canopy into trees. Returns the pixel of each treetop, and the treetop of each pixel.
 
-    Every pixel climbs to the highest one within `reach` pixels, and again, until it stands on a treetop.
+    Every pixel climbs to the highest one within `reach` pixels, and again, until it stands on a treetop. The heights are
+    smoothed so many times first, or each bough would be a tree.
     """
     n, m = heights.shape
-    p = np.pad(heights, 1, mode="edge").astype("f4")
-    rows = p[:-2] + 2 * p[1:-1] + p[2:]
-    soft = ((rows[:, :-2] + 2 * rows[:, 1:-1] + rows[:, 2:]) / 16).astype("f8")
+    soft = heights.astype("f4")
+    for _ in range(smooth):
+        p = np.pad(soft, 1, mode="edge")
+        rows = p[:-2] + 2 * p[1:-1] + p[2:]
+        soft = (rows[:, :-2] + 2 * rows[:, 1:-1] + rows[:, 2:]) / 16
+    soft = soft.astype("f8")
     own = np.arange(n * m).reshape(n, m)
     soft += own * 1e-9      # no two alike, so that a flat top has one tree
     highest, up = soft.copy(), own.copy()
@@ -165,6 +218,67 @@ def find_crowns(heights, reach):
         if (further == up).all():
             return up
         up = further
+
+
+def patches(there):
+    """The pixels of each patch of a mostly empty picture, as rows and columns."""
+    rows, cols = np.nonzero(there)
+    if not len(rows):
+        return []
+    first = np.flatnonzero(np.r_[True, (np.diff(rows) != 0) | (np.diff(cols) != 1)])
+    last = np.r_[first[1:], len(rows)] - 1
+    parent = list(range(len(first)))
+
+    def top(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    # Runs of pixels that touch one of the row before belong together.
+    runs = list(zip(rows[first].tolist(), cols[first].tolist(), cols[last].tolist()))
+    above = 0
+    for i, (row, start, end) in enumerate(runs):
+        while runs[above][0] < row - 1 or (runs[above][0] == row - 1 and runs[above][2] < start):
+            above += 1
+        j = above
+        while runs[j][0] == row - 1 and runs[j][1] <= end:
+            parent[top(j)] = top(i)
+            j += 1
+    groups = {}
+    for i in range(len(runs)):
+        groups.setdefault(top(i), []).append(np.arange(first[i], last[i] + 1))
+    return [(rows[k], cols[k]) for k in (np.concatenate(g) for g in groups.values())]
+
+
+def hull(points):
+    """The corners of the smallest shape without hollows around some points."""
+    points = sorted(set(points))
+
+    def half(points):
+        out = []
+        for p in points:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    <= (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])):
+                out.pop()
+            out.append(p)
+        return out[:-1]
+
+    return half(points) + half(points[::-1])
+
+
+def unmapped(classes, roofs, heights, metre):
+    """Buildings that are on the images and in the survey, but not on the map, as boxes."""
+    there = (classes == CLASS["building"]) & ~roofs & (heights > LOWEST_HOUSE)
+    for rows, cols in patches(there):
+        area = len(rows) / metre ** 2
+        if area < SMALLEST_HOUSE:
+            continue
+        corners = [(float(c + i), float(r + j)) for r, c in zip(rows.tolist(), cols.tolist()) for i in (0, 1) for j in (0, 1)]
+        size, box = smallest_box(hull(corners))
+        # Those that lean out of a mapped roof are thin, or ragged.
+        if len(rows) > (BOXY if area < LARGE_HOUSE else LARGE_BOXY) * size and min(math.dist(box[0], box[1]), math.dist(box[1], box[2])) > 3.0 * metre:
+            yield [tuple(p) for p in box]
 
 
 def pack_colour(rgb):
@@ -263,6 +377,8 @@ def build_block(args):
     metre = samples / (2 * HALF / 2 ** ZOOM * math.cos(math.radians(corner(x, y + n / 2, ZOOM)[0])))  # in pixels
     with np.load(heights_path(samples, x, y)) as raw:
         heights = raw["quarters"] / np.float32(4)
+    with np.load(cover_path(samples, x, y)) as raw:
+        classes = raw["classes"]
     image = Image.new("RGB", (BLOCK, BLOCK))
     present = set()
     relief = np.zeros((n * 128 + 1, n * 128 + 1))
@@ -279,60 +395,73 @@ def build_block(args):
     # Buildings first, so that roofs don't count as trees.
     roofs = Image.new("1", (BLOCK, BLOCK))
     draw = ImageDraw.Draw(roofs)
+
+    def add_building(points, info):
+        px, py = [p[0] for p in points], [p[1] for p in points]
+        if max(px) < 0 or max(py) < 0 or min(px) >= BLOCK or min(py) >= BLOCK:
+            return
+        draw.polygon(points, fill=1)
+        draw.line(points + points[:1], fill=1, width=math.ceil(3 * metre))
+        middle = (sum(px) / len(px) / samples, sum(py) / len(py) / samples)
+        tile = (x + math.floor(middle[0]), y + math.floor(middle[1]))
+        if tile not in files or not 3 <= len(points) <= 255:
+            return
+        left, top = max(int(min(px)), 0), max(int(min(py)), 0)
+        right, bottom = min(int(max(px)) + 1, BLOCK), min(int(max(py)) + 1, BLOCK)
+        own = Image.new("1", (right - left, bottom - top))
+        ImageDraw.Draw(own).polygon([(a - left, c - top) for a, c in points], fill=1)
+        inside = np.nonzero(np.asarray(own))
+        part = np.s_[top:bottom, left:right]
+        points, eaves, ridge = shape_roof(points, info["hauteur"] or 4.0, heights[part], inside, (left, top))
+        colour = pixels[part][inside].mean(0) if len(inside[0]) else np.array([150, 120, 100])
+        big = area_of(points) > 400 * metre ** 2
+        hall = info["nature"].startswith(("Industriel", "Silo")) or info["usage_1"] in ("Agricole", "Industriel")
+        kind = 2 if info["nature"] == "Serre" else 1 if hall or (big and eaves < 9) else 0
+        files[tile][1].append(
+            struct.pack("<BB", len(points), kind) + tenths(eaves) + tenths(ridge)
+            + pack_colour(colour).tobytes()
+            + short([v for a, c in points for v in (a / samples + x - tile[0], c / samples + y - tile[1])]))
+
     for b in load_topo("batiment", x, y, n):
         for polygon in b["geometry"]["coordinates"]:
-            points = shape_in_pixels(polygon[0], x, y, samples)
-            px, py = [p[0] for p in points], [p[1] for p in points]
-            if max(px) < 0 or max(py) < 0 or min(px) >= BLOCK or min(py) >= BLOCK:
-                continue
-            draw.polygon(points, fill=1)
-            draw.line(points + points[:1], fill=1, width=math.ceil(3 * metre))
-            middle = (sum(px) / len(px) / samples, sum(py) / len(py) / samples)
-            tile = (x + math.floor(middle[0]), y + math.floor(middle[1]))
-            if tile not in files or not 3 <= len(points) <= 255:
-                continue
-            left, top = max(int(min(px)), 0), max(int(min(py)), 0)
-            right, bottom = min(int(max(px)) + 1, BLOCK), min(int(max(py)) + 1, BLOCK)
-            own = Image.new("1", (right - left, bottom - top))
-            ImageDraw.Draw(own).polygon([(a - left, c - top) for a, c in points], fill=1)
-            inside = np.nonzero(np.asarray(own))
-            part = np.s_[top:bottom, left:right]
-            info = b["properties"]
-            points, eaves, ridge = shape_roof(points, info["hauteur"] or 4.0, heights[part], inside, (left, top))
-            colour = pixels[part][inside].mean(0) if len(inside[0]) else np.array([150, 120, 100])
-            big = area_of(points) > 400 * metre ** 2
-            hall = info["nature"].startswith(("Industriel", "Silo")) or info["usage_1"] in ("Agricole", "Industriel")
-            kind = 2 if info["nature"] == "Serre" else 1 if hall or (big and eaves < 9) else 0
-            files[tile][1].append(
-                struct.pack("<BB", len(points), kind) + tenths(eaves) + tenths(ridge)
-                + pack_colour(colour).tobytes()
-                + short([v for a, c in points for v in (a / samples + x - tile[0], c / samples + y - tile[1])]))
+            add_building(shape_in_pixels(polygon[0], x, y, samples), b["properties"])
+    mapped = sum(len(f[1]) for f in files.values())
+    for points in unmapped(classes, np.asarray(roofs), heights, metre):
+        add_building(points, {"hauteur": None, "nature": "", "usage_1": ""})
+    added = sum(len(f[1]) for f in files.values()) - mapped
 
     # Trees.
-    trees = np.where(np.asarray(roofs) | (heights > TALLEST_TREE), 0, heights)
-    up = find_crowns(trees, 2 if samples == FINE else 1)
+    built = np.isin(classes, [CLASS[name] for name in BUILT])
+    trees = np.where(np.asarray(roofs) | built | (heights > TALLEST_TREE), 0, heights)
+    # Over the same distance on the ground for both.
+    up = find_crowns(trees, 2, 4) if samples == FINE else find_crowns(trees, 1, 1)
     tall = np.flatnonzero(trees.ravel() >= SHORTEST)
     size = np.bincount(up[tall], minlength=up.size)
     tops = np.flatnonzero(size)
     colours = np.stack([np.bincount(up[tall], pixels[..., c].ravel()[tall], up.size)[tops] / size[tops] for c in range(3)], 1)
+    part = {name: np.bincount(up[tall], classes.ravel()[tall] == CLASS[name], up.size)[tops] / size[tops] for name in GREEN}
+    green = sum(part.values()) + np.bincount(up[tall], classes.ravel()[tall] == 0, up.size)[tops] / size[tops]
+    leaves = np.where(part["conifer"] > part["leafy"], CONIFER, np.where(part["leafy"] > 0, LEAFY, 0))
+    leaves = np.where(part["shrub"] > part["leafy"] + part["conifer"], SHRUB, leaves)
     radius = np.sqrt(size[tops] / math.pi) / metre
     rows, cols = np.divmod(tops, BLOCK)
     # The middle of the crown says better than its top where the tree stands.
     fx = np.bincount(up[tall], tall % BLOCK + 0.5, up.size)[tops] / size[tops]
     fy = np.bincount(up[tall], tall // BLOCK + 0.5, up.size)[tops] / size[tops]
-    record = np.zeros(len(tops), [("x", "<u2"), ("y", "<u2"), ("height", "u1"), ("radius", "u1"), ("colour", "<u2")])
+    record = np.zeros(len(tops), [("x", "<u2"), ("y", "<u2"), ("height", "u1"), ("radius", "u1"), ("colour", "<u2"), ("leaves", "u1")])
     tx, ty = (np.minimum(f // samples, n - 1).astype(int) for f in (fx, fy))
     record["x"], record["y"] = ((f / samples - t).clip(0, 0.99999) * 65536 for f, t in ((fx, tx), (fy, ty)))
     record["height"] = np.round(trees.ravel()[tops] * 4).clip(0, 255)
     record["radius"] = np.round(radius * 10).clip(6, 255)
     record["colour"] = pack_colour(colours)
+    record["leaves"] = leaves
 
     step = samples / metre / 128    # metres between heights of the ground
     slope = np.hypot(*np.gradient(relief[:-1, :-1], step))
     around = np.pad(slope, 1, mode="edge")
     slope = np.max([around[1 + j:n * 128 + 1 + j, 1 + i:n * 128 + 1 + i] for j in (-1, 0, 1) for i in (-1, 0, 1)], 0)
     at = slope[(fy / samples * 128).astype(int).clip(0, n * 128 - 1), (fx / samples * 128).astype(int).clip(0, n * 128 - 1)]
-    real = record["height"] / 4 <= np.interp(at, *CLIFFS)
+    real = (record["height"] / 4 <= np.interp(at, *CLIFFS)) & (green >= GREEN_PART)
     record, tx, ty = record[real], tx[real], ty[real]
     owner = ty * n + tx
     order = np.argsort(owner, kind="stable")
@@ -386,8 +515,8 @@ def build_block(args):
     for (a, c), f in files.items():
         counts = struct.pack("<4I", *(len(part) for part in f))
         body = f[0].tobytes() + b"".join(b"".join(part) for part in f[1:])
-        write_atomic(out / "scenery" / str(ZOOM) / str(a) / f"{c}.scenery", b"SSO1" + counts + body)
-    return [sum(len(f[i]) for f in files.values()) for i in range(4)], sum(20 + len(f[0]) * 8 for f in files.values())
+        write_atomic(out / "scenery" / str(ZOOM) / str(a) / f"{c}.scenery", b"SSO2" + counts + body)
+    return [sum(len(f[i]) for f in files.values()) for i in range(4)] + [added]
 
 
 # What a wood is made of, as `Wood` in scenery.rs reads it.
@@ -445,14 +574,14 @@ def build(area, workers):
         if samples == FINE:
             fine |= {(x + i, y + j) for i in range(BLOCK // FINE) for j in range(BLOCK // FINE)}
     jobs = [(out, s, x, y, fine if s == COARSE else set()) for s, x, y in blocks(area)]
-    start, totals = time.time(), np.zeros(4, int)
+    start, totals = time.time(), np.zeros(5, int)
     with ProcessPoolExecutor(workers) as pool:
-        for i, (counts, _) in enumerate(pool.map(build_block, jobs), 1):
+        for i, counts in enumerate(pool.map(build_block, jobs), 1):
             totals += counts
             if i % 40 == 0 or i == len(jobs):
                 print(f"{i}/{len(jobs)} blocks, {time.time() - start:.0f} s", flush=True)
     describe(area, scenery_credits=CREDITS)
-    print("{:,} trees, {:,} buildings, {:,} pieces of cable, {:,} pylons".format(*totals))
+    print("{:,} trees, {:,} buildings, {:,} pieces of cable, {:,} pylons. {:,} of the buildings are not on the map.".format(*totals))
 
 
 def main():

@@ -17,6 +17,18 @@ pub struct Tree {
     /// Of the crown, metres.
     pub radius: f32,
     pub colour: [u8; 3],
+    pub leaves: Leaves,
+}
+
+/// What the land cover says of a tree.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaves {
+    /// Also in files made before it was known.
+    #[default]
+    Unknown,
+    Broad,
+    Needles,
+    Shrub,
 }
 
 /// What a tree looks like.
@@ -30,6 +42,13 @@ pub enum Outline {
     Cone,
     /// Cypresses and poplars.
     Column,
+    /// Leaves down to the ground.
+    Bush,
+}
+
+impl Outline {
+    /// How many there are, for the shaders.
+    pub const COUNT: u32 = 5;
 }
 
 /// The trees around, from the forest inventory.
@@ -59,13 +78,20 @@ impl Wood {
 }
 
 impl Tree {
-    /// The survey measures each tree, but does not say what it is. In a mixed wood, `chance` decides, from 0 to 1. The
-    /// parts of each kind, and that a tree standing alone is a cypress or a poplar if it is more than two and a half
-    /// times as high as wide, are estimated.
+    /// The survey measures each tree, but does not say what it is. The land cover tells leaves from needles, and the
+    /// forest inventory pines from firs. Without the land cover, `chance` decides in a mixed wood, from 0 to 1. The
+    /// parts of each kind, that a tree standing alone is a cypress or a poplar if it is more than two and a half times as
+    /// high as wide, and that those lower than 3 or 4 m are bushes, are estimated.
     pub fn outline(&self, wood: Wood, chance: f32) -> Outline {
         let conifers = |part: f32| if chance < part { Outline::Cushion } else { Outline::Round };
+        if self.leaves == Leaves::Shrub || self.height < 3.0 + chance && self.leaves != Leaves::Needles {
+            return Outline::Bush;
+        }
         match wood {
             Wood::None if self.height > 6.0 && self.height > 5.0 * self.radius => Outline::Column,
+            Wood::Firs if self.leaves != Leaves::Broad => Outline::Cone,
+            _ if self.leaves == Leaves::Needles => Outline::Cushion,
+            _ if self.leaves == Leaves::Broad => Outline::Round,
             Wood::None | Wood::Broadleaved => Outline::Round,
             Wood::MixedBroadleaved => conifers(0.3),
             Wood::MixedConifers => conifers(0.7),
@@ -226,15 +252,24 @@ impl Reader<'_> {
 impl Scenery {
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         let mut r = Reader(bytes);
-        if r.take::<4>()? != *b"SSO1" {
-            return Err(Error::new(ErrorKind::InvalidData, "not a scenery file"));
-        }
+        let with_leaves = match &r.take::<4>()? {
+            b"SSO1" => false,
+            b"SSO2" => true,
+            _ => return Err(Error::new(ErrorKind::InvalidData, "not a scenery file")),
+        };
         let counts = [r.count()?, r.count()?, r.count()?, r.count()?];
         Ok(Self {
             trees: r.many(counts[0], |r| {
                 let at = [r.short()? as f32 / 65536.0, r.short()? as f32 / 65536.0];
                 let (height, radius) = (r.byte()? as f32 / 4.0, r.byte()? as f32 / 10.0);
-                Ok(Tree { at, height, radius, colour: r.colour()? })
+                let colour = r.colour()?;
+                let leaves = match if with_leaves { r.byte()? } else { 0 } {
+                    1 => Leaves::Broad,
+                    2 => Leaves::Needles,
+                    3 => Leaves::Shrub,
+                    _ => Leaves::Unknown,
+                };
+                Ok(Tree { at, height, radius, colour, leaves })
             })?,
             buildings: r.many(counts[1], |r| {
                 let corners = r.byte()? as usize;
@@ -407,7 +442,16 @@ mod tests {
         b.extend([0, 0, 0, 0, 0, 32, 0, 0, 200, 0, 250, 0]); // cable
         b.extend([0, 32, 0, 32, 44, 1, 0, 64]); // pylon
         let s = Scenery::parse(&b).unwrap();
-        assert_eq!(s.trees, [Tree { at: [0.5, 0.25], height: 10.0, radius: 3.5, colour: [0, 255, 0] }]);
+        assert_eq!(
+            s.trees,
+            [Tree {
+                at: [0.5, 0.25],
+                height: 10.0,
+                radius: 3.5,
+                colour: [0, 255, 0],
+                leaves: Leaves::Unknown
+            }]
+        );
         let house = &s.buildings[0];
         assert_eq!(house.corners, [[0.0, 0.0], [1.0, 0.0], [-0.5, 1.0]]);
         assert_eq!((house.eaves, house.ridge, house.kind), (5.5, 7.5, Kind::Hall));
@@ -436,8 +480,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_what_each_tree_is() {
+        let mut b = b"SSO2".to_vec();
+        for n in [2u32, 0, 0, 0] {
+            b.extend(n.to_le_bytes());
+        }
+        b.extend([0, 128, 0, 64, 40, 35, 0xe0, 0x07, 2]);
+        b.extend([0, 128, 0, 192, 8, 15, 0xe0, 0x07, 3]);
+        let trees = Scenery::parse(&b).unwrap().trees;
+        assert_eq!(trees.iter().map(|t| t.leaves).collect::<Vec<_>>(), [Leaves::Needles, Leaves::Shrub]);
+        assert_eq!((trees[1].at, trees[1].height, trees[1].radius), ([0.5, 0.75], 2.0, 1.5));
+    }
+
+    #[test]
     fn trees_look_like_the_wood_around_them() {
-        let tree = |height, radius| Tree { at: [0.0; 2], height, radius, colour: [0; 3] };
+        let tree =
+            |height, radius| Tree { at: [0.0; 2], height, radius, colour: [0; 3], leaves: Leaves::Unknown };
         let oak = tree(9.0, 4.0);
         assert_eq!(oak.outline(Wood::None, 0.1), Outline::Round);
         assert_eq!(oak.outline(Wood::Pines, 0.9), Outline::Cushion);
@@ -452,5 +510,11 @@ mod tests {
             0 < pines(Wood::MixedBroadleaved) && pines(Wood::MixedBroadleaved) < pines(Wood::MixedConifers)
         );
         assert!(pines(Wood::MixedConifers) < 100 && pines(Wood::Broadleaved) == 0);
+        // What the images show of each tree comes first.
+        let pine = Tree { leaves: Leaves::Needles, ..oak };
+        assert_eq!(pine.outline(Wood::MixedBroadleaved, 0.9), Outline::Cushion);
+        assert_eq!(pine.outline(Wood::Firs, 0.9), Outline::Cone);
+        assert_eq!(Tree { leaves: Leaves::Broad, ..oak }.outline(Wood::Pines, 0.1), Outline::Round);
+        assert_eq!(tree(2.5, 1.5).outline(Wood::None, 0.5), Outline::Bush);
     }
 }

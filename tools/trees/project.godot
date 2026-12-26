@@ -1,0 +1,13 @@
+; Only takes the pictures of trees, for trees.py. The game is in `game`.
+config_version=5
+
+[application]
+
+config/name="Pictures of trees"
+run/main_scene="res://shoot.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+
+[rendering]
+
+renderer/rendering_method="mobile"
+environment/defaults/default_clear_color=Color(0, 0, 0, 0)

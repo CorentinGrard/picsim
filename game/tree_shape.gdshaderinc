@@ -1,16 +1,22 @@
 // The outline of each tree. The meshes hold a ball of radius 1, which becomes a crown on a tree 1 high and of radius 1.
-// COLOR.a of each tree is the number of its outline, plus a number of its own from 0 to 1. See `Outline` in scenery.rs.
+// COLOR.a of each tree is the number of its outline, plus `OUTLINES` in a closed wood, plus a number of its own from 0 to
+// 1. See `Outline` in scenery.rs.
 
 const int ROUND = 0;
 const int CUSHION = 1;
 const int CONE = 2;
 const int COLUMN = 3;
+const int BUSH = 4;
+const int OUTLINES = 5;
 
 vec3 shaped(vec3 p, int outline) {
 	if (outline == ROUND) {
 		// It starts a tenth of the way up, and is widest below its middle.
 		float wide = 1.0 + 0.18 * clamp(-p.y, 0.0, 1.0);
 		return vec3(p.x * wide, 0.55 + 0.45 * p.y, p.z * wide);
+	}
+	if (outline == BUSH) {
+		return vec3(p.x, 0.45 + 0.55 * p.y, p.z);
 	}
 	if (outline == CUSHION) {
 		float wide = 1.05 + 0.1 * clamp(-p.y, 0.0, 1.0);
@@ -29,6 +35,7 @@ vec3 shaped(vec3 p, int outline) {
 vec3 shaped_normal(vec3 n, int outline) {
 	switch (outline) {
 		case ROUND: return vec3(n.x, n.y / 0.45, n.z);
+		case BUSH: return vec3(n.x, n.y / 0.55, n.z);
 		case CUSHION: return vec3(n.x, n.y / 0.28, n.z);
 		case CONE: return vec3(n.x, 0.3 * n.y + 0.9 * length(n.xz) + 0.05, n.z);
 	}

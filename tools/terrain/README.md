@@ -25,8 +25,8 @@ python3 tools/terrain/scenery.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
 ```
 
-- `download` fetches the height of everything above the ground, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 600 MB.
-- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees.
+- `download` fetches the height of everything above the ground, what covers it, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 760 MB. What covers the ground comes slowly: about half an hour.
+- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. A tree must be green on the map of land cover, and buildings that are missing from BD TOPO are added from it. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees.
 - `woods` only makes that map, for terrain that has none yet. Run `download` first: it only fetches what is missing, about 55 MB around LFNL.
 
 Last, what IGN does not have, with `landmarks.py`:
@@ -76,6 +76,7 @@ The [OurAirports](https://ourairports.com/data/) list (public domain) helps to f
 | Relief | IGN LiDAR HD terrain model; IGN RGE ALTI where it has gaps | Etalab 2.0 |
 | Images | IGN BD ORTHO, 20 cm | Etalab 2.0 |
 | Trees | IGN LiDAR HD, height model (MNH) | Etalab 2.0 |
+| Leaves or needles, what is no tree, buildings missing from BD TOPO | IGN CoSIA, land cover in cells of 20 cm | Etalab 2.0 |
 | Buildings, power lines | IGN BD TOPO; roof heights from LiDAR HD | Etalab 2.0 |
 | Kinds of woods | IGN BD Forêt | Etalab 2.0 |
 | Windsocks, other runways, masts and towers, small power lines | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | ODbL 1.0 |
@@ -111,11 +112,11 @@ Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 
 `woods/12/<x>/<y>.woods`: 512 rows of 512 bytes from the north-west corner. 1 broadleaved, 2 mixed with more broadleaved trees, 3 mixed with more conifers, 4 pines, 5 firs, spruces and larches, 0 for anything else.
 
-`scenery/16/<x>/<y>.scenery`: `SSO1`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
+`scenery/16/<x>/<y>.scenery`: `SSO2`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
 
 | Thing | Content |
 | --- | --- |
-| Tree, 8 bytes | place (u16 each, in 1/65536 of the tile), height (u8, 1/4 m), crown radius (u8, 1/10 m), colour (u16) |
+| Tree, 9 bytes | place (u16 each, in 1/65536 of the tile), height (u8, 1/4 m), crown radius (u8, 1/10 m), colour (u16), kind (u8: 1 leaves, 2 needles, 3 shrub, 0 not known). Files that start with `SSO1` are older and lack the kind |
 | Building | number of corners (u8), kind (u8: 0 house, 1 hall, 2 greenhouse), height of the edge of the roof and of its ridge (u16 each, 1/10 m), colour of the roof (u16), corners (places). With four corners and a higher ridge, the ridge runs along the first side. |
 | Cable, 12 bytes | both ends (places), their heights (u16 each, 1/10 m). A long span is made of several pieces. |
 | Pylon, 8 bytes | place, height (u16, 1/10 m), direction of the line (u16, in 1/65536 of a turn clockwise from north) |

@@ -16,4 +16,5 @@
 /target/
 /dist/
 /game/.godot/
+/tools/trees/.godot/
 __pycache__/

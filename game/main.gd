@@ -263,6 +263,7 @@ const CREDITS: Array[String] = [
 	"Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence.",
 	"Usual warmth of the sea and moisture of the soil: NOAA Physical Sciences Laboratory, in the public domain.",
 	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",
+	"Trees: pictures of scanned trees from PolyHaven.com, by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain (CC0 1.0).",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
 ]
 

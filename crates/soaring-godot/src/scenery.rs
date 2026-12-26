@@ -2,13 +2,18 @@ use crate::loader::Loader;
 use crate::terrain::{Terrain, placement};
 use glam::DVec3;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
-use godot::classes::{ArrayMesh, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D};
+use godot::classes::{
+    ArrayMesh, Image, ImageTexture, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D,
+    ShaderMaterial,
+};
 use godot::prelude::*;
+use soaring_core::canopy::{self, Canopy, MARGIN, POINTS};
 use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::models::{self, Material as Stuff, Plot, Solid};
-use soaring_core::scenery::{SCENERY_ZOOM, Tree, Wood};
+use soaring_core::scenery::{Outline, SCENERY_ZOOM, Tree, Wood};
 use soaring_core::tileset::{LAND_ZOOM, Tileset, WOOD_PIXELS};
 use std::collections::HashMap;
 use std::path::Path;
@@ -25,6 +30,9 @@ const STRIDE: f32 = 12.0;
 struct Prepared {
     frame: Frame,
     trees: Vec<f32>,
+    /// How many of the first ones don't stand in a closed wood.
+    alone: usize,
+    canopy: Canopy,
     solid: Solid,
     /// Highest and lowest point of the trees above the frame.
     heights: (f32, f32),
@@ -33,8 +41,14 @@ struct Prepared {
 struct Shown {
     frame: Frame,
     trees: PackedFloat32Array,
+    alone: usize,
     heights: (f32, f32),
+    /// Trees as photographs.
     forest: Option<Gd<MultiMeshInstance3D>>,
+    /// The surface over closed woods, and how much larger than the tile the image that it takes its colour from is.
+    canopy: Option<(Gd<MeshInstance3D>, u32)>,
+    /// What it is made from, kept in ordinary memory where it doesn't show.
+    woods: Canopy,
     /// The same trees, seen by the sun only.
     shade: Option<Gd<MultiMeshInstance3D>>,
     solid: Option<Gd<MeshInstance3D>>,
@@ -44,25 +58,30 @@ struct Shown {
 impl Shown {
     fn nodes(&self) -> impl Iterator<Item = Gd<Node3D>> + use<> {
         let trees = [&self.forest, &self.shade].map(|n| n.clone().map(|n| n.upcast::<Node3D>()));
-        trees.into_iter().flatten().chain(self.solid.clone().map(|n| n.upcast::<Node3D>()))
+        let canopy = self.canopy.as_ref().map(|(n, _)| n.clone().upcast::<Node3D>());
+        trees.into_iter().flatten().chain(canopy).chain(self.solid.clone().map(|n| n.upcast::<Node3D>()))
     }
 }
 
 /// Streams trees, buildings and power lines around the camera.
 ///
-/// Trees come in two shapes, both drawn many at a time. The shaders choose between them tree by tree,
-/// from the distance, so that no line shows in the landscape.
+/// Trees have leaves close to the camera, and are photographs further away, both drawn many at a time. The shaders
+/// choose between them tree by tree, from the distance, so that no line shows in the landscape. Far away, closed woods
+/// are one surface instead (see `canopy.rs`), in the colours of the ground's own image.
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
 pub struct Scenery {
-    /// A tree of radius 1 and height 1, with leaves, and a simple one for far away.
+    /// A tree of radius 1 and height 1, with leaves, and its photograph for further away.
     #[export]
     leafy: Option<Gd<Mesh>>,
     #[export]
-    simple: Option<Gd<Mesh>>,
+    photo: Option<Gd<Mesh>>,
     /// The simplest one, to cast shadows.
     #[export]
     shading: Option<Gd<Mesh>>,
+    /// How closed woods look from afar. Each tile gets a copy.
+    #[export]
+    canopy_material: Option<Gd<ShaderMaterial>>,
     #[export]
     building_material: Option<Gd<Material>>,
     #[export]
@@ -72,8 +91,12 @@ pub struct Scenery {
     #[init(val = 2000.0)]
     trees_to: f32,
     #[export]
-    #[init(val = 350.0)]
+    #[init(val = 90.0)]
     leaves_to: f32,
+    /// Where closed woods become one surface, metres.
+    #[export]
+    #[init(val = 500.0)]
+    woods_from: f32,
     #[export]
     #[init(val = 3500.0)]
     buildings_to: f32,
@@ -121,9 +144,16 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
         };
         woods.as_ref().map_or(Wood::None, |w| Wood::of(w[pixel(id.y, v) * WOOD_PIXELS + pixel(id.x, u)]))
     };
-    let mut trees = Vec::with_capacity(scenery.trees.len() * NUMBERS);
+    let mut around = scenery.trees.clone();
+    around.extend(beyond(tiles, id));
+    let closed = canopy::closed(&around, plot.width() as f32);
+    let own = scenery.trees.len();
+    let mut trees = Vec::with_capacity(own * NUMBERS);
     let mut heights = (f32::MIN, f32::MAX);
-    for tree in &scenery.trees {
+    let lone = scenery.trees.iter().zip(&closed).filter(|(_, closed)| !**closed);
+    let alone = lone.clone().count();
+    let others = scenery.trees.iter().zip(&closed).filter(|(_, closed)| **closed);
+    for (tree, &closed) in lone.chain(others) {
         let foot = plot.place(tree.at, 0.0).as_vec3();
         let random = dice(tree);
         let (sin, cos) = ((random & 0xffff) as f32 / 65536.0 * std::f32::consts::TAU).sin_cos();
@@ -136,10 +166,29 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
         // Another number than that one, or all the pines of a mixed wood would be alike.
         let outline = tree.outline(wood(tree.at), (random >> 8 & 0xff) as f32 / 256.0);
         // The shaders take both apart again.
-        trees.extend([red, green, blue, outline as u32 as f32 + own.min(0.999)]);
+        let kind = outline as u32 + if closed { Outline::COUNT } else { 0 };
+        trees.extend([red, green, blue, kind as f32 + own.min(0.999)]);
         heights = (heights.0.max(foot.y + h), heights.1.min(foot.y));
     }
-    Ok(Prepared { frame: plot.frame, trees, solid: models::build(&scenery, &plot), heights })
+    let woods: Vec<Tree> = around.iter().zip(&closed).filter(|(_, c)| **c).map(|(t, _)| *t).collect();
+    let canopy = Canopy::new(&woods, &plot, [id.x, id.y]);
+    Ok(Prepared { frame: plot.frame, trees, alone, canopy, solid: models::build(&scenery, &plot), heights })
+}
+
+/// The trees of the tiles around that stand close to this one, as parts of this one.
+fn beyond(tiles: &Tileset, id: TileId) -> Vec<Tree> {
+    let mut found = Vec::new();
+    for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+        let next = TileId::new(id.z, id.x.wrapping_add_signed(dx), id.y.wrapping_add_signed(dy));
+        // Without it, the wood just ends there.
+        let Ok(scenery) = tiles.read_scenery(next) else { continue };
+        found.extend(scenery.trees.iter().filter_map(|tree| {
+            let at = [tree.at[0] + dx as f32, tree.at[1] + dy as f32];
+            let near = at.iter().all(|v| (-MARGIN..1.0 + MARGIN).contains(v));
+            near.then_some(Tree { at, ..*tree })
+        }));
+    }
+    found
 }
 
 fn forest(mesh: &Option<Gd<Mesh>>, trees: &PackedFloat32Array, room: Aabb) -> Gd<MultiMeshInstance3D> {
@@ -213,6 +262,48 @@ fn mesh_of(
     Some(mesh)
 }
 
+/// The surface over the woods of a tile, without its colours.
+fn canopy_node(canopy: &Canopy, look: &Gd<ShaderMaterial>, width: f32) -> Gd<MeshInstance3D> {
+    let vectors =
+        |v: &[[f32; 3]]| v.iter().map(|&[x, y, z]| Vector3::new(x, y, z)).collect::<PackedVector3Array>();
+    let uvs: PackedVector2Array = canopy.uvs.iter().map(|&[u, v]| Vector2::new(u, v)).collect();
+    // Metres above the ground, so that the shader can let it sink.
+    let last = (POINTS - 1) as f32;
+    let above = |&[u, v]: &[f32; 2]| canopy.heights[(v * last) as usize * POINTS + (u * last) as usize];
+    let heights: PackedVector2Array = canopy.uvs.iter().map(|at| Vector2::new(above(at), 0.0)).collect();
+    let indices: PackedInt32Array = canopy.indices.iter().map(|&i| i as i32).collect();
+    let mut arrays = VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    for (what, values) in [
+        (ArrayType::VERTEX, vectors(&canopy.positions).to_variant()),
+        (ArrayType::NORMAL, vectors(&canopy.normals).to_variant()),
+        (ArrayType::TEX_UV, uvs.to_variant()),
+        (ArrayType::TEX_UV2, heights.to_variant()),
+        (ArrayType::INDEX, indices.to_variant()),
+    ] {
+        arrays.set(what.ord() as usize, &values);
+    }
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    let quarters: Vec<u8> = canopy.heights.iter().map(|h| (h * 4.0) as u8).collect();
+    let size = POINTS as i32;
+    let crowns = Image::create_from_data(size, size, false, Format::R8, &PackedByteArray::from(quarters))
+        .and_then(|mut image| {
+            image.generate_mipmaps();
+            ImageTexture::create_from_image(&image)
+        });
+    let mut look = look.duplicate_resource();
+    if let Some(crowns) = crowns {
+        look.set_shader_parameter("crowns", &crowns.to_variant());
+    }
+    look.set_shader_parameter("wide", &width.to_variant());
+    let mut node = MeshInstance3D::new_alloc();
+    node.set_mesh(&mesh);
+    node.set_material_override(&look);
+    node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+    node
+}
+
 #[godot_api]
 impl Scenery {
     /// Opens the same folder as the terrain. Does nothing much when it holds no scenery.
@@ -254,6 +345,7 @@ impl Scenery {
         let changed = self.receive(&frame);
         self.choose(eye);
         self.show(&frame);
+        self.show_woods(&frame, &terrain.bind());
         let moved = self.chosen_at.is_none_or(|at| (at - eye).length() > STRIDE as f64);
         if changed || moved {
             self.show_leaves(&frame, camera);
@@ -261,12 +353,14 @@ impl Scenery {
         }
     }
 
-    /// Counters: `tiles` loaded and still `missing` or without their trees, `trees` drawn and those with `leaves`.
+    /// Counters: `tiles` loaded and still `missing` or without their trees or woods, `trees` drawn and those with `leaves`.
     #[func]
     fn stats(&self) -> VarDictionary {
-        let trees: usize =
-            self.tiles.values().filter(|t| t.forest.is_some()).map(|t| t.trees.len() / NUMBERS).sum();
-        let bare = |t: &&Shown| !t.trees.is_empty() && t.distance < self.trees_to && t.forest.is_none();
+        let trees: usize = self.tiles.values().filter(|t| t.forest.is_some()).map(|t| t.alone).sum();
+        let bare = |t: &&Shown| {
+            let trees = !t.trees.is_empty() && t.forest.is_none();
+            t.distance < self.trees_to && (trees || !t.woods.is_empty() && t.canopy.is_none())
+        };
         let missing = self.missing + self.tiles.values().filter(bare).count();
         vdict! {
             "tiles" => self.tiles.len() as i64,
@@ -286,7 +380,14 @@ impl Scenery {
             Err(e) => {
                 godot_error!("Cannot load scenery {id:?}: {e}");
                 let relief = Frame::at(Geodetic { lat: 0.0, lon: 0.0, height: 0.0 });
-                Prepared { frame: relief, trees: vec![], solid: Solid::default(), heights: (0.0, 0.0) }
+                Prepared {
+                    frame: relief,
+                    trees: vec![],
+                    alone: 0,
+                    canopy: Canopy::default(),
+                    solid: Solid::default(),
+                    heights: (0.0, 0.0),
+                }
             }
         };
         let solid = mesh_of(&tile.solid, &self.building_material, &self.cable_material).map(|mesh| {
@@ -302,8 +403,11 @@ impl Scenery {
         let shown = Shown {
             frame: tile.frame,
             trees: PackedFloat32Array::from(tile.trees),
+            alone: tile.alone,
             heights: tile.heights,
             forest: None,
+            canopy: None,
+            woods: tile.canopy,
             shade: None,
             solid,
             distance: f32::MAX,
@@ -378,9 +482,25 @@ impl Scenery {
                 solid.set_cast_shadows_setting(casts);
             }
         }
-        for tile in self.tiles.values_mut().filter(|t| t.distance > reach * 1.1) {
-            if let Some(mut node) = tile.forest.take() {
+        let woods_from = self.woods_from;
+        for tile in self.tiles.values_mut() {
+            if tile.distance > reach * 1.1
+                && let Some(mut node) = tile.forest.take()
+            {
                 node.queue_free();
+            }
+            if tile.distance > reach * 1.1
+                && let Some((mut node, _)) = tile.canopy.take()
+            {
+                node.queue_free();
+            }
+            // Further away, the surface shows all the others.
+            let shown =
+                if tile.distance < woods_from { tile.trees.len() / NUMBERS } else { tile.alone } as i32;
+            if let Some(mut trees) = tile.forest.as_ref().and_then(|n| n.get_multimesh())
+                && trees.get_visible_instance_count() != shown
+            {
+                trees.set_visible_instance_count(shown);
             }
         }
         let half = 260.0;
@@ -401,7 +521,7 @@ impl Scenery {
         };
         if let Some(id) = nearest(&mut self.tiles, |t| t.forest.is_none(), reach) {
             let tile = self.tiles.get_mut(&id).unwrap();
-            let node = place(tile, &self.simple);
+            let node = place(tile, &self.photo);
             tile.forest = Some(node.clone());
             self.base_mut().add_child(&node);
         } else if let Some(id) = nearest(&mut self.tiles, |t| t.shade.is_none(), shadows.min(reach)) {
@@ -411,6 +531,44 @@ impl Scenery {
             node.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
             tile.shade = Some(node.clone());
             self.base_mut().add_child(&node);
+        }
+    }
+
+    /// Shows the surfaces within reach, one more each time, in the colours of the finest image that the ground has there.
+    fn show_woods(&mut self, frame: &Frame, terrain: &Terrain) {
+        let lacks = |t: &Shown| t.canopy.is_none() && !t.woods.is_empty() && t.distance < self.trees_to;
+        let nearest = self.tiles.iter().filter(|(_, t)| lacks(t));
+        let next = nearest.min_by(|(_, a), (_, b)| a.distance.total_cmp(&b.distance)).map(|(id, _)| *id);
+        if let (Some(id), Some(look)) = (next, self.canopy_material.clone()) {
+            let tile = self.tiles.get_mut(&id).unwrap();
+            let mut node = canopy_node(&tile.woods, &look, id.width() as f32);
+            node.set_transform(placement(frame, &tile.frame));
+            // Until its colours are known.
+            node.set_visible(false);
+            tile.canopy = Some((node.clone(), u32::MAX));
+            self.base_mut().add_child(&node);
+        }
+        for (id, tile) in &mut self.tiles {
+            let Some((node, coarser)) = &mut tile.canopy else { continue };
+            if *coarser > 0
+                && let Some((image, up)) = terrain.image_around(*id)
+                && up < *coarser
+                && let Some(mut look) =
+                    node.get_material_override().and_then(|m| m.try_cast::<ShaderMaterial>().ok())
+            {
+                let size = 1.0 / (1u32 << up) as f32;
+                let from = |v: u32| (v % (1 << up)) as f32 * size;
+                look.set_shader_parameter("image", &image.to_variant());
+                look.set_shader_parameter(
+                    "image_part",
+                    &Vector3::new(from(id.x), from(id.y), size).to_variant(),
+                );
+                *coarser = up;
+            }
+            let shown = *coarser != u32::MAX && tile.distance < self.trees_to;
+            if node.is_visible() != shown {
+                node.set_visible(shown);
+            }
         }
     }
 
