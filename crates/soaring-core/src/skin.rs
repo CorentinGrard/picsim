@@ -8,14 +8,18 @@ use crate::air::{FREEZES, Water};
 /// Water on each square metre of the front of the wing that makes it as wet as it gets, kg: drops a few tenths of a
 /// millimetre high. Estimated. In a wind tunnel, wings are wet at once in very heavy rain (Craig and Hansman, below).
 const FILM: f64 = 0.03;
-/// How long a wet wing takes to dry, seconds. Estimated: the wind blows most of it off within a minute or two.
-const DRIES: f64 = 60.0;
+/// How long the wind takes at 28 m/s to blow two thirds of the water off, seconds. Estimated. It pushes drops with the
+/// square of its speed.
+const BLOWN: f64 = 60.0;
 /// Part of the droplets of a cloud in the way of the wing that hit it: most follow the air around it. Usual for droplets
 /// of 15 µm and a wing one metre deep. Drops of rain all hit it.
 const CAUGHT: f64 = 0.15;
 /// Heat that the wind takes from the nose of the wing, W/(m² K), at 28 m/s: about what theory gives for a cylinder 10 cm
 /// thick. It grows with the square root of speed.
 const COOLS: f64 = 90.0;
+/// Heat that warms a cubic metre of air near the ground by one kelvin, J. Air takes vapour from a wet surface as it takes
+/// heat from a warm one (Lewis), so `COOLS` tells how fast drops dry too.
+const WARMS: f64 = 1230.0;
 /// Heat of melting, J/kg, and density of ice that grows in clouds, kg/m³.
 const MELTS: f64 = 334_000.0;
 const ICE: f64 = 800.0;
@@ -47,6 +51,8 @@ const ICED_DRAG: f64 = 1.35;
 pub struct Skin {
     /// How wet it is, from 0 to 1.
     pub wet: f64,
+    /// How fast water arrives now: what a dry wing would gain each second.
+    pub wets: f64,
     /// Thickness of the ice on its nose, metres.
     pub ice: f64,
 }
@@ -60,8 +66,12 @@ impl Skin {
         let freezes = COOLS * (airspeed / 28.0).max(0.1).sqrt() * (FREEZES - kelvin) / MELTS;
         let grows = if freezes > 0.0 { hits.min(freezes) } else { freezes };
         self.ice = (self.ice + grows / ICE * dt).max(0.0);
-        let stays = hits - grows.max(0.0);
-        self.wet += (stays / FILM * (1.0 - self.wet) - self.wet / DRIES) * dt;
+        self.wets = (hits - grows.max(0.0)) / FILM;
+        let blown = self.wet / BLOWN * (airspeed / 28.0).powi(2);
+        // Drops shrink from their edges, so that the surface of each goes steadily, and small ones are gone first: the
+        // whole loses as the cube root of what is left of it.
+        let dries = COOLS * (airspeed / 28.0).max(0.1).sqrt() / WARMS * water.lack / FILM * self.wet.cbrt();
+        self.wet += (self.wets * (1.0 - self.wet) - blown - dries) * dt;
         self.wet = self.wet.clamp(0.0, 1.0);
     }
 
@@ -98,8 +108,21 @@ mod tests {
         (0..60).for_each(|_| skin.gather(rain(1.0), 288.0, 28.0, 1.0));
         println!("after a minute in 1 mm/h: {:.2}", skin.wet);
         assert!(skin.wet > 0.6 && skin.ice == 0.0);
-        (0..180).for_each(|_| skin.gather(Water::default(), 288.0, 28.0, 1.0));
-        assert!(skin.wet < 0.1);
+        // Seconds until nothing is left, in air that lacks some g/m³ of vapour and at a speed.
+        let dry = |lack: f64, airspeed: f64| {
+            let (mut skin, mut seconds) = (Skin { wet: 1.0, ..Default::default() }, 0);
+            while skin.wet > 0.0 && seconds < 3600 {
+                skin.gather(Water { lack: 1e-3 * lack, ..Default::default() }, 288.0, airspeed, 1.0);
+                seconds += 1;
+            }
+            seconds
+        };
+        let [usual, fast, damp] = [dry(1.1, 28.0), dry(1.1, 45.0), dry(0.1, 28.0)];
+        println!("dry after {usual} s, {fast} s at 162 km/h, {damp} s in damp air");
+        assert!((60..240).contains(&usual) && fast < usual && damp > usual && damp < 3600);
+        // Nothing new arrives in clear air.
+        skin.gather(Water::default(), 288.0, 28.0, 1.0);
+        assert!(skin.wets == 0.0);
     }
 
     /// Clouds of half a gram of water per cubic metre are said to give moderate ice: a quarter of an inch in 5 to 15
@@ -142,8 +165,8 @@ mod tests {
     fn a_wet_glider_glides_less_far() {
         let lost = ["ka8", "twin3", "discus"].map(|name| {
             let [dry, slow] = best(name, Skin::default());
-            let [wet, _] = best(name, Skin { wet: 1.0, ice: 0.0 });
-            let [iced, fast] = best(name, Skin { wet: 0.0, ice: 0.003 });
+            let [wet, _] = best(name, Skin { wet: 1.0, ..Default::default() });
+            let [iced, fast] = best(name, Skin { ice: 0.003, ..Default::default() });
             println!("{name}: {dry:.1} dry, {wet:.1} wet, {iced:.1} with ice; slowest {slow} and {fast} m/s");
             assert!(iced < wet && fast > slow);
             1.0 - wet / dry
@@ -154,7 +177,7 @@ mod tests {
 
     #[test]
     fn rain_harms_a_smooth_wing_more_than_a_rough_one() {
-        let wet = Skin { wet: 1.0, ice: 0.0 };
+        let wet = Skin { wet: 1.0, ..Default::default() };
         assert!(wet.drag(0.006) / 0.006 > 1.35 && wet.drag(0.0105) / 0.0105 < 1.12);
     }
 }

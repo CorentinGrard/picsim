@@ -34,6 +34,8 @@ pub struct Water {
     pub hail: f64,
     /// Droplets of a cloud, too small to fall.
     pub cloud: f64,
+    /// Vapour that the air can still take from something wet, which gets colder by it. None in a cloud.
+    pub lack: f64,
 }
 
 /// Movement of the air. The glider asks at many points, so lift can differ from one wing tip to the other.

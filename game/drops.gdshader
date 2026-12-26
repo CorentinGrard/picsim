@@ -7,8 +7,12 @@ uniform float wet = 0.0;
 uniform float frost = 0.0;
 /// How far the wind has driven large drops, metres.
 uniform float driven = 0.0;
-/// Seconds, for small drops that come and go.
+/// How many of them set off in each `PIECE` of that way, from 0 to 1, the newest first.
+uniform float[32] setting_off;
+/// Seconds of rain or cloud, in which small drops join and others fall. It stands still when nothing arrives.
 uniform float time = 0.0;
+/// Front end and length of the glass along the hull, metres.
+uniform vec2 glass = vec2(-1.0, 2.0);
 /// Light from the sky and from the ground.
 uniform vec3 above = vec3(0.7, 0.75, 0.8);
 uniform vec3 below = vec3(0.25, 0.26, 0.24);
@@ -16,6 +20,8 @@ uniform vec3 below = vec3(0.25, 0.26, 0.24);
 /// Widths of the places that hold one small or one running drop, metres.
 const float SMALL = 0.0065;
 const vec2 RUNNING = vec2(0.017, 0.15);
+/// As in glider_model.gd.
+const float PIECE = 0.15;
 
 /// Along the hull and around it, metres.
 varying vec2 at;
@@ -58,7 +64,9 @@ void fragment() {
 			float age = fract(time * (0.05 + 0.08 * r.w) + r.z);
 			float turn = floor(time * (0.05 + 0.08 * r.w) + r.z);
 			vec4 other = chances(cell + 7.7 * turn);
-			float radius = (0.09 + 0.24 * other.z * other.z) * smoothstep(0.0, 0.03, age) * step(other.w, wet * (0.75 - 0.35 * age));
+			// Each goes when the glass is dry enough for it, the smallest first, and shrinks before.
+			float left = wet * (0.75 - 0.35 * age) - mix(other.w, 1.0 - other.z, 0.6);
+			float radius = (0.09 + 0.24 * other.z * other.z) * smoothstep(0.0, 0.03, age) * sqrt(clamp(left / 0.12, 0.0, 1.0));
 			vec3 one = radius > 0.0 ? drop(p - cell - 0.5 - (other.xy - 0.5) * (1.0 - 2.0 * radius), radius) : vec3(0.0);
 			found = one.z > found.z ? one : found;
 		}
@@ -66,10 +74,15 @@ void fragment() {
 		vec2 p = vec2(at.y + 0.002 * sin(at.x * 70.0) + 0.0012 * sin(at.x * 190.0), at.x) / RUNNING;
 		float lane = floor(p.x);
 		vec4 own = chances(vec2(lane, 3.0));
-		p.y = p.y - driven * (0.6 + 0.8 * own.x) / RUNNING.y + own.y * 13.0;
+		float fast = 0.6 + 0.8 * own.x;
+		p.y = p.y - driven * fast / RUNNING.y + own.y * 13.0;
 		vec2 cell = vec2(lane, floor(p.y));
 		vec4 r = chances(cell);
-		if (r.w < 0.4 * wet) {
+		// It set off somewhere on the glass, if enough water arrived then, and goes on to its end whatever comes after.
+		float head_at = at.x + (0.88 - fract(p.y)) * RUNNING.y;
+		float ago = (head_at - glass.x - glass.y * r.z) / fast;
+		int piece = int(floor(driven / PIECE) - floor((driven - ago) / PIECE));
+		if (ago > 0.0 && r.w < 0.4 * setting_off[min(piece, 31)]) {
 			vec2 away = (vec2(fract(p.x), fract(p.y)) - vec2(0.3 + 0.4 * r.x, 0.88)) * RUNNING;
 			vec3 head = drop(away * vec2(1.0, 0.6), 0.0011 + 0.0013 * r.y);
 			found = head.z > found.z ? head : found;

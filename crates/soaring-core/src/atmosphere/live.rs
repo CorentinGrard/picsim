@@ -742,7 +742,8 @@ pub struct Patch {
     faces: Vec<f32>,
     /// East, north, up, and the cube root of the dissipation.
     values: Vec<[f32; 4]>,
-    /// Droplets of cloud that are water, not ice, kg/m³. Only close to the glider.
+    /// Droplets of cloud that are water, not ice, kg/m³. Negative in clear air: how much it lacks for the first ones.
+    /// Only close to the glider.
     droplets: Vec<f32>,
     height: Vec<f32>,
     roughness: Vec<f32>,
@@ -818,11 +819,11 @@ impl Patch {
             for (own, droplets) in patch.droplets.chunks_exact_mut(nz).enumerate() {
                 let (i, j) = ((own % side) as i64, (own / side) as i64);
                 let c = (wrap(corner[1] + j) * n + wrap(corner[0] + i)) * nz;
-                flow.vapour.cloud(&flow.now.t[c..c + nz], &flow.now.q[c..c + nz], droplets);
-                for (k, water) in droplets.iter_mut().enumerate().filter(|(_, water)| **water > 0.0) {
-                    let kelvin =
-                        flow.vapour.exner[k] * (REFERENCE + flow.now.t[c + k]) + flow.vapour.heat(k) * *water;
-                    *water *= flow.grid.rho[k] * liquid(kelvin);
+                flow.vapour.excess(&flow.now.t[c..c + nz], &flow.now.q[c..c + nz], droplets);
+                for (k, water) in droplets.iter_mut().enumerate() {
+                    let kelvin = flow.vapour.exner[k] * (REFERENCE + flow.now.t[c + k])
+                        + flow.vapour.heat(k) * water.max(0.0);
+                    *water *= flow.grid.rho[k] * if *water > 0.0 { liquid(kelvin) } else { 1.0 };
                 }
             }
         }
@@ -954,13 +955,14 @@ impl Patch {
             [0, 1].map(|a| (cells[a] - self.corner[a] as f64).clamp(0.0, side as f64 - 1.0) as usize);
         let k = self.faces.partition_point(|f| *f <= z).max(1) - 1;
         let inside = z < 2.0 * self.centres[nz - 1] - self.faces[nz - 1];
-        let own =
-            if inside { self.droplets.get((j * side + i) * nz + k).copied().unwrap_or(0.0) } else { 0.0 };
+        let near = self.droplets.get((j * side + i) * nz + k).copied().unwrap_or(0.0);
+        let own = if inside { near.max(0.0) } else { 0.0 };
         let place = (cells[0] / self.around, 1.0 - cells[1] / self.around);
         let [rain, hail, cloud] =
             self.storms.as_ref().map_or([0.0; 3], |storms| storms.water(place, z, hour)).map(|w| w as f64);
         let fog = self.fog.as_ref().map_or(0.0, |fog| fog.look(place, z, hour).stops / EXTINCTION);
-        Water { rain, hail, cloud: cloud.max(own.max(fog) as f64) }
+        let cloud = cloud.max(own.max(fog) as f64);
+        Water { rain, hail, cloud, lack: if cloud > 0.0 { 0.0 } else { (-near).max(0.0) as f64 } }
     }
 
     /// Height of the ground as the simulation knows it, above sea level.

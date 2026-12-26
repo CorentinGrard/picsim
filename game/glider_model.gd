@@ -21,6 +21,11 @@ const ELEVATOR := {wood = 0.55, metal = 0.6, glass = 0.7, late = 0.74}
 const SHADER := preload("res://glider.gdshader")
 ## Ice on the wing, mm, with which the canopy would be white. Estimated: pilots lose sight within minutes.
 const FROSTED := 2.0
+## Water that arrives (`wets` of the readings) when drops on the canopy join and run off as often as they can: as in a
+## thick cloud. By eye.
+const STREAMS := 0.05
+## Metres, as in drops.gdshader.
+const PIECE := 0.15
 
 var cockpit: Cockpit
 var _eye := Vector3.ZERO
@@ -59,6 +64,8 @@ var _rudder: Array = []
 ## How far the main wheel is folded away, from 0 to 1.
 var _folded := 0.0
 var _driven := 0.0
+## How many set off in each `PIECE` of that way, from 0 to 1, the newest first.
+var _setting_off := PackedFloat32Array()
 var _drop_time := 0.0
 
 
@@ -104,6 +111,10 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 		_wet_glass = _add(_glazing, _drops)
 		_wet_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_wet_glass.visible = false
+		_setting_off.resize(32)
+		_setting_off.fill(0.0)
+		var glass := _wet_glass.get_aabb()
+		_drops.set_shader_parameter("glass", Vector2(glass.position.z, glass.size.z))
 		_add_yarn(flight)
 	# Lit by its own sun, which clouds dim where the glider is.
 	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
@@ -213,15 +224,24 @@ func _show_drops(readings: Dictionary, delta: float) -> void:
 		return
 	_wet = readings.get("wet", 0.0)
 	_frost = clampf(readings.get("ice", 0.0) / FROSTED, 0.0, 0.9)
-	_wet_glass.visible = _behind_glass and (_wet > 0.01 or _frost > 0.01)
+	# Drops that ran off while nobody looked must not come back.
+	var wets: float = readings.get("wets", 0.0)
+	var arrives := minf(wets / STREAMS, 1.0)
+	var fast: float = readings.airspeed / 100.0
+	var driven := _driven + delta * (0.03 + 0.25 * fast * fast)
+	for i in mini(floori(driven / PIECE) - floori(_driven / PIECE), _setting_off.size()):
+		_setting_off.insert(0, 0.0)
+		_setting_off.resize(_setting_off.size() - 1)
+	_setting_off[0] = _wet * arrives
+	_driven = fmod(driven, 6000.0 * PIECE)
+	_drop_time = fmod(_drop_time + delta * arrives, 1000.0)
+	_wet_glass.visible = _behind_glass and (_wet > 0.005 or _frost > 0.01)
 	if not _wet_glass.visible:
 		return
 	_drops.set_shader_parameter("wet", _wet)
 	_drops.set_shader_parameter("frost", _frost)
-	var fast: float = readings.airspeed / 100.0
-	_driven = fmod(_driven + delta * (0.03 + 0.25 * fast * fast), 1000.0)
-	_drop_time = fmod(_drop_time + delta, 1000.0)
 	_drops.set_shader_parameter("driven", _driven)
+	_drops.set_shader_parameter("setting_off", _setting_off)
 	_drops.set_shader_parameter("time", _drop_time)
 	var light := get_world_3d().environment.ambient_light_color if get_world_3d().environment else Color.WHITE
 	_drops.set_shader_parameter("above", Vector3(light.r, light.g, light.b))

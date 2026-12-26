@@ -905,7 +905,7 @@ impl GliderFlight {
     /// The truth. Speeds in km/h, heights in metres, climb in m/s, angles in degrees. `ground_speed` is in
     /// m/s, and `wheels` is the weight they carry compared with that of the glider. `shaking` goes from 0, when nobody
     /// would notice, to 1 in a full stall. `rain`, `hail` and `droplets` of clouds are in g/m³, `wet` says how wet the wing
-    /// is, from 0 to 1, and `ice` is how thick it is there, mm.
+    /// is, from 0 to 1, `wets` what a dry one would gain each second, and `ice` is how thick it is there, mm.
     #[func]
     fn readings(&self) -> VarDictionary {
         let Some(flight) = &self.flight else { return VarDictionary::new() };
@@ -932,6 +932,7 @@ impl GliderFlight {
             "hail" => 1000.0 * r.water.hail,
             "droplets" => 1000.0 * r.water.cloud,
             "wet" => r.skin.wet,
+            "wets" => r.skin.wets,
             "ice" => 1000.0 * r.skin.ice,
             "wheels" => flight.contacts.loads().sum::<f64>() / (g.mass * GRAVITY),
             "hour" => self.hour(),
