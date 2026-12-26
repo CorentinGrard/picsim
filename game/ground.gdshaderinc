@@ -6,7 +6,7 @@ uniform sampler2D image : source_color, filter_linear_mipmap_anisotropic, repeat
 // How far things cast shadows, metres.
 global uniform float shadows_to;
 
-varying vec3 column;
+varying vec4 column;
 varying vec3 left;
 varying vec3 added;
 // How much of the sun the image shows as missing already: the shadows of the day it was taken.

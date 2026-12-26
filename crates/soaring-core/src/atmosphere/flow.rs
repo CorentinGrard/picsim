@@ -24,6 +24,9 @@ const LONGEST_STEP: f32 = 8.0;
 const LONGEST_WIDE_STEP: f32 = 40.0;
 /// Smagorinsky's constant for the sideways mixing of such cells: between those of weather services (0.15 to 0.25).
 const WIDE_MIXING: f32 = 0.18;
+/// How much more air that rises beside air that sinks mixes. Estimated: updraughts of storms then reach a little more than
+/// half the speed that their energy allows, as Weisman and Klemp found (1982, Mon. Wea. Rev. 110).
+const TOWERS: f32 = 2.0;
 /// Cells cut by the ground may take shorter steps than the others, down to this share.
 const SHORTEST: f32 = 0.6;
 /// Columns along the side of the squares that threads work on. Their data fits in the fast memory
@@ -119,6 +122,8 @@ pub struct Flow {
     pub gusts: f32,
     /// Whether cells are kilometres wide. No thermal fits in them, so they mix sideways only: `Mixing` does the rest.
     pub wide: bool,
+    /// What falls through the air and weighs on it, kg per kg. Empty if nothing does.
+    pub weight: Vec<f32>,
     /// Pressure divided by density, m²/s².
     p: Vec<f32>,
     pressure: Pressure,
@@ -267,6 +272,7 @@ struct Stage<'a> {
     background: &'a Background,
     vapour: &'a Vapour,
     ground: &'a Ground,
+    weight: &'a [f32],
     hasty: &'a [bool],
     share: &'a [f32],
     pull: Pull,
@@ -614,6 +620,11 @@ impl Stage<'_> {
                     self.column(&self.from.q, c),
                     &mut b.rises,
                 );
+                if !self.weight.is_empty() {
+                    for (rises, weight) in b.rises.iter_mut().zip(self.column(self.weight, c)) {
+                        *rises -= REFERENCE * weight;
+                    }
+                }
                 b.gain[0] = 0.0;
                 {
                     let (e, no) = (&b.east[2][1..nz], &part(&b.north[2], i, nz)[1..]);
@@ -743,6 +754,7 @@ impl Flow {
             time: 0.0,
             gusts: 0.0,
             wide: false,
+            weight: Vec::new(),
             p: vec![0.0; cells],
             pressure,
             grid,
@@ -752,6 +764,13 @@ impl Flow {
         flow.project(1.0, 4);
         flow.p.fill(0.0);
         flow
+    }
+
+    /// Makes it one of cells kilometres wide, that reach so high that clouds turn to ice.
+    pub fn widen(&mut self) {
+        let b = &self.background;
+        self.wide = true;
+        self.vapour = Vapour::icy(&self.grid, &b.t, &b.q, b.pressure);
     }
 
     /// Puts other ground under the same air. The width of the cells may change slightly too.
@@ -945,6 +964,7 @@ impl Flow {
             background: &self.background,
             vapour: &self.vapour,
             ground: &self.ground,
+            weight: &self.weight,
             hasty: &self.hasty,
             share: &self.share,
             pull: Pull::new(&self.background, dt),
@@ -1234,7 +1254,12 @@ impl Neighbours<'_> {
         let (d, d4) = (self.per_metre, 0.25 * self.per_metre);
         let stretch = (ue[k] - u0[k] - vn[k] + v0[k]) * d;
         let shear = (un[k] + une[k] - us[k] - use_[k] + ve[k] + vne[k] - vw[k] - vnw[k]) * d4;
-        (stretch * stretch + shear * shear).sqrt()
+        // Storms are towers a cell or two wide, so much of what mixes them is hidden inside the cells.
+        let d4 = d4 * TOWERS;
+        let [_, we, ww, wn, ws] = self.w;
+        let wx = (we[k] + we[k + 1] - ww[k] - ww[k + 1]) * d4;
+        let wy = (wn[k] + wn[k + 1] - ws[k] - ws[k + 1]) * d4;
+        (stretch * stretch + shear * shear + wx * wx + wy * wy).sqrt()
     }
 
     /// Smagorinsky's viscosity at level `k`, given the levels below and above it to compare.

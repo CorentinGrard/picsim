@@ -15,6 +15,15 @@ pub const FORWARD: f32 = 0.85;
 /// Light stopped per metre and per kg/m³ of droplets.
 pub const EXTINCTION: f32 = 1.5 / (WATER * DROPLET);
 
+/// The same for ice crystals: they are larger than droplets, about 40 µm (Heymsfield and others 2014, J. Appl. Meteor.
+/// Climatol. 53).
+const CRYSTALS: f32 = 1.5 / (917.0 * 40e-6);
+
+/// Light stopped per metre by so much cloud, kg/m³, of which a part is water and the rest is ice.
+pub fn stops(dense: f32, water: f32) -> f32 {
+    dense * (water * EXTINCTION + (1.0 - water) * CRYSTALS)
+}
+
 /// Part of the sunlight that leaves the lower side of a cloud, for its optical depth. Most of it has
 /// bounced between droplets (two-stream solution without absorption, Bohren 1987).
 pub fn passes(depth: f32) -> f32 {

@@ -24,6 +24,18 @@ pub fn standard(height: f64) -> (f64, f64) {
     }
 }
 
+/// Water freezes at this temperature, K.
+pub const FREEZES: f64 = 273.15;
+
+/// Water that hits a glider, kg in each cubic metre of air. Snow does not stick to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Water {
+    pub rain: f64,
+    pub hail: f64,
+    /// Droplets of a cloud, too small to fall.
+    pub cloud: f64,
+}
+
 /// Movement of the air. The glider asks at many points, so lift can differ from one wing tip to the other.
 pub trait Air {
     /// Velocity of the air at an earth-centred position, in earth-centred axes, m/s.
@@ -32,6 +44,11 @@ pub trait Air {
     /// Pressure, Pa, and temperature, K, at a height above sea level.
     fn state(&self, height: f64) -> (f64, f64) {
         standard(height)
+    }
+
+    /// Drops and hail there.
+    fn water(&self, _: DVec3) -> Water {
+        Water::default()
     }
 }
 

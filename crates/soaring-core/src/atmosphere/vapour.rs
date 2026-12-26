@@ -7,11 +7,14 @@
 
 use super::flow::{GRAVITY, REFERENCE};
 use super::grid::Grid;
+use super::rain::liquid;
 
 pub const HEAT_CAPACITY: f32 = 1004.7;
 /// Heat released by condensation, J/kg.
 pub const LATENT_HEAT: f32 = 2.5e6;
 const GAS: f64 = 287.04;
+/// Heat released when water freezes, J/kg.
+pub const ICE_HEAT: f32 = 3.336e5;
 /// Weight of a water molecule compared with one of air.
 const WEIGHTS: f64 = 0.622;
 /// Vapour makes air lighter by this much more than its share, as if it were warmer.
@@ -21,6 +24,18 @@ const LIGHTER: f32 = 0.608;
 fn saturation_pressure(kelvin: f64) -> f64 {
     let celsius = kelvin - 273.15;
     611.2 * (17.67 * celsius / (celsius + 243.5)).exp()
+}
+
+/// The same over ice (Magnus's formula, as the World Meteorological Organization gives it).
+fn saturation_pressure_over_ice(kelvin: f64) -> f64 {
+    let celsius = kelvin - 273.15;
+    611.2 * (22.46 * celsius / (celsius + 272.62)).exp()
+}
+
+/// Water vapour that air can hold without making ice, kg per kg.
+pub fn saturation_over_ice(kelvin: f64, pressure: f64) -> f64 {
+    let e = saturation_pressure_over_ice(kelvin);
+    WEIGHTS * e / (pressure - (1.0 - WEIGHTS) * e)
 }
 
 /// Water vapour that air can hold, kg per kg.
@@ -80,8 +95,18 @@ pub struct Vapour {
 }
 
 impl Vapour {
-    /// `t` (minus `REFERENCE`) and `q` describe the usual air; `sea_level` is its pressure there, Pa.
+    /// `t` (minus `REFERENCE`) and `q` describe the usual air; `sea_level` is its pressure there, Pa. Clouds are water,
+    /// however cold they are: true for the low ones, down to about -15 °C.
     pub fn new(grid: &Grid, t: &[f32], q: &[f32], sea_level: f32) -> Self {
+        Self::made(grid, t, q, sea_level, false)
+    }
+
+    /// The same for clouds that turn to ice as they get colder.
+    pub fn icy(grid: &Grid, t: &[f32], q: &[f32], sea_level: f32) -> Self {
+        Self::made(grid, t, q, sea_level, true)
+    }
+
+    fn made(grid: &Grid, t: &[f32], q: &[f32], sea_level: f32, icy: bool) -> Self {
         let nz = grid.nz;
         let of = |f: &dyn Fn(usize) -> f32| (0..nz).map(f).collect::<Vec<f32>>();
         // Air at rest: the pressure at each level carries the weight of what is above.
@@ -95,10 +120,15 @@ impl Vapour {
             exner[k] = now as f32;
         }
         let pressure = of(&|k| (1e5 * (exner[k] as f64).powf(HEAT_CAPACITY as f64 / GAS)) as f32);
+        // Part of a cloud that is ice at each level. It is that of the usual air, so that heat is neither made nor lost.
+        let ice = of(&|k| if icy { 1.0 - liquid(exner[k] * (REFERENCE + t[k])) } else { 0.0 });
         let mut curve: [Vec<f32>; 5] = std::array::from_fn(|_| vec![0.0; nz]);
         for k in 0..nz {
             let middle = exner[k] as f64 * (REFERENCE + t[k]) as f64;
-            let mut d = NODES.map(|x| saturation(middle + x as f64, pressure[k] as f64));
+            let mut d = NODES.map(|x| {
+                let (kelvin, pressure, ice) = (middle + x as f64, pressure[k] as f64, ice[k] as f64);
+                (1.0 - ice) * saturation(kelvin, pressure) + ice * saturation_over_ice(kelvin, pressure)
+            });
             for order in 1..NODES.len() {
                 for i in (order..NODES.len()).rev() {
                     d[i] = (d[i] - d[i - 1]) / (NODES[i] - NODES[i - order]) as f64;
@@ -109,7 +139,7 @@ impl Vapour {
             }
         }
         let mut vapour = Self {
-            warming: of(&|k| LATENT_HEAT / (HEAT_CAPACITY * exner[k])),
+            warming: of(&|k| (LATENT_HEAT + ICE_HEAT * ice[k]) / (HEAT_CAPACITY * exner[k])),
             lighter: of(&|k| LIGHTER * (REFERENCE + t[k])),
             usual: t.to_vec(),
             exner,
@@ -133,6 +163,16 @@ impl Vapour {
         let cloudy = [of(&|k| (warmer[k] - base[k]) / 0.1), of(&|k| (wetter[k] - base[k]) / 1e-4)];
         vapour.cloudy = cloudy;
         vapour
+    }
+
+    /// Usual temperature at level `k`, K.
+    pub fn kelvin(&self, k: usize) -> f32 {
+        self.exner[k] * (REFERENCE + self.usual[k])
+    }
+
+    /// Temperature gained when a kg per kg condenses at level `k`, K.
+    pub fn heat(&self, k: usize) -> f32 {
+        self.warming[k] * self.exner[k]
     }
 
     /// Vapour that air can hold at level `k`, for a potential temperature minus `REFERENCE`.

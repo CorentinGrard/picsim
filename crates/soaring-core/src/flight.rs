@@ -1,7 +1,7 @@
 //! The glider in motion.
 
 use crate::aero::{Airframe, Controls, Load, Mirror, Wake};
-use crate::air::{self, Air};
+use crate::air::{self, Air, Water};
 use crate::gear::{Contacts, Damage, Motion};
 use crate::geo::{Frame, Geodetic};
 use crate::glider::Glider;
@@ -10,6 +10,7 @@ use crate::instruments::{Around, Instruments};
 use crate::launch::Launch;
 use crate::magnetism::Magnetism;
 use crate::scenery::{self, Moving, Obstacle};
+use crate::skin::Skin;
 use crate::yarn::Yarn;
 use glam::{DMat3, DQuat, DVec3};
 
@@ -62,6 +63,9 @@ pub struct Readings {
     pub clearance: f64,
     /// Speed over the ground, m/s.
     pub ground_speed: f64,
+    /// What falls on the glider, and what its wing carries.
+    pub water: Water,
+    pub skin: Skin,
 }
 
 /// How the last landing went. It starts at the first touch, and again after half a minute in the air.
@@ -302,6 +306,9 @@ impl Flight {
         }
 
         self.airframe.swing(&load, &mut self.wake, STEP);
+        let water = air.water(self.state.position);
+        self.readings.water = water;
+        self.wake.skin.gather(water, weather.1, self.readings.true_airspeed, STEP);
         let g = &self.airframe.glider;
         let s = &mut self.state;
         let felt = load.force / g.mass;
@@ -367,6 +374,8 @@ impl Flight {
             shaking: self.wake.shaking / self.airframe.glider.mass,
             clearance,
             ground_speed: (self.state.velocity - up * climb).length(),
+            water: self.readings.water,
+            skin: self.wake.skin,
         };
     }
 

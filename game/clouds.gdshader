@@ -64,8 +64,36 @@ uniform vec4 sheet_axes[2];
 /// Their sunlight, compared with that below them.
 uniform float above_all = 1.0;
 
+/// Showers and storms of the country, at two times, see storm.rs. In the blocks, red and green: light stopped by cloud and
+/// by what falls; blue: sunlight; alpha: light around. In the maps, green: columns to the nearest cloud.
+uniform bool storms = false;
+uniform sampler3D storm_block_before : filter_linear, repeat_disable;
+uniform sampler3D storm_block_after : filter_linear, repeat_disable;
+uniform sampler2D storm_map_before : filter_nearest, repeat_disable;
+uniform sampler2D storm_map_after : filter_nearest, repeat_disable;
+uniform float storm_time = 1.0;
+uniform float storm_grown = 1.0;
+/// Where the camera is on both, and parts of them for a metre. Then the lowest and highest cloud, and the top of the block.
+uniform vec4 storm_place;
+uniform float storm_metre;
+uniform vec3 storm_heights;
+/// Lightning: metres from the camera eastwards and northwards, height above the sea, and how bright.
+uniform vec4 storm_flashes[4];
+
 const float EARTH = 6371000.0;
 const float FAR = 60000.0;
+/// How far storms are drawn, metres, and in how many steps at most.
+const float STORM_FAR = 160000.0;
+const int STORM_STEPS = 110;
+/// Light stopped per metre by the most that the blocks hold, see `MOST` in storms.rs.
+const vec2 STORM_MOST = vec2(0.5, 0.02);
+/// Sizes of the bumps of their clouds, metres. Those of `billows` are up to half as large.
+const vec3 TOWERS = vec3(9100.0, 3100.0, 900.0);
+/// Above this height, metres, storms are made of ice, smooth and drawn out.
+const vec2 ANVIL = vec2(8500.0, 11000.0);
+/// Light that comes back from rain, compared with that from a cloud that stops as much. Estimated from how light turns
+/// aside in both: cosines of 0.85 in droplets and about 0.95 in drops.
+const float RAIN_SHOWS = 0.35;
 const float LENS_FAR = 90000.0;
 const int STEPS = 160;
 const int LENS_STEPS = 72;
@@ -215,6 +243,149 @@ vec4 lens_clouds(vec3 ray, float once, float jitter) {
 		t += ahead;
 	}
 	return vec4(light, far / 1000.0, through);
+}
+
+vec4 storm_state(vec2 metres, float height) {
+	float level = clamp(height / storm_heights.z, 0.5 / 48.0, 1.0 - 0.5 / 48.0);
+	vec4 here = storm_place + metres.xyxy * storm_metre;
+	vec4 c = mix(textureLod(storm_block_before, vec3(here.xy, level), 0.0), textureLod(storm_block_after, vec3(here.zw, level), 0.0), storm_time);
+	// They fade towards the sides of the country.
+	vec2 side = smoothstep(vec2(0.0), vec2(0.04), here.zw) * smoothstep(vec2(0.0), vec2(0.04), vec2(1.0) - here.zw);
+	c.rg *= side.x * side.y * storm_grown;
+	return c;
+}
+
+/// How much cloud there is with the bumps that the country is too coarse to show, in the numbers of the blocks, negative
+/// outside, and how far out the bumps are there, 0.5 in the middle.
+vec2 storm_cloud(float cloud, vec3 at, float lod) {
+	if (cloud <= 0.004) {
+		return vec2(-0.01, 0.5);
+	}
+	float ice = smoothstep(ANVIL.x, ANVIL.y, at.z);
+	vec3 p = at * mix(vec3(1.0), vec3(0.6, 0.6, 1.6), ice);
+	float bumps = 0.5 * textureLod(billows, p / TOWERS.x, max(lod - 4.1, 0.0)).r
+			+ 0.32 * textureLod(billows, p.yzx / TOWERS.y, max(lod - 2.6, 0.0)).r
+			+ 0.18 * textureLod(billows, p.zxy / TOWERS.z, max(lod - 0.8, 0.0)).r;
+	return vec2(cloud + (1.35 * (bumps - 0.5) - 0.06) * mix(1.0, 0.45, ice) * min(3.0 * cloud, 1.0), bumps);
+}
+
+/// Light stopped per metre by so much of it. Droplets make a sharp surface, ice a soft one.
+float storm_dense(float cloud, float height) {
+	return mix(0.12 * smoothstep(0.0, 0.2, cloud), STORM_MOST.x * cloud * cloud, smoothstep(ANVIL.x, ANVIL.y, height)) * step(0.0, cloud);
+}
+
+/// Light, distance and transparency of showers and storms, with the clouds `among` them, drawn before: rain may fall in
+/// front of these, and storms take their sunlight.
+vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
+	float where = 1e9;
+	if (among.a < 0.999) {
+		where = among.z * 1000.0 / (1.0 - among.a);
+		vec4 there = storm_state(ray.xy * where, eye.z + ray.z * where);
+		// The light in the blocks starts from a clear sky.
+		among.xy *= mix(vec2(1.0), vec2(there.b, mix(0.55, 1.0, there.a)), smoothstep(0.0, 0.05, 1.0 - there.b) * storm_grown);
+	}
+	vec2 way = between(ray.z, storm_heights.x, storm_heights.y, STORM_FAR);
+	vec2 light = vec2(0.0);
+	float through = 1.0;
+	float far = 0.0;
+	float level = max(length(ray.xy), 1e-4);
+	float cell = 1.0 / (storm_metre * float(textureSize(storm_map_after, 0).x));
+	vec3 to_sun = vec3(sun.xy, sun.z);
+	float t = way.x;
+	float last = 0.0;
+	float clear = 0.0;
+	float depth = 0.0;
+	float lit = 2.0;
+	bool first = true;
+	for (int i = 0; i < STORM_STEPS && t < way.y && through > 0.01; i++) {
+		if (t > where) {
+			light += through * among.xy;
+			far += through * among.z * 1000.0;
+			through *= among.a;
+			where = 1e9;
+			among = vec4(0.0, 0.0, 0.0, 1.0);
+			continue;
+		}
+		vec3 at = vec3(ray.xy * t, eye.z + ray.z * t + level * level * t * t / (2.0 * EARTH));
+		vec4 here = storm_place + at.xyxy * storm_metre;
+		if (any(lessThan(here.zw, vec2(-0.03))) || any(greaterThan(here.zw, vec2(1.03)))) {
+			break;
+		}
+		float free = 255.0 * min(textureLod(storm_map_before, here.xy, 0.0).g, textureLod(storm_map_after, here.zw, 0.0).g);
+		if (free > 1.5) {
+			t += (free - 1.0) * cell / level;
+			last = 0.0;
+			continue;
+		}
+		float fine = stride * clamp(t * 0.008, 45.0, 600.0);
+		if (first) {
+			t += jitter * fine;
+			first = false;
+			continue;
+		}
+		vec4 c = storm_state(at.xy, at.z);
+		vec3 place = vec3(at.xy + storm_place.zw / storm_metre, at.z);
+		float lod = log2(max(t * pixel * 128.0 / 900.0, 1.0));
+		vec2 bumpy = storm_cloud(c.r, place, lod);
+		float cloud = bumpy.x;
+		// Curtains of rain, drawn out by their fall.
+		float falls = c.g * c.g;
+		if (falls > 1e-4) {
+			falls *= 0.35 + 1.3 * textureLod(billows, vec3(place.xy / 2300.0, place.z / 16000.0), max(lod - 2.0, 0.0)).r;
+		}
+		if (cloud <= 0.0 && falls <= 1e-4) {
+			last = c.r > 0.004 ? 2.0 * fine : 4.0 * fine;
+			clear = cloud;
+			t += last;
+			continue;
+		}
+		if (last > 0.0 && cloud > 0.0 && falls < 0.05) {
+			// Back to the surface, which was somewhere in the last step.
+			t -= last * cloud / max(cloud - clear, 1e-3);
+			last = 0.0;
+			lit = 2.0;
+			t += 1.0;
+			continue;
+		}
+		last = 0.0;
+		float solid = storm_dense(cloud, at.z);
+		float dense = solid + STORM_MOST.y * falls;
+		float pace = clamp(0.4 / dense, 0.35 * fine, 5.0 * fine);
+		float stopped = 1.0 - exp(-dense * pace);
+		if (through < 0.75 * lit) {
+			lit = through > 0.35 ? through : 0.0;
+			depth = 0.0;
+			// Bumps cast shadows on each other; further, the blocks know the light.
+			float from = 0.0;
+			for (int j = 0; j < light_steps + 1 && cloud > 0.0; j++) {
+				float to = 80.0 * float((j + 1) * (j + 1));
+				vec3 there = to_sun * 0.5 * (from + to);
+				depth += storm_dense(storm_cloud(c.r, place + there, lod).x, at.z) * (to - from);
+				from = to;
+			}
+			vec3 out_there = at + to_sun * 1700.0;
+			float shade = storm_state(out_there.xy, out_there.z).b;
+			depth = 0.5 * depth + (2.0 / max(shade, 0.004) - 2.0) / (1.0 - forward);
+		}
+		float bounced = BOUNCED * passes(depth) * mix(TILTED, 1.0, exp(-0.02 * depth));
+		float open = mix(1.0, mix(OPEN.x, OPEN.y, smoothstep(0.3, 0.65, bumpy.y)), solid / dense);
+		vec2 source = vec2(bounced * mix(1.0, open, 0.5) + once * exp(-depth), c.a * open);
+		// Drops send much less light back than droplets do: they turn it aside less.
+		source.x *= mix(RAIN_SHOWS, 1.0, solid / dense);
+		// Lightning lights them from inside.
+		float flash = 0.0;
+		for (int j = 0; j < 4; j++) {
+			vec3 away = at - storm_flashes[j].xyz;
+			flash += storm_flashes[j].w / (1.0 + dot(away, away) / (1800.0 * 1800.0));
+		}
+		source.y += flash;
+		float share = through * stopped * (1.0 - smoothstep(0.7 * STORM_FAR, STORM_FAR, t));
+		light += share * source;
+		far += share * t;
+		through -= share;
+		t += pace;
+	}
+	return vec4(light + through * among.xy, far / 1000.0 + through * among.z, through * among.a);
 }
 
 /// One in front of the other: the nearest hides the other.
@@ -432,6 +603,9 @@ void fragment() {
 	if (lenses) {
 		vec4 high_ones = lens_clouds(ray, once, jitter);
 		low_ones = together(low_ones, high_ones);
+	}
+	if (storms) {
+		low_ones = storm_clouds(ray, once, jitter, pixel, low_ones);
 	}
 	if (sheets) {
 		low_ones = together(low_ones, together(sheet(0, ray, once, pixel), sheet(1, ray, once, pixel)));

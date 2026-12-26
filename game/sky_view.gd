@@ -8,6 +8,8 @@ extends Node3D
 const NOON := 1.1
 ## Aerial images are taken under a blue sky, and already corrected for it: more blue would tint them twice.
 const SHADE := Color(0.80, 0.78, 0.73)
+## Part of the light around that is left in the shade of a storm. By eye: one's eyes get used to it.
+const DARKEST := 0.45
 ## Aerial images show land brighter than it is, so the sky must be too. By eye: clouds must stay brighter than it.
 const IMAGES := 1.6
 ## From which size of the picture of the clouds: places where their light is looked at, and length of the steps
@@ -24,6 +26,9 @@ var cloud_scale := 0.5:
 		_march.set_shader_parameter("light_steps", level[0])
 		_march.set_shader_parameter("stride", level[1])
 var view := CloudView.new()
+var _storm_view := StormView.new()
+## What storms do where the camera is, see `update` in storm.rs. Empty without any.
+var storms := {}
 ## How far one sees in the haze, and its top, metres.
 var visibility := 50000.0
 var haze_top := 1900.0
@@ -40,6 +45,10 @@ var _environment: Environment
 var _shadows: Texture2D
 ## Where cumulus stand over the country, the same way.
 var _country: Texture2D
+var _storms_shown := []
+var _lightning := LightningView.new()
+## What lets thunder be heard, if anything does.
+var sound: CockpitAudio
 
 @onready var _sun: DirectionalLight3D = $Sun
 @onready var _glider_sun: DirectionalLight3D = $GliderSun
@@ -73,6 +82,7 @@ func _ready() -> void:
 	_quad.custom_aabb = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
 	_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_quad)
+	add_child(_lightning)
 
 
 ## Call it once everything has moved for this frame. `lens` is half the size of the view at one metre, and
@@ -94,10 +104,17 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
 	var sheets := view.sheets(flight, terrain, camera.global_position)
+	storms = _storm_view.update(flight, terrain, camera.global_position)
 	var cumulus := not clouds.is_empty()
-	_quad.visible = cumulus or not lenses.is_empty() or not sheets.is_empty()
+	_quad.visible = cumulus or not lenses.is_empty() or not sheets.is_empty() or not storms.is_empty()
 	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _quad.visible else SubViewport.UPDATE_DISABLED
 	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cumulus else 0.0)
+	_show_storms(flight, terrain, camera.global_position, glider)
+	var flashes := _lightning.update(flight, terrain, _storm_view, not storms.is_empty(), camera.global_position, glider, visibility, sound, get_process_delta_time())
+	# In poor light, they look brighter.
+	for i in flashes.size():
+		flashes[i].w /= maxf(bright, 0.15)
+	_march.set_shader_parameter("storm_flashes", flashes)
 	if not _quad.visible:
 		return
 	_march.set_shader_parameter("cumulus", cumulus)
@@ -114,7 +131,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 		_march.set_shader_parameter("sheet_skies", sheets.skies)
 		_march.set_shader_parameter("sheet_axes", sheets.axes)
 		_march.set_shader_parameter("above_all", 1.0 / maxf(1.0 - sun.veil, 0.1))
-	var axis: Dictionary = clouds if cumulus else sheets if lenses.is_empty() else lenses
+	var axis: Dictionary = clouds if cumulus else lenses if not lenses.is_empty() else sheets if not sheets.is_empty() else storms
 	if cumulus:
 		_glider_sun.light_energy *= view.sunlight(terrain, glider)
 		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward", "country_eye", "country_heights"]:
@@ -136,7 +153,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))
 	# Sky and sunlit ground together, on a surface that sees both.
 	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
-	_layer.set_shader_parameter("here", clouds.here if cumulus else 0.0)
+	_layer.set_shader_parameter("here", (clouds.here if cumulus else 0.0) + storms.get("here", 0.0))
 	if not cumulus:
 		return
 
@@ -161,6 +178,41 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	RenderingServer.global_shader_parameter_set("cloud_east", east)
 	RenderingServer.global_shader_parameter_set("cloud_north", north)
 	RenderingServer.global_shader_parameter_set("cloud_part", clouds.part)
+
+
+## Gives the showers and storms to the shaders, and takes their shade into account.
+func _show_storms(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vector3) -> void:
+	var some := not storms.is_empty()
+	_march.set_shader_parameter("storms", some)
+	RenderingServer.global_shader_parameter_set("storm_on", 1.0 if some else 0.0)
+	if not some:
+		return
+	_glider_sun.light_energy *= _storm_view.sunlight(flight, terrain, glider)
+	# Below a storm, the sky is dark too.
+	_environment.ambient_light_color *= lerpf(DARKEST, 1.0, storms.light)
+	_march.set_shader_parameter("storm_time", storms.part)
+	_march.set_shader_parameter("storm_grown", storms.grown)
+	_march.set_shader_parameter("storm_place", storms.place)
+	_march.set_shader_parameter("storm_metre", storms.metre)
+	_march.set_shader_parameter("storm_heights", Vector3(storms.low, storms.high, storms.top))
+	var east: Vector3 = storms.east * storms.metre
+	var north: Vector3 = storms.north * storms.metre
+	var from := Vector2(eye.dot(east), eye.dot(north))
+	RenderingServer.global_shader_parameter_set("storm_origin", storms.place - Vector4(from.x, from.y, from.x, from.y))
+	RenderingServer.global_shader_parameter_set("storm_east", east)
+	RenderingServer.global_shader_parameter_set("storm_north", north)
+	RenderingServer.global_shader_parameter_set("storm_part", storms.part)
+	# Only when they are others, as for the clouds.
+	var now := [storms.before, storms.after, storms.map_before, storms.map_after]
+	if now == _storms_shown:
+		return
+	_storms_shown = now
+	_march.set_shader_parameter("storm_block_before", now[0])
+	_march.set_shader_parameter("storm_block_after", now[1])
+	_march.set_shader_parameter("storm_map_before", now[2])
+	_march.set_shader_parameter("storm_map_after", now[3])
+	RenderingServer.global_shader_parameter_set("storm_before", now[2])
+	RenderingServer.global_shader_parameter_set("storm_after", now[3])
 
 
 ## What clouds.gdshader draws high clouds and those of middle height from. Their shapes are made up: weather services

@@ -8,13 +8,15 @@ use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
 use super::local::{Around, Sky, Uneven};
+use super::rain::liquid;
 use super::region::{Region, Square, sunlight};
 use super::shelter::{self, Shelters};
+use super::storms::Stormy;
 use super::surface::{Cover, sun};
 use super::swell::{Forecast, Swell};
 use super::wave::Waves;
 pub use super::weather::Weather;
-use crate::air::Air;
+use crate::air::{Air, Water};
 use crate::geo::{self, Frame, Geodetic};
 use crate::tileset::Tileset;
 use glam::DVec3;
@@ -360,7 +362,13 @@ impl Atmosphere {
             return;
         }
         self.shaded = time;
-        let shade = self.clouds().shade;
+        let mut shade = self.clouds().shade;
+        if let Some(storms) = self.storms() {
+            let (square, hour) = (self.region.square(), self.hour());
+            let dims =
+                |(c, shade): (usize, &mut f32)| *shade *= storms.sunlight(square.place(c).into(), hour);
+            shade.par_iter_mut().enumerate().for_each(dims);
+        }
         let (direct, sky) = &self.light;
         let bright = 1.0 - self.weather.veil as f32;
         let part = if self.fresh { 1.0 } else { 1.0 - (-SHADOWS_MOVE / GROUND_DELAY).exp() as f32 };
@@ -383,6 +391,11 @@ impl Atmosphere {
         let top = self.weather.mixed_to.min(self.weather.condensation()) as f32;
         let depth = (top - ground).max(200.0);
         flow.gusts = (GRAVITY / REFERENCE * (mean / 1200.0).max(0.0) * depth).cbrt();
+    }
+
+    /// Showers and storms of the country, if there are any.
+    pub fn storms(&self) -> Option<Stormy> {
+        self.around.as_ref()?.storms(self.hour())
     }
 
     /// Where cumulus stand over the country, if the weather differs from place to place.
@@ -715,10 +728,15 @@ pub struct Patch {
     faces: Vec<f32>,
     /// East, north, up, and the cube root of the dissipation.
     values: Vec<[f32; 4]>,
+    /// Droplets of cloud that are water, not ice, kg/m³. Only close to the glider.
+    droplets: Vec<f32>,
     height: Vec<f32>,
     roughness: Vec<f32>,
     weather: Arc<Weather>,
     waves: Arc<Swell>,
+    pub(super) storms: Option<Stormy>,
+    /// Hour, UTC, at that instant.
+    pub(super) hour: f64,
 }
 
 /// The scheme itself also wears eddies out. Measured in `examples/convection.rs`: the model sees 0.3
@@ -750,10 +768,13 @@ impl Patch {
             centres: flow.grid.centres.clone(),
             faces: flow.grid.faces[..nz].to_vec(),
             values: Vec::with_capacity(side * side * nz),
+            droplets: Vec::new(),
             height: Vec::with_capacity(side * side),
             roughness: Vec::with_capacity(side * side),
             weather: air.weather.clone(),
             waves: air.guide.waves.clone(),
+            storms: air.storms(),
+            hour: air.hour(),
         };
         let wrap = |a: i64| a.rem_euclid(n as i64) as usize;
         let m = merged as i64;
@@ -773,6 +794,19 @@ impl Patch {
                     let w = mean(&|c| flow.now.w[c * nz + k]);
                     let fading = mean(&|c| (HIDDEN_DISSIPATION * flow.dissipation(c, k)).cbrt());
                     patch.values.push([u, v, w, fading]);
+                }
+            }
+        }
+        if merged == 1 {
+            patch.droplets = vec![0.0; side * side * nz];
+            for (own, droplets) in patch.droplets.chunks_exact_mut(nz).enumerate() {
+                let (i, j) = ((own % side) as i64, (own / side) as i64);
+                let c = (wrap(corner[1] + j) * n + wrap(corner[0] + i)) * nz;
+                flow.vapour.cloud(&flow.now.t[c..c + nz], &flow.now.q[c..c + nz], droplets);
+                for (k, water) in droplets.iter_mut().enumerate().filter(|(_, water)| **water > 0.0) {
+                    let kelvin =
+                        flow.vapour.exner[k] * (REFERENCE + flow.now.t[c + k]) + flow.vapour.heat(k) * *water;
+                    *water *= flow.grid.rho[k] * liquid(kelvin);
                 }
             }
         }
@@ -870,6 +904,7 @@ impl Patch {
             wind[0] += (usual[0] as f32 + moves[0]) * above;
             wind[1] += (usual[1] as f32 + moves[1]) * above;
             wind[2] += moves[2] * above;
+            wind[4] = (z - self.ground(cells)) as f32;
         }
         wind
     }
@@ -878,7 +913,37 @@ impl Patch {
     pub(super) fn wind(&self, cells: [f64; 2], z: f32) -> [f32; 3] {
         let (high, usual) = (z as f64, || self.weather.wind(z as f64));
         let [east, north, up, ..] = self.with_waves(cells, high, self.time, usual, || self.at(cells, z, 0.0));
-        [east, north, up]
+        let more = self.stormy(cells, z, z - self.ground(cells) as f32, self.hour);
+        [east + more[0], north + more[1], up + more[2]]
+    }
+
+    /// What storms add to the wind (see `Stormy::wind`) at a position in cells of the whole earth and a height, so many
+    /// metres `above` the ground.
+    fn stormy(&self, cells: [f64; 2], z: f32, above: f32, hour: f64) -> [f32; 4] {
+        let Some(storms) = &self.storms else { return [0.0; 4] };
+        let place = (cells[0] / self.around, 1.0 - cells[1] / self.around);
+        // The wind fades towards the ground as the logarithm of height, below the middle of the lowest cells of the
+        // country.
+        const LOW: f32 = 40.0;
+        const ROUGH: f32 = 0.1;
+        let part = ((above.max(ROUGH) / ROUGH).ln() / (LOW / ROUGH).ln()).min(1.0);
+        let [east, north, up, rough] = storms.wind(place, z, hour);
+        [east * part, north * part, up * (above / (2.0 * LOW)).clamp(0.0, 1.0), rough]
+    }
+
+    /// What falls through the air, and droplets of cloud, at a position in cells of the whole earth and a height.
+    fn water(&self, cells: [f64; 2], z: f32, hour: f64) -> Water {
+        let (nz, side) = (self.centres.len(), self.side);
+        let [i, j] =
+            [0, 1].map(|a| (cells[a] - self.corner[a] as f64).clamp(0.0, side as f64 - 1.0) as usize);
+        let k = self.faces.partition_point(|f| *f <= z).max(1) - 1;
+        let inside = z < 2.0 * self.centres[nz - 1] - self.faces[nz - 1];
+        let own =
+            if inside { self.droplets.get((j * side + i) * nz + k).copied().unwrap_or(0.0) } else { 0.0 };
+        let place = (cells[0] / self.around, 1.0 - cells[1] / self.around);
+        let [rain, hail, cloud] =
+            self.storms.as_ref().map_or([0.0; 3], |storms| storms.water(place, z, hour)).map(|w| w as f64);
+        Water { rain, hail, cloud: cloud.max(own as f64) }
     }
 
     /// Height of the ground as the simulation knows it, above sea level.
@@ -1037,7 +1102,9 @@ impl Air for Nearby<'_> {
             let [a, b] = self.patches.each_ref().map(|p| p.at(cells, z as f32, self.lower));
             std::array::from_fn(|i| a[i] * (1.0 - self.part) + b[i] * self.part)
         });
-        let rough = wind[3].max(self.breaking);
+        let storm = self.patches[1].stormy(cells, z as f32, wind[4], self.hour);
+        (0..3).for_each(|i| wind[i] += storm[i]);
+        let rough = wind[3].max(self.breaking).max(storm[3]);
         let steady = self.wind.width * self.patches[1].merged as f64;
         let adrift = [cells[0] * steady - self.gone[0], cells[1] * steady - self.gone[1], z];
         let small = self.wind.gusts.at(adrift);
@@ -1064,6 +1131,12 @@ impl Air for Nearby<'_> {
 
     fn state(&self, height: f64) -> (f64, f64) {
         self.wind.soundings.at(self.hour, height)
+    }
+
+    fn water(&self, position: DVec3) -> Water {
+        let l = self.frame.to_local(position);
+        let cells = [self.cells[0] + l.x / self.width, self.cells[1] - l.z / self.width];
+        self.patches[1].water(cells, (self.height + l.y) as f32, self.hour)
     }
 }
 
@@ -1124,7 +1197,7 @@ const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 5;
+const SAVED_VERSION: u32 = 6;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1190,6 +1263,12 @@ impl LiveAir {
     /// Where cumulus stand over the country, if the weather differs from place to place.
     pub fn sky(&self) -> Option<Arc<Sky>> {
         self.shared.state.lock().unwrap().sky.clone()
+    }
+
+    /// Showers and storms of the country, if there are any, and the hour, UTC.
+    pub fn storms(&self) -> Option<(Stormy, f64)> {
+        let (patch, _) = self.patch()?;
+        Some((patch.storms.clone()?, self.wind.began + self.clock / 3600.0))
     }
 
     /// The mountain waves, once the air is ready, and how far they are from the first ones to the second.

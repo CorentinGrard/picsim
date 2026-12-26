@@ -757,3 +757,36 @@ What it does not do yet, or not well:
 **A trap for whoever changes it:** air that starts without the pressure that carries it falls during the first long step, and the simulation then fails on some days only. `Flow::settle` finds that pressure first.
 
 Sources: P. Drobinski and others, [Three-dimensional structure of the sea breeze in the south of France](https://angeo.copernicus.org/articles/24/1783/2006/angeo-24-1783-2006.pdf), Annales Geophysicae 24, 2006; A. Holtslag and B. Boville, Local versus nonlocal boundary-layer diffusion in a global climate model, Journal of Climate 6, 1993; NOAA's [sea](https://downloads.psl.noaa.gov/Datasets/noaa.oisst.v2/new/) and [soil](https://downloads.psl.noaa.gov/Datasets/cpcsoil/) tables. To reproduce it: `cargo test --release -p soaring-core local -- --nocapture`, the same with `--test real_day`, and `cargo run --release -p soaring-core --example places`.
+
+## 36. How do rain, hail and storms come about?
+
+**Decided, 2026-12-25:** there is rain, hail and storms. Reason: project owner's request.
+
+**Proposed, 2026-12-26:** they grow by themselves in the wide simulation of question 35. Where clouds get tall enough, their droplets join into drops, flakes and hail, which fall, melt and evaporate. That cools the air, which sinks and runs out over the ground: the gust front. Nobody places a storm, and the heat of the ground, the relief and the sea breeze decide where the first ones form.
+
+- **How a day becomes stormy.** On the weather page, "Clouds grow into storms" makes the air above the thermals colder and moister, from none to violent. A real day has the storms that its own air allows.
+- **The wind of a storm** is added to the wind that the glider meets. Storms move smoothly between two states known five minutes apart, so there is no jump.
+- **Lightning** strikes as often as rising air and soft hail at -15 °C say, and one flash in four reaches the ground. Thunder arrives at the speed of sound, first from the nearest part of the channel. A flash lights the clouds up once, without the quick flicker that can harm people with epilepsy, and there are never more than three in a second.
+- **Rain and ice on the glider.** A wet wing loses the smooth flow over a part of its depth. In clouds below 0 °C, ice grows on its nose, and it takes long to melt.
+- **What pilots are told.** The weather page warns of showers and storms from the energy that clouds can gain and the warm layer that stops them.
+
+| Check | Result |
+| --- | --- |
+| Usual test of storm models: warm bubble in the air of Weisman and Klemp, 14 g/kg, no wind | Updraught of 47 m/s, 0.65 of what the energy allows. Real ones usually reach [about half](https://www.weather.gov/media/lmk/soo/svr_parameters.pdf), well-organised storms more: ours is on the strong side. Air 3.5 K colder below, gusts of 12 m/s. No water lost or gained beyond 0.03 % |
+| The same with 7 g/kg | No rain, as expected |
+| 14 June 2025, dry and hot | No storm, none in reality |
+| 22 June 2025, storms over the Cévennes | 0.77 mm of rain on average within 128 km, 0.78 mm according to the weather service |
+| 19 August 2025 | 0.17 mm by 19 h, with the first storms at 18 h. The service has 0.13 mm, and 0.5 mm more in the evening |
+| 23 May 2023 | 1.3 mm, **a third of the 3.9 mm** of the service |
+| Best glide in rain, then with 3 mm of ice | Ka 8: 27.0, 26.4, 23.2. Twin III: 36.4, 32.8, 26.4. Discus: 40.4, 34.9, 26.7 |
+| Pictures of clouds at 3840 × 2400 on an RTX 3060 laptop | About 2 ms more when there are storms, nothing otherwise |
+
+What it does not do, or not well:
+
+- **Cells of 2 km are coarse for storms.** Their sizes and lives are about right, but not the details: small showers are missing, and no tornado can form. Gusts between the cells are estimated from Kolmogorov's theory.
+- **Rain brought by fronts** of the weather service is missing, only the storms that grow within 128 km are there. That is why 23 May 2023 is too dry.
+- **Lightning never hits the glider, and hail never breaks it.** Both do in life.
+- **Water on the wing** has the same effect on every type but for how smooth its wing is. Figures for real gliders in rain were not found, only wind tunnel measurements of aerofoils. How fast a wing dries is estimated.
+- **Shapes of the clouds** finer than 2 km are drawn from a pattern, not simulated.
+
+Sources: M. Khairoutdinov and D. Randall, Cloud resolving modeling of the ARM summer 1997 IOP, Journal of the Atmospheric Sciences 60, 2003, for rain and snow; Y.-L. Lin, R. Farley and H. Orville, Bulk parameterization of the snow field in a cloud model, Journal of Climate and Applied Meteorology 22, 1983, for how fast they fall; M. Weisman and J. Klemp, The dependence of numerically simulated convective storms on vertical wind shear and buoyancy, Monthly Weather Review 110, 1982; E. McCaul and others, Forecasting lightning threat using cloud-resolving model simulations, Weather and Forecasting 24, 2009; D. Boccippio and others, Combined satellite- and surface-based estimation of the intracloud–cloud-to-ground lightning ratio, Monthly Weather Review 129, 2001; A. Craig and R. J. Hansman, [An experimental low Reynolds number comparison of three airfoils in simulated heavy rain](https://ntrs.nasa.gov/citations/19870016564), NASA CR-181119, 1987; A. Broeren and others, [Effect of high-fidelity ice accretion simulations on the performance of a full-scale airfoil model](https://ntrs.nasa.gov/citations/20100025845), NASA TM-2010-216344. To reproduce it: `cargo test --release -p soaring-core storm -- --nocapture`, the same with `skin` instead of `storm`, and `cargo run --release -p soaring-core --example storm -- <folder>`.

@@ -19,7 +19,11 @@ const STATION: f64 = 181.0;
 const DAY: f64 = 165.0;
 
 fn day() -> RealDay {
-    let lines = include_str!("data/day-2025-06-14.txt").lines().filter(|l| !l.starts_with('#'));
+    read(include_str!("data/day-2025-06-14.txt"))
+}
+
+fn read(text: &str) -> RealDay {
+    let lines = text.lines().filter(|l| !l.starts_with('#'));
     RealDay(
         lines
             .map(|line| {
@@ -89,6 +93,21 @@ fn a_dry_hot_day_is_blue_and_thermals_get_higher() {
     assert!((140.0..220.0).contains(&noon.wind_from) && (4.0..12.0).contains(&noon.wind_speed));
     // Clouds of middle height covered 6 % of the sky.
     assert!((0.0..0.1).contains(&noon.veil));
+}
+
+/// On 14 June, warm air held all clouds down. On 22 June, Open-Meteo.com counted storms over the Cévennes, and 0.8 mm of rain
+/// on average within 128 km. `examples/storm.rs` makes as much out of the same air.
+#[test]
+fn storms_threaten_on_the_day_that_had_them() {
+    let stormy = read(include_str!("data/day-2025-06-22.txt"));
+    for hour in [12.0, 14.0, 16.0] {
+        let calm = weather(hour).growth();
+        let growth = stormy.weather(173.0, hour, 181.0).unwrap().growth();
+        println!("{hour} h: {calm:.0?}, {growth:.0?}");
+        assert_eq!(calm.threat(), 0);
+        assert_eq!(growth.threat(), 2);
+        assert!((10_000.0..14_000.0).contains(&growth.top));
+    }
 }
 
 #[test]

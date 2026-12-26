@@ -1342,6 +1342,27 @@ msgid "The moist layer is too close to the thermals to show wave clouds."
 msgstr "La couche humide est trop près des thermiques pour montrer des lenticulaires."
 
 #: weather_panel.gd
+msgid "Storms"
+msgstr "Orages"
+
+#: weather_panel.gd
+msgid "Clouds grow into storms"
+msgstr "Les nuages deviennent orageux"
+
+#: weather_panel.gd
+msgctxt "storms"
+msgid "no"
+msgstr "non"
+
+#: weather_panel.gd
+msgid "Some clouds may grow tall and rain."
+msgstr "Certains nuages peuvent grandir et donner des averses."
+
+#: weather_panel.gd
+msgid "Clouds may grow into storms: hail, lightning, and strong gusts far ahead of them. Land before they come near."
+msgstr "Des orages peuvent se former : grêle, foudre et fortes rafales loin devant eux. Posez-vous avant qu'ils n'approchent."
+
+#: weather_panel.gd
 msgid "High clouds weaken the sun and the thermals."
 msgstr "Les nuages élevés affaiblissent le soleil et les thermiques."
 

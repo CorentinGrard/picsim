@@ -104,6 +104,34 @@ cloud_on={
 "type": "float",
 "value": 0.0
 }
+storm_before={
+"type": "sampler2D",
+"value": ""
+}
+storm_after={
+"type": "sampler2D",
+"value": ""
+}
+storm_origin={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+storm_east={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+storm_north={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+storm_part={
+"type": "float",
+"value": 1.0
+}
+storm_on={
+"type": "float",
+"value": 0.0
+}
 shadows_to={
 "type": "float",
 "value": 0.0

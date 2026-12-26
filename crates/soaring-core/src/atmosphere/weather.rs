@@ -25,6 +25,8 @@ pub struct Weather {
     pub inversion: f64,
     /// Warming with height above it, in potential temperature, K/m.
     pub stability: f64,
+    /// Relative humidity just above it, from 0 to 1. It gets drier with height.
+    pub humidity: f64,
     /// Temperature and dew point near the ground, °C, and the height where they are measured, metres.
     /// Their difference decides where clouds start.
     pub temperature: f64,
@@ -78,6 +80,7 @@ impl Default for Weather {
             mixed_to: 1900.0,
             inversion: 3.0,
             stability: 0.004,
+            humidity: DRY,
             temperature: 25.0,
             dew_point: 15.0,
             station: 180.0,
@@ -114,12 +117,93 @@ const ALOFT: f64 = 5000.0;
 /// Part of the sunlight that a sky covered by clouds of middle height, or by high ones, keeps from the ground. Estimated.
 const DIMS: [f64; 2] = [0.6, 0.2];
 
+/// What the air gives to clouds that grow through it.
+#[derive(Clone, Copy, Debug)]
+pub struct Growth {
+    /// Energy that a kg of rising air gains on its way (CAPE), and what it must bring to get through warmer layers, J/kg.
+    pub energy: f64,
+    pub stops: f64,
+    /// Height that it reaches, metres.
+    pub top: f64,
+}
+
 /// `Weather::veil` under such clouds, whose cover is given from 0 to 1.
 pub fn veil(middle: f64, high: f64) -> f64 {
     1.0 - (1.0 - DIMS[0] * middle) * (1.0 - DIMS[1] * high)
 }
 
+impl Growth {
+    /// How likely the simulated clouds are to rain (1), and to grow into storms (2). Found by simulating the usual day of
+    /// July made more and more unstable, and four real days.
+    pub fn threat(&self) -> usize {
+        let through = self.stops < 100.0;
+        [1000.0, 1500.0].iter().filter(|&&least| through && self.energy >= least).count()
+    }
+}
+
 impl Weather {
+    /// The same weather with air above the thermals that lets clouds grow through it: not at all for 0, and to violent
+    /// storms for 1. The warm air that stops them gets thinner, the air above colder and moister, as Weisman and Klemp
+    /// did to study storms (1982, Mon. Wea. Rev. 110).
+    pub fn unstable(self, part: f64) -> Self {
+        let part = part.clamp(0.0, 1.0);
+        let towards = |usual: f64, most: f64| usual + (most - usual) * part;
+        Self {
+            inversion: towards(self.inversion, 0.5),
+            stability: towards(self.stability, 0.0035),
+            humidity: towards(self.humidity, 0.7),
+            ..self
+        }
+    }
+
+    /// How unstable it was made, as `unstable` wants it.
+    pub fn storms(&self) -> f64 {
+        let usual = Self::default().inversion;
+        ((usual - self.inversion) / (usual - 0.5)).clamp(0.0, 1.0)
+    }
+
+    /// How far clouds grow through the air above, if the sun and the relief lift the air near the ground.
+    pub fn growth(&self) -> Growth {
+        let sounding = self.sounding();
+        let (cp, latent) = (1004.0, 2.5e6);
+        let gravity = GRAVITY as f64;
+        let kelvin = self.temperature + 273.15;
+        let water = from_dew_point(self.dew_point.min(self.temperature) + 273.15, self.pressure_at_station());
+        let base = self.condensation();
+        // In a cloud, heat, height and vapour together stay the same.
+        let whole = cp * kelvin + gravity * self.station + latent * water;
+        let step = 100.0;
+        let mut growth = Growth { energy: 0.0, stops: 0.0, top: base };
+        // Energy that is left on the way, and the least that ever was.
+        let (mut left_over, mut least) = (0.0, 0.0f64);
+        for z in ((base / step).ceil() as usize..160).map(|i| i as f64 * step) {
+            let (pressure, around) = sounding.at(z);
+            let left = |t: f64| cp * t + gravity * z + latent * saturation(t, pressure) - whole;
+            let (mut cold, mut warm) = (150.0, 330.0);
+            for _ in 0..30 {
+                let middle = 0.5 * (cold + warm);
+                if left(middle) > 0.0 { warm = middle } else { cold = middle }
+            }
+            // Vapour makes air lighter.
+            let lighter = |t: f64, q: f64| t * (1.0 + 0.61 * q);
+            let moist = self.humidity_above(z).min(1.0) * saturation(around, pressure);
+            let push =
+                gravity * (lighter(cold, saturation(cold, pressure)) / lighter(around, moist) - 1.0) * step;
+            left_over += push;
+            least = least.min(left_over);
+            // Nothing gets through so much.
+            if least < -300.0 {
+                break;
+            }
+            if push > 0.0 {
+                growth.energy += push;
+                growth.stops = 0.0 - least;
+                growth.top = z;
+            }
+        }
+        growth
+    }
+
     /// The weather when only a part of the change from this one to `other` is done, from 0 to 1.
     pub(super) fn towards(&self, other: &Self, part: f64) -> Self {
         let mix = |a: f64, b: f64| a + (b - a) * part;
@@ -141,6 +225,7 @@ impl Weather {
             mixed_to: mix(self.mixed_to, other.mixed_to),
             inversion: mix(self.inversion, other.inversion),
             stability: mix(self.stability, other.stability),
+            humidity: mix(self.humidity, other.humidity),
             temperature: mix(self.temperature, other.temperature),
             dew_point: mix(self.dew_point, other.dew_point),
             station: self.station,
@@ -251,11 +336,13 @@ impl Weather {
         if let Some(profile) = &self.profile {
             return profile.at(z).humidity;
         }
+        let up = ((z - self.mixed_to) / (TROPOPAUSE - self.mixed_to)).clamp(0.0, 1.0);
+        let usual = self.humidity + (DRY.min(self.humidity) - self.humidity) * up;
         if self.moist_at < 1.0 {
-            return DRY;
+            return usual;
         }
         let off = (z - self.moist_at) / (LAYER / 2.0);
-        DRY + (LAYER_HUMIDITY - DRY) * (1.0 - off * off).max(0.0).sqrt()
+        usual + (LAYER_HUMIDITY - usual).max(0.0) * (1.0 - off * off).max(0.0).sqrt()
     }
 
     /// Pressure, Pa, and temperature, K, every 100 m from sea level.

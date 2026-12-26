@@ -135,6 +135,7 @@ var _clock: Node = null
 
 
 func _ready() -> void:
+	sky.sound = sound
 	settings = Settings.new(option("--settings=", ProjectSettings.globalize_path("user://settings.cfg")))
 	folder = option("--terrain=", usual_terrain())
 	var description := folder.path_join("tileset.json")

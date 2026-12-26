@@ -19,6 +19,8 @@ const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
 const HINGE := {wood = 0.76, metal = 0.78, glass = 0.82, late = 0.85}
 const ELEVATOR := {wood = 0.55, metal = 0.6, glass = 0.7, late = 0.74}
 const SHADER := preload("res://glider.gdshader")
+## Ice on the wing, mm, with which the canopy would be white. Estimated: pilots lose sight within minutes.
+const FROSTED := 2.0
 
 var cockpit: Cockpit
 var _eye := Vector3.ZERO
@@ -27,6 +29,14 @@ var _yarn: Array[ShaderMaterial] = []
 var _hull: Array[GeometryInstance3D] = []
 ## Closed canopy, if there is one.
 var _canopy: GeometryInstance3D
+## The same glass from inside, or the windshield, with the drops on it.
+var _wet_glass: GeometryInstance3D
+var _glazing: Mesh
+var _drops := ShaderMaterial.new()
+## Whether the camera is behind that glass, and how much rain and frost there is on it, from 0 to 1.
+var _behind_glass := false
+var _wet := 0.0
+var _frost := 0.0
 var _body: Node3D
 ## The person whose eyes are used, and what surrounds them, for those who look from outside.
 var _pilot: Node3D
@@ -48,6 +58,8 @@ var _elevators: Array[Array] = []
 var _rudder: Array = []
 ## How far the main wheel is folded away, from 0 to 1.
 var _folded := 0.0
+var _driven := 0.0
+var _drop_time := 0.0
 
 
 ## Draws the glider that `flight` has chosen, instead of the one before.
@@ -57,6 +69,7 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 	for list: Array in [_yarn, _wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
 		list.clear()
 	cockpit = null
+	_wet_glass = null
 	_doors = null
 	_shape = flight.shape()
 	_look = flight.look()
@@ -84,6 +97,13 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 		_body.add_child(cockpit)
 		cockpit.position.x = _eye.x
 		cockpit.build(flight, self)
+		# Not a part of the hull, which throws a shadow.
+		_drops.shader = preload("res://drops.gdshader")
+		# Over the glass of the dials, and never before the clouds.
+		_drops.render_priority = 10
+		_wet_glass = _add(_glazing, _drops)
+		_wet_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_wet_glass.visible = false
 		_add_yarn(flight)
 	# Lit by its own sun, which clouds dim where the glider is.
 	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
@@ -118,6 +138,7 @@ func set_inside(is_inside: bool, real_cockpit := false) -> void:
 	# Seen from inside, it is perfectly clear. A head in a headset may go through it.
 	if _canopy:
 		_canopy.visible = not is_inside
+	_behind_glass = is_inside and not real_cockpit
 	for part in _hull:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if cockpit:
@@ -183,6 +204,28 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight,
 		if _doors:
 			_doors.visible = _folded < 0.95
 	_show_controls(flight)
+	_show_drops(readings, delta)
+
+
+## Lets rain and frost gather on the canopy, and dry again.
+func _show_drops(readings: Dictionary, delta: float) -> void:
+	if not _wet_glass:
+		return
+	_wet = readings.get("wet", 0.0)
+	_frost = clampf(readings.get("ice", 0.0) / FROSTED, 0.0, 0.9)
+	_wet_glass.visible = _behind_glass and (_wet > 0.01 or _frost > 0.01)
+	if not _wet_glass.visible:
+		return
+	_drops.set_shader_parameter("wet", _wet)
+	_drops.set_shader_parameter("frost", _frost)
+	var fast: float = readings.airspeed / 100.0
+	_driven = fmod(_driven + delta * (0.03 + 0.25 * fast * fast), 1000.0)
+	_drop_time = fmod(_drop_time + delta, 1000.0)
+	_drops.set_shader_parameter("driven", _driven)
+	_drops.set_shader_parameter("time", _drop_time)
+	var light := get_world_3d().environment.ambient_light_color if get_world_3d().environment else Color.WHITE
+	_drops.set_shader_parameter("above", Vector3(light.r, light.g, light.b))
+	_drops.set_shader_parameter("below", 0.35 * Vector3(light.r, light.g, light.b))
 
 
 func _show_controls(flight: GliderFlight) -> void:
@@ -343,7 +386,9 @@ func _add_hull() -> void:
 	if _look.open:
 		_add_windshield(clear)
 	else:
-		_canopy = _add(panes.commit(), clear)
+		var glazing := panes.commit()
+		_canopy = _add(glazing, clear)
+		_glazing = glazing
 	# A wall behind the seats.
 	var wall := Shell.new()
 	_add_ring(wall, to - 0.01, INF, false, 0.0)
@@ -405,7 +450,9 @@ func _add_windshield(material: Material) -> void:
 	var pane: StandardMaterial3D = material.duplicate()
 	pane.albedo_color.a = 0.10
 	pane.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_add(skin.commit(), pane)
+	var glazing := skin.commit()
+	_add(glazing, pane)
+	_glazing = glazing
 
 
 # --- Wings ----------------------------------------------------------------------------------------------

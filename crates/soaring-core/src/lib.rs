@@ -30,6 +30,7 @@ pub mod models;
 pub mod recording;
 pub mod scenery;
 pub mod select;
+pub mod skin;
 pub mod sky;
 pub mod tileset;
 pub mod tug;

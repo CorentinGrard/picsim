@@ -11,7 +11,7 @@ const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const USUAL := {
 	wind_from = 340, wind_speed = 25, wind_aloft = 30, month = 6, hour = 12.5, temperature = 25, dew_point = 15,
-	mixed_to = 1900, moist_at = 0, middle = 0, high = 0, visibility = 50, pressure = 1018, sea = SEA_USUAL, soil = SOIL_USUAL}
+	mixed_to = 1900, storms = 0, moist_at = 0, middle = 0, high = 0, visibility = 50, pressure = 1018, sea = SEA_USUAL, soil = SOIL_USUAL}
 ## The sea and the soil are then as usual at that time of the year, where the flight starts.
 const SEA_USUAL := 4
 const SOIL_USUAL := -0.1
@@ -29,6 +29,7 @@ const DAYS := {
 	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, visibility = 35, pressure = 1020},
 	"Sea breeze": {wind_from = 330, wind_speed = 5, wind_aloft = 15, month = 7, hour = 13.5, temperature = 31, dew_point = 16, mixed_to = 2200, visibility = 40},
 	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400, visibility = 40},
+	"Storms": {wind_from = 220, wind_speed = 15, wind_aloft = 50, month = 7, hour = 13, temperature = 30, dew_point = 18, mixed_to = 1800, storms = 1, visibility = 30, pressure = 1012},
 	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, visibility = 90, pressure = 1014},
 	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, visibility = 110, pressure = 1010},
 	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, visibility = 90, pressure = 1012},
@@ -80,6 +81,7 @@ func build(new_settings: Settings) -> void:
 	var degrees := func(v: float) -> String: return "%d° (%s)" % [v, Words.say(COMPASS[roundi(v / 45.0) % 8], [], "compass")]
 	var speed := func(v: float) -> String: return "%d km/h" % v
 	var celsius := func(v: float) -> String: return "%d °C" % v
+	var part := func(v: float) -> String: return "%d %%" % roundi(100.0 * v)
 	_add_after()
 	_slider("wind_from", "Wind from", [0, 350, 10], degrees)
 	_slider("wind_speed", "Wind above the thermals", [0, 70, 5], speed)
@@ -89,8 +91,8 @@ func build(new_settings: Settings) -> void:
 	_slider("temperature", "Temperature", [0, 40, 1], celsius)
 	_slider("dew_point", "Dew point", [-10, 25, 1], celsius)
 	_slider("mixed_to", "Thermals stop at", [600, 4000, 100], func(v: float) -> String: return "%d m" % v)
+	_slider("storms", "Clouds grow into storms", [0, 1, 0.1], func(v: float) -> String: return Words.say("no", [], "storms") if v < 0.05 else part.call(v))
 	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return Words.say("none", [], "moist air") if v < 1.0 else "%d m" % v)
-	var part := func(v: float) -> String: return "%d %%" % roundi(100.0 * v)
 	_slider("middle", "Clouds at 3 to 8 km", [0, 1, 0.1], part)
 	_slider("high", "Clouds above 8 km", [0, 1, 0.1], part)
 	_slider("visibility", "Visibility in the haze", [10, 150, 5], func(v: float) -> String: return "%d km" % v)
@@ -378,6 +380,11 @@ func _words(w: Dictionary) -> Array:
 		lines.append(Words.say("Blue sky, dry thermals up to about %d m.", top))
 	else:
 		lines.append(Words.say("Cumulus from about %d m, up to %d m.", [roundi(base / 50.0) * 50, top]))
+	match flight.threat(w):
+		1:
+			lines.append(Words.say("Some clouds may grow tall and rain."))
+		2:
+			lines.append(Words.say("Clouds may grow into storms: hail, lightning, and strong gusts far ahead of them. Land before they come near."))
 	if w.wind_speed >= 25.0:
 		lines.append(Words.say("Slopes that face the wind lift."))
 	if w.wind_speed >= 30.0 and w.wind_aloft >= 0.9 * w.wind_speed:

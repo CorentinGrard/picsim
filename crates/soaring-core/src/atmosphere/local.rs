@@ -10,6 +10,7 @@ use super::flow::REFERENCE;
 use super::grid::Grid;
 use super::real_day::{Level, Profile};
 use super::region::Region;
+use super::storms::{Storms, Stormy};
 use super::vapour::{Vapour, dew_point, from_dew_point, saturation};
 use super::weather::Weather;
 use crate::geo::{self, Geodetic};
@@ -72,10 +73,12 @@ struct View {
     columns: Vec<Column>,
     /// Part of each that is water.
     water: Vec<f32>,
+    storms: Arc<Storms>,
 }
 
 impl View {
-    fn of(country: &Country) -> Self {
+    /// The country now, after what `before` showed.
+    fn of(country: &Country, before: Option<&Storms>) -> Self {
         let (flow, square) = (country.flow(), country.square());
         let (n, nz) = (square.n, flow.grid.nz);
         let place = |c: usize| square.index([c % n, c / n]);
@@ -113,7 +116,7 @@ impl View {
         let far = blur(&near, n, &even);
         let centres = &flow.grid.centres;
         let windy = ((country.wind_around(WINDY.1) - WINDY.0) / WINDY.2).clamp(0.0, 1.0);
-        let columns = near
+        let columns: Vec<Column> = near
             .into_par_iter()
             .zip(far)
             .map(|(mut near, far)| {
@@ -129,7 +132,10 @@ impl View {
             })
             .collect();
         let water = (0..n * n).map(|c| country.covers()[place(c)].water).collect();
-        Self { hour: country.hour(), around: square.around as f64, corner: square.corner, n, columns, water }
+        let storms = Storms::of(country, |c, k| [columns[c].air[k][0], columns[c].air[k][1]]);
+        let storms = Arc::new(if let Some(before) = before { storms.after(before) } else { storms });
+        let (hour, around, corner) = (country.hour(), square.around as f64, square.corner);
+        Self { hour, around, corner, n, columns, water, storms }
     }
 
     /// The column at a place, given in the square of the whole earth (see `geo::square`). Outside the country, the
@@ -257,7 +263,7 @@ impl Around {
     }
 
     fn begin(country: Country, region: Region, place: Geodetic, course: &Course) -> Self {
-        let views = vec![Arc::new(View::of(&country))];
+        let views = vec![Arc::new(View::of(&country, None))];
         let origin = Origin::Place(geo::square(place.lat, place.lon));
         let centres = country.flow().grid.centres.clone();
         let mut faces = vec![0.0];
@@ -318,7 +324,7 @@ impl Around {
     /// Takes the country to its next view at once.
     fn go_on(&mut self) {
         let next = match self.work.take() {
-            Some(Work::Here(work)) => next(work),
+            Some(Work::Here(work)) => next(work, self.last().storms.clone()),
             Some(Work::Away(work)) => work.join().unwrap_or(None),
             Some(Work::Lost) | None => None,
         };
@@ -344,6 +350,7 @@ impl Around {
         self.work = match self.work.take() {
             Some(Work::Here(mut work)) => {
                 // One core for a few seconds in five minutes: the others have the air nearby and the picture to work out.
+                let storms = self.last().storms.clone();
                 let ahead = move || {
                     let pool = rayon::ThreadPoolBuilder::new()
                         .num_threads(1)
@@ -352,7 +359,7 @@ impl Around {
                     pool.install(|| {
                         let (country, region) = &mut *work;
                         country.follow(region, place);
-                        next(work)
+                        next(work, storms)
                     })
                 };
                 let thread = std::thread::Builder::new().name("country".into()).spawn(ahead);
@@ -462,6 +469,14 @@ impl Around {
             }
         }
         Uneven { around, corner, side, wind, most }
+    }
+
+    /// Its showers and storms at an hour, UTC, if there are any.
+    pub fn storms(&self, hour: f64) -> Option<Stormy> {
+        let next = self.views.partition_point(|v| v.hour <= hour).clamp(1, self.views.len().max(2) - 1);
+        let after = self.views.get(next).unwrap_or(&self.views[next - 1]);
+        let stormy = Stormy([&self.views[next - 1], after].map(|v| v.storms.clone()));
+        stormy.is_any().then_some(stormy)
     }
 
     /// Where cumulus stand over the country at an hour, UTC.
@@ -598,8 +613,8 @@ impl Uneven {
     }
 }
 
-/// Simulates the country until its next view. Nothing if that fails.
-fn next(mut work: Inside) -> Option<(Inside, View)> {
+/// Simulates the country until its next view, which comes after the storms `before`. Nothing if that fails.
+fn next(mut work: Inside, before: Arc<Storms>) -> Option<(Inside, View)> {
     let until = work.0.hour() + EVERY;
     while work.0.hour() < until {
         work.0.step();
@@ -607,7 +622,7 @@ fn next(mut work: Inside) -> Option<(Inside, View)> {
             return None;
         }
     }
-    let view = View::of(&work.0);
+    let view = View::of(&work.0, Some(&before));
     Some((work, view))
 }
 

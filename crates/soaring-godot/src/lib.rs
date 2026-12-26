@@ -10,6 +10,7 @@ mod loader;
 mod scenery;
 mod sky;
 mod sound;
+mod storm;
 mod terrain;
 mod threads;
 

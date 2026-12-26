@@ -11,25 +11,44 @@ global uniform vec4 cloud_eye;
 // Where it is on the map of the country, and the part of that map that a square takes: 0 if there is none.
 global uniform vec3 cloud_country_eye;
 
+// Storms of the country, see storm.rs. Red: the part of the sunlight that they let through, at two times.
+global uniform sampler2D storm_before : filter_linear, repeat_disable;
+global uniform sampler2D storm_after : filter_linear, repeat_disable;
+// Where the terrain's origin is on both, and parts of them for a metre eastwards and northwards.
+global uniform vec4 storm_origin;
+global uniform vec3 storm_east;
+global uniform vec3 storm_north;
+global uniform float storm_part;
+global uniform float storm_on;
+
 #include "res://cloud_bend.gdshaderinc"
 
-/// Where to look on the map, and what part of the clouds is missing there.
-vec3 cloud_column(vec3 world) {
+float storm_light(vec3 world) {
+	if (storm_on <= 0.0) {
+		return 1.0;
+	}
+	vec2 at = vec2(dot(world, storm_east), dot(world, storm_north));
+	return mix(textureLod(storm_before, storm_origin.xy + at, 0.0).r, textureLod(storm_after, storm_origin.zw + at, 0.0).r, storm_part);
+}
+
+/// Where to look on the map, what part of the clouds is missing there, and the sunlight that storms let through.
+vec4 cloud_column(vec3 world) {
+	float storm = storm_light(world);
 	vec2 at = cloud_origin + vec2(dot(world, cloud_east), dot(world, cloud_north));
 	// Shadows stay below the clouds. Most of what is drawn is nearer than this.
 	float away = distance(at, cloud_eye.xy);
 	if (away <= BEND_FROM) {
-		return vec3(at, 0.0);
+		return vec4(at, 0.0, storm);
 	}
 	float missing = 0.0;
 	if (cloud_country_eye.z > 0.0) {
 		missing = elsewhere(cloud_country_eye.xy + (at - cloud_eye.xy) * cloud_country_eye.z).x * smoothstep(BEND_FROM, BEND_WHOLE, away);
 	}
-	return vec3(at + bend(at + cloud_eye.zw, away).xy, missing);
+	return vec4(at + bend(at + cloud_eye.zw, away).xy, missing, storm);
 }
 
-float sunlight(vec3 column) {
+float sunlight(vec4 column) {
 	float before = texture(cloud_map, column.xy + cloud_moved.xy).r;
 	float after = texture(cloud_map, column.xy + cloud_moved.zw).g;
-	return mix(1.0, mix(before, after, cloud_part), cloud_on * (1.0 - min(1.5 * column.z, 1.0)));
+	return column.w * mix(1.0, mix(before, after, cloud_part), cloud_on * (1.0 - min(1.5 * column.z, 1.0)));
 }

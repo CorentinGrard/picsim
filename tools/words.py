@@ -37,9 +37,9 @@ def wanted():
             for text in re.findall(STRING, context[1]):
                 found["compass", text] = path.name
         code = re.sub(r"const COMPASS := .*", "", code)
-        for text in re.findall(r'say\("none", \[\], "moist air"\)', code):
-            found["moist air", "none"] = path.name
-        code = code.replace('"none", [], "moist air"', "").replace('"against"', "")
+        for text, context in re.findall(r'say\("([a-z]+)", \[\], "([a-z ]+)"\)', code):
+            found[context, text] = path.name
+        code = re.sub(r'"[a-z]+", \[\], "[a-z ]+"', "", code).replace('"against"', "")
         for text in re.findall(STRING, code):
             plain = unescape(text)
             letters = re.sub(r"%[+0-9.]*[a-z%]|\{\w\}|km/h|m/s|hPa|°C|kg|\bm\b", "", plain)

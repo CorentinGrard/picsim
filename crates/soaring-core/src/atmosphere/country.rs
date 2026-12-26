@@ -8,11 +8,12 @@
 //!
 //! Thermals don't fit in such cells: `Mixing` stands for them. Around the sides, the air is held to that of the weather.
 
-use super::clouds::{EXTINCTION, passes};
+use super::clouds::{passes, stops};
 use super::course::Course;
 use super::flow::{Background, Flow, Ground, HEAT_CAPACITY, REFERENCE};
 use super::grid::{FINE, Grid, Openings};
 use super::mixing::Mixing;
+use super::rain::{Rain, liquid};
 use super::region::{Region, Square, sunlight};
 use super::surface::{Cover, clear_sky, sun};
 use super::weather::Weather;
@@ -40,6 +41,8 @@ const LEAVING: (f32, f32) = (0.1, 3.0);
 const SHORTEST: f32 = 4.0;
 /// Seconds between two looks at the sun and the clouds.
 const SUN_MOVES: f64 = 120.0;
+/// Rain that wets leaves and the first millimetres of soil so much that they evaporate all they can, kg/m². Estimated.
+const WET: f32 = 5.0;
 /// Hours before the flight for which the cells have their full detail.
 const FINE_HOURS: f64 = 2.0;
 /// The air is followed from sunrise, but for no more than so many hours before the flight.
@@ -66,6 +69,9 @@ struct Morning {
 pub struct Country {
     flow: Flow,
     mixing: Mixing,
+    rain: Rain,
+    /// Water that rain has left on leaves and on the soil, kg/m².
+    wet: Vec<f32>,
     covers: Vec<Cover>,
     square: Square,
     /// The weather of the flight, and what is known of the whole day.
@@ -139,16 +145,18 @@ impl Country {
         }
         let ground = Ground::even(&grid, 0.0, 0.05);
         let mut flow = Flow::new(grid, open, first, ground);
-        flow.wide = true;
+        flow.widen();
         for (roughness, cover) in flow.ground.roughness.iter_mut().zip(&covers) {
             *roughness = cover.roughness;
         }
-        let mixing = Mixing::new(n * n, flow.grid.nz);
+        let (mixing, rain) = (Mixing::new(n * n, flow.grid.nz), Rain::new(&flow));
         let began = morning.from;
         let held = holds(&square);
         Self {
             flow,
             mixing,
+            rain,
+            wet: vec![0.0; n * n],
             covers,
             square,
             course,
@@ -197,7 +205,7 @@ impl Country {
     /// Bytes that `save` writes.
     pub const SAVED: usize = {
         let columns = CELLS * CELLS;
-        24 + 4 * columns * (1 + 5 * LEVELS)
+        24 + 4 * columns * (5 + 7 * LEVELS)
     };
 
     /// Writes the state of the air.
@@ -207,7 +215,20 @@ impl Country {
             file.write_all(&corner.to_le_bytes())?;
         }
         let now = &self.flow.now;
-        for field in [&self.mixing.top, &now.u, &now.v, &now.w, &now.t, &now.q] {
+        let rain = &self.rain;
+        for field in [
+            &self.mixing.top,
+            &self.wet,
+            rain.reaches.as_flattened(),
+            &rain.flashes,
+            &now.u,
+            &now.v,
+            &now.w,
+            &now.t,
+            &now.q,
+            &rain.falls,
+            &rain.hail,
+        ] {
             let bytes: Vec<u8> = field.iter().flat_map(|v| v.to_le_bytes()).collect();
             file.write_all(&bytes)?;
         }
@@ -231,9 +252,23 @@ impl Country {
         let mut air = Self::new(Land::of(&mut region), course.clone());
         let now = &mut air.flow.now;
         let mut values = fields.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b));
-        for field in [&mut air.mixing.top, &mut now.u, &mut now.v, &mut now.w, &mut now.t, &mut now.q] {
+        let rain = &mut air.rain;
+        for field in [
+            &mut air.mixing.top[..],
+            &mut air.wet,
+            rain.reaches.as_flattened_mut(),
+            &mut rain.flashes,
+            &mut now.u,
+            &mut now.v,
+            &mut now.w,
+            &mut now.t,
+            &mut now.q,
+            &mut rain.falls,
+            &mut rain.hail,
+        ] {
             field.iter_mut().zip(&mut values).for_each(|(value, saved)| *value = saved);
         }
+        air.rain.read();
         air.flow.time = f64::from_le_bytes(word(0));
         air.around = air.day.at(air.hour()).background(&air.flow.grid, air.square.middle().0);
         air.flow.settle();
@@ -254,6 +289,9 @@ impl Country {
         for (c, held) in self.held.iter_mut().enumerate() {
             if before.column(c) == square.column(c) {
                 held.0 = 0.0;
+            } else {
+                self.rain.clear(c);
+                self.wet[c] = 0.0;
             }
         }
         self.hold(1.0);
@@ -277,7 +315,7 @@ impl Country {
         let (grid, background) = (fine.flow.grid.clone(), self.flow.background.clone());
         let open = std::mem::replace(&mut fine.flow.open, Openings::none());
         fine.flow = self.flow.refined(grid, open, background, ground);
-        fine.flow.wide = true;
+        fine.flow.widen();
         (fine.around, fine.warmed) = (self.around, self.warmed);
         fine
     }
@@ -295,10 +333,20 @@ impl Country {
         &self.flow
     }
 
+    /// Direction of the sun above its middle: east, north, up.
+    pub fn sun(&self) -> [f64; 3] {
+        let (lat, lon) = self.square.middle();
+        sun(self.course.start().day, self.hour(), lat, lon)
+    }
+
     /// Speed of the wind of the weather at a height above the sea, metres, m/s.
     pub fn wind_around(&self, z: f32) -> f32 {
         let k = self.flow.grid.centres.partition_point(|c| *c < z).min(self.flow.grid.nz - 1);
         self.around.u[k].hypot(self.around.v[k])
+    }
+
+    pub fn rain(&self) -> &Rain {
+        &self.rain
     }
 
     pub fn mixing(&self) -> &Mixing {
@@ -314,6 +362,12 @@ impl Country {
         self.shine();
         let dt = self.flow.step();
         self.mixing.mix(&mut self.flow, dt);
+        self.rain.step(&mut self.flow, dt);
+        for ((wet, falls), dries) in
+            self.wet.iter_mut().zip(&self.rain.reaches).zip(&self.flow.ground.moisture)
+        {
+            *wet = (*wet + dt * (falls[0] - dries.max(0.0))).clamp(0.0, 2.0 * WET);
+        }
         self.change();
         self.hold(dt);
         self.lost |= dt.is_nan() || dt < SHORTEST;
@@ -333,10 +387,9 @@ impl Country {
         }
         self.sunned = time;
         let (weather, middle) = (self.day.at(self.hour()), self.square.middle());
-        let sun = sun(weather.day, self.hour(), middle.0, middle.1);
-        let (direct, sky) = sunlight(&self.flow.grid, &self.flow.open, sun);
+        let (direct, sky) = sunlight(&self.flow.grid, &self.flow.open, self.sun());
         let bright = 1.0 - weather.veil as f32;
-        let (flow, covers) = (&self.flow, &self.covers);
+        let (flow, covers, wet) = (&self.flow, &self.covers, &self.wet);
         let nz = flow.grid.nz;
         let given: Vec<[f32; 2]> = (0..covers.len())
             .into_par_iter()
@@ -345,9 +398,17 @@ impl Country {
                 |drops, c| {
                     let of = |field: &Vec<f32>| field[c * nz..(c + 1) * nz].to_vec();
                     flow.vapour.cloud(&of(&flow.now.t), &of(&flow.now.q), drops);
-                    let water: f32 = (0..nz).map(|k| drops[k] * flow.grid.rho[k] * flow.grid.dz[k]).sum();
-                    let light = (direct[c] + sky) * passes(water * EXTINCTION) * bright;
-                    flow.given(c, &covers[c], light, weather.soil as f32, weather.sea as f32)
+                    let depth: f32 = (0..nz)
+                        .filter(|k| drops[*k] > 0.0)
+                        .map(|k| {
+                            stops(drops[k] * flow.grid.rho[k], liquid(flow.vapour.kelvin(k)))
+                                * flow.grid.dz[k]
+                        })
+                        .sum();
+                    let light = (direct[c] + sky) * passes(depth) * bright;
+                    let soil = weather.soil as f32;
+                    let soil = soil + (1.0 - soil) * (wet[c] / WET).min(1.0);
+                    flow.given(c, &covers[c], light, soil, weather.sea as f32)
                 },
             )
             .collect();

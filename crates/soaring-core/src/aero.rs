@@ -11,6 +11,7 @@
 
 use crate::bending::{Beam, Swing};
 use crate::glider::{Glider, Section, Station, Tail};
+use crate::skin::Skin;
 use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
 
@@ -101,6 +102,8 @@ pub struct Wake {
     slowed: f64,
     /// How hard flow that lets go shakes the glider, newtons (root mean square).
     pub shaking: f64,
+    /// Water and ice on the wing.
+    pub skin: Skin,
 }
 
 impl Default for Wake {
@@ -111,6 +114,7 @@ impl Default for Wake {
             at_tail: 0.0,
             slowed: 0.0,
             shaking: 0.0,
+            skin: Skin::default(),
         }
     }
 }
@@ -275,7 +279,7 @@ impl Airframe {
                 if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
             let brake = s.airbrake * c.airbrakes;
             let [mut lift, mut drag, moment, separated] =
-                g.section.coefficients(v.y.atan2(v.x), s.out, deflection, c.flaps);
+                g.section.coefficients(v.y.atan2(v.x), s.out, deflection, c.flaps, &wake.skin);
             lift -= g.airbrake_lift * brake;
             drag += g.airbrake_drag * brake;
 
@@ -458,17 +462,18 @@ impl Section {
     /// The flow lets go from the trailing edge first, then further and further forward. While it does, lift is lost
     /// at once, drag grows with the square of what is lost (Kirchhoff's flow past a plate), and what lift is left
     /// moves back, which pushes the nose down.
-    pub fn coefficients(&self, angle: f64, out: f64, aileron: f64, flaps: f64) -> [f64; 4] {
+    pub fn coefficients(&self, angle: f64, out: f64, aileron: f64, flaps: f64, skin: &Skin) -> [f64; 4] {
         let flaps = flaps.to_radians();
         let a = angle - self.zero_lift + aileron + FLAP_EFFECT * flaps;
         // A lowered aileron makes its slice stall earlier. Lowered flaps give more lift before the stall,
         // by about 60% of what they add below it (usual in wind tunnels).
-        let limit = self.stall + self.tip * out * out - 0.3 * aileron + 0.6 * FLAP_EFFECT * flaps;
+        let [lifts, stalls] = skin.lift();
+        let limit = self.stall * stalls + self.tip * out * out - 0.3 * aileron + 0.6 * FLAP_EFFECT * flaps;
         let shift = FLAP_SHIFT * flaps;
         let above = 1.0 / (1.0 + (-(a - limit) / self.stall_width).exp());
         let below = 1.0 / (1.0 + ((a + 0.8 * self.stall) / self.stall_width).exp());
         let separated = above + below;
-        let attached = self.lift_slope * a.clamp(-0.6, 0.6);
+        let attached = self.lift_slope * lifts * a.clamp(-0.6, 0.6);
         // A plate, which the camber, the round nose and the control turn a little.
         let sine = angle.sin();
         let square = plate((angle + 0.5 * (a - angle)).sin(), SLENDER);
@@ -477,7 +482,7 @@ impl Section {
             + self.drag_above * (attached - self.laminar_high - shift).max(0.0).powi(2);
         // Past about 12 degrees, the air no longer follows a flap.
         let outside = outside + 0.08 * (flaps.abs() - 0.21).max(0.0);
-        let drag = (self.drag + outside).min(0.1) * (1.0 - separated)
+        let drag = (skin.drag(self.drag) + outside).min(0.1) * (1.0 - separated)
             + (0.03 + square * sine) * separated * separated;
         // A lowered aileron or flap also twists the wing nose down.
         let own = self.moment - 0.6 * (aileron + FLAP_EFFECT * flaps);

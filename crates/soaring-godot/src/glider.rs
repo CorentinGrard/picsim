@@ -10,6 +10,7 @@ use soaring_core::atmosphere::course::Course;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
 use soaring_core::atmosphere::local::Sky;
 use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
+use soaring_core::atmosphere::storms::Stormy;
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::swell::Swell;
 use soaring_core::atmosphere::weather::veil;
@@ -118,6 +119,7 @@ fn weather(numbers: &VarDictionary) -> Weather {
         soil: number("soil", f64::NAN),
         ..usual
     }
+    .unstable(number("storms", 0.0))
 }
 
 /// Coldest sea that somebody may choose, °C. Below, and with a soil below 0, both are as usual at that time of the year.
@@ -165,6 +167,7 @@ fn told(w: &Weather) -> VarDictionary {
         "veil" => w.veil,
         "middle" => w.middle,
         "high" => w.high,
+        "storms" => w.storms(),
     };
     for (key, value) in [("sea", w.sea), ("soil", w.soil)] {
         if value.is_finite() {
@@ -237,6 +240,11 @@ impl GliderFlight {
     pub fn sky(&self) -> Option<(Arc<Sky>, Geodetic)> {
         let air = self.air.as_ref()?;
         Some((air.sky()?, air.place()))
+    }
+
+    /// Showers and storms of the country, if there are any, and the hour, UTC.
+    pub fn storms(&self) -> Option<(Stormy, f64)> {
+        self.air.as_ref()?.storms()
     }
 
     /// The mountain waves, once the air is ready, and how far they are from the first ones to the second.
@@ -330,7 +338,7 @@ impl GliderFlight {
 
     /// Height of the ground above sea level, from the finest relief there is, whether shown or not.
     #[func]
-    fn ground_height(&self, latitude: f64, longitude: f64) -> f64 {
+    pub(crate) fn ground_height(&self, latitude: f64, longitude: f64) -> f64 {
         let Some((tiles, _)) = &self.world else { return 0.0 };
         let ground = TerrainGround::new(tiles.clone(), vec![]);
         ground.height(Geodetic::from_degrees(latitude, longitude, 0.0), 0.0, 0.0)
@@ -340,7 +348,8 @@ impl GliderFlight {
     ///
     /// `weather` may hold day (1 to 365), hour (UTC), wind_from (degrees), wind_speed and wind_aloft (km/h,
     /// above the thermals and at 5000 m), mixed_to (height in metres of the inversion that stops thermals and
-    /// clouds), moist_at (height of moist air where waves make clouds, or 0), temperature and dew_point
+    /// clouds), storms (how easily clouds grow through it, from 0, not at all, to 1, violent storms), moist_at (height of
+    /// moist air where waves make clouds, or 0), temperature and dew_point
     /// (°C near the ground), station (height of that ground), pressure (hPa at sea level), middle and high (cover of
     /// clouds of middle height and of high ones, 0 to 1), sea (its temperature, °C) and soil (how much water it holds, 0
     /// to 1; both as usual that month if missing or negative), and `later`, a list of such weathers at later hours,
@@ -421,6 +430,12 @@ impl GliderFlight {
     #[func]
     fn cloud_base(&self, weather: VarDictionary) -> f64 {
         self::weather(&weather).condensation()
+    }
+
+    /// What clouds may become in such weather: 0 for nothing more than cumulus, 1 for showers, and 2 for storms.
+    #[func]
+    fn threat(&self, weather: VarDictionary) -> i64 {
+        self::weather(&weather).growth().threat() as i64
     }
 
     /// The sun: `direction` towards it in the terrain's coordinates, `colour` of its light after
@@ -878,7 +893,8 @@ impl GliderFlight {
 
     /// The truth. Speeds in km/h, heights in metres, climb in m/s, angles in degrees. `ground_speed` is in
     /// m/s, and `wheels` is the weight they carry compared with that of the glider. `shaking` goes from 0, when nobody
-    /// would notice, to 1 in a full stall.
+    /// would notice, to 1 in a full stall. `rain`, `hail` and `droplets` of clouds are in g/m³, `wet` says how wet the wing
+    /// is, from 0 to 1, and `ice` is how thick it is there, mm.
     #[func]
     fn readings(&self) -> VarDictionary {
         let Some(flight) = &self.flight else { return VarDictionary::new() };
@@ -901,6 +917,11 @@ impl GliderFlight {
             "shaking" => ((r.shaking / FELT).max(1.0).ln() / SHAKEN.ln()).min(1.0),
             "clearance" => r.clearance,
             "ground_speed" => r.ground_speed,
+            "rain" => 1000.0 * r.water.rain,
+            "hail" => 1000.0 * r.water.hail,
+            "droplets" => 1000.0 * r.water.cloud,
+            "wet" => r.skin.wet,
+            "ice" => 1000.0 * r.skin.ice,
             "wheels" => flight.contacts.loads().sum::<f64>() / (g.mass * GRAVITY),
             "hour" => self.hour(),
             "time" => flight.time,
