@@ -827,3 +827,67 @@ Two mistakes were found on the way, both in what questions 35 and 36 had added:
 - **A trap in Godot 4.8:** when a variable in a shader has the name of a uniform, even in another file, the uniform is read, without any warning. Far cumulus and the haze in front of clouds were wrong because of it. `python3 tools/shaders.py` looks for that, and must find nothing.
 
 Sources: G. Stephens, Radiation profiles in extended water clouds, Journal of the Atmospheric Sciences 35, 1978, for what clouds do to warmth; B. Stevens and others, Evaluation of large-eddy simulations via observations of nocturnal marine stratocumulus, Monthly Weather Review 133, 2005, for their tops; G. Hänel, The properties of atmospheric aerosol particles as functions of the relative humidity, Advances in Geophysics 19, 1976, for mist. To reproduce it: `cargo test --release -p soaring-core fog -- --nocapture`, and `cargo run --release -p soaring-core --example fog -- <hours>`.
+
+## 38. What comes next?
+
+**Decided, 2026-12-26:** a new interface, better trees and terrain, realistic cockpits and gliders, a panel that players put together themselves, and the whole of France. Reason: project owner's request. The interface should be prettier and more modern, the landscape is still far from the real one, with trees in the place of buildings and too many of them, and gliders look like shapes put together.
+
+**Decided, 2026-12-26:** the order of the [roadmap](roadmap.md). Reason: the project owner agreed to it. How to do each step, and the other ideas for later, are proposed there. Terrain comes before France, because it changes how the terrain of the whole country is prepared.
+
+What was measured about trees, and how:
+
+- **Trees on buildings:** in 120 tiles of 441 m chosen at random, 947 of 95,748 trees stand where IGN's [CoSIA](https://www.data.gouv.fr/datasets/cosia) map of 2021 to 2023 has a building.
+- **Heights and widths of trees:** from 1,500 tiles chosen at random, with 1.3 million trees.
+
+## 39. How does all of France get to the player?
+
+With the detail of today's flying area, metropolitan France would take about 450 GB, and one download holds 2 GB (question 26). The [roadmap](roadmap.md#5-the-whole-of-france) gives the size at each level of detail.
+
+| Way | For | Against |
+| --- | --- | --- |
+| **Regions prepared by us,** downloaded when wanted | Works offline, same quality for all | Somebody has to keep and pay for hundreds of GB |
+| **The player's computer prepares them** from IGN's data | Nothing to keep, any place in France | Long, and heavy on IGN's servers if many do it |
+| **Images asked from IGN during the flight** | Nothing to keep, nothing to wait for | Needs the internet, and tells IGN where one flies, against requirements Q5 and Q6 |
+| **A server of the project sends what is needed** | Small first download, same quality for all | Somebody has to run it, and pay for what it sends |
+
+**Decided, 2026-12-26:** a server of the project, if there is too much data for a download, which there is. Reason: the project owner offers to run one.
+
+**Proposed, 2026-12-26:**
+
+- **A coarse France comes with the game,** so it always starts, even without the internet.
+- **The server only hands out files,** the same tiles as today, named by their place. Any ordinary web server can do that, and others can run a copy: its address is a setting.
+- **What was received is kept** on the player's computer, up to a size that the player chooses, and a region can be fetched before the flight (Q5).
+- **It keeps no record** of who asked for what (Q6). The game says that it uses a server, and can do without.
+- **When the server is late or absent,** the coarser tiles stay, and the flight goes on.
+
+How much it would send, from the tiles around LFNL: a region of 60 × 60 km takes about 3 GB with images of 0.9 m, or 1 GB with images of 1.7 m. A hundred players who each load one new region a month would take 100 to 300 GB. Before that, measure how much smaller the images can be packed: it lowers both figures.
+
+Still open: whether France includes its overseas departments. Their data exists, but in other map projections.
+
+## 40. Should it use DLSS, ray tracing and the like?
+
+Asked by the project owner on 2026-12-26.
+
+**Proposed, 2026-12-26:** no DLSS, and nothing that only works with the cards of one maker. Reasons: the licence, and the measurements below.
+
+| What | Can it be used? |
+| --- | --- |
+| **NVIDIA DLSS** | No. [Its licence](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) forbids any use that would put it under an open source licence, which the GPL does. Godot doesn't have it; only a [trial version of Godot by NVIDIA](https://github.com/NVIDIA-RTX/godot) does |
+| **AMD FSR 4** and **Intel XeSS** | No. They come as programs without their source, which may not be taken apart ([FSR](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/main/docs/license.md), [XeSS](https://github.com/intel/xess/blob/main/LICENSE.txt)) |
+| **AMD FSR 1 and 2** | Yes. Godot includes them, with their source, for cards of all makers, but only in its heavier renderer |
+| **Ray tracing** | Yes. Godot 4.8 has the tools for it, but no ready-made shadows or reflections: all of it would have to be written, and older cards need another way |
+| **Finer pictures only where the eye looks** (variable rate shading) | Yes, in Godot, for cards of all makers. Most useful in a headset |
+
+Time to draw each picture at 3840 × 2400 on an RTX 3060 laptop, still air without clouds, camera at rest:
+
+| | Low over a wood | Along the ridge |
+| --- | --- | --- |
+| Lighter renderer, as today | 7.9 ms | 10.1 ms |
+| The same with 0.67 of the lines and columns ("Sharpness of the landscape" in the settings) | 5.3 ms | 7.2 ms |
+| Heavier renderer | 9.9 ms | 11.6 ms |
+| Heavier renderer, FSR 2 from 0.67 | 11.2 ms | 12.1 ms |
+| Heavier renderer, FSR 2 from 0.5 | 9.7 ms | 10.4 ms |
+
+So FSR 2 costs more than it saves here. With less than half of the pixels, two thirds of the time remain: most of it doesn't go into pixels, but probably into the many trees. Fewer and better trees (step 2 of the [roadmap](roadmap.md)) should gain more than any of these.
+
+**To look at again** when the renderer is chosen (step 1), when cockpits get real reflections, which ray tracing does best, or if a licence changes.

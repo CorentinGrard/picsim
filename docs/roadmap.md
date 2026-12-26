@@ -1,0 +1,193 @@
+# Roadmap
+
+What comes next, in the order that the project owner agreed to on 2026-12-26. What the simulator must do is in the [requirements](requirements.md); what was decided and why is in the [open questions](open-questions.md).
+
+**Asked** means that the project owner asked for it, on 2026-12-26. **Proposed** is a suggestion to accept, change or remove. How each thing would be done is proposed. There are no dates.
+
+| | Step | Why at this place |
+| --- | --- | --- |
+| 1 | [Try it for real](#1-try-it-for-real) | The engine is still on trial, and everything below is built on it |
+| 2 | [Trees, buildings and ground](#2-trees-buildings-and-ground) | It changes how terrain is prepared, so it must come before preparing all of France |
+| 3 | [New interface](#3-new-interface) | The panel editor and the choice of a place in France need it |
+| 4 | [Gliders, cockpits and panel editor](#4-gliders-cockpits-and-panel-editor) | The new cockpit decides where instruments can go |
+| 5 | [The whole of France](#5-the-whole-of-france) | It needs steps 2 and 3, and a server for the data |
+| 6 | [Later](#6-later) | |
+
+Steps 3 and 4 don't depend on step 2, so they can go on at the same time.
+
+## 1. Try it for real
+
+**Proposed.** Little work, but it can change the rest of the plan.
+
+- **A real headset, a real Windows computer and a real stick with pedals.** None has been tried. The engine is final only once a headset shows the landscape at its full rate ([question 4](open-questions.md#4-which-technology)).
+- **Glider pilots,** above all of the Twin III, to say what doesn't feel right ([question 8](open-questions.md#8-who-tests-how-it-feels)).
+- **Files of real flight recorders,** and real flights around LFNL to compare the lift with (requirement A8).
+- **The way of drawing.** The game uses the lighter of Godot's renderers. Find out what the heavier one brings to cockpits and trees, and what it costs in a headset, before new models are made for either. On a screen, it takes 1.5 to 2 ms more for each picture ([question 40](open-questions.md#40-should-it-use-dlss-ray-tracing-and-the-like)).
+
+## 2. Trees, buildings and ground
+
+**Asked:** the landscape is still far from the real one, some buildings are trees, and there are too many trees. Several sources may be combined.
+
+What was found around LFNL on 2026-12-26:
+
+| Finding | Measured |
+| --- | --- |
+| Some "trees" are buildings | About 1% of trees stand where IGN's land cover map has a building: some 160,000 of 16.5 million. 8% of its building area is missing from the map we use, or stands a little beside it. Seen over the aerial image: a house and a hut covered with trees |
+| Bushes are drawn as trees | Anything above 2 m becomes a tree. 10% of them are less than 3 m high, and 30% less than 5 m |
+| All have the same shape | Every crown is made from one ball. 76% are wider than high |
+| Woods are balls side by side | In closed woods there are about 70 round crowns per hectare, often 10 to 14 m wide. Real ones form one uneven surface |
+| Places are right | Over the aerial image, most circles fall on real crowns |
+
+So removing trees at random would not help. What would:
+
+- **No more trees on buildings.** Compare each one with [CoSIA](https://www.data.gouv.fr/datasets/cosia), IGN's map of land cover in cells of 20 cm. Use it too for the buildings that BD TOPO lacks.
+- **Woods as one surface,** from the heights of the survey, with single trees at their edges, near the glider and where they stand alone. That means fewer trees to draw, and a truer look from the air.
+- **Bushes as bushes:** low, irregular, in clumps. Hedges as lines, from BD TOPO.
+- **Real shapes of trees.** Several models for each common kind: holm and downy oak, Aleppo pine, cypress, plane tree, poplar, fir, beech. Trunks and branches show, and leaves let light through.
+- **Buildings.** Roof shapes from the points of the LiDAR survey, tiles or slate from BD TOPO where it says so (about half of the buildings around LFNL), and walls with colours of the region. Churches, castles, farms, greenhouses and solar farms can be told apart.
+- **Ground.** Roads, rivers and lakes drawn sharply from BD TOPO, water that shines, rows of vines and orchards that stand up. The kind of crop of each field from the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique), so that a student learns to choose one to land in.
+- **Images without their old shadows,** and colours that follow the season.
+
+The same land cover would tell the air how fast the ground warms, and the wheels what they roll on.
+
+| Source | For | Licence |
+| --- | --- | --- |
+| IGN LiDAR HD, heights and points | Woods, trees, roofs | Etalab 2.0 |
+| IGN CoSIA | Land cover, trees that are none, missing buildings | Etalab 2.0 |
+| IGN BD TOPO | Buildings, roads, water, hedges, airfields | Etalab 2.0 |
+| Register of fields (RPG) | Crops | Etalab 2.0 |
+| OpenStreetMap | Kinds of single trees, details of villages, solar farms | ODbL, so kept in a file of its own |
+
+**Done when** nobody can point at a tree that is a house in the villages around LFNL, pictures from the same places are compared with real photographs, and it is as fluid as before.
+
+## 3. New interface
+
+**Asked:** redesign all of it, to be prettier and more modern.
+
+Today, everything is one dark window full of text, sliders and lists. It can do much, but the player has to read all of it.
+
+**Proposed:**
+
+- **Drawings first.** The main pages are drawn and chosen by the project owner before any code changes.
+- **Flying in three clicks.** The first page offers to fly again, take a lesson, choose a day, or watch a flight. Details come only for those who open them.
+- **Gliders in pictures:** a large model that turns, cards by family, and figures that can be compared side by side.
+- **Weather as cards** for typical days, with a drawing of clouds, wind and thermals. The sliders stay, one level deeper.
+- **A map** to choose the airfield, the start and, later, a task.
+- **During the flight,** short messages that don't hide the view, and a pause page that looks the same as the rest.
+- **One look for all pages,** with its own letters, icons, colours and movements, kept in one place instead of in each page.
+
+It must keep what works: French and English, readable words on any screen, keyboard, mouse, buttons of a cockpit, and headset.
+
+**Done when** a person who has never seen it flies within a minute without help, and each page fits from 1280 × 720 to 4K.
+
+## 4. Gliders, cockpits and panel editor
+
+### Gliders and cockpits
+
+**Asked:** they look like shapes put together. They must look real, perhaps by using real photographs.
+
+This is because they are: each one is computed from a few outlines, a ball, some cylinders and boxes, and plain paint. All types have the same panel with the same six dials. 12 of the 108 have a hull measured on a drawing, their own or that of a close relative.
+
+**Proposed:**
+
+- **A few very good ones first:** the Twin III, then for example the ASK 21, the LS4 and the Discus. The other types keep their computed shape, with better paint, seams and glass, until somebody makes theirs.
+- **Photographs, in three ways:** as a reference to model from, for details such as labels, fabric, seats and worn paint, and beside the game's picture to compare. Building a model from photographs alone works badly on shiny white hulls, so drawings and measurements stay the base.
+- **Our own photographs** are the safest. Clubs could take them, by following a list of views, without people or registrations. Others need a licence that allows it: those of makers usually don't.
+- **Models that exist.** FlightGear has an [ASK 21](https://wiki.flightgear.org/Schleicher_ASK_21) and an [ASK 13](https://wiki.flightgear.org/ASK13) under the GPL. The licence of each file has to be checked.
+- **Cockpits** with thickness, stitching, screws, reflections in the canopy, moving shadows, hands and the real layout of each type.
+- **What is drawn stays what flies** (requirement F11): a test compares each new model with the wing, hull and tail of the simulation.
+
+**Done when** a pilot of the type recognises it from the seat and from outside, without reading its name.
+
+### Panel editor
+
+**Asked:** players choose the instruments that they want on their panel.
+
+**Proposed:**
+
+- **Drag instruments** from a shelf into the panel, in holes of the two usual sizes, 57 and 80 mm. Move, swap or remove them.
+- **Kept for each glider,** with ready-made panels: the usual one of the type, school, competition, vintage. A panel is one file, so it can be shared.
+- **The same everywhere:** in the cockpit, in a headset, and as the row of large dials in front of a real cockpit.
+- **Instruments that exist:** airspeed, two variometers, altimeter, compass, load factor, slip ball, clock, outside temperature.
+- **New ones,** by usefulness: final glide and speed to fly, a second altimeter, a flight computer with a map, a radio, a traffic display, a turn indicator.
+
+Each new instrument measures what a real one does, with its delays and errors (requirement C8).
+
+## 5. The whole of France
+
+**Asked:** make it available for all of France.
+
+The simulation is ready: nothing in it is tied to one area. The size of the data is the problem. Worked out from the tiles around LFNL, so only roughly right elsewhere:
+
+| For all of metropolitan France | Size |
+| --- | --- |
+| Relief every 55 m, images of 14 m per pixel | 1.5 GB |
+| Images of 3.4 m | 30 GB |
+| Images of 1.7 m | 120 GB |
+| Images of 0.9 m, as in the flying area today | 450 GB |
+| Images of 0.2 m, as around the airfield today | 6,600 GB |
+| Trees and buildings | 23 GB |
+
+**Proposed:**
+
+- **All of France at once, but coarse,** in the first download. A server then sends the rest as it is needed, finer near airfields. The project owner offers to run one.
+- **Flying without the internet** stays possible: what was received is kept, and a region can be fetched before the flight from a map in the game.
+- **Regions one after another,** for example: around LFNL, the southern Alps, the Cévennes and Causses, the Pyrenees, then the plains.
+- **All gliding airfields** with their runways, from BD TOPO and OpenStreetMap, checked on the images.
+- **Beyond the border.** The Alps, the Pyrenees, the Vosges and the Jura need the relief of the neighbours, or they end at a wall. That needs other sources.
+- **Narrow valleys.** Breezes of Alpine valleys are lost in cells of 2 km. Flying there needs a finer wide simulation.
+- **Smaller files:** a better way to pack images may save a good part of the sizes above. To be measured.
+
+What the server must do, and how much it would send, is in [question 39](open-questions.md#39-how-does-all-of-france-get-to-the-player).
+
+**Done when** a flight can start from any gliding airfield of France, and go 300 km without a gap.
+
+## 6. Later
+
+All **proposed**, the most useful first within each group.
+
+### Weather
+
+- **Several places for a real day.** It is known at one place only, so its fog and storms may be elsewhere. This is the weakest point of real days, and matters more on long flights.
+- **Fronts that come from one side,** with their rain, instead of everywhere at once.
+- **Lift that doesn't repeat** every 10 km.
+- **A day's briefing** as pilots get it: a sounding, cloud base, wind at each height, and how far one could fly.
+
+### Flying
+
+- **Tasks,** with turning points, start and finish lines, scores, and a race against one's own earlier flights.
+- **Other gliders** that circle in the same thermals and show where the lift is, first flown by the computer.
+- **Airspace** on the map, with a warning. The French data has to come from the official source, because the file that glider pilots share doesn't state a licence.
+- **Flying together online,** in a group or in a race, on servers that anyone can run.
+- **Self-launching gliders and engines** that can fail to start.
+- **Aerobatics:** the spin that lasts is still too fast.
+- **Flight computers outside the game,** such as XCSoar or a real one in a cockpit, which receive what the instruments measure.
+
+### Teaching
+
+- **An instructor's place:** a second screen to change the weather, break the cable, fail an instrument, or take the controls.
+- **Two pilots in one two-seater,** on two computers.
+- **A whole course,** from the first flight to 50 km, with progress kept on the computer only.
+- **Demonstrations** flown by the simulator, which the student then tries.
+- **Lessons made by clubs,** with their own airfield, circuit and rules.
+- **Fields to land in,** judged afterwards: length, slope, wind, crop, cables.
+
+### Equipment
+
+- **Finer pictures only where the eye looks,** in a headset, which works on cards of all makers.
+- **Head tracking** without a headset, and **sticks with motors** that get heavier with speed.
+- **Game controllers,** and **macOS** if somebody can try it.
+
+### Community
+
+- **Gliders, panels, airfields and lessons as files** that can be shared and added without programming.
+- **More languages,** with a web page to translate them.
+- **A signed Windows program,** so that Windows doesn't warn, and a word in the menu when there is a new version, only for those who want it.
+- **Sounds recorded in real gliders:** wind, airbrakes, wheel, winch.
+
+## What must not be lost on the way
+
+- **Fluidity** (requirement G26). Each step is measured before and after, on a large screen and with a headset.
+- **Honesty.** Lift is never placed by hand, and what is estimated says so.
+- **Size.** What is new must not make the first download much larger.
+- **Privacy** (requirement Q6). No account, no tracking.

@@ -49,6 +49,11 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G37 | The weather changes during the flight. |
 | G38 | The weather differs from place to place, instead of being the same everywhere, and the wind of the sea comes inland. |
 | G39 | The moisture of the ground follows the seasons. There is rain, hail, storms and other weather that pilots meet. |
+| G40 | The whole interface is redesigned, to be prettier and more modern. |
+| G41 | Trees, buildings and ground come closer to the real place: no building shown as a tree, and no more trees than in life. Several sources of data may be combined. |
+| G42 | Cockpits and gliders look real, not like simple shapes put together. Real photographs may help. |
+| G43 | Players choose the instruments on their panel. |
+| G44 | The whole of France can be flown. |
 
 Everything below is **proposed**.
 

@@ -50,7 +50,7 @@ Build an open-source glider simulator in the spirit of [Condor](https://www.cond
 
 It doesn't replace an instructor, and doesn't count as official training.
 
-What it must do is in the [requirements](docs/requirements.md). What is decided and why, and what is still open, is in the [open questions](docs/open-questions.md).
+What it must do is in the [requirements](docs/requirements.md). What is decided and why, and what is still open, is in the [open questions](docs/open-questions.md). What comes next is in the [roadmap](docs/roadmap.md).
 
 ## Build it yourself
 
