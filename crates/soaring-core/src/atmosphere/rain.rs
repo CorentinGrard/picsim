@@ -49,8 +49,20 @@ const HAIL_TAKES: f32 = 1200.0;
 /// Rasmussen and Heymsfield 1987, J. Atmos. Sci. 44: such hail loses half its mass on the last 3 km).
 const HAIL_FALLS: f32 = 14.0;
 const HAIL_MELTS: f32 = 5000.0;
+/// Droplets in a cubic metre of cloud, and how unequal they are: the logarithm of the geometric deviation of their sizes.
+/// Fogs over land have 50 to 200 in a cubic centimetre.
+const DROPLETS: f32 = 1e8;
+const UNEQUAL: f32 = 0.4;
+/// Speed at which a droplet falls, over the square of its radius, 1/m/s (Stokes).
+const SINKS: f32 = 1.19e8;
 /// Less than this is nothing, kg per kg.
 const NOTHING: f32 = 1e-7;
+
+/// Mean speed at which the droplets of a cloud settle, for so many kg/m³ of them, m/s: about 2 cm/s in a dense fog.
+fn settles(dense: f32) -> f32 {
+    let radius = (3.0 * dense / (4.0 * PI * 1000.0 * DROPLETS)).cbrt();
+    SINKS * radius * radius * (5.0 * UNEQUAL * UNEQUAL).exp()
+}
 
 fn part(kelvin: f32, (ice, water): (f32, f32)) -> f32 {
     ((kelvin - ice) / (water - ice)).clamp(0.0, 1.0)
@@ -213,6 +225,20 @@ impl Rain {
                                 vapour.heat(from) * (1.0 / vapour.exner[to] - 1.0 / vapour.exner[from]);
                             t[to] -= up.abs() * drops[from] * more * grid.thin[to];
                         }
+                    }
+                    // Droplets settle too, slowly: that is what keeps fog thin.
+                    let mut from_above = 0.0;
+                    for k in (first..nz).rev() {
+                        let dense = drops[k].max(0.0) * grid.rho[k] * liquid(vapour.kelvin(k));
+                        if dense <= 0.0 && from_above <= 0.0 {
+                            continue;
+                        }
+                        let down = settles(dense) / grid.dz[k];
+                        let leaves = dense * grid.dz[k] * down / (1.0 + dt * down);
+                        let more = dt * (from_above - leaves) * grid.thin[k];
+                        q[k] += more;
+                        t[k] -= vapour.heat(k) / vapour.exner[k] * more;
+                        from_above = leaves;
                     }
                     let any = |of: &[f32]| of.iter().any(|v| *v > NOTHING);
                     (*reaches, *flashes) = ([0.0; 2], 0.0);
@@ -520,6 +546,13 @@ mod tests {
         }
         let rain = Rain::new(&flow);
         (flow, rain)
+    }
+
+    #[test]
+    fn droplets_settle_as_slowly_as_in_real_fog() {
+        // 0.05 to 0.3 g/m³ are usual in fog. Its droplets fall 0.5 to 3 cm in a second.
+        let speeds = [5e-5, 3e-4].map(settles);
+        assert!((0.005..0.01).contains(&speeds[0]) && (0.015..0.03).contains(&speeds[1]), "{speeds:?}");
     }
 
     #[test]

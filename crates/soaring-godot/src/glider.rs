@@ -7,6 +7,7 @@ use soaring_core::air::StillAir;
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::clouds::Picture;
 use soaring_core::atmosphere::course::Course;
+use soaring_core::atmosphere::fog::Foggy;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
 use soaring_core::atmosphere::local::Sky;
 use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
@@ -240,6 +241,16 @@ impl GliderFlight {
     pub fn sky(&self) -> Option<(Arc<Sky>, Geodetic)> {
         let air = self.air.as_ref()?;
         Some((air.sky()?, air.place()))
+    }
+
+    /// Fog and low cloud of the country, if there are any, and the hour, UTC.
+    pub fn fog(&self) -> Option<(Foggy, f64)> {
+        self.air.as_ref()?.fog()
+    }
+
+    /// Speed at which clouds drift, eastwards and northwards, m/s.
+    pub fn drift(&self) -> [f64; 2] {
+        self.air.as_ref().map_or([0.0; 2], |air| air.drift())
     }
 
     /// Showers and storms of the country, if there are any, and the hour, UTC.

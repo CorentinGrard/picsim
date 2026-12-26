@@ -30,6 +30,21 @@ pub fn passes(depth: f32) -> f32 {
     2.0 / (2.0 + (1.0 - FORWARD) * depth)
 }
 
+/// The optical depth of a cloud that lets a part of the sunlight through: `passes` the other way round.
+pub fn depth_of(passes: f32) -> f32 {
+    (2.0 / passes.max(1e-3) - 2.0) / (1.0 - FORWARD)
+}
+
+/// How much infrared a kg/m² of droplets stops: the part exp(-ABSORBS × kg) is left (Stephens 1978, J. Atmos. Sci. 35).
+pub const ABSORBS: f32 = 130.0;
+
+/// How much of the infrared that the ground loses under a clear sky it still loses under a cloud with an optical `depth`.
+/// Low clouds are a little colder than the ground, so that some is always lost. Estimated: 10 to 25 W/m² are usual.
+pub fn opens(depth: f32) -> f32 {
+    const LEFT: f32 = 0.2;
+    LEFT + (1.0 - LEFT) * (-ABSORBS / EXTINCTION * depth).exp()
+}
+
 /// The levels between which clouds are looked for. They all have the same thickness.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layer {

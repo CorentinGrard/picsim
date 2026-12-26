@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, shadows_disabled, specular_disabled;
 // A cable as a ribbon that faces the eye. It never gets thinner than a line on the screen, but fades instead.
 
+#include "res://fog_map.gdshaderinc"
+
 uniform vec3 points[24];
 uniform int count = 0;
 uniform vec3 colour : source_color = vec3(0.09, 0.10, 0.11);
@@ -21,7 +23,7 @@ void vertex() {
 	float wide = max(thick, least);
 	vec3 side = cross(along, away);
 	side = length(side) > 1e-6 ? normalize(side) : vec3(0.0);
-	part = clamp(thick / least * 3.0, 0.25, 1.0);
+	part = clamp(thick / least * 3.0, 0.25, 1.0) * fog_left(here, length(away));
 	// The points are already in the world.
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(here + side * VERTEX.y * wide * 0.5, 1.0)).xyz;
 	NORMAL = normalize(cross(side, along) + vec3(0.0, 1e-4, 0.0));

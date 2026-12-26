@@ -14,6 +14,7 @@ New:
 - **The weather changes during the flight.** On real days, wind, clouds, thermals and waves follow the hours of that day. For a day of your own, the weather page has a second column: the wind, the clouds far above and the pressure some hours later. Try "The wind gets up" and "A front comes near".
 - **Weather that differs from place to place.** The sea, the coast, the plains and the high ground each have their own temperature, thermals, clouds and low wind. On hot days a **sea breeze** comes inland, with a front you can soar along: try the day of that name. The sea and the soil are as usual that month, or as you choose. Preparing the air takes about half a minute more.
 - **Showers and storms,** with rain, hail, lightning and thunder. They grow by themselves where the air lets clouds get tall, so real days have them too. Around them: strong lift, strong sink, and gusts far ahead. Try the day "Storms", or the new slider "Clouds grow into storms".
+- **Fog and low cloud.** On damp mornings, fog lies in the valleys and on the plains, with the hills above it, and the sun thins it little by little. Wind from the sea can bring a grey layer that stops the thermals. Try "Fog in the valleys" and "Low cloud from the sea".
 - **Rain and ice change how a glider flies.** Smooth wings lose more in rain than old ones. In clouds below 0 °C, ice grows on the wing and the canopy.
 - **Spins.** With full pedal at the stall, some gliders now spin, and others dive in a spiral. To stop it: opposite pedal, then stick forward, then raise the nose gently.
 
@@ -21,7 +22,7 @@ Better:
 
 - Cumulus look more real: flat grey bases, round white tops, shade between their bumps, and bright edges in front of the sun.
 - Clouds have a fourth quality in the settings, "Very fine", for fast graphics cards. "Coarse" is much lighter than before. "Fine" is more beautiful but heavier: choose "Medium" if the game has become less fluid.
-- Clouds far away no longer stand in rows of the same ones.
+- Clouds far away no longer stand in rows of the same ones, and haze hides them as much as it hides the land.
 - Clouds are lighter to draw on very dense screens, such as 4K ones, where they look the same.
 
 ## 0.1.0 - 2026-12-25

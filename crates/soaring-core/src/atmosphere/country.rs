@@ -8,7 +8,7 @@
 //!
 //! Thermals don't fit in such cells: `Mixing` stands for them. Around the sides, the air is held to that of the weather.
 
-use super::clouds::{passes, stops};
+use super::clouds::{ABSORBS, opens, passes, stops};
 use super::course::Course;
 use super::flow::{Background, Flow, Ground, HEAT_CAPACITY, REFERENCE};
 use super::grid::{FINE, Grid, Openings};
@@ -41,6 +41,8 @@ const LEAVING: (f32, f32) = (0.1, 3.0);
 const SHORTEST: f32 = 4.0;
 /// Seconds between two looks at the sun and the clouds.
 const SUN_MOVES: f64 = 120.0;
+/// Infrared that the top of a thick cloud loses to a clear sky, W/m² (Stevens and others 2005, Mon. Wea. Rev. 133).
+const COOLS: f32 = 70.0;
 /// Rain that wets leaves and the first millimetres of soil so much that they evaporate all they can, kg/m². Estimated.
 const WET: f32 = 5.0;
 /// Hours before the flight for which the cells have their full detail.
@@ -72,6 +74,8 @@ pub struct Country {
     rain: Rain,
     /// Water that rain has left on leaves and on the soil, kg/m².
     wet: Vec<f32>,
+    /// How fast clouds lose their heat to the sky, K/s.
+    cools: Vec<f32>,
     covers: Vec<Cover>,
     square: Square,
     /// The weather of the flight, and what is known of the whole day.
@@ -157,6 +161,7 @@ impl Country {
             mixing,
             rain,
             wet: vec![0.0; n * n],
+            cools: vec![0.0; n * n * LEVELS],
             covers,
             square,
             course,
@@ -205,7 +210,7 @@ impl Country {
     /// Bytes that `save` writes.
     pub const SAVED: usize = {
         let columns = CELLS * CELLS;
-        24 + 4 * columns * (5 + 7 * LEVELS)
+        24 + 4 * columns * (6 + 7 * LEVELS)
     };
 
     /// Writes the state of the air.
@@ -218,6 +223,7 @@ impl Country {
         let rain = &self.rain;
         for field in [
             &self.mixing.top,
+            &self.mixing.thermals,
             &self.wet,
             rain.reaches.as_flattened(),
             &rain.flashes,
@@ -255,6 +261,7 @@ impl Country {
         let rain = &mut air.rain;
         for field in [
             &mut air.mixing.top[..],
+            &mut air.mixing.thermals,
             &mut air.wet,
             rain.reaches.as_flattened_mut(),
             &mut rain.flashes,
@@ -361,6 +368,7 @@ impl Country {
     pub fn step(&mut self) -> f32 {
         self.shine();
         let dt = self.flow.step();
+        self.flow.now.t.par_iter_mut().zip(&self.cools).for_each(|(t, cools)| *t -= dt * cools);
         self.mixing.mix(&mut self.flow, dt);
         self.rain.step(&mut self.flow, dt);
         for ((wet, falls), dries) in
@@ -391,11 +399,13 @@ impl Country {
         let bright = 1.0 - weather.veil as f32;
         let (flow, covers, wet) = (&self.flow, &self.covers, &self.wet);
         let nz = flow.grid.nz;
-        let given: Vec<[f32; 2]> = (0..covers.len())
-            .into_par_iter()
+        let given: Vec<[f32; 2]> = self
+            .cools
+            .par_chunks_mut(nz)
+            .enumerate()
             .map_init(
                 || vec![0.0; nz],
-                |drops, c| {
+                |drops, (c, cools)| {
                     let of = |field: &Vec<f32>| field[c * nz..(c + 1) * nz].to_vec();
                     flow.vapour.cloud(&of(&flow.now.t), &of(&flow.now.q), drops);
                     let depth: f32 = (0..nz)
@@ -406,9 +416,17 @@ impl Country {
                         })
                         .sum();
                     let light = (direct[c] + sky) * passes(depth) * bright;
+                    // What the sky takes from a cloud: most from its top.
+                    let (mut above, mut left) = (0.0, 1.0);
+                    for k in (0..nz).rev() {
+                        above += drops[k].max(0.0) * flow.grid.rho[k] * flow.grid.dz[k];
+                        let passes = (-ABSORBS * above).exp();
+                        cools[k] = COOLS * bright * (left - passes) * flow.grid.thin[k] / HEAT_CAPACITY;
+                        left = passes;
+                    }
                     let soil = weather.soil as f32;
                     let soil = soil + (1.0 - soil) * (wet[c] / WET).min(1.0);
-                    flow.given(c, &covers[c], light, soil, weather.sea as f32)
+                    flow.given(c, &covers[c], [light, opens(depth)], soil, weather.sea as f32)
                 },
             )
             .collect();
@@ -540,7 +558,7 @@ impl Morning {
             let up = sun(start.day, hour, middle.0, middle.1)[2];
             let (direct, sky) = clear_sky(up);
             let light = (direct * up.max(0.0) + sky) * (1.0 - start.veil);
-            let given = land.gives(light as f32, start.soil as f32, start.temperature as f32);
+            let given = land.gives(light as f32, 1.0, start.soil as f32, start.temperature as f32);
             for (sum, given) in sum.iter_mut().zip(given) {
                 *sum += given.max(0.0) as f64 * EVERY * 3600.0;
             }
@@ -584,5 +602,36 @@ impl Country {
             at(&now.t, c) + REFERENCE,
             at(&now.q, c),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// Thermals that were not saved once turned cumulus into closed layers until the next step.
+    #[test]
+    fn saved_air_is_whole() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = Geodetic::from_degrees(43.4, 4.0, 0.0);
+        let course = Course::from(Weather { hour: 13.0, ..Weather::default() });
+        let mut region = Region::new(nowhere.clone(), place, CELLS, WIDTH);
+        let mut air = Country::new(Land::of(&mut region), course.clone());
+        air.flow.time = 12.0 * 3600.0;
+        for _ in 0..5 {
+            air.step();
+        }
+        assert!(air.mixing.thermals.iter().any(|w| *w > 0.5));
+        let mut kept = Vec::new();
+        air.save(&mut kept).unwrap();
+        assert_eq!(kept.len(), Country::SAVED);
+        let (again, _) = Country::load(nowhere, place, &course, &kept).expect("it can be read");
+        assert!(again.mixing.thermals == air.mixing.thermals && again.mixing.top == air.mixing.top);
+        // The air settles for a few seconds.
+        let off = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        assert!(off(&again.flow.now.t, &air.flow.now.t) < 0.05);
+        assert!(off(&again.flow.now.q, &air.flow.now.q) < 5e-5);
+        assert!(again.wet == air.wet && again.rain.falls == air.rain.falls);
     }
 }

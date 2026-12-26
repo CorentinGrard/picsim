@@ -907,13 +907,20 @@ impl Flow {
     }
 
     /// Heat, W/m², and water, kg/m² each second, that the ground of column `c` gives to the air above it under some
-    /// sunlight, for the moisture of the soil and the temperature of the sea, °C.
-    pub fn given(&self, c: usize, cover: &Cover, sunlight: f32, soil: f32, sea: f32) -> [f32; 2] {
+    /// sunlight and a sky as `open` as `clouds::opens` says, for the moisture of the soil and the temperature of the sea, °C.
+    pub fn given(
+        &self,
+        c: usize,
+        cover: &Cover,
+        [sunlight, open]: [f32; 2],
+        soil: f32,
+        sea: f32,
+    ) -> [f32; 2] {
         let (g, now) = (&self.grid, &self.now);
         let at = c * g.nz + (self.open.first[c] as usize).min(g.nz - 1);
         let k = at - c * g.nz;
         let air = (REFERENCE + now.t[at]) * self.vapour.exner[k] - 273.15;
-        let land = cover.gives(sunlight, soil, air);
+        let land = cover.gives(sunlight, open, soil, air);
         if cover.water <= 0.0 {
             return land;
         }

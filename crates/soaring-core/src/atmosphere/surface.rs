@@ -63,15 +63,16 @@ impl Cover {
         Self { roughness: sum.roughness.exp(), ..sum }
     }
 
-    /// What land gives to the air for the sunlight it receives: heat, W/m², and water, kg/m² each second. `soil` is how
-    /// much water the soil holds, from 0 to 1, and `celsius` the temperature of the air.
+    /// What land gives to the air for the sunlight it receives: heat, W/m², and water, kg/m² each second. `open` is how
+    /// much of the infrared that a clear sky lets go is lost (see `clouds::opens`), `soil` how much water the soil holds,
+    /// from 0 to 1, and `celsius` the temperature of the air.
     ///
     /// The part of the energy that evaporates water grows with both: with the soil as in the model that its moisture
     /// comes from (Fan and van den Dool 2004), with warmth as over wet ground (Priestley and Taylor 1972).
-    pub fn gives(&self, sunlight: f32, soil: f32, celsius: f32) -> [f32; 2] {
+    pub fn gives(&self, sunlight: f32, open: f32, soil: f32, celsius: f32) -> [f32; 2] {
         /// Net loss by infrared under a clear sky, W/m².
         const INFRARED: f32 = 90.0;
-        let net = (1.0 - self.albedo) * sunlight - INFRARED;
+        let net = (1.0 - self.albedo) * sunlight - INFRARED * open;
         // At night the ground cools the air, gently.
         if net <= 0.0 {
             return [0.2 * net, 0.0];
@@ -168,7 +169,7 @@ mod tests {
         assert!((900.0..1050.0).contains(&total), "{total} W/m²");
         // Flux towers around the Mediterranean report 200 to 400 W/m² over land at that time.
         for class in [10, 20, 30, 40, 50, 60] {
-            let [heat, _] = Cover::of(class).gives(total, USUAL_SOIL, USUAL_WARMTH);
+            let [heat, _] = Cover::of(class).gives(total, 1.0, USUAL_SOIL, USUAL_WARMTH);
             assert!((200.0..450.0).contains(&heat), "class {class}");
         }
         // The sea hardly does.
@@ -182,7 +183,7 @@ mod tests {
     #[test]
     fn dry_soil_warms_the_air_more() {
         let grass = Cover::of(30);
-        let of = |soil: f32, celsius: f32| grass.gives(800.0, soil, celsius);
+        let of = |soil: f32, celsius: f32| grass.gives(800.0, 1.0, soil, celsius);
         let (dry, wet) = (of(0.25, 30.0), of(0.6, 30.0));
         assert!(dry[0] > 1.5 * wet[0] && dry[1] < 0.5 * wet[1], "{dry:?} {wet:?}");
         // The energy is the same, however it is shared.

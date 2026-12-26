@@ -7,6 +7,7 @@
 use super::country::{Country, WIDTH};
 use super::course::Course;
 use super::flow::REFERENCE;
+use super::fog::{Fog, Foggy};
 use super::grid::Grid;
 use super::real_day::{Level, Profile};
 use super::region::Region;
@@ -74,6 +75,7 @@ struct View {
     /// Part of each that is water.
     water: Vec<f32>,
     storms: Arc<Storms>,
+    fog: Arc<Fog>,
 }
 
 impl View {
@@ -135,7 +137,8 @@ impl View {
         let storms = Storms::of(country, |c, k| [columns[c].air[k][0], columns[c].air[k][1]]);
         let storms = Arc::new(if let Some(before) = before { storms.after(before) } else { storms });
         let (hour, around, corner) = (country.hour(), square.around as f64, square.corner);
-        Self { hour, around, corner, n, columns, water, storms }
+        let fog = Arc::new(Fog::of(country));
+        Self { hour, around, corner, n, columns, water, storms, fog }
     }
 
     /// The column at a place, given in the square of the whole earth (see `geo::square`). Outside the country, the
@@ -471,11 +474,22 @@ impl Around {
         Uneven { around, corner, side, wind, most }
     }
 
+    /// The views just before and just after an hour, UTC.
+    fn beside(&self, hour: f64) -> [&View; 2] {
+        let next = self.views.partition_point(|v| v.hour <= hour).clamp(1, self.views.len().max(2) - 1);
+        let before = &self.views[next - 1];
+        [before, self.views.get(next).unwrap_or(before)]
+    }
+
+    /// Its fog and low cloud at an hour, UTC, if there are any.
+    pub fn fog(&self, hour: f64) -> Option<Foggy> {
+        let foggy = Foggy(self.beside(hour).map(|v| v.fog.clone()));
+        foggy.is_any().then_some(foggy)
+    }
+
     /// Its showers and storms at an hour, UTC, if there are any.
     pub fn storms(&self, hour: f64) -> Option<Stormy> {
-        let next = self.views.partition_point(|v| v.hour <= hour).clamp(1, self.views.len().max(2) - 1);
-        let after = self.views.get(next).unwrap_or(&self.views[next - 1]);
-        let stormy = Stormy([&self.views[next - 1], after].map(|v| v.storms.clone()));
+        let stormy = Stormy(self.beside(hour).map(|v| v.storms.clone()));
         stormy.is_any().then_some(stormy)
     }
 
@@ -499,12 +513,16 @@ impl Around {
         };
         // Where bases are exactly, and how they change from there: 125 m for each degree, as pilots learn.
         let base = known.condensation() - 125.0 * spread(0.0, 0.0);
-        let cells = a.columns.iter().zip(&b.columns).map(|(a, b)| {
+        let fogs = [&a.fog.banks, &b.fog.banks];
+        let cells = a.columns.iter().zip(&b.columns).enumerate().map(|(c, (a, b))| {
             let [warm, wet] = [0, 1].map(|i| mix(a.mixed[i], b.mixed[i]) - there.mixed[i]);
             let base = (base + 125.0 * spread(warm, wet).max(0.0)) as f32;
             let top =
                 known.mixed_to as f32 + mix(a.ground + a.top, b.ground + b.top) - there.ground - there.top;
-            [base, top - base]
+            // Fog keeps the sun from the ground: no thermals, no cumulus.
+            let [fog, next] = fogs.map(|of| of.get(c).map_or(0.0, |bank| bank.stops));
+            let foggy = (mix(fog, next) / FOGGY.0).min(1.0);
+            [base, top - base - foggy * FOGGY.1]
         });
         Sky { around: view.around, corner: a.corner, n: a.n, cells: cells.collect() }
     }
@@ -552,6 +570,10 @@ fn between(centres: &[f32], of: &[[f32; 4]], z: f32) -> [f32; 4] {
     std::array::from_fn(|i| of[next - 1][i] + (of[next][i] - of[next - 1][i]) * part)
 }
 
+/// Light that fog stops per metre where it leaves no cumulus, and how much is then taken from the second number of
+/// `Sky`, metres, for the pictures to know.
+const FOGGY: (f32, f32) = (0.005, 5000.0);
+
 /// Where cumulus stand over the country, to draw those far away.
 pub struct Sky {
     /// Cells around the earth, and the south-west one.
@@ -560,7 +582,7 @@ pub struct Sky {
     /// Cells along each side.
     pub n: usize,
     /// Height of the bases above the sea, and how far thermals go on above them, metres: they make no clouds if that is
-    /// negative. In rows from the south-west.
+    /// negative, and far below that over fog. In rows from the south-west.
     pub cells: Vec<[f32; 2]>,
 }
 

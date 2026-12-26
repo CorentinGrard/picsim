@@ -33,6 +33,7 @@ cargo fmt
 cargo clippy --release --all-targets
 cargo test --release -p soaring-core
 python3 tools/words.py
+python3 tools/shaders.py
 godot --headless --path game -s tests/controls.gd
 ```
 

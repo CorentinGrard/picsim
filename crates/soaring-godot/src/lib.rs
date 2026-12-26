@@ -2,6 +2,7 @@
 
 mod clouds;
 mod flights;
+mod fog;
 mod glider;
 mod grass;
 mod launches;

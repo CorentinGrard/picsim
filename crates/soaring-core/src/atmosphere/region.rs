@@ -58,6 +58,12 @@ impl Square {
         self.column(c).map(|a| (a as f64 + 0.5) / self.around as f64)
     }
 
+    /// The same place as `geo::square` gives it, which counts southwards.
+    pub fn on_map(&self, c: usize) -> (f64, f64) {
+        let [x, y] = self.place(c);
+        (x, 1.0 - y)
+    }
+
     /// Latitude and longitude of the middle, radians.
     pub fn middle(&self) -> (f64, f64) {
         let half = self.n as f64 / 2.0;

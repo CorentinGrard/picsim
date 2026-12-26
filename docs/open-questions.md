@@ -775,9 +775,9 @@ Sources: P. Drobinski and others, [Three-dimensional structure of the sea breeze
 | Usual test of storm models: warm bubble in the air of Weisman and Klemp, 14 g/kg, no wind | Updraught of 47 m/s, 0.65 of what the energy allows. Real ones usually reach [about half](https://www.weather.gov/media/lmk/soo/svr_parameters.pdf), well-organised storms more: ours is on the strong side. Air 3.5 K colder below, gusts of 12 m/s. No water lost or gained beyond 0.03 % |
 | The same with 7 g/kg | No rain, as expected |
 | 14 June 2025, dry and hot | No storm, none in reality |
-| 22 June 2025, storms over the Cévennes | 0.77 mm of rain on average within 128 km, 0.78 mm according to the weather service |
-| 19 August 2025 | 0.17 mm by 19 h, with the first storms at 18 h. The service has 0.13 mm, and 0.5 mm more in the evening |
-| 23 May 2023 | 1.3 mm, **a third of the 3.9 mm** of the service |
+| 22 June 2025, storms over the Cévennes | 0.91 mm of rain on average within 128 km, 0.78 mm according to the weather service |
+| 19 August 2025 | 0.23 mm by 19 h, with the first storms at 18 h. The service has 0.13 mm, and 0.5 mm more in the evening |
+| 23 May 2023 | 2.3 mm, **little more than half of the 3.9 mm** of the service |
 | Best glide in rain, then with 3 mm of ice | Ka 8: 27.0, 26.4, 23.2. Twin III: 36.4, 32.8, 26.4. Discus: 40.4, 34.9, 26.7 |
 | Pictures of clouds at 3840 × 2400 on an RTX 3060 laptop | About 2 ms more when there are storms, nothing otherwise |
 
@@ -790,3 +790,39 @@ What it does not do, or not well:
 - **Shapes of the clouds** finer than 2 km are drawn from a pattern, not simulated.
 
 Sources: M. Khairoutdinov and D. Randall, Cloud resolving modeling of the ARM summer 1997 IOP, Journal of the Atmospheric Sciences 60, 2003, for rain and snow; Y.-L. Lin, R. Farley and H. Orville, Bulk parameterization of the snow field in a cloud model, Journal of Climate and Applied Meteorology 22, 1983, for how fast they fall; M. Weisman and J. Klemp, The dependence of numerically simulated convective storms on vertical wind shear and buoyancy, Monthly Weather Review 110, 1982; E. McCaul and others, Forecasting lightning threat using cloud-resolving model simulations, Weather and Forecasting 24, 2009; D. Boccippio and others, Combined satellite- and surface-based estimation of the intracloud–cloud-to-ground lightning ratio, Monthly Weather Review 129, 2001; A. Craig and R. J. Hansman, [An experimental low Reynolds number comparison of three airfoils in simulated heavy rain](https://ntrs.nasa.gov/citations/19870016564), NASA CR-181119, 1987; A. Broeren and others, [Effect of high-fidelity ice accretion simulations on the performance of a full-scale airfoil model](https://ntrs.nasa.gov/citations/20100025845), NASA TM-2010-216344. To reproduce it: `cargo test --release -p soaring-core storm -- --nocapture`, the same with `skin` instead of `storm`, and `cargo run --release -p soaring-core --example storm -- <folder>`.
+
+## 37. How do fog and low cloud come about?
+
+**Decided, 2026-12-25:** there is other weather that pilots meet, beside rain, hail and storms (question 35). Reason: project owner's request.
+
+**Proposed, 2026-12-26:** fog and low cloud belong to it. The wide simulation of question 35 already made them where damp air cools, so it only needed what decides how long they last:
+
+- **Clouds keep the warmth of the ground in,** so it cools less at night under them.
+- **Their tops send their own warmth to the sky,** 70 W/m² for thick ones, as measured above low cloud at sea. That stirs and feeds them.
+- **Their droplets sink slowly,** about 2 cm/s in dense fog. Without that, fog held up to 0.6 g/m³ by noon, now 0.33.
+- **They keep the sun from the ground,** so there are no thermals below them until they are thin.
+
+Each column of 2 km has one layer, with a lower side, a top and the light that it stops. Thermals of 1.4 m/s break it up into cumulus, and those below 0.8 m/s leave it whole. Layers are drawn from the same numbers that the glider meets, with finer shapes from a pattern. In fog below 0 °C, ice grows on the wing.
+
+| Check | Result |
+| --- | --- |
+| Morning of 16 October 2026, known at the airfield only, against what the weather service says of 36 places up to 160 km away | At 8 h UTC, fog or low cloud in 19 of them. 28 of 36 are right. Saying "none anywhere" would get 17. It shrinks to a third by 11 h |
+| The same day at noon | 26 of 36 are right, **no better than saying "none anywhere"**: ours goes too early |
+| Morning of 7 December 2026 | **19 of 36 are right, fewer than the 25 of "none anywhere"**: the fog was farther west than ours |
+| A usual day with cumulus, at 12:30 UTC | No fog. Whole layers over 6 % of the country, mostly at sea, where no thermals break them up |
+| Both eyes of a headset | They differ by less than 0.2 of 255, once shifted |
+| Pictures at 3840 × 2400 on an RTX 3060 laptop | 1.5 to 2.4 ms more in or above fog, 0.4 ms on a usual day. 60 pictures a second |
+
+What it does not do, or not well:
+
+- **A real day is known at one place.** Its fog elsewhere comes from the relief and the sea alone, as 7 December shows. Asking for the air at several places would help most.
+- **Narrow valleys** are lost in cells of 2 km, and so is fog less than about 80 m thick.
+- **Two layers above each other** are drawn as one.
+- **Estimated values:** how many droplets there are, how much warmth thick cloud lets through (20 %), how mist thickens in the last part before fog, and how bright fog looks.
+
+Two mistakes were found on the way, both in what questions 35 and 36 had added:
+
+- **Storms never shaded the thermals,** because their shade was looked up with north and south exchanged. They do now. With that and the points above, the storm days of question 36 were calculated again.
+- **A trap in Godot 4.8:** when a variable in a shader has the name of a uniform, even in another file, the uniform is read, without any warning. Far cumulus and the haze in front of clouds were wrong because of it. `python3 tools/shaders.py` looks for that, and must find nothing.
+
+Sources: G. Stephens, Radiation profiles in extended water clouds, Journal of the Atmospheric Sciences 35, 1978, for what clouds do to warmth; B. Stevens and others, Evaluation of large-eddy simulations via observations of nocturnal marine stratocumulus, Monthly Weather Review 133, 2005, for their tops; G. Hänel, The properties of atmospheric aerosol particles as functions of the relative humidity, Advances in Geophysics 19, 1976, for mist. To reproduce it: `cargo test --release -p soaring-core fog -- --nocapture`, and `cargo run --release -p soaring-core --example fog -- <hours>`.

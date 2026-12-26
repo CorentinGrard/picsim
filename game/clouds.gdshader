@@ -499,8 +499,8 @@ void fragment() {
 				leg_to = bend(begin + heading * (ends + LEG), ends + LEG);
 				if (country_eye.z > 0.0) {
 					vec2 way_there = heading * country_eye.z;
-					there_from = next ? there_to : elsewhere(country_eye.xy + way_there * ends) * smoothstep(BEND_FROM, BEND_WHOLE, ends);
-					there_to = elsewhere(country_eye.xy + way_there * (ends + LEG)) * smoothstep(BEND_FROM, BEND_WHOLE, ends + LEG);
+					there_from = next ? there_to : elsewhere(country_eye.xy + way_there * ends, ends);
+					there_to = elsewhere(country_eye.xy + way_there * (ends + LEG), ends + LEG);
 				}
 				vec2 speed = abs(heading + (leg_to.xy - leg_from.xy) / LEG);
 				crossing = 1.0 / (squares * cells * max(max(speed.x, speed.y), 1e-3));

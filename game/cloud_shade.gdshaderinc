@@ -21,6 +21,7 @@ global uniform vec3 storm_north;
 global uniform float storm_part;
 global uniform float storm_on;
 
+#include "res://fog_map.gdshaderinc"
 #include "res://cloud_bend.gdshaderinc"
 
 float storm_light(vec3 world) {
@@ -33,7 +34,7 @@ float storm_light(vec3 world) {
 
 /// Where to look on the map, what part of the clouds is missing there, and the sunlight that storms let through.
 vec4 cloud_column(vec3 world) {
-	float storm = storm_light(world);
+	float storm = storm_light(world) * fog_light(world);
 	vec2 at = cloud_origin + vec2(dot(world, cloud_east), dot(world, cloud_north));
 	// Shadows stay below the clouds. Most of what is drawn is nearer than this.
 	float away = distance(at, cloud_eye.xy);
@@ -42,7 +43,7 @@ vec4 cloud_column(vec3 world) {
 	}
 	float missing = 0.0;
 	if (cloud_country_eye.z > 0.0) {
-		missing = elsewhere(cloud_country_eye.xy + (at - cloud_eye.xy) * cloud_country_eye.z).x * smoothstep(BEND_FROM, BEND_WHOLE, away);
+		missing = elsewhere(cloud_country_eye.xy + (at - cloud_eye.xy) * cloud_country_eye.z, away).x;
 	}
 	return vec4(at + bend(at + cloud_eye.zw, away).xy, missing, storm);
 }

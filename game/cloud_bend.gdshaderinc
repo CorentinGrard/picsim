@@ -17,12 +17,17 @@ global uniform sampler2D cloud_country : filter_linear, repeat_disable;
 /// The same two numbers around the glider, and what makes as many clouds as there, at least.
 global uniform vec2 cloud_here;
 const float SOME_CLOUDS = 200.0;
+/// Over fog, the second number is lower by up to `FOGGY`, as in local.rs. Clouds end sooner there.
+const float FOGGY = 5000.0;
 
-/// What part of the clouds is missing at a place on the map of the country, from 0 to 1, and how much higher they are.
-vec2 elsewhere(vec2 at) {
+/// What part of the clouds is missing at a place on the map of the country, from 0 to 1, and how much higher they are, so
+/// many squares `away`.
+vec2 elsewhere(vec2 at, float away) {
 	vec2 there = textureLod(cloud_country, at, 0.0).rg;
-	float part = clamp(there.y / max(cloud_here.y, SOME_CLOUDS), 0.0, 1.0);
-	return vec2((1.0 - part) * (1.0 - part), there.x - cloud_here.x);
+	float grown = smoothstep(BEND_FROM, BEND_WHOLE, away);
+	float stand = clamp(there.y / max(cloud_here.y, SOME_CLOUDS), 0.0, 1.0);
+	float foggy = smoothstep(0.4, 0.9, -there.y / FOGGY) * smoothstep(BEND_FROM, BEND_FROM + 0.3, away);
+	return vec2(max((1.0 - stand) * (1.0 - stand) * grown, foggy), (there.x - cloud_here.x) * grown);
 }
 
 /// How far from its place what shows at `at` is, eastwards and northwards, and how much clouds shrink there, from 0 to 1.

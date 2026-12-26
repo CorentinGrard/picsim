@@ -47,6 +47,10 @@ var _shadows: Texture2D
 var _country: Texture2D
 var _storms_shown := []
 var _lightning := LightningView.new()
+var _fog_view := FogView.new()
+## Fog and low cloud, see `update` in fog.rs. Empty without any.
+var fog := {}
+var _fog_shown: Texture2D
 ## What lets thunder be heard, if anything does.
 var sound: CockpitAudio
 
@@ -65,7 +69,9 @@ func _ready() -> void:
 	add_child(_picture)
 	_march.shader = preload("res://clouds.gdshader")
 	_march.set_shader_parameter("billows", view.billows())
-	_march.set_shader_parameter("sheet_picture", _sheets())
+	var shapes := _sheets()
+	_march.set_shader_parameter("sheet_picture", shapes)
+	_layer.set_shader_parameter("fog_shapes", shapes)
 	var sheet := ColorRect.new()
 	sheet.material = _march
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -105,17 +111,27 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
 	var sheets := view.sheets(flight, terrain, camera.global_position)
 	storms = _storm_view.update(flight, terrain, camera.global_position)
+	fog = _fog_view.update(flight, terrain, camera.global_position)
 	var cumulus := not clouds.is_empty()
-	_quad.visible = cumulus or not lenses.is_empty() or not sheets.is_empty() or not storms.is_empty()
-	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _quad.visible else SubViewport.UPDATE_DISABLED
+	var clouded := cumulus or not lenses.is_empty() or not sheets.is_empty() or not storms.is_empty()
+	_quad.visible = clouded or not fog.is_empty()
+	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if clouded else SubViewport.UPDATE_DISABLED
+	_layer.set_shader_parameter("clouded", clouded)
 	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cumulus else 0.0)
 	_show_storms(flight, terrain, camera.global_position, glider)
+	_show_fog(flight, terrain, camera.global_position, glider, direction.dot(sun.up))
 	var flashes := _lightning.update(flight, terrain, _storm_view, not storms.is_empty(), camera.global_position, glider, visibility, sound, get_process_delta_time())
 	# In poor light, they look brighter.
 	for i in flashes.size():
 		flashes[i].w /= maxf(bright, 0.15)
 	_march.set_shader_parameter("storm_flashes", flashes)
 	if not _quad.visible:
+		return
+	var shine := _white_balance(sun.colour) * _sun.light_energy
+	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))
+	# Sky and sunlit ground together, on a surface that sees both.
+	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
+	if not clouded:
 		return
 	_march.set_shader_parameter("cumulus", cumulus)
 	_march.set_shader_parameter("lenses", not lenses.is_empty())
@@ -148,12 +164,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_march.set_shader_parameter("lens", lens)
 	_layer.set_shader_parameter("axes", axes)
 	_layer.set_shader_parameter("lens", lens)
-
-	var shine := _white_balance(sun.colour) * _sun.light_energy
-	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))
-	# Sky and sunlit ground together, on a surface that sees both.
-	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
-	_layer.set_shader_parameter("here", (clouds.here if cumulus else 0.0) + storms.get("here", 0.0))
+	_layer.set_shader_parameter("mist", (clouds.here if cumulus else 0.0) + storms.get("here", 0.0))
 	if not cumulus:
 		return
 
@@ -178,6 +189,39 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	RenderingServer.global_shader_parameter_set("cloud_east", east)
 	RenderingServer.global_shader_parameter_set("cloud_north", north)
 	RenderingServer.global_shader_parameter_set("cloud_part", clouds.part)
+
+
+## Gives fog and low cloud to the shaders, and takes their shade into account. `sun_up` is the sine of the height of the sun.
+func _show_fog(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vector3, sun_up: float) -> void:
+	var set_global := RenderingServer.global_shader_parameter_set
+	var some := not fog.is_empty()
+	var longer := 1.0 / maxf(sun_up, 0.1)
+	set_global.call("fog_heights", Vector4(fog.low, fog.high + 50.0, 1.0, longer) if some else Vector4(0, 0, 0, 1))
+	if not some:
+		return
+	if _fog_shown != fog.map:
+		_fog_shown = fog.map
+		set_global.call("fog_map", _fog_shown)
+	set_global.call("fog_eye", Vector4(fog.place.x, fog.place.y, fog.metre, fog.height))
+	var east: Vector3 = fog.east * fog.metre
+	var north: Vector3 = fog.north * fog.metre
+	var up: Vector3 = fog.up
+	set_global.call("fog_eastwards", Vector4(east.x, east.y, east.z, fog.place.x - eye.dot(east)))
+	set_global.call("fog_northwards", Vector4(north.x, north.y, north.z, fog.place.y - eye.dot(north)))
+	set_global.call("fog_upwards", Vector4(up.x, up.y, up.z, fog.height - eye.dot(up)))
+	_layer.set_shader_parameter("fog_shape", Vector3(fog.shape.x, fog.shape.y, fog.repeats))
+	_layer.set_shader_parameter("fog_ways", fog.ways)
+	_layer.set_shader_parameter("fog_east", fog.east)
+	_layer.set_shader_parameter("fog_north", fog.north)
+	# The sun itself does not come through, but its light does, from all sides.
+	_glider_sun.light_energy *= exp(-_fog_view.over(flight, terrain, glider) * longer)
+	var straight: float = exp(-fog.over * longer)
+	var passes: float = 2.0 / (2.0 + 0.15 * fog.over)
+	var left := passes + (passes - straight) * NOON * maxf(sun_up, 0.0) / SHADE.g
+	# Eyes adapt, as to the height of the sun.
+	var adapts := pow(clampf(left, 0.04, 1.0), -0.5)
+	_environment.ambient_light_color *= left * adapts
+	_layer.set_shader_parameter("fog_adapts", adapts)
 
 
 ## Gives the showers and storms to the shaders, and takes their shade into account.

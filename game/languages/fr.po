@@ -1346,6 +1346,18 @@ msgid "Storms"
 msgstr "Orages"
 
 #: weather_panel.gd
+msgid "Fog in the valleys"
+msgstr "Brouillard dans les vallées"
+
+#: weather_panel.gd
+msgid "Low cloud from the sea"
+msgstr "Nuages bas venus de la mer"
+
+#: weather_panel.gd
+msgid "Fog or grey low cloud is likely, above all on plains and in valleys. The sun thins it."
+msgstr "Brouillard ou nuages bas et gris probables, surtout en plaine et dans les vallées. Le soleil les dissipe peu à peu."
+
+#: weather_panel.gd
 msgid "Clouds grow into storms"
 msgstr "Les nuages deviennent orageux"
 

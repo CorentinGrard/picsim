@@ -7,7 +7,7 @@ use soaring_core::atmosphere::local::Around;
 use soaring_core::atmosphere::real_day::{Hour, RealDay, Said};
 use soaring_core::atmosphere::region::Region;
 use soaring_core::atmosphere::weather::Weather;
-use soaring_core::geo::Geodetic;
+use soaring_core::geo::{self, Geodetic};
 use soaring_core::tileset::Tileset;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -251,4 +251,59 @@ fn the_weather_of_one_place_tells_that_of_others() {
     }
     println!("{:.1} K too warm on average, {worst:.1} K off at worst", warmer / count);
     assert!((warmer / count).abs() < 1.0 && worst < 4.5);
+}
+
+/// Fog lay on the coast and in the valley of the Rhône that morning, not on the hills. Only the air above the airfield is
+/// told, which had none.
+#[test]
+fn fog_lies_where_it_lay() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/terrain/lfnl");
+    let Ok(tiles) = Tileset::open(&folder) else {
+        println!("not tried: there is no terrain");
+        return;
+    };
+    const DAY: f64 = 289.0;
+    let real = read(include_str!("data/day-2026-10-16.txt"));
+    let (home, start) = (Geodetic::from_degrees(43.8, 3.78, 0.0), 6.0);
+    let (sea, soil) = (climate::sea(DAY, home.lat, home.lon), climate::soil(DAY, home.lat, home.lon));
+    let weather = |hour: f64| Weather { sea, soil, ..real.weather(DAY, hour, STATION).unwrap() };
+    let course = Course::new(weather(start), (0..real.0.len()).map(|h| weather(h as f64)));
+    let mut around = Around::new(Arc::new(tiles), home, &course, start, |_| true).expect("nobody stopped it");
+    around.goes_on(&course);
+    // One sees less than 1 km in fog: 98 % of the light is stopped on the way.
+    const FOG: f32 = 3.9 / 1000.0;
+    // The part of the sky that fog fills over 10 km.
+    let foggy = |around: &Around, hour: f64, lat: f64, lon: f64| {
+        let fog = around.fog(hour);
+        let there = |i: i32| {
+            let at = Geodetic::from_degrees(
+                lat + 0.018 * (i / 5 - 2) as f64,
+                lon + 0.025 * (i % 5 - 2) as f64,
+                0.0,
+            );
+            fog.as_ref().is_some_and(|f| f.at(geo::square(at.lat, at.lon), hour).stops > FOG)
+        };
+        (0..25).filter(|i| there(*i)).count() as f64 / 25.0
+    };
+    let places: Vec<[f64; 3]> = include_str!("data/fog-2026-10-16.csv")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|line| {
+            let mut parts = line.split(',').map(|n| n.parse().expect("a number"));
+            std::array::from_fn(|_| parts.next().expect("three numbers"))
+        })
+        .collect();
+    around.advance(8.0, home);
+    let grey = places.iter().filter(|p| p[2] >= 50.0).count();
+    let right = places.iter().filter(|p| (foggy(&around, 8.0, p[0], p[1]) >= 0.5) == (p[2] >= 50.0)).count();
+    println!("{right} of {} places are right. {grey} had fog or low cloud.", places.len());
+    assert!(right >= 27 && (15..=21).contains(&grey));
+    // The sun thins it.
+    let all =
+        |around: &Around, hour: f64| -> f64 { places.iter().map(|p| foggy(around, hour, p[0], p[1])).sum() };
+    let before = all(&around, 8.0);
+    around.advance(11.0, home);
+    let after = all(&around, 11.0);
+    println!("fog over {before:.1} places at 8 h, and {after:.1} at 11 h");
+    assert!(after < 0.65 * before);
 }

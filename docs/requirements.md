@@ -89,6 +89,7 @@ Everything below is **proposed**.
 | A13 | Temperature, moisture, low wind, height of thermals and cloud base differ between the sea, the coast, plains and high ground, as the sun, the sea and the relief make them. On hot days with little wind, a sea breeze comes inland, with a front that lifts and lower thermals behind. Far clouds show it. See G38. | 2 |
 | A14 | Showers and storms grow where the air and the ground let clouds get tall. They bring rain, hail, lightning, thunder, strong lift, strong sink and gusts ahead of them, and they move, grow and die. On a real day, they come only if its air allows them. See G39. | 2 |
 | A15 | Rain makes the wing worse, above all a smooth one, and ice makes it much worse and stalls it earlier, as far as measured in wind tunnels. The pilot sees and hears rain, hail and ice on the canopy. See G39. | 2 |
+| A16 | Fog and low cloud form where damp air cools or the sea brings it, and lie in valleys and on plains below the hills. They keep the sun from the ground, so there are no thermals under them, and the sun thins them. See G39. | 2 |
 
 ## World
 
@@ -106,6 +107,7 @@ Everything below is **proposed**.
 | W10 | Shadows of trees and buildings follow the sun. Pines, firs and leafy trees stand where the forest inventory has them. See G35. | 2 |
 | W11 | The high clouds of a real day cover as much of the sky as its weather says. Far away, no pattern of clouds repeats visibly, and near the glider each cumulus stays on its lift. See G35. | 2 |
 | W12 | Storms can be seen from afar: their towers, their tops spread by the wind, their rain and their lightning. Lightning never makes the whole view flicker fast. See G39. | 2 |
+| W13 | Fog hides the ground, the trees and the cables as much as its water says. Hills stand out of it, and the light under it is grey and without shadows. See G39. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 

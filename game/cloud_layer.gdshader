@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_
 // same. So each pixel looks for its own direction in the picture.
 
 #include "res://haze.gdshaderinc"
+#include "res://fog.gdshaderinc"
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D clouds : repeat_disable, filter_linear;
@@ -15,13 +16,27 @@ uniform vec3 skylight = vec3(0.4);
 uniform mat3 axes = mat3(1.0);
 uniform vec2 lens = vec2(1.0);
 /// Light stopped per metre where the camera is.
-uniform float here = 0.0;
+uniform float mist = 0.0;
+/// Whether there is anything in that picture.
+uniform bool clouded = true;
 
 /// Sunlit clouds are brighter than a screen. This keeps the shape of their brightest parts.
 vec3 softened(vec3 light) {
 	const float FULL = 0.75;
 	float most = max(max(light.r, light.g), max(light.b, 1e-6));
 	return most < FULL ? light : light / most * (1.0 - (1.0 - FULL) * exp((FULL - most) / (1.0 - FULL)));
+}
+
+/// What is behind it seen through some fog: `behind` holds light and the part that is let through.
+vec4 fogged(vec4 behind, vec3 ray, float from, float to) {
+	Fog fog = through_fog(ray, from, to, sunshine, skylight);
+	float hidden = 1.0 - fog.left;
+	if (hidden < 0.002) {
+		return behind;
+	}
+	Veil veil = look_through_haze(ray * fog.far);
+	vec3 light = softened((fog.light * veil.left + veil.added * hidden) / hidden) * hidden;
+	return vec4(light + behind.rgb * fog.left, behind.a * fog.left);
 }
 
 void vertex() {
@@ -33,25 +48,39 @@ void fragment() {
 	// Mixes each pixel with its neighbours: the rays start at uneven distances, which would show as dots.
 	vec4 end = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 0.0, 1.0);
 	vec3 towards = mat3(INV_VIEW_MATRIX) * (end.xyz / end.w);
+	vec3 straight = normalize(towards);
 	vec3 ray = towards * axes;
 	vec2 at = vec2(0.5) + 0.5 * vec2(ray.x, -ray.y) / (-ray.z * lens);
 	vec2 off = 0.5 / vec2(textureSize(clouds, 0));
-	vec4 c = 0.25 * (texture(clouds, at + off) + texture(clouds, at - off)
-			+ texture(clouds, at + vec2(off.x, -off.y)) + texture(clouds, at - vec2(off.x, -off.y)));
-	float hidden = 1.0 - c.a;
-	if (hidden < 0.002) {
-		discard;
-	}
-	float far = c.b / hidden * 1000.0;
 	float depth = texture(scene_depth, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	// The sky has no depth: clouds may be further than the furthest thing that can be drawn.
 	float seen = depth > 0.0 && behind.w > 0.0 ? length(behind.xyz) / behind.w : 1e9;
-	// In front of the cloud there is only the mist the camera is in, if any.
-	float share = seen < far ? min((1.0 - exp(-here * seen)) / hidden, 1.0) : 1.0;
-	vec3 colour = sunshine * c.r + skylight * c.g;
-	Veil veil = look_through_haze(normalize(towards) * far);
-	colour = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
-	ALBEDO = colour * share;
-	ALPHA = hidden * share;
+	vec4 c = 0.25 * (texture(clouds, at + off) + texture(clouds, at - off)
+			+ texture(clouds, at + vec2(off.x, -off.y)) + texture(clouds, at - vec2(off.x, -off.y)));
+	float hidden = clouded ? 1.0 - c.a : 0.0;
+	if (hidden < 0.002) {
+		vec4 all = fogged(vec4(0.0, 0.0, 0.0, 1.0), straight, 0.0, seen);
+		if (all.a > 0.998) {
+			discard;
+		}
+		ALBEDO = all.rgb;
+		ALPHA = 1.0 - all.a;
+	} else {
+		float far = c.b / hidden * 1000.0;
+		// In front of the cloud there is only the mist the camera is in, if any.
+		float share = seen < far ? min((1.0 - exp(-mist * seen)) / hidden, 1.0) : 1.0;
+		vec3 colour = sunshine * c.r + skylight * c.g;
+		Veil veil = look_through_haze(straight * far);
+		colour = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
+		// Fog behind the clouds, them, and fog in front of them.
+		vec4 all = vec4(0.0, 0.0, 0.0, 1.0);
+		if (seen > far) {
+			all = fogged(all, straight, far, seen);
+		}
+		all = vec4(all.rgb * (1.0 - hidden * share) + colour * share, all.a * (1.0 - hidden * share));
+		all = fogged(all, straight, 0.0, min(far, seen));
+		ALBEDO = all.rgb;
+		ALPHA = 1.0 - all.a;
+	}
 }

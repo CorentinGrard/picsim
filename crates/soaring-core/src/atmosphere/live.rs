@@ -2,9 +2,10 @@
 //!
 //! The simulated square follows the glider, or whoever looks around on their own while it hangs still.
 
-use super::clouds::{Clouds, Layer, Picture};
+use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens};
 use super::course::{Course, Soundings};
 use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
+use super::fog::Foggy;
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
 use super::local::{Around, Sky, Uneven};
@@ -365,8 +366,15 @@ impl Atmosphere {
         let mut shade = self.clouds().shade;
         if let Some(storms) = self.storms() {
             let (square, hour) = (self.region.square(), self.hour());
-            let dims =
-                |(c, shade): (usize, &mut f32)| *shade *= storms.sunlight(square.place(c).into(), hour);
+            let dims = |(c, shade): (usize, &mut f32)| *shade *= storms.sunlight(square.on_map(c), hour);
+            shade.par_iter_mut().enumerate().for_each(dims);
+        }
+        if let Some(fog) = self.fog() {
+            let (square, hour, open) = (self.region.square(), self.hour(), &self.flow.open);
+            // Partly the same clouds as those above: they count once.
+            let dims = |(c, shade): (usize, &mut f32)| {
+                *shade = shade.min(fog.look(square.on_map(c), open.height[c], hour).light)
+            };
             shade.par_iter_mut().enumerate().for_each(dims);
         }
         let (direct, sky) = &self.light;
@@ -378,7 +386,8 @@ impl Atmosphere {
         for c in 0..shade.len() {
             // Clouds also brighten the sky around them, which is left out.
             let light = (direct[c] + sky) * shade[c] * bright;
-            let given = flow.given(c, &self.covers[c], light, soil, sea);
+            let open = opens(depth_of(shade[c]));
+            let given = flow.given(c, &self.covers[c], [light, open], soil, sea);
             for (now, given) in
                 [&mut flow.ground.heat[c], &mut flow.ground.moisture[c]].into_iter().zip(given)
             {
@@ -396,6 +405,11 @@ impl Atmosphere {
     /// Showers and storms of the country, if there are any.
     pub fn storms(&self) -> Option<Stormy> {
         self.around.as_ref()?.storms(self.hour())
+    }
+
+    /// Fog and low cloud of the country, if there are any.
+    pub fn fog(&self) -> Option<Foggy> {
+        self.around.as_ref()?.fog(self.hour())
     }
 
     /// Where cumulus stand over the country, if the weather differs from place to place.
@@ -735,6 +749,7 @@ pub struct Patch {
     weather: Arc<Weather>,
     waves: Arc<Swell>,
     pub(super) storms: Option<Stormy>,
+    pub(super) fog: Option<Foggy>,
     /// Hour, UTC, at that instant.
     pub(super) hour: f64,
 }
@@ -774,6 +789,7 @@ impl Patch {
             weather: air.weather.clone(),
             waves: air.guide.waves.clone(),
             storms: air.storms(),
+            fog: air.fog(),
             hour: air.hour(),
         };
         let wrap = |a: i64| a.rem_euclid(n as i64) as usize;
@@ -943,7 +959,8 @@ impl Patch {
         let place = (cells[0] / self.around, 1.0 - cells[1] / self.around);
         let [rain, hail, cloud] =
             self.storms.as_ref().map_or([0.0; 3], |storms| storms.water(place, z, hour)).map(|w| w as f64);
-        Water { rain, hail, cloud: cloud.max(own as f64) }
+        let fog = self.fog.as_ref().map_or(0.0, |fog| fog.look(place, z, hour).stops / EXTINCTION);
+        Water { rain, hail, cloud: cloud.max(own.max(fog) as f64) }
     }
 
     /// Height of the ground as the simulation knows it, above sea level.
@@ -1197,7 +1214,7 @@ const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 6;
+const SAVED_VERSION: u32 = 8;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1263,6 +1280,12 @@ impl LiveAir {
     /// Where cumulus stand over the country, if the weather differs from place to place.
     pub fn sky(&self) -> Option<Arc<Sky>> {
         self.shared.state.lock().unwrap().sky.clone()
+    }
+
+    /// Fog and low cloud of the country, if there are any, and the hour, UTC.
+    pub fn fog(&self) -> Option<(Foggy, f64)> {
+        let (patch, _) = self.patch()?;
+        Some((patch.fog.clone()?, self.wind.began + self.clock / 3600.0))
     }
 
     /// Showers and storms of the country, if there are any, and the hour, UTC.

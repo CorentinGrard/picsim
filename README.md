@@ -15,6 +15,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 - **The wind made visible.** Press V: threads flow with it, red where it rises and blue where it sinks.
 - **Weather that differs from place to place:** cool sea air behind the front of the sea breeze, high thermals over the plateaus inland.
 - **Showers and storms** that grow by themselves, with rain, hail, lightning, and gusts that run ahead of them.
+- **Fog and low cloud** in the valleys on damp mornings, with the hills above it, until the sun thins it.
 - **The weather of a real day,** past or forecast, hour by hour, if you want it.
 - **Winch launch and aerotow.**
 - **Nine lessons with a debrief,** from the first turn to a broken cable and a landing in a field.
@@ -108,7 +109,7 @@ The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG]
 
 The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
 
-The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for uses that earn nothing. Two days of it are in `crates/soaring-core/tests/data`.
+The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for uses that earn nothing. Three days of it are in `crates/soaring-core/tests/data`.
 
 How warm the sea and how moist the soil usually are in each month comes from the [NOAA Physical Sciences Laboratory](https://psl.noaa.gov) in Boulder, Colorado, in the public domain: OISST version 2 for the sea, and the soil moisture of the Climate Prediction Center. `tools/climate.py` prepares `crates/soaring-core/data/climate.bin`.
 

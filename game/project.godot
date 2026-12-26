@@ -132,6 +132,30 @@ storm_on={
 "type": "float",
 "value": 0.0
 }
+fog_map={
+"type": "sampler2D",
+"value": ""
+}
+fog_heights={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+fog_eye={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+fog_eastwards={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fog_northwards={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fog_upwards={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 shadows_to={
 "type": "float",
 "value": 0.0

@@ -42,6 +42,8 @@ jobs:
         run: cargo build --release
       - name: Words and translations
         run: python3 tools/words.py
+      - name: Names in the shaders
+        run: python3 tools/shaders.py
       - name: Versions agree
         run: python3 tools/version.py
       - run: tools/ci/godot.sh "$RUNNER_TEMP/godot"
