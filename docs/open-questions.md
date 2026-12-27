@@ -277,7 +277,7 @@ Still open: whether the project owner finds it flyable now that this is fixed, a
 What it does not do yet:
 
 - **Kinds of tree.** Question 32 adds pines, firs and cypresses. Outside woods, only the shape of a tree tells its kind.
-- **Roofs** have two slopes only on rectangular buildings; the others are flat. Windows are invented.
+- **Roofs** have their real slopes since question 42. Windows are still invented.
 - **Low-voltage and telephone lines** are mostly missing. They are the ones that matter most when landing in a field, but no open data gives them all. OpenStreetMap has some (question 18).
 - **Bushes under 2 m**, vines included, stay flat.
 - **Wind** feels single trees and buildings since question 27, but not before it reaches them.
@@ -944,3 +944,47 @@ There are less than half of the triangles. The pictures of both eyes of a headse
 - **Trees don't move in the wind.**
 - **Shadows** are still those of simple shapes.
 - **In a cliff or on old images,** some real trees may be missing: what isn't green on the map is no tree.
+
+## 42. How do buildings come closer to real ones?
+
+**Decided, 2026-12-27:** buildings are shaped from the laser survey, and the aerial images are laid on their roofs. Reason: the project owner asked for buildings like those of real life, and suggested the images. How it is done was proposed, and is still to be tried by the project owner.
+
+**Shapes.** Up to now, a building was a box with a flat roof, or two slopes when it was rectangular. Now each roof is cut into parts with one, two or four slopes, or none, whichever fits the survey best. Trees above a roof are left out of it, as the land cover map knows them. Tiled roofs may not be steeper than 0.8 metres up per metre: 95% are below 0.73, and those found steeper fitted the survey twice as badly. Where BD TOPO names slate roofs, as in the Cévennes, they may reach 60 degrees.
+
+| Typical distance between a roof and the survey | Before | Now |
+| --- | --- | --- |
+| Village beside the airfield, 876 buildings | 0.50 m | 0.16 m |
+| Mountain village, where the survey was read more coarsely, 242 buildings | 0.75 m | 0.28 m |
+
+Measured on buildings of 25 m² or more, with the same survey that shaped them. A glider hits the roof that is drawn.
+
+**Roofs from the images.** Three things had to be put right:
+
+| Finding | What is done |
+| --- | --- |
+| Roofs on the images lie up to 2 m beside their outlines on the map, whole groups of houses together. It does not grow clearly with their height | Each roof is looked for on the image, together with its neighbours |
+| The sun of the day of the images is still on them: one slope bright, the other dark | Its direction is worked out from pairs of slopes, and evened out. That halves the difference between two slopes of a roof |
+| Leaves, streets and shade at the edges | Replaced with what the rest of the roof looks like |
+
+Images show 20 cm within about 5 km of the airfield, and 86 cm further out. Tiles, slate or metal sheets are drawn over them close up.
+
+**Walls** can hardly be seen from above, so they stay invented. The register of BD TOPO says stone, wood, concrete or bricks for some, and how many floors. The rest is estimated, always the same for the same building: render in colours of the region, windows, shutters and doors. Walls that touch another house have no windows. Churches, castles, halls, greenhouses and sheds each have their own look.
+
+**What it costs.** At 3840 × 2400 on an RTX 3060 laptop, flying at 80 m, both versions in turns:
+
+| | Time for each picture, before | Now | More video memory |
+| --- | --- | --- | --- |
+| Over the village | 7.2 ms | 7.5 ms | 0.13 GB |
+| Over Montpellier | 7.3 ms | 8.8 ms | 0.56 GB |
+
+The buildings, trees and power lines of the area take 202 MB instead of 188. Terrain made for version 0.1.0 still works, with its old buildings.
+
+**What could be better:**
+
+- **Church towers, and roofs of odd shapes,** are only roughly right.
+- **Closed courtyards,** as in the old town of Montpellier, are covered by the roof around them, with the yard shown on it.
+- **Roofs further than 5 km from the airfield** would gain from finer heights, about 2 GB to fetch.
+- **Small buildings under trees,** which neither the survey nor the images show, get a usual height.
+- **Real walls** would need photographs taken from the street, with a licence that allows it.
+
+To reproduce it: `tools/terrain/scenery.py`, then `cargo test --release -p soaring-core --lib -- houses paint` and `--test obstacles`.

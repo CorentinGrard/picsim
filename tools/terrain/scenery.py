@@ -5,8 +5,9 @@
     scenery.py build    areas/lfnl.json            write it next to the tiles of terrain.py
     scenery.py woods    areas/lfnl.json            only the map of which trees grow where, part of `build`
 
-Every tree is where the LiDAR HD survey found one, with its height and width. Run `terrain.py build` first:
-trees and roofs take their colours from its images. The file format is described in README.md.
+Every tree is where the LiDAR HD survey found one, with its height and width, and every roof has the shape that the
+survey measured. Run `terrain.py build` first: trees and roofs take their colours from its images. The file format is
+described in README.md.
 """
 import argparse, gzip, io, json, math, os, struct, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
@@ -15,6 +16,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+import buildings
+import photos
 from terrain import HALF, ROOT, describe, fetch, read_tile, region_tiles, tile_at, tile_path, write_atomic
 
 # Height of everything above the bare ground.
@@ -29,7 +32,8 @@ CREDITS = "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Et
 ZOOM = 16                   # one file covers one tile of this zoom, 440 m wide in France
 TOPO_ZOOM = 12              # buildings and lines are asked for by tiles of this zoom
 # Layers of the server, what to ask about each thing, and what to sort them by.
-TOPO = {"batiment": ("BDTOPO_V3:batiment", "nature,usage_1,construction_legere,hauteur,geometrie", "cleabs"),
+TOPO = {"bati": ("BDTOPO_V3:batiment", "nature,usage_1,construction_legere,hauteur,nombre_d_etages,"
+                     "materiaux_des_murs,materiaux_de_la_toiture,geometrie", "cleabs"),
         "ligne_electrique": ("BDTOPO_V3:ligne_electrique", "voltage,geometrie", "cleabs"),
         "pylone": ("BDTOPO_V3:pylone", "hauteur,geometrie", "cleabs"),
         "foret": ("LANDCOVER.FORESTINVENTORY.V2:formation_vegetale", "essence,tfv,geom", "id")}
@@ -60,6 +64,18 @@ def blocks(area):
             out += [(samples, x * n, y * n) for y in range(math.floor(y0), math.ceil(y1))
                     for x in range(math.floor(x0), math.ceil(x1))]
     return sorted(set(out))
+
+
+def roof_blocks(area):
+    """Requests for the finer heights that roofs need, wherever there are buildings."""
+    n, f = BLOCK // FINE, 2 ** (ZOOM - TOPO_ZOOM)
+    built = set()
+    for tx, ty in topo_tiles(area):
+        for b in json.loads(gzip.decompress(topo_path("bati", tx, ty).read_bytes())):
+            x, y = tile_at(*b["geometry"]["coordinates"][0][0][0][1::-1], ZOOM)
+            built.add((int(x) // n * n, int(y) // n * n))
+    here = {(x + i, y + j) for s, x, y in blocks(area) for j in range(0, BLOCK // s, n) for i in range(0, BLOCK // s, n)}
+    return [(FINE, x, y) for x, y in sorted(built & here)]
 
 
 def heights_path(samples, x, y):
@@ -149,10 +165,13 @@ def topo_tiles(area):
 
 
 def download(area, workers):
-    jobs = [(download_topo, (kind, x, y)) for kind in TOPO for x, y in topo_tiles(area)
-            if not topo_path(kind, x, y).exists()]
-    jobs += [(download_heights, b) for b in blocks(area) if not heights_path(*b).exists()]
-    jobs += [(download_cover, b) for b in blocks(area) if not cover_path(*b).exists()]
+    get([(download_topo, (kind, x, y)) for kind in TOPO for x, y in topo_tiles(area)
+         if not topo_path(kind, x, y).exists()], workers)
+    get([(download_heights, b) for b in sorted({*blocks(area), *roof_blocks(area)}) if not heights_path(*b).exists()]
+        + [(download_cover, b) for b in blocks(area) if not cover_path(*b).exists()], workers)
+
+
+def get(jobs, workers):
     print(f"{len(jobs)} requests to make", flush=True)
     start, failed = time.time(), 0
     with ThreadPoolExecutor(workers) as pool:
@@ -316,38 +335,81 @@ def area_of(points):
     return abs(np.sum(p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0])) / 2
 
 
-def shape_roof(points, known, heights, inside, corner):
-    """Finds out from the survey whether a roof has two slopes, and which way its ridge goes.
+def roof_survey(samples, x, y, heights):
+    """Heights of a block, and the finer ones that were fetched for its roofs, with where they are known."""
+    if samples == FINE:
+        return None, None
+    k, n = FINE // samples, BLOCK // FINE
+    known = [[heights_path(FINE, x + i * n, y + j * n).exists() for i in range(k)] for j in range(k)]
+    if not any(map(any, known)):
+        return None, None
+    fine = np.zeros((k * BLOCK, k * BLOCK), "f4")
+    for j in range(k):
+        for i in range(k):
+            if known[j][i]:
+                with np.load(heights_path(FINE, x + i * n, y + j * n)) as raw:
+                    fine[j * BLOCK:(j + 1) * BLOCK, i * BLOCK:(i + 1) * BLOCK] = raw["quarters"] / np.float32(4)
+    return fine, np.array(known)
 
-    Returns the corners to use, the height of the edge and that of the ridge."""
-    if not len(inside[0]):
-        return points, known, known
-    values = heights[inside]
-    values = values[values > 1.5]
-    if len(values) < 3:     # built or pulled down between the surveys
-        return points, known, known
-    flat = float(np.median(values))
-    box = smallest_box(points)
-    if len(values) < 8 or box is None or area_of(points) < 0.85 * box[0]:
-        return points, flat, flat
-    at = np.stack([inside[1] + corner[0] + 0.5, inside[0] + corner[1] + 0.5], 1).astype("f8")
-    all_values = heights[inside]
-    best = (0.6, None)      # how well two slopes must explain the heights
-    for corners in (box[1], box[1][1:] + box[1][:1]):
-        a, _, _, d = corners
-        across = (at - a) @ (d - a) / max(np.dot(d - a, d - a), 1e-9)
-        slope = 1 - np.abs(2 * across - 1)
-        # The survey blurs the edge of a roof.
-        use = (all_values > 1.5) & (slope > 0.25)
-        if use.sum() < 6 or np.ptp(slope[use]) < 0.3 or np.std(all_values[use]) < 0.15:
+
+def over(points, heights, leaves, ground):
+    """The survey around a shape: places, heights above the ground and above the sea. Those of trees above it are 0.
+    `heights` and `leaves` are each a map and the size of its cells."""
+    (heights, step), (leaves, coarse) = heights, leaves
+    left, top = np.maximum(np.floor(points.min(0) / step).astype(int) - 1, 0)
+    right, bottom = np.ceil(points.max(0) / step).astype(int) + 2
+    above = heights[top:bottom, left:right]
+    rows, cols = np.indices(above.shape)
+    px, py = (cols.ravel() + left + 0.5) * step, (rows.ravel() + top + 0.5) * step
+    above = np.where(leaves[(py / coarse).astype(int), (px / coarse).astype(int)], 0, above.ravel())
+    return px, py, above, above + ground(px, py)
+
+
+def build_houses(out, samples, x, y, tile, found, heights, classes, relief, files):
+    """Shapes and paints the buildings of a block. `tile` is the width of a tile in metres."""
+    n = BLOCK // samples
+
+    def ground(east, south):
+        c, r = (np.clip(np.asarray(v) / tile * 128, 0, n * 128 - 1e-6) for v in (east, south))
+        i, j = c.astype(int), r.astype(int)
+        u, v = c - i, r - j
+        return ((relief[j, i] * (1 - u) + relief[j, i + 1] * u) * (1 - v)
+                + (relief[j + 1, i] * (1 - u) + relief[j + 1, i + 1] * u) * v)
+
+    fine, known = roof_survey(samples, x, y, heights)
+    leaves = np.isin(classes, [CLASS[name] for name in GREEN]), tile / samples
+    if not found:
+        return
+    buildings.find_huts(found)
+    slate = buildings.slate_is_used(found)
+    for b in found:
+        use = heights, tile / samples
+        if fine is not None:
+            part = np.clip(b.points / tile / (BLOCK // FINE), 0, len(known) - 1e-6).astype(int)
+            if known[part[:, 1], part[:, 0]].all():
+                use = fine, tile / FINE
+        buildings.shape(b, *over(b.points, use, leaves, ground), use[1], slate)
+        buildings.flat_roofs(b, ground)
+    found = [b for b in found if b.parts]
+    buildings.meet([p for b in found for p in b.parts])
+    has = lambda z: any(tile_path(out, z, a << z - ZOOM, c << z - ZOOM).exists() for a, c in files)
+    photo = photos.Photo(out, ZOOM, x, y, n, next(z for z in (18, 17, ZOOM) if z == ZOOM or has(z)), tile)
+    for b, offset in zip(found, photo.offsets([b.points / tile for b in found])):
+        b.offset = offset
+        buildings.light_of(b, photo, tile)
+    sun = photos.sunshine(list(buildings.pairs(found)))
+    for b in found:
+        middle = b.points.mean(0) / tile
+        own = (x + math.floor(middle[0]), y + math.floor(middle[1]))
+        if own not in files:
             continue
-        fit = np.corrcoef(slope[use], all_values[use])[0, 1]
-        if fit > best[0]:
-            gain, edge = np.polyfit(slope[use], all_values[use], 1)
-            # Steeper than this is not a roof.
-            width = np.hypot(*(d - a))
-            best = (fit, (corners, max(edge, 1.5), max(edge, 1.5) + min(gain, 0.6 * width)))
-    return best[1] or (points, flat, flat)
+        corner = np.array([own[0] - x, own[1] - y]) * tile
+        buildings.finish(b, sun)
+        # The game knows the ground of this tile only.
+        level = lambda east, south: ground(*np.clip((east, south), corner, corner + tile))
+        for part in b.parts:
+            colour = pack_colour(photos.encoded(part.colour)).tobytes()
+            files[own][1].append(buildings.pack(b, part, level, tile, corner, colour))
 
 
 def short(values):
@@ -395,6 +457,7 @@ def build_block(args):
     # Buildings first, so that roofs don't count as trees.
     roofs = Image.new("1", (BLOCK, BLOCK))
     draw = ImageDraw.Draw(roofs)
+    found = []
 
     def add_building(points, info):
         px, py = [p[0] for p in points], [p[1] for p in points]
@@ -402,33 +465,20 @@ def build_block(args):
             return
         draw.polygon(points, fill=1)
         draw.line(points + points[:1], fill=1, width=math.ceil(3 * metre))
-        middle = (sum(px) / len(px) / samples, sum(py) / len(py) / samples)
-        tile = (x + math.floor(middle[0]), y + math.floor(middle[1]))
-        if tile not in files or not 3 <= len(points) <= 255:
-            return
-        left, top = max(int(min(px)), 0), max(int(min(py)), 0)
-        right, bottom = min(int(max(px)) + 1, BLOCK), min(int(max(py)) + 1, BLOCK)
-        own = Image.new("1", (right - left, bottom - top))
-        ImageDraw.Draw(own).polygon([(a - left, c - top) for a, c in points], fill=1)
-        inside = np.nonzero(np.asarray(own))
-        part = np.s_[top:bottom, left:right]
-        points, eaves, ridge = shape_roof(points, info["hauteur"] or 4.0, heights[part], inside, (left, top))
-        colour = pixels[part][inside].mean(0) if len(inside[0]) else np.array([150, 120, 100])
-        big = area_of(points) > 400 * metre ** 2
-        hall = info["nature"].startswith(("Industriel", "Silo")) or info["usage_1"] in ("Agricole", "Industriel")
-        kind = 2 if info["nature"] == "Serre" else 1 if hall or (big and eaves < 9) else 0
-        files[tile][1].append(
-            struct.pack("<BB", len(points), kind) + tenths(eaves) + tenths(ridge)
-            + pack_colour(colour).tobytes()
-            + short([v for a, c in points for v in (a / samples + x - tile[0], c / samples + y - tile[1])]))
+        if 3 <= len(points) <= buildings.MOST_CORNERS:
+            found.append(buildings.Building(np.array(points) / metre, info))
 
-    for b in load_topo("batiment", x, y, n):
+    for b in load_topo("bati", x, y, n):
         for polygon in b["geometry"]["coordinates"]:
             add_building(shape_in_pixels(polygon[0], x, y, samples), b["properties"])
-    mapped = sum(len(f[1]) for f in files.values())
+    mapped = len(found)
     for points in unmapped(classes, np.asarray(roofs), heights, metre):
-        add_building(points, {"hauteur": None, "nature": "", "usage_1": ""})
-    added = sum(len(f[1]) for f in files.values()) - mapped
+        add_building(points, {})
+    # Others than those of this block touch its border: their own block counts them.
+    own = [(x + math.floor(px / BLOCK * n), y + math.floor(py / BLOCK * n)) in files
+           for px, py in (b.points.mean(0) * metre for b in found)]
+    added, houses = sum(own[mapped:]), sum(own)
+    build_houses(out, samples, x, y, samples / metre, found, heights, classes, relief, files)
 
     # Trees.
     built = np.isin(classes, [CLASS[name] for name in BUILT])
@@ -515,8 +565,9 @@ def build_block(args):
     for (a, c), f in files.items():
         counts = struct.pack("<4I", *(len(part) for part in f))
         body = f[0].tobytes() + b"".join(b"".join(part) for part in f[1:])
-        write_atomic(out / "scenery" / str(ZOOM) / str(a) / f"{c}.scenery", b"SSO2" + counts + body)
-    return [sum(len(f[i]) for f in files.values()) for i in range(4)] + [added]
+        write_atomic(out / "scenery" / str(ZOOM) / str(a) / f"{c}.scenery", b"SSO3" + counts + body)
+    trees, _, cables, pylons = (sum(len(f[i]) for f in files.values()) for i in range(4))
+    return [trees, houses, cables, pylons, added]
 
 
 # What a wood is made of, as `Wood` in scenery.rs reads it.

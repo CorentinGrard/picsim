@@ -34,10 +34,12 @@ impl Ground for Meadow {
                 Shape::Crown { middle, radius, half_height } => {
                     Shape::Crown { middle: shift(*middle), radius: *radius, half_height: *half_height }
                 }
-                Shape::Block { corners, eaves, ridge } => Shape::Block {
+                Shape::Block { corners, planes } => Shape::Block {
                     corners: corners.iter().map(|c| [c[0] - from.x, c[1] - from.z]).collect(),
-                    eaves: eaves - from.y,
-                    ridge: ridge - from.y,
+                    planes: planes
+                        .iter()
+                        .map(|p| [p[0] + p[1] * from.x + p[2] * from.z - from.y, p[1], p[2]])
+                        .collect(),
                 },
                 Shape::Line { from: a, to: b, radius } => {
                     Shape::Line { from: shift(*a), to: shift(*b), radius: *radius }
@@ -134,7 +136,9 @@ fn a_power_line_is_only_dangerous_at_its_own_height() {
 #[test]
 fn a_hangar_stops_it_dead() {
     let corners = vec![[-20.0, -60.0], [20.0, -60.0], [20.0, -90.0], [-20.0, -90.0]];
-    let hangar = Obstacle { name: "a building", shape: Shape::Block { corners, eaves: 6.0, ridge: 8.0 } };
+    // 6 m high at its sides, and 8 m at its ridge, which runs across the way.
+    let planes = vec![[-2.0, 0.0, -2.0 / 15.0], [18.0, 0.0, 2.0 / 15.0]];
+    let hangar = Obstacle { name: "a building", shape: Shape::Block { corners, planes } };
     let f = fly(2.0, vec![hangar.clone()], 10.0);
     println!("{:?}, stopped after {:.0} m", f.damage(), place(&f).z);
     assert_eq!(f.damage().unwrap().on, "a building");

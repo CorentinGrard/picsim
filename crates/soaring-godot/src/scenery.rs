@@ -1,4 +1,4 @@
-use crate::loader::Loader;
+use crate::loader::{Loader, add_smaller_versions, decode};
 use crate::terrain::{Terrain, placement};
 use glam::DVec3;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -13,6 +13,7 @@ use godot::prelude::*;
 use soaring_core::canopy::{self, Canopy, MARGIN, POINTS};
 use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::models::{self, Material as Stuff, Plot, Solid};
+use soaring_core::paint::{Sheet, paint};
 use soaring_core::scenery::{Outline, SCENERY_ZOOM, Tree, Wood};
 use soaring_core::tileset::{LAND_ZOOM, Tileset, WOOD_PIXELS};
 use std::collections::HashMap;
@@ -25,6 +26,8 @@ const NUMBERS: usize = 16;
 const CASTERS: u32 = 4;
 /// The camera may move this far before the detailed trees are chosen again, metres.
 const STRIDE: f32 = 12.0;
+/// The finest images of roofs are of this many zooms more than their tile: 0.2 m per pixel in France.
+const FINER: u32 = 2;
 
 /// One tile, ready to show.
 struct Prepared {
@@ -34,6 +37,10 @@ struct Prepared {
     alone: usize,
     canopy: Canopy,
     solid: Solid,
+    /// Three corners of `solid` for each of its triangles.
+    triangles: Vec<i32>,
+    /// The images of its roofs, followed by every smaller version.
+    roofs: Option<Sheet>,
     /// Highest and lowest point of the trees above the frame.
     heights: (f32, f32),
 }
@@ -133,8 +140,8 @@ fn dice(tree: &Tree) -> u32 {
 
 fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
     let scenery = tiles.read_scenery(id).map_err(|e| e.to_string())?;
-    let relief = tiles.read(id).map_err(|e| e.to_string())?.relief;
-    let plot = Plot::new(id, &relief);
+    let ground = tiles.read(id).map_err(|e| e.to_string())?;
+    let plot = Plot::new(id, &ground.relief);
     let within = 1u32 << (SCENERY_ZOOM - LAND_ZOOM);
     let woods = tiles.read_woods(id.x / within, id.y / within).map_err(|e| e.to_string())?;
     let wood = |[u, v]: [f32; 2]| {
@@ -172,7 +179,40 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
     }
     let woods: Vec<Tree> = around.iter().zip(&closed).filter(|(_, c)| **c).map(|(t, _)| *t).collect();
     let canopy = Canopy::new(&woods, &plot, [id.x, id.y]);
-    Ok(Prepared { frame: plot.frame, trees, alone, canopy, solid: models::build(&scenery, &plot), heights })
+    let mut solid = models::build(&scenery, &plot);
+    let roofs = roofs(tiles, id, &ground.jpeg, &mut solid);
+    let triangles = solid.share_corners();
+    Ok(Prepared { frame: plot.frame, trees, alone, canopy, solid, triangles, roofs, heights })
+}
+
+/// Cuts the roofs of a tile out of the finest images there. `own` is that of the tile.
+fn roofs(tiles: &Tileset, id: TileId, own: &[u8], solid: &mut Solid) -> Option<Sheet> {
+    if solid.patches.is_empty() {
+        return None;
+    }
+    let known = |finer: u32| {
+        let n = 1 << finer;
+        let first = |v: u32, i: u32| (v << finer) + i;
+        (0..n * n).any(|i| {
+            tiles.height_range(TileId::new(id.z + finer, first(id.x, i % n), first(id.y, i / n))).is_some()
+        })
+    };
+    let finer = (0..=FINER).rev().find(|f| known(*f)).unwrap_or(0);
+    let (own, size) = decode(own).ok()?;
+    let mut own = Some(own);
+    let image = |[col, row]: [i32; 2]| {
+        if finer == 0 && [col, row] == [0, 0] {
+            return own.take();
+        }
+        let place = |v: u32, i: i32| (v << finer).checked_add_signed(i);
+        let id = TileId::new(id.z + finer, place(id.x, col)?, place(id.y, row)?);
+        tiles.height_range(id)?;
+        let (pixels, side) = decode(&tiles.read(id).ok()?.jpeg).ok()?;
+        (side == size).then_some(pixels)
+    };
+    let mut sheet = paint(solid, 1 << finer, size, image)?;
+    add_smaller_versions(&mut sheet.pixels, sheet.width, sheet.height);
+    Some(sheet)
 }
 
 /// The trees of the tiles around that stand close to this one, as parts of this one.
@@ -209,8 +249,21 @@ fn forest(mesh: &Option<Gd<Mesh>>, trees: &PackedFloat32Array, room: Aabb) -> Gd
     node
 }
 
+/// The look of buildings, with the images of the roofs of one tile.
+fn with_roofs(look: &Option<Gd<Material>>, roofs: Option<Sheet>) -> Option<Gd<Material>> {
+    let (Some(look), Some(sheet)) = (look, roofs) else { return look.clone() };
+    let pixels = PackedByteArray::from(sheet.pixels);
+    let (width, height) = (sheet.width as i32, sheet.height as i32);
+    let texture = Image::create_from_data(width, height, true, Format::RGBA8, &pixels)
+        .and_then(|image| ImageTexture::create_from_image(&image));
+    let mut own = look.clone().try_cast::<ShaderMaterial>().ok()?.duplicate_resource();
+    own.set_shader_parameter("roofs", &texture.to_variant());
+    Some(own.upcast())
+}
+
 fn mesh_of(
     solid: &Solid,
+    triangles: &[i32],
     building: &Option<Gd<Material>>,
     cable: &Option<Gd<Material>>,
 ) -> Option<Gd<ArrayMesh>> {
@@ -233,26 +286,24 @@ fn mesh_of(
         }
     };
     if !solid.positions.is_empty() {
-        let uvs: PackedVector2Array = solid.uvs.iter().map(|&[u, v]| Vector2::new(u, v)).collect();
+        let pairs =
+            |v: &[[f32; 2]]| v.iter().map(|&[u, v]| Vector2::new(u, v)).collect::<PackedVector2Array>();
         let colours: PackedColorArray = solid
             .colours
             .iter()
             .map(|(c, stuff)| {
-                let stuff = match stuff {
-                    Stuff::Roof => 0.0,
-                    Stuff::HouseWall => 0.25,
-                    Stuff::HallWall => 0.5,
-                    Stuff::Glass => 0.75,
-                    Stuff::Metal => 1.0,
-                };
+                // In the middle, as the graphics card rounds it.
+                let stuff = (*stuff as u32 as f32 + 0.5) / Stuff::COUNT as f32;
                 Color::from_rgba(linear(c[0]), linear(c[1]), linear(c[2]), stuff)
             })
             .collect();
         let parts = [
             (ArrayType::VERTEX, vectors(&solid.positions).to_variant()),
             (ArrayType::NORMAL, vectors(&solid.normals).to_variant()),
-            (ArrayType::TEX_UV, uvs.to_variant()),
+            (ArrayType::TEX_UV, pairs(&solid.uvs).to_variant()),
+            (ArrayType::TEX_UV2, pairs(&solid.cells).to_variant()),
             (ArrayType::COLOR, colours.to_variant()),
+            (ArrayType::INDEX, PackedInt32Array::from(triangles).to_variant()),
         ];
         add(PrimitiveType::TRIANGLES, &parts, building);
     }
@@ -386,11 +437,14 @@ impl Scenery {
                     alone: 0,
                     canopy: Canopy::default(),
                     solid: Solid::default(),
+                    triangles: vec![],
+                    roofs: None,
                     heights: (0.0, 0.0),
                 }
             }
         };
-        let solid = mesh_of(&tile.solid, &self.building_material, &self.cable_material).map(|mesh| {
+        let look = with_roofs(&self.building_material, tile.roofs);
+        let solid = mesh_of(&tile.solid, &tile.triangles, &look, &self.cable_material).map(|mesh| {
             let mut node = MeshInstance3D::new_alloc();
             node.set_mesh(&mesh);
             node.set_layer_mask(1 | CASTERS);

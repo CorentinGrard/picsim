@@ -8,6 +8,7 @@ Better:
 
 - **Trees look like trees.** They are pictures of real, scanned ones, with depth close up. Bushes are bushes. Woods far away are one uneven surface in the colours of the aerial images.
 - **No more trees on houses, roads and rocks,** and no more several trees for one crown near the airfield. 9,621 huts, garden houses and cabins that were missing now stand there. All this needs the new terrain.
+- **Buildings have the roofs of the real ones,** with their slopes, ridges and heights as surveyed, and each roof as the aerial images show it: its tiles, its skylights, its solar panels. Houses of a village join without gaps, and walls between them have no windows. Churches, castles, halls, greenhouses and sheds each look their own way. Walls, windows and shutters are still made up. This needs the new terrain too.
 - Landscapes with many trees are more fluid.
 
 ## 0.2.0 - 2026-12-26

@@ -24,7 +24,9 @@ func _ready() -> void:
 	shading = _shading_tree(grain)
 	canopy_material = _material(preload("res://canopy.gdshader"))
 	canopy_material.set_shader_parameter("grain", grain)
-	building_material = _material(preload("res://building.gdshader"))
+	var building_look := _material(preload("res://building.gdshader"))
+	building_look.set_shader_parameter("grain", grain)
+	building_material = building_look
 	cable_material = _material(preload("res://cable.gdshader"))
 
 

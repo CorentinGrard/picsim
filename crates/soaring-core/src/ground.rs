@@ -285,8 +285,9 @@ impl Terrain {
             };
             if near(0) && near(1) {
                 let ground = point(b.middle(), 0.0).y;
-                let (eaves, ridge) = (ground + b.eaves as f64, ground + b.ridge as f64);
-                found.push(Obstacle { name: "a building", shape: Shape::Block { corners, eaves, ridge } });
+                let width = to_metres([1.0, 0.0])[0] - to_metres([0.0, 0.0])[0];
+                let planes = b.roof(to_metres(b.middle()), ground, width);
+                found.push(Obstacle { name: "a building", shape: Shape::Block { corners, planes } });
             }
         }
         let mut line = |name, from: DVec3, to: DVec3, radius| {

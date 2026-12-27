@@ -26,8 +26,16 @@ python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
 ```
 
 - `download` fetches the height of everything above the ground, what covers it, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 760 MB. What covers the ground comes slowly: about half an hour.
-- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. A tree must be green on the map of land cover, and buildings that are missing from BD TOPO are added from it. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees.
+- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. A tree must be green on the map of land cover, and buildings that are missing from BD TOPO are added from it. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees. Around LFNL it takes about a quarter of an hour with ten processes, mostly in the towns.
 - `woods` only makes that map, for terrain that has none yet. Run `download` first: it only fetches what is missing, about 55 MB around LFNL.
+
+Buildings take three steps, each in a file of its own:
+
+1. `roofs.py` finds the shape of each roof in the survey, and cuts buildings with several roofs into parts.
+2. `photos.py` finds how far each roof is on the image from its outline on the map, as they are up to some 2 m apart, and where the sun was when the image was taken.
+3. `buildings.py` finds which walls touch other buildings, and chooses kinds and materials from the register in BD TOPO, or from the colour of the roof where it says nothing.
+
+The images of the roofs are not copied: the game cuts them out of the tiles of `terrain.py`.
 
 Last, what IGN does not have, with `landmarks.py`:
 
@@ -112,12 +120,16 @@ Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 
 `woods/12/<x>/<y>.woods`: 512 rows of 512 bytes from the north-west corner. 1 broadleaved, 2 mixed with more broadleaved trees, 3 mixed with more conifers, 4 pines, 5 firs, spruces and larches, 0 for anything else.
 
-`scenery/16/<x>/<y>.scenery`: `SSO2`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
+`scenery/16/<x>/<y>.scenery`: `SSO3`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
 
 | Thing | Content |
 | --- | --- |
 | Tree, 9 bytes | place (u16 each, in 1/65536 of the tile), height (u8, 1/4 m), crown radius (u8, 1/10 m), colour (u16), kind (u8: 1 leaves, 2 needles, 3 shrub, 0 not known). Files that start with `SSO1` are older and lack the kind |
-| Building | number of corners (u8), kind (u8: 0 house, 1 hall, 2 greenhouse), height of the edge of the roof and of its ridge (u16 each, 1/10 m), colour of the roof (u16), corners (places). With four corners and a higher ridge, the ridge runs along the first side. |
+| Building, or a part of one with a simple roof | number of corners and of planes (u8 each), kind (u8: 0 house, 1 hall, 2 greenhouse, 3 church, 4 castle, 5 shed), walls (u8: 1 or 2 stone, 3 concrete, 4 brick, 6 wood, others rendered), roof (u8: 1 tiles, 2 slate, 3 sheet metal, 4 gravel), storeys (u8, 0 not known), look (u8: any number, the same for all parts), colour of the roof (u16), how far the roof is on the image from its corners, east then south (i8 each, 1/10 m), planes, sides, corners (places) |
+| Plane of a roof, 7 bytes | height at the mean of the corners, above the ground there (i16, 1/100 m), what it gains across the tile eastwards and southwards (i16 each, 1/16 m), what to multiply the light of the image with (u8, 1/64). The roof is the lowest of its planes |
+| Sides | 2 bits each, from the lowest of each byte, for the side after each corner: 0 a wall, 1 another part or building stands there and is lower, 2 it is as high or higher |
+
+Files that start with `SSO1` are older. Their buildings have a number of corners (u8), a kind (u8), the height of the edge of the roof and of its ridge (u16 each, 1/10 m), the colour of the roof (u16) and corners (places). With four corners and a higher ridge, the ridge runs along the first side.
 | Cable, 12 bytes | both ends (places), their heights (u16 each, 1/10 m). A long span is made of several pieces. |
 | Pylon, 8 bytes | place, height (u16, 1/10 m), direction of the line (u16, in 1/65536 of a turn clockwise from north) |
 

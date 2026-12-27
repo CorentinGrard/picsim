@@ -112,38 +112,42 @@ fn work<T>(
 /// `step` as in `mesh::build`.
 pub fn prepare(tiles: &Tileset, cover: &Cover, id: TileId, step: usize) -> Result<Prepared, String> {
     let tile = tiles.read(id).map_err(|e| e.to_string())?;
-    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&tile.jpeg), options);
-    let mut pixels = decoder.decode().map_err(|e| format!("{e:?}"))?;
-    let (width, height) = decoder.dimensions().ok_or("image without a size")?;
-    if width != height || !width.is_power_of_two() {
-        return Err(format!("unexpected image size {width}x{height}"));
-    }
-    add_smaller_versions(&mut pixels, width);
+    let (mut pixels, width) = decode(&tile.jpeg)?;
+    add_smaller_versions(&mut pixels, width, width);
     let mesh = mesh::build(id, &tile.relief, step);
     let cover = cover.at(id, &mesh.uvs);
     Ok(Prepared { mesh, cover, relief: tile.relief, image_size: width, pixels })
 }
 
+/// The RGBA pixels of a square image, and those along its side.
+pub fn decode(jpeg: &[u8]) -> Result<(Vec<u8>, usize), String> {
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(jpeg), options);
+    let pixels = decoder.decode().map_err(|e| format!("{e:?}"))?;
+    let (width, height) = decoder.dimensions().ok_or("image without a size")?;
+    if width != height || !width.is_power_of_two() {
+        return Err(format!("unexpected image size {width}x{height}"));
+    }
+    Ok((pixels, width))
+}
+
 /// Appends each half-size version after the previous one, as graphics cards expect.
-fn add_smaller_versions(pixels: &mut Vec<u8>, size: usize) {
-    let (mut start, mut size) = (0, size);
-    pixels.reserve(size * size * 4 / 3 + 4);
-    while size > 1 {
-        let half = size / 2;
+pub fn add_smaller_versions(pixels: &mut Vec<u8>, width: usize, height: usize) {
+    let (mut start, mut w, mut h) = (0, width, height);
+    pixels.reserve(w * h * 4 / 3 + 64);
+    while w > 1 || h > 1 {
+        let half = ((w / 2).max(1), (h / 2).max(1));
         let next = pixels.len();
-        for y in 0..half {
-            for x in 0..half {
-                let at = start + (y * 2 * size + x * 2) * 4;
+        for y in 0..half.1 {
+            let rows = [y * 2, (y * 2 + 1).min(h - 1)].map(|y| start + y * w * 4);
+            for x in 0..half.0 {
+                let cols = [x * 2, (x * 2 + 1).min(w - 1)].map(|x| x * 4);
                 for c in 0..4 {
-                    let sum: u32 = [at, at + 4, at + size * 4, at + size * 4 + 4]
-                        .iter()
-                        .map(|i| pixels[i + c] as u32)
-                        .sum();
+                    let sum: u32 = rows.iter().flat_map(|r| cols.map(|x| pixels[r + x + c] as u32)).sum();
                     pixels.push(((sum + 2) / 4) as u8);
                 }
             }
         }
-        (start, size) = (next, half);
+        (start, w, h) = (next, half.0, half.1);
     }
 }

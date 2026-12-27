@@ -5,6 +5,7 @@ extends Node
 ##   --headset=2064x2208     also draw both eyes of a headset, each at this size
 ##   --screenshots=<folder>  save a picture at the end of each stage
 ##   --step=1|2, --error=<pixels>  try other terrain settings
+##   --over=<lat>,<lon>      start there instead, for example west of a village
 
 const PIC := [43.7796, 3.8096]  # Pic Saint-Loup
 ## Name, seconds, metres above ground, metres per second, degrees turned per second.
@@ -80,7 +81,8 @@ func _fly(stage: Array) -> void:
 	var camera: Camera3D = main.camera
 	var terrain: Terrain = main.terrain
 	# Start 1.5 km west of the summit, heading east along the ridge.
-	var from := terrain.position_at(PIC[0], PIC[1] - 0.0187, 700)
+	var place: PackedStringArray = main.option("--over=", "%f,%f" % [PIC[0], PIC[1] - 0.0187]).split(",")
+	var from := terrain.position_at(float(place[0]), float(place[1]), 700)
 	camera.global_position = from
 	camera.rotation_degrees = Vector3(-8, -90, 0)
 	var began := Time.get_ticks_msec()

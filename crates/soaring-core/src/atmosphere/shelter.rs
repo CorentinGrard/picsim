@@ -507,7 +507,7 @@ impl Known {
                         / 2.0;
                     let less = (area / (size[0] * size[1]).max(1e-9)).min(1.0).sqrt();
                     let middle = [0, 1].map(|a| (low[a] + high[a]) / 2.0);
-                    add(middle, size.map(|s| s / 2.0 * less), (b.eaves + b.ridge) / 2.0, 2);
+                    add(middle, size.map(|s| s / 2.0 * less), b.mean_height(), 2);
                 }
             }
         }

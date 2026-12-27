@@ -3,6 +3,7 @@ extends Node
 ##
 ##   --photos=<folder>            where to save them
 ##   --only=<name>,<name>         only some of the views
+##   --at=43.79,3.73,-20,90,-10   another view instead, as in `VIEWS`. Several with / in between
 ##   --clouds=<number>            quality of the clouds, see `CARE` in sky_view.gd
 ##   --air=<folder>               where prepared air is kept (see main.gd)
 
@@ -26,6 +27,8 @@ const VIEWS := {
 	field = [43.8120, 3.7700, -3.0, 45.0, -6.0],
 	wood = [43.7900, 3.7950, -25.0, 180.0, -12.0],
 	village = [43.7905, 3.7370, -60.0, 60.0, -20.0],
+	roofs = [43.7893, 3.7318, -45.0, 20.0, -24.0],
+	street = [43.78975, 3.73335, -2.0, 350.0, 4.0],
 	pines = [43.7905, 3.8205, -22.0, 180.0, -10.0],
 	firs = [43.9845, 3.6667, -30.0, 180.0, -10.0],
 	cypresses = [43.7942, 3.7318, -14.0, 180.0, -8.0],
@@ -52,10 +55,16 @@ func _run() -> void:
 	RenderingServer.viewport_set_measure_render_time(main.sky._picture.get_viewport_rid(), true)
 	main.sky.cloud_scale = float(main.option("--clouds=", str(main.sky.cloud_scale)))
 	var only: String = main.option("--only=", "")
-	for view in VIEWS:
+	var views := VIEWS.duplicate()
+	var at: String = main.option("--at=", "")
+	if at != "":
+		views.clear()
+		for place in at.split("/"):
+			views["at_%d" % (views.size() + 1)] = Array(place.split_floats(","))
+	for view: String in views:
 		if only != "" and not view in only.split(","):
 			continue
-		var v: Array = VIEWS[view]
+		var v: Array = views[view]
 		# Let the air run a little, then the terrain load.
 		for i in 40:
 			_place(v)

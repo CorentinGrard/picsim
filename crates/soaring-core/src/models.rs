@@ -1,9 +1,12 @@
-//! Turns buildings and power lines into triangles and lines.
+//! Turns buildings (see `houses.rs`), towers and power lines into triangles and lines.
 
 use crate::geo::{Frame, Geodetic, TileId};
-use crate::scenery::{Building, Kind, Scenery, Tall};
+use crate::houses;
+use crate::paint::Patch;
+use crate::scenery::{Scenery, Tall};
 use crate::tileset::Relief;
-use glam::{DVec2, DVec3};
+use glam::DVec3;
+use std::collections::HashMap;
 
 /// Ground of one tile, flat enough to ignore the roundness of the earth: a centimetre at its corners.
 pub struct Plot<'a> {
@@ -48,34 +51,65 @@ impl<'a> Plot<'a> {
 /// What a surface is, for the shader.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material {
-    Roof,
-    HouseWall,
-    HallWall,
+    /// Roofs.
+    Tiles,
+    Slate,
+    Sheet,
+    Gravel,
+    /// Walls.
+    Render,
+    Stone,
+    Brick,
+    Boards,
+    Concrete,
+    Cladding,
     Glass,
+    /// Anything else, plain.
     Metal,
+    Trim,
+}
+
+impl Material {
+    pub const COUNT: u32 = 16;
 }
 
 #[derive(Default)]
 pub struct Solid {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
-    /// Metres along a wall and above its foot.
+    /// On walls, how many windows and how many storeys further from its corner and its foot. On roofs, metres along the
+    /// slope and up. See `houses.rs`.
     pub uvs: Vec<[f32; 2]>,
+    /// On walls, metres from one window to the next, and from one storey to the next: 0 without windows. On roofs, the
+    /// place on the image of the tile, which `paint.rs` turns into that on its sheet: 0 without an image.
+    pub cells: Vec<[f32; 2]>,
     /// As photographed or chosen, 0 to 1, then the material.
     pub colours: Vec<([f32; 3], Material)>,
     /// Pairs of points.
     pub lines: Vec<[f32; 3]>,
+    /// Roofs that the aerial image shows.
+    pub patches: Vec<Patch>,
 }
 
 impl Solid {
     /// Adds a flat shape seen from the side `normal` points to, whichever way its corners turn.
-    fn face(&mut self, corners: &[(DVec3, [f32; 2])], normal: DVec3, colour: ([f32; 3], Material)) {
+    pub(crate) fn face(
+        &mut self,
+        corners: &[(DVec3, [f32; 2])],
+        normal: DVec3,
+        colour: ([f32; 3], Material),
+    ) {
         for i in 1..corners.len() - 1 {
             self.triangle([corners[0], corners[i], corners[i + 1]], normal, colour);
         }
     }
 
-    fn triangle(&mut self, t: [(DVec3, [f32; 2]); 3], normal: DVec3, colour: ([f32; 3], Material)) {
+    pub(crate) fn triangle(
+        &mut self,
+        t: [(DVec3, [f32; 2]); 3],
+        normal: DVec3,
+        colour: ([f32; 3], Material),
+    ) {
         let [a, b, c] = t;
         // Front faces are clockwise (Godot).
         let clockwise = (c.0 - a.0).cross(b.0 - a.0).dot(normal) > 0.0;
@@ -84,7 +118,38 @@ impl Solid {
             self.normals.push(normal.as_vec3().to_array());
             self.uvs.push(uv);
             self.colours.push(colour);
+            self.cells.push([0.0; 2]);
         }
+    }
+
+    /// Keeps corners that are the same only once, and returns three of them for each triangle. For the very end, as
+    /// `patches` count the corners as they were.
+    pub fn share_corners(&mut self) -> Vec<i32> {
+        self.patches.clear();
+        let mut known = HashMap::with_capacity(self.positions.len());
+        let mut kept = 0;
+        let mut triangles = Vec::with_capacity(self.positions.len());
+        for i in 0..self.positions.len() {
+            let ([x, y, z], [u, v], [w, h]) = (self.positions[i], self.uvs[i], self.cells[i]);
+            let ([a, b, c], ([red, green, blue], stuff)) = (self.normals[i], self.colours[i]);
+            let all = [x, y, z, u, v, w, h, a, b, c, red, green, blue].map(f32::to_bits);
+            let at = *known.entry((all, stuff as u32)).or_insert(kept);
+            if at == kept {
+                self.positions[at] = self.positions[i];
+                self.normals[at] = self.normals[i];
+                self.uvs[at] = self.uvs[i];
+                self.cells[at] = self.cells[i];
+                self.colours[at] = self.colours[i];
+                kept += 1;
+            }
+            triangles.push(at as i32);
+        }
+        self.positions.truncate(kept);
+        self.normals.truncate(kept);
+        self.uvs.truncate(kept);
+        self.cells.truncate(kept);
+        self.colours.truncate(kept);
+        triangles
     }
 
     /// A straight square bar.
@@ -100,9 +165,6 @@ impl Solid {
     }
 }
 
-/// Colours of rendered walls around the Mediterranean, estimated: cream, sand, ochre, white, grey.
-const WALLS: [[f32; 3]; 5] =
-    [[0.80, 0.72, 0.60], [0.74, 0.64, 0.50], [0.76, 0.66, 0.52], [0.84, 0.81, 0.75], [0.62, 0.59, 0.55]];
 const STEEL: ([f32; 3], Material) = ([0.45, 0.47, 0.48], Material::Metal);
 /// Poles, of wood or concrete.
 const WEATHERED: ([f32; 3], Material) = ([0.42, 0.39, 0.35], Material::Metal);
@@ -110,7 +172,7 @@ const WEATHERED: ([f32; 3], Material) = ([0.42, 0.39, 0.35], Material::Metal);
 pub fn build(scenery: &Scenery, plot: &Plot) -> Solid {
     let mut out = Solid::default();
     for b in &scenery.buildings {
-        building(&mut out, b, plot);
+        houses::build(&mut out, b, plot);
     }
     for c in &scenery.cables {
         for i in 0..2 {
@@ -129,63 +191,6 @@ pub fn build(scenery: &Scenery, plot: &Plot) -> Solid {
         tower(&mut out, plot.place(t.at, 0.0), t.height as f64, t.kind);
     }
     out
-}
-
-fn building(out: &mut Solid, b: &Building, plot: &Plot) {
-    let ground = plot.place(b.middle(), 0.0).y;
-    let (eaves, ridge) = (ground + b.eaves as f64, ground + b.ridge as f64);
-    let feet: Vec<DVec3> = b.corners.iter().map(|c| plot.place(*c, 0.0)).collect();
-    let flat: Vec<DVec2> = feet.iter().map(|p| DVec2::new(p.x, p.z)).collect();
-    let turns = area(&flat).signum();
-    let photographed = b.colour.map(|c| c as f32 / 255.0);
-    // The same building always gets the same wall.
-    let pick = (b.corners[0][0] * 8192.0) as i32 as usize * 7 + (b.corners[0][1] * 8192.0) as i32 as usize;
-    let (roof, wall) = match b.kind {
-        Kind::House => ((photographed, Material::Roof), (WALLS[pick % 5], Material::HouseWall)),
-        Kind::Hall => ((photographed, Material::Roof), ([0.66, 0.66, 0.64], Material::HallWall)),
-        Kind::Greenhouse => (([0.75, 0.80, 0.80], Material::Glass), ([0.75, 0.80, 0.80], Material::Glass)),
-    };
-    let n = feet.len();
-    let gable = n == 4 && ridge > eaves + 0.2;
-    let top = |i: usize| DVec3::new(feet[i].x, eaves, feet[i].z);
-    let lowest = feet.iter().map(|f| f.y).fold(f64::MAX, f64::min) - 0.5;
-    for i in 0..n {
-        let (a, c) = (feet[i], feet[(i + 1) % n]);
-        let along = DVec3::new(c.x - a.x, 0.0, c.z - a.z);
-        let length = along.length();
-        if length < 0.05 {
-            continue;
-        }
-        let normal = DVec3::new(along.z, 0.0, -along.x) / length * turns;
-        // Windows are counted from the ground, not from the foundations.
-        let foot = (lowest - a.y.max(c.y)) as f32;
-        let head = (eaves - a.y.max(c.y)) as f32;
-        let l = length as f32;
-        let under = |p: DVec3| DVec3::new(p.x, lowest, p.z);
-        let mut corners = vec![(under(a), [0.0, foot]), (under(c), [l, foot]), (top((i + 1) % n), [l, head])];
-        if gable && i % 2 == 1 {
-            let peak = (top(i) + top((i + 1) % n)) / 2.0 + DVec3::Y * (ridge - eaves);
-            corners.push((peak, [l / 2.0, head]));
-        }
-        corners.push((top(i), [0.0, head]));
-        // Fanned from the foot, a wall with a gable stays convex.
-        out.face(&corners, normal, wall);
-    }
-    if gable {
-        let rise = DVec3::Y * (ridge - eaves);
-        let peaks = [(top(3) + top(0)) / 2.0 + rise, (top(1) + top(2)) / 2.0 + rise];
-        for (low, high) in
-            [([top(0), top(1)], [peaks[1], peaks[0]]), ([top(2), top(3)], [peaks[0], peaks[1]])]
-        {
-            let n = (low[1] - low[0]).cross(high[0] - low[0]).normalize_or(DVec3::Y);
-            let corners = [low[0], low[1], high[0], high[1]].map(|p| (p, [0.0; 2]));
-            out.face(&corners, n * n.y.signum(), roof);
-        }
-    } else {
-        for t in triangulate(&flat) {
-            out.triangle(t.map(|i| (top(i), [0.0; 2])), DVec3::Y, roof);
-        }
-    }
 }
 
 /// A lattice tower with three arms. Shapes vary a lot; this one is estimated.
@@ -288,35 +293,6 @@ fn tube(out: &mut Solid, foot: DVec3, profile: &[(f64, f64)], colour: [f32; 3]) 
     }
 }
 
-/// Twice the area, positive when the corners turn from x to y.
-fn area(p: &[DVec2]) -> f64 {
-    p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.perp_dot(*b)).sum()
-}
-
-/// Cuts a shape into triangles, one corner after the other.
-fn triangulate(p: &[DVec2]) -> Vec<[usize; 3]> {
-    let turns = area(p).signum();
-    let mut left: Vec<usize> = (0..p.len()).collect();
-    let mut out = Vec::with_capacity(p.len());
-    while left.len() > 2 {
-        let n = left.len();
-        let around = |k: usize| [left[(k + n - 1) % n], left[k], left[(k + 1) % n]];
-        let turn = |a: usize, b: usize, c: usize| (p[b] - p[a]).perp_dot(p[c] - p[a]) * turns;
-        let free = |&k: &usize| {
-            let [a, b, c] = around(k);
-            let covers = |&i: &usize| {
-                ![a, b, c].contains(&i) && turn(a, b, i) > 0.0 && turn(b, c, i) > 0.0 && turn(c, a, i) > 0.0
-            };
-            turn(a, b, c) > 0.0 && !left.iter().any(covers)
-        };
-        // Outlines that cross themselves have no free corner left: any will do.
-        let k = (0..n).find(free).unwrap_or(0);
-        out.push(around(k));
-        left.remove(k);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,46 +300,6 @@ mod tests {
 
     fn plot(relief: &Relief) -> Plot<'_> {
         Plot::new(TileId::new(16, 33456, 23880), relief)
-    }
-
-    #[test]
-    fn cuts_an_l_shape_without_spilling() {
-        let l = [(0, 0), (4, 0), (4, 1), (1, 1), (1, 3), (0, 3)].map(|(x, y)| DVec2::new(x as f64, y as f64));
-        for turned in [false, true] {
-            let mut l = l.to_vec();
-            if turned {
-                l.reverse();
-            }
-            let cut = triangulate(&l);
-            let sum: f64 = cut.iter().map(|t| area(&t.map(|i| l[i])).abs()).sum();
-            assert!(cut.len() == 4 && (sum - area(&l).abs()).abs() < 1e-9, "{cut:?}");
-        }
-    }
-
-    #[test]
-    fn faces_look_outwards() {
-        let relief = Relief { grid: 2, heights: vec![100.0, 104.0, 100.0, 104.0] };
-        let plot = plot(&relief);
-        let corners = vec![[0.5, 0.5], [0.55, 0.5], [0.55, 0.52], [0.5, 0.52]];
-        for (ridge, reversed) in [(7.0, false), (5.0, false), (7.0, true)] {
-            let mut corners = corners.clone();
-            if reversed {
-                corners.reverse();
-            }
-            let colour = [200, 100, 80];
-            let house = Building { corners, eaves: 5.0, ridge, kind: Kind::House, colour };
-            let middle = plot.place(house.middle(), 2.5);
-            let solid = build(&Scenery { buildings: vec![house], ..Default::default() }, &plot);
-            for t in solid.positions.chunks(3).zip(solid.normals.chunks(3)) {
-                let [a, b, c] = [0, 1, 2].map(|i| glam::Vec3::from(t.0[i]).as_dvec3());
-                let normal = glam::Vec3::from(t.1[0]).as_dvec3();
-                assert!(normal.dot((a + b + c) / 3.0 - middle) > 0.0);
-                assert!((c - a).cross(b - a).normalize().dot(normal) > 0.99);
-            }
-            // Roof level with the middle of the ground, which slopes.
-            let top = solid.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
-            assert!((top - (0.1 + ridge)).abs() < 0.02, "{top}");
-        }
     }
 
     #[test]
@@ -378,6 +314,25 @@ mod tests {
                 assert!(p[0] * n[0] + p[2] * n[2] > -1.0, "{kind:?} {p:?} {n:?}");
             }
         }
+    }
+
+    #[test]
+    fn sharing_corners_changes_no_triangle() {
+        let relief = Relief { grid: 2, heights: vec![50.0; 4] };
+        let towers = vec![Tower { at: [0.5, 0.5], height: 24.0, kind: Tall::Windmill }];
+        let scenery = Scenery { towers, ..Default::default() };
+        let (before, mut after) = (build(&scenery, &plot(&relief)), build(&scenery, &plot(&relief)));
+        let triangles = after.share_corners();
+        assert_eq!(triangles.len(), before.positions.len());
+        assert!(after.positions.len() < before.positions.len() * 3 / 4);
+        for (i, at) in triangles.iter().map(|t| *t as usize).enumerate() {
+            assert_eq!(after.positions[at], before.positions[i]);
+            assert_eq!(after.normals[at], before.normals[i]);
+            assert_eq!((after.uvs[at], after.cells[at]), (before.uvs[i], before.cells[i]));
+            assert_eq!(after.colours[at].0, before.colours[i].0);
+        }
+        let lengths = [after.normals.len(), after.uvs.len(), after.cells.len(), after.colours.len()];
+        assert_eq!(lengths, [after.positions.len(); 4]);
     }
 
     #[test]

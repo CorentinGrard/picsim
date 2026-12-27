@@ -107,17 +107,65 @@ pub enum Kind {
     /// Hangars, barns, factories and shops.
     Hall,
     Greenhouse,
+    Church,
+    /// Castles, towers and the like.
+    Castle,
+    /// Garages, huts and shelters.
+    Shed,
 }
 
+/// What walls are made of. Rendered ones show nothing of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Walls {
+    Rendered,
+    Stone,
+    Concrete,
+    Brick,
+    Wood,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    Tiles,
+    Slate,
+    Sheet,
+    /// Gravel or concrete, on flat roofs.
+    Gravel,
+}
+
+/// One side of a building seen from above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Wall,
+    /// Where it was cut into parts: only what is above the roof of the other part shows.
+    Cut,
+    /// Below the roof of the other part everywhere.
+    Hidden,
+}
+
+/// A building, or a part of one that has a simple roof.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Building {
-    /// Seen from above, one after the other. With four corners the ridge runs along the first side.
+    /// Seen from above, one after the other, and what is between each and the next.
     pub corners: Vec<[f32; 2]>,
-    /// Heights of the roof at its edge and at its ridge. The same for a flat roof.
-    pub eaves: f32,
-    pub ridge: f32,
+    pub sides: Vec<Side>,
+    /// The roof is the lowest of these planes: one when it is flat or leans, two for a gable, up to four when it slopes
+    /// at its ends too. Each is its height at the middle, above the ground there, then what it gains across the
+    /// tile eastwards and southwards, metres.
+    pub planes: Vec<[f32; 3]>,
     pub kind: Kind,
+    pub walls: Walls,
+    pub cover: Cover,
+    /// 0 when not known.
+    pub storeys: u8,
+    /// The same for all parts of a building, and any number.
+    pub look: u8,
+    /// Of the roof, as photographed, if it were level.
     pub colour: [u8; 3],
+    /// How far the roof is on the aerial image from where it stands, metres eastwards and southwards.
+    pub shift: [f32; 2],
+    /// For each plane, what to multiply the light of the image with, to take away the sunshine of that day.
+    pub gains: Vec<f32>,
 }
 
 impl Building {
@@ -126,6 +174,65 @@ impl Building {
         let n = self.corners.len().max(1) as f32;
         let sum = self.corners.iter().fold([0.0; 2], |s, c| [s[0] + c[0], s[1] + c[1]]);
         [sum[0] / n, sum[1] / n]
+    }
+
+    /// Height of the roof there, above the ground at the middle.
+    pub fn height(&self, at: [f32; 2]) -> f32 {
+        let from = self.middle();
+        let plane = |p: &[f32; 3]| p[0] + p[1] * (at[0] - from[0]) + p[2] * (at[1] - from[1]);
+        self.planes.iter().map(plane).fold(f32::MAX, f32::min)
+    }
+
+    /// Between its edge and its ridge.
+    pub fn mean_height(&self) -> f32 {
+        let edge: f32 = self.corners.iter().map(|c| self.height(*c)).sum();
+        (edge / self.corners.len().max(1) as f32 + self.height(self.middle())) / 2.0
+    }
+
+    /// The planes of its roof in metres: the height of each at zero, and what it gains per metre eastwards and
+    /// southwards. `middle` is where the middle of the building is, and `ground` its height there; `width` that of
+    /// the tile.
+    pub fn roof(&self, middle: [f64; 2], ground: f64, width: f64) -> Vec<[f64; 3]> {
+        let plane = |p: &[f32; 3]| {
+            let (east, south) = (p[1] as f64 / width, p[2] as f64 / width);
+            [ground + p[0] as f64 - east * middle[0] - south * middle[1], east, south]
+        };
+        self.planes.iter().map(plane).collect()
+    }
+
+    /// From the two heights that the first files had. With four corners the ridge runs along the first side.
+    fn with_ridge(corners: Vec<[f32; 2]>, eaves: f32, ridge: f32, kind: Kind, colour: [u8; 3]) -> Self {
+        let mut b = Self {
+            sides: vec![Side::Wall; corners.len()],
+            planes: vec![[eaves, 0.0, 0.0]],
+            walls: Walls::Rendered,
+            cover: if kind == Kind::House { Cover::Tiles } else { Cover::Sheet },
+            storeys: 0,
+            look: corners.first().map_or(0, |c| (c[0] * 57344.0 + c[1] * 8192.0) as i32 as u8),
+            corners,
+            kind,
+            colour,
+            shift: [0.0; 2],
+            gains: vec![1.0; 2],
+        };
+        if let [a, end, _, d] = b.corners[..]
+            && ridge > eaves + 0.2
+        {
+            // How far a point is from the first side, as a part of the width.
+            let along = [end[0] - a[0], end[1] - a[1]];
+            let far = |p: [f32; 2]| (p[0] - a[0]) * along[1] - (p[1] - a[1]) * along[0];
+            let width = far(d);
+            if width != 0.0 {
+                let rise = 2.0 * (ridge - eaves);
+                let gain = [rise * along[1] / width, -rise * along[0] / width];
+                let middle = far(b.middle()) / width;
+                b.planes = vec![
+                    [eaves + rise * middle, gain[0], gain[1]],
+                    [eaves + rise * (1.0 - middle), -gain[0], -gain[1]],
+                ];
+            }
+        }
+        b
     }
 }
 
@@ -226,6 +333,10 @@ impl Reader<'_> {
         Ok(u32::from_le_bytes(self.take()?) as usize)
     }
 
+    fn signed(&mut self) -> Result<f32> {
+        Ok(i16::from_le_bytes(self.take()?) as f32)
+    }
+
     /// May lie a little outside the tile.
     fn place(&mut self) -> Result<[f32; 2]> {
         let x = i16::from_le_bytes(self.take()?);
@@ -244,6 +355,57 @@ impl Reader<'_> {
         Ok([wide(c >> 11, 31), wide(c >> 5 & 63, 63), wide(c & 31, 31)])
     }
 
+    fn kind(&mut self) -> Result<Kind> {
+        Ok(match self.byte()? {
+            0 => Kind::House,
+            1 => Kind::Hall,
+            2 => Kind::Greenhouse,
+            3 => Kind::Church,
+            4 => Kind::Castle,
+            _ => Kind::Shed,
+        })
+    }
+
+    fn old_building(&mut self) -> Result<Building> {
+        let (corners, kind) = (self.byte()? as usize, self.kind()?);
+        let (eaves, ridge, colour) = (self.metres()?, self.metres()?, self.colour()?);
+        Ok(Building::with_ridge(self.many(corners, Self::place)?, eaves, ridge, kind, colour))
+    }
+
+    fn building(&mut self) -> Result<Building> {
+        let (corners, planes, kind) = (self.byte()? as usize, self.byte()? as usize, self.kind()?);
+        let walls = match self.byte()? {
+            1 | 2 => Walls::Stone,
+            3 => Walls::Concrete,
+            4 => Walls::Brick,
+            6 => Walls::Wood,
+            _ => Walls::Rendered,
+        };
+        let cover = match self.byte()? {
+            1 => Cover::Tiles,
+            2 => Cover::Slate,
+            3 => Cover::Sheet,
+            _ => Cover::Gravel,
+        };
+        let (storeys, look, colour) = (self.byte()?, self.byte()?, self.colour()?);
+        let shift = self.take::<2>()?.map(|v| v as i8 as f32 / 10.0);
+        let planes = self.many(planes, |r| {
+            let [height, east, south] = [r.signed()?, r.signed()?, r.signed()?];
+            Ok(([height / 100.0, east / 16.0, south / 16.0], r.byte()? as f32 / 64.0))
+        })?;
+        let (planes, gains) = planes.into_iter().unzip();
+        // Two bits each.
+        let sides = self.many(corners.div_ceil(4), Self::byte)?;
+        let side = |i: usize| match sides[i / 4] >> (i % 4 * 2) & 3 {
+            0 => Side::Wall,
+            1 => Side::Cut,
+            _ => Side::Hidden,
+        };
+        let sides = (0..corners).map(side).collect();
+        let corners = self.many(corners, Self::place)?;
+        Ok(Building { corners, sides, planes, kind, walls, cover, storeys, look, colour, shift, gains })
+    }
+
     fn many<T>(&mut self, count: usize, read: impl Fn(&mut Self) -> Result<T>) -> Result<Vec<T>> {
         (0..count).map(|_| read(self)).collect()
     }
@@ -252,9 +414,9 @@ impl Reader<'_> {
 impl Scenery {
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         let mut r = Reader(bytes);
-        let with_leaves = match &r.take::<4>()? {
+        let new = match &r.take::<4>()? {
             b"SSO1" => false,
-            b"SSO2" => true,
+            b"SSO3" => true,
             _ => return Err(Error::new(ErrorKind::InvalidData, "not a scenery file")),
         };
         let counts = [r.count()?, r.count()?, r.count()?, r.count()?];
@@ -263,7 +425,7 @@ impl Scenery {
                 let at = [r.short()? as f32 / 65536.0, r.short()? as f32 / 65536.0];
                 let (height, radius) = (r.byte()? as f32 / 4.0, r.byte()? as f32 / 10.0);
                 let colour = r.colour()?;
-                let leaves = match if with_leaves { r.byte()? } else { 0 } {
+                let leaves = match if new { r.byte()? } else { 0 } {
                     1 => Leaves::Broad,
                     2 => Leaves::Needles,
                     3 => Leaves::Shrub,
@@ -271,16 +433,7 @@ impl Scenery {
                 };
                 Ok(Tree { at, height, radius, colour, leaves })
             })?,
-            buildings: r.many(counts[1], |r| {
-                let corners = r.byte()? as usize;
-                let kind = match r.byte()? {
-                    0 => Kind::House,
-                    1 => Kind::Hall,
-                    _ => Kind::Greenhouse,
-                };
-                let (eaves, ridge, colour) = (r.metres()?, r.metres()?, r.colour()?);
-                Ok(Building { corners: r.many(corners, Reader::place)?, eaves, ridge, kind, colour })
-            })?,
+            buildings: r.many(counts[1], if new { Reader::building } else { Reader::old_building })?,
             cables: r.many(counts[2], |r| {
                 Ok(Cable { ends: [r.place()?, r.place()?], heights: [r.metres()?, r.metres()?] })
             })?,
@@ -298,8 +451,9 @@ impl Scenery {
 pub enum Shape {
     /// The crown of a tree: a ball stretched upwards.
     Crown { middle: DVec3, radius: f64, half_height: f64 },
-    /// Everything between the ground and a roof. `corners` are east and south.
-    Block { corners: Vec<[f64; 2]>, eaves: f64, ridge: f64 },
+    /// Everything between the ground and a roof. `corners` are east and south. The roof is the lowest of `planes`: the
+    /// height of each at zero, and what it gains per metre eastwards and southwards.
+    Block { corners: Vec<[f64; 2]>, planes: Vec<[f64; 3]> },
     /// A straight piece of cable, or a mast.
     Line { from: DVec3, to: DVec3, radius: f64 },
 }
@@ -335,9 +489,9 @@ impl Obstacle {
                 let d = at - *middle;
                 (d.x * d.x + d.z * d.z) / (radius * radius) + (d.y / half_height).powi(2) < 1.0
             }
-            Shape::Block { corners, eaves, ridge } => {
-                let highest = at.y < ridge.max(*eaves);
-                highest && inside(corners, [at.x, at.z]) && at.y < roof(corners, *eaves, *ridge, [at.x, at.z])
+            Shape::Block { corners, planes } => {
+                planes.iter().all(|p| at.y < p[0] + p[1] * at.x + p[2] * at.z)
+                    && inside(corners, [at.x, at.z])
             }
             Shape::Line { from: a, to: b, radius } => apart(from, to, *a, *b) < *radius,
         }
@@ -356,15 +510,6 @@ fn inside(corners: &[[f64; 2]], at: [f64; 2]) -> bool {
         last = i;
     }
     odd
-}
-
-/// Height of a roof above a point of it.
-fn roof(corners: &[[f64; 2]], eaves: f64, ridge: f64, at: [f64; 2]) -> f64 {
-    let [a, b, _, d] = corners else { return eaves };
-    let along = [b[0] - a[0], b[1] - a[1]];
-    let from_side = |p: &[f64; 2]| (p[0] - a[0]) * along[1] - (p[1] - a[1]) * along[0];
-    let part = from_side(&at) / from_side(d);
-    eaves + (ridge - eaves) * (1.0 - (2.0 * part - 1.0).abs()).max(0.0)
 }
 
 /// Smallest distance between two straight lines with ends.
@@ -454,10 +599,56 @@ mod tests {
         );
         let house = &s.buildings[0];
         assert_eq!(house.corners, [[0.0, 0.0], [1.0, 0.0], [-0.5, 1.0]]);
-        assert_eq!((house.eaves, house.ridge, house.kind), (5.5, 7.5, Kind::Hall));
+        assert_eq!((house.height([0.1, 0.1]), house.kind), (5.5, Kind::Hall));
         assert_eq!(s.cables, [Cable { ends: [[0.0, 0.0], [1.0, 0.0]], heights: [20.0, 25.0] }]);
         assert_eq!((s.pylons[0].height, s.pylons[0].heading), (30.0, std::f32::consts::FRAC_PI_2));
         assert!(Scenery::parse(&b[..b.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn reads_parts_of_buildings() {
+        let mut b = b"SSO3".to_vec();
+        for n in [0u32, 1, 0, 0] {
+            b.extend(n.to_le_bytes());
+        }
+        // A church of stone under two slopes of slate, cut on one side.
+        b.extend([4, 2, 3, 1, 2, 1, 77, 0x1f, 0x00, 12, 0xfb]);
+        for (plane, gain) in [([600i16, 0, 160], 64), ([700, 0, -160], 96)] {
+            b.extend(plane.iter().flat_map(|v| v.to_le_bytes()));
+            b.push(gain);
+        }
+        b.push(0b1000_0100);
+        for v in [0i16, 0, 4096, 0, 4096, 2048, 0, 2048] {
+            b.extend(v.to_le_bytes());
+        }
+        let church = &Scenery::parse(&b).unwrap().buildings[0];
+        assert_eq!((church.kind, church.walls, church.cover), (Kind::Church, Walls::Stone, Cover::Slate));
+        assert_eq!(church.sides, [Side::Wall, Side::Cut, Side::Wall, Side::Hidden]);
+        assert_eq!((church.look, church.storeys, church.corners[2]), (77, 1, [0.5, 0.25]));
+        assert_eq!((church.shift, &church.gains[..]), ([1.2, -0.5], &[1.0, 1.5][..]));
+        assert_eq!([0.0, 0.125, 0.25].map(|south| church.height([0.3, south])), [4.75, 6.0, 5.75]);
+        // The same in metres, on a hill of 100 m, from a point that is not on the tile.
+        let roof = church.roof([-20.0, 30.0], 100.0, 400.0);
+        let at = |south: f64| roof.iter().map(|p| p[0] + p[1] * 5.0 + p[2] * south).fold(f64::MAX, f64::min);
+        assert!((at(30.0) - 106.0).abs() < 1e-6 && (at(80.0) - 105.75).abs() < 1e-6);
+        assert!(Scenery::parse(&b[..b.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn first_files_had_a_ridge_along_the_first_side() {
+        let corners = vec![[0.1, 0.1], [0.3, 0.1], [0.3, 0.2], [0.1, 0.2]];
+        for turned in 0..4 {
+            let mut corners = corners.clone();
+            corners.rotate_left(turned);
+            let along = turned % 2 == 0;
+            let b = Building::with_ridge(corners, 4.0, 6.0, Kind::House, [0; 3]);
+            let near =
+                |at: [f32; 2], height: f32| assert!((b.height(at) - height).abs() < 1e-4, "{turned} {at:?}");
+            near([0.2, 0.15], 6.0);
+            near([0.1, 0.15], if along { 6.0 } else { 4.0 });
+            near([0.2, 0.1], if along { 4.0 } else { 6.0 });
+        }
+        assert_eq!(Building::with_ridge(corners, 4.0, 4.0, Kind::House, [0; 3]).planes.len(), 1);
     }
 
     #[test]
@@ -471,7 +662,8 @@ mod tests {
         assert!(!near(tree.clone(), 3.5, 6.0, 0.0) && !near(tree, 2.0, 9.0, 0.0));
         // Ten metres long, six wide: the ridge runs along x.
         let corners = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 6.0], [0.0, 6.0]];
-        let house = Shape::Block { corners, eaves: 4.0, ridge: 6.0 };
+        // 4 m high at its edges and 6 m at its ridge.
+        let house = Shape::Block { corners, planes: vec![[4.0, 0.0, 2.0 / 3.0], [8.0, 0.0, -2.0 / 3.0]] };
         assert!(near(house.clone(), 5.0, 5.8, 3.0) && !near(house.clone(), 5.0, 5.8, 1.0));
         assert!(near(house.clone(), 5.0, 3.0, 0.2) && !near(house, 5.0, 3.0, -0.2));
         let cable =
@@ -481,7 +673,7 @@ mod tests {
 
     #[test]
     fn reads_what_each_tree_is() {
-        let mut b = b"SSO2".to_vec();
+        let mut b = b"SSO3".to_vec();
         for n in [2u32, 0, 0, 0] {
             b.extend(n.to_le_bytes());
         }

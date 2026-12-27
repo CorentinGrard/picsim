@@ -40,11 +40,11 @@ What was found around LFNL on 2026-12-26:
 
 So removing trees at random would not help.
 
-**Started on 2026-12-26** ([question 41](open-questions.md#41-how-do-trees-come-closer-to-real-ones)): no more trees on buildings, 9,621 missing buildings added, woods as one surface, bushes, and trees from scans. It also turned out that crowns were split into several trees close to the airfield. What remains is below, with trees of the south of France among the shapes:
+**Started on 2026-12-26** ([question 41](open-questions.md#41-how-do-trees-come-closer-to-real-ones)): no more trees on buildings, 9,621 missing buildings added, woods as one surface, bushes, and trees from scans. It also turned out that crowns were split into several trees close to the airfield. **Buildings followed on 2026-12-27** ([question 42](open-questions.md#42-how-do-buildings-come-closer-to-real-ones)): real roof shapes, with the aerial images on them. What remains is below, with trees of the south of France among the shapes:
 
 - **Hedges as lines,** from BD TOPO.
 - **Real shapes of trees.** Several models for each common kind: holm and downy oak, Aleppo pine, cypress, plane tree, poplar, fir, beech. The free scans found so far are of other trees.
-- **Buildings.** Roof shapes from the points of the LiDAR survey, tiles or slate from BD TOPO where it says so (about half of the buildings around LFNL), and walls with colours of the region. Churches, castles, farms, greenhouses and solar farms can be told apart.
+- **Buildings.** Finer heights for roofs further than 5 km from the airfield, about 2 GB to fetch. Church towers and other shapes that the survey shows badly. Courtyards. Solar farms. Real walls would need photographs taken from the street.
 - **Ground.** Roads, rivers and lakes drawn sharply from BD TOPO, water that shines, rows of vines and orchards that stand up. The kind of crop of each field from the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique), so that a student learns to choose one to land in.
 - **Images without their old shadows,** and colours that follow the season.
 
