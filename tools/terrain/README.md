@@ -25,7 +25,7 @@ python3 tools/terrain/scenery.py download tools/terrain/areas/lfnl.json
 python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
 ```
 
-- `download` fetches the height of everything above the ground, what covers it, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 5 GB and keeps 760 MB. What covers the ground comes slowly: about half an hour.
+- `download` fetches the height of everything above the ground, what covers it, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 9 GB and keeps 1 GB. Finer heights for roofs, 3.6 GB of these, are only fetched where the map has buildings. What covers the ground comes slowly: about half an hour.
 - `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. A tree must be green on the map of land cover, and buildings that are missing from BD TOPO are added from it. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees. Around LFNL it takes about a quarter of an hour with ten processes, mostly in the towns.
 - `woods` only makes that map, for terrain that has none yet. Run `download` first: it only fetches what is missing, about 55 MB around LFNL.
 

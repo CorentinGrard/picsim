@@ -457,6 +457,49 @@ mod tests {
     }
 
     #[test]
+    fn yards_stay_open() {
+        on_a_slope(|plot| {
+            // 20 by 16 m, with a yard of 8 by 6 m. A seam leads to it and back, as the tool writes it.
+            let outline = [[0.0, 0.0], [20.0, 0.0], [20.0, 16.0], [0.0, 16.0]];
+            let yard = [[6.0, 5.0], [6.0, 11.0], [14.0, 11.0], [14.0, 5.0]];
+            let corners = [&outline[..1], &yard[..], &yard[..1], &outline[..]].concat();
+            let mut sides = vec![Side::Wall; 10];
+            (sides[0], sides[5]) = (Side::Hidden, Side::Hidden);
+            let mut b = house(vec![[6.0, 0.0, 0.0]], sides);
+            b.corners = corners.iter().map(|c| c.map(|v: f64| (0.3 + v / WIDTH) as f32)).collect();
+            b.cover = Cover::Tiles;
+            let mut solid = Solid::default();
+            build(&mut solid, &b, plot);
+            let scale = plot.width() / WIDTH;
+            let covers = |at: [f64; 2]| {
+                let [x, z] = at.map(|v| ((0.3 + v / WIDTH) - 0.5) * plot.width());
+                triangles(&solid).filter(|(_, m, _)| *m == Material::Tiles).any(|(t, _, _)| {
+                    let turn = |a: DVec3, b: DVec3| (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+                    let turns = [turn(t[0], t[1]), turn(t[1], t[2]), turn(t[2], t[0])];
+                    turns.iter().all(|v| *v > 0.0) || turns.iter().all(|v| *v < 0.0)
+                })
+            };
+            for at in [[10.0, 8.1], [6.6, 5.7], [13.4, 10.3]] {
+                assert!(!covers(at), "{at:?}");
+            }
+            for at in [[3.0, 2.0], [3.1, 8.2], [10.3, 13.1], [17.2, 8.3], [10.1, 2.2]] {
+                assert!(covers(at), "{at:?}");
+            }
+            // Level roofs reach 0.1 m over the walls, into the yard too.
+            let size: f64 = triangles(&solid)
+                .filter(|(_, m, _)| *m == Material::Tiles)
+                .map(|(t, _, _)| (t[1] - t[0]).cross(t[2] - t[0]).y.abs() / 2.0)
+                .sum();
+            let side = |v: f64, over: f64| v * scale + 2.0 * over;
+            let expected = side(20.0, 0.1) * side(16.0, 0.1) - side(8.0, -0.1) * side(6.0, -0.1);
+            assert!((size - expected).abs() < 0.1, "{size} {expected}");
+            // Four walls look out, and four into the yard.
+            let walls = triangles(&solid).filter(|(_, m, _)| *m == Material::Render).count();
+            assert_eq!(walls, 16);
+        });
+    }
+
+    #[test]
     fn walls_look_outwards_and_reach_the_ground() {
         on_a_slope(|plot| {
             let b = house(hip(), vec![Side::Wall; 6]);

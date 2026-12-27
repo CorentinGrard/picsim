@@ -40,6 +40,9 @@ TOPO = {"bati": ("BDTOPO_V3:batiment", "nature,usage_1,construction_legere,haute
 BLOCK = 2048                # pixels per side of one request for heights
 # Height samples per tile: 1.7 m apart at LFNL, or 0.9 m where the relief has finer tiles too.
 COARSE, FINE = 256, 512
+# Roofs need the finer ones everywhere. They are asked for by squares, this many per tile each way: 80 m wide in France.
+SQUARES = 4
+SMALLEST_YARD = 9           # square metres: smaller ones are shafts
 RAW = ROOT / "data" / "raw" / "ign"
 
 # Classes of CoSIA, from 1. 0 is not known.
@@ -66,31 +69,76 @@ def blocks(area):
     return sorted(set(out))
 
 
-def roof_blocks(area):
-    """Requests for the finer heights that roofs need, wherever there are buildings."""
-    n, f = BLOCK // FINE, 2 ** (ZOOM - TOPO_ZOOM)
-    built = set()
+def roof_squares(area):
+    """Where buildings stand outside the finer blocks: a set of squares, as (column, row), for each block of finer heights."""
+    n = BLOCK // FINE * SQUARES
+    here = {(x + i, y + j) for s, x, y in blocks(area) if s == COARSE
+            for j in range(0, BLOCK // s, BLOCK // FINE) for i in range(0, BLOCK // s, BLOCK // FINE)}
+    out = {b: set() for b in here if not heights_path(FINE, *b).exists()}
     for tx, ty in topo_tiles(area):
         for b in json.loads(gzip.decompress(topo_path("bati", tx, ty).read_bytes())):
-            x, y = tile_at(*b["geometry"]["coordinates"][0][0][0][1::-1], ZOOM)
-            built.add((int(x) // n * n, int(y) // n * n))
-    here = {(x + i, y + j) for s, x, y in blocks(area) for j in range(0, BLOCK // s, n) for i in range(0, BLOCK // s, n)}
-    return [(FINE, x, y) for x, y in sorted(built & here)]
+            for polygon in b["geometry"]["coordinates"]:
+                # Corner by corner: numpy is slower for that few.
+                corners = [tile_at(q[1], q[0], ZOOM) for q in polygon[0]]
+                low, high = ([math.floor(f(c[a] for c in corners) * SQUARES + past) for a in (0, 1)]
+                             for f, past in ((min, -0.02), (max, 0.02)))
+                for col in range(low[0], high[0] + 1):
+                    for row in range(low[1], high[1] + 1):
+                        block = out.get((col // n * (n // SQUARES), row // n * (n // SQUARES)))
+                        if block is not None:
+                            block.add((col % n, row % n))
+    return {b: squares for b, squares in out.items() if squares}
+
+
+def rectangles(squares):
+    """The same squares in fewer pieces, as (column, row, columns, rows)."""
+    left, out = set(squares), []
+    while left:
+        col, row = min(left, key=lambda s: s[::-1])
+        w = h = 1
+        while (col + w, row) in left:
+            w += 1
+        while all((col + i, row + h) in left for i in range(w)):
+            h += 1
+        left -= {(col + i, row + j) for i in range(w) for j in range(h)}
+        out.append((col, row, w, h))
+    return out
 
 
 def heights_path(samples, x, y):
     return RAW / "heights" / str(samples) / f"{x}_{y}.npz"
 
 
-def download_heights(samples, x, y):
-    size, n = 2 * HALF / 2 ** ZOOM, BLOCK // samples
-    box = (-HALF + x * size, HALF - (y + n) * size, -HALF + (x + n) * size, HALF - y * size)
-    metres = np.frombuffer(fetch(HEIGHTS, "image/x-bil;bits=32", box, BLOCK), "<f4").reshape(BLOCK, BLOCK)
+def roofs_path(x, y):
+    return RAW / "heights" / "roofs" / f"{x}_{y}.npz"
+
+
+def fetch_heights(samples, x, y, width, height):
+    """Heights above the ground in quarters of a metre, which is finer than the survey, from a place in tiles."""
+    size = 2 * HALF / 2 ** ZOOM
+    box = (-HALF + x * size, HALF - (y + height / samples) * size, -HALF + (x + width / samples) * size, HALF - y * size)
+    metres = np.frombuffer(fetch(HEIGHTS, "image/x-bil;bits=32", box, width, height), "<f4").reshape(height, width)
     known = np.isfinite(metres) & (metres > 0) & (metres < 200)
-    # A quarter of a metre is finer than the survey.
+    return np.round(np.where(known, metres, 0) * 4).clip(0, 255).astype("u1")
+
+
+def download_heights(samples, x, y):
     packed = io.BytesIO()
-    np.savez_compressed(packed, quarters=np.round(np.where(known, metres, 0) * 4).clip(0, 255).astype("u1"))
+    np.savez_compressed(packed, quarters=fetch_heights(samples, x, y, BLOCK, BLOCK))
     write_atomic(heights_path(samples, x, y), packed.getvalue())
+
+
+def download_roofs(x, y, squares):
+    """The finer heights of a block, only where there are buildings."""
+    side = FINE // SQUARES
+    quarters, known = np.zeros((BLOCK, BLOCK), "u1"), np.zeros((BLOCK // side, BLOCK // side), bool)
+    for col, row, w, h in rectangles(squares):
+        found = fetch_heights(FINE, x + col / SQUARES, y + row / SQUARES, w * side, h * side)
+        quarters[row * side:(row + h) * side, col * side:(col + w) * side] = found
+        known[row:row + h, col:col + w] = True
+    packed = io.BytesIO()
+    np.savez_compressed(packed, quarters=quarters, known=known)
+    write_atomic(roofs_path(x, y), packed.getvalue())
 
 
 def cover_path(samples, x, y):
@@ -167,8 +215,10 @@ def topo_tiles(area):
 def download(area, workers):
     get([(download_topo, (kind, x, y)) for kind in TOPO for x, y in topo_tiles(area)
          if not topo_path(kind, x, y).exists()], workers)
-    get([(download_heights, b) for b in sorted({*blocks(area), *roof_blocks(area)}) if not heights_path(*b).exists()]
+    get([(download_heights, b) for b in blocks(area) if not heights_path(*b).exists()]
         + [(download_cover, b) for b in blocks(area) if not cover_path(*b).exists()], workers)
+    get([(download_roofs, (*b, squares)) for b, squares in sorted(roof_squares(area).items())
+         if not roofs_path(*b).exists()], workers)
 
 
 def get(jobs, workers):
@@ -179,7 +229,8 @@ def get(jobs, workers):
         for i, done in enumerate(as_completed(futures), 1):
             if done.exception():
                 failed += 1
-                print("FAILED", *futures[done], done.exception(), flush=True)
+                name, key = futures[done]
+                print("FAILED", name, *key[:3 if name != "download_roofs" else 2], done.exception(), flush=True)
             if i % 25 == 0 or i == len(jobs):
                 print(f"{i}/{len(jobs)} after {time.time() - start:.0f} s", flush=True)
     if failed:
@@ -335,21 +386,21 @@ def area_of(points):
     return abs(np.sum(p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0])) / 2
 
 
-def roof_survey(samples, x, y, heights):
-    """Heights of a block, and the finer ones that were fetched for its roofs, with where they are known."""
+def roof_survey(samples, x, y):
+    """The finer heights that were fetched for the roofs of a block, and in which squares they are known."""
     if samples == FINE:
         return None, None
-    k, n = FINE // samples, BLOCK // FINE
-    known = [[heights_path(FINE, x + i * n, y + j * n).exists() for i in range(k)] for j in range(k)]
-    if not any(map(any, known)):
-        return None, None
-    fine = np.zeros((k * BLOCK, k * BLOCK), "f4")
+    k, n, s = FINE // samples, BLOCK // FINE, BLOCK // FINE * SQUARES
+    fine, known = np.zeros((k * BLOCK, k * BLOCK), "f4"), np.zeros((k * s, k * s), bool)
     for j in range(k):
         for i in range(k):
-            if known[j][i]:
-                with np.load(heights_path(FINE, x + i * n, y + j * n)) as raw:
+            place = x + i * n, y + j * n
+            path = next((p for p in (heights_path(FINE, *place), roofs_path(*place)) if p.exists()), None)
+            if path:
+                with np.load(path) as raw:
                     fine[j * BLOCK:(j + 1) * BLOCK, i * BLOCK:(i + 1) * BLOCK] = raw["quarters"] / np.float32(4)
-    return fine, np.array(known)
+                    known[j * s:(j + 1) * s, i * s:(i + 1) * s] = raw["known"] if "known" in raw else True
+    return (fine, known) if known.any() else (None, None)
 
 
 def over(points, heights, leaves, ground):
@@ -376,7 +427,7 @@ def build_houses(out, samples, x, y, tile, found, heights, classes, relief, file
         return ((relief[j, i] * (1 - u) + relief[j, i + 1] * u) * (1 - v)
                 + (relief[j + 1, i] * (1 - u) + relief[j + 1, i + 1] * u) * v)
 
-    fine, known = roof_survey(samples, x, y, heights)
+    fine, known = roof_survey(samples, x, y)
     leaves = np.isin(classes, [CLASS[name] for name in GREEN]), tile / samples
     if not found:
         return
@@ -385,8 +436,8 @@ def build_houses(out, samples, x, y, tile, found, heights, classes, relief, file
     for b in found:
         use = heights, tile / samples
         if fine is not None:
-            part = np.clip(b.points / tile / (BLOCK // FINE), 0, len(known) - 1e-6).astype(int)
-            if known[part[:, 1], part[:, 0]].all():
+            low, high = (np.clip(f(0) / tile * SQUARES, 0, len(known) - 1).astype(int) for f in (b.points.min, b.points.max))
+            if known[low[1]:high[1] + 1, low[0]:high[0] + 1].all():
                 use = fine, tile / FINE
         buildings.shape(b, *over(b.points, use, leaves, ground), use[1], slate)
         buildings.flat_roofs(b, ground)
@@ -459,18 +510,24 @@ def build_block(args):
     draw = ImageDraw.Draw(roofs)
     found = []
 
-    def add_building(points, info):
+    def add_building(points, info, seams=None):
         px, py = [p[0] for p in points], [p[1] for p in points]
         if max(px) < 0 or max(py) < 0 or min(px) >= BLOCK or min(py) >= BLOCK:
             return
         draw.polygon(points, fill=1)
         draw.line(points + points[:1], fill=1, width=math.ceil(3 * metre))
         if 3 <= len(points) <= buildings.MOST_CORNERS:
-            found.append(buildings.Building(np.array(points) / metre, info))
+            found.append(buildings.Building(np.array(points) / metre, info, seams))
 
     for b in load_topo("bati", x, y, n):
         for polygon in b["geometry"]["coordinates"]:
-            add_building(shape_in_pixels(polygon[0], x, y, samples), b["properties"])
+            outline, *yards = (shape_in_pixels(ring, x, y, samples) for ring in polygon)
+            seams = None
+            yards = [y for y in yards if len(y) > 2 and area_of(y) > SMALLEST_YARD * metre ** 2]
+            if yards and len(outline) + sum(len(y) + 2 for y in yards) <= buildings.MOST_CORNERS:
+                outline, seams = buildings.with_yards(outline, yards)
+                outline = [tuple(p) for p in outline.tolist()]
+            add_building(outline, b["properties"], seams)
     mapped = len(found)
     for points in unmapped(classes, np.asarray(roofs), heights, metre):
         add_building(points, {})

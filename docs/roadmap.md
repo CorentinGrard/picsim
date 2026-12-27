@@ -44,7 +44,7 @@ So removing trees at random would not help.
 
 - **Hedges as lines,** from BD TOPO.
 - **Real shapes of trees.** Several models for each common kind: holm and downy oak, Aleppo pine, cypress, plane tree, poplar, fir, beech. The free scans found so far are of other trees.
-- **Buildings.** Finer heights for roofs further than 5 km from the airfield, about 2 GB to fetch. Church towers and other shapes that the survey shows badly. Courtyards. Solar farms. Real walls would need photographs taken from the street.
+- **Buildings.** Church towers and other shapes that the survey shows badly. Solar farms. Real walls would need photographs taken from the street.
 - **Ground.** Roads, rivers and lakes drawn sharply from BD TOPO, water that shines, rows of vines and orchards that stand up. The kind of crop of each field from the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique), so that a student learns to choose one to land in.
 - **Images without their old shadows,** and colours that follow the season.
 

@@ -80,10 +80,11 @@ def metatiles(area):
 
 # --- Download ----------------------------------------------------------------
 
-def fetch(layer, fmt, box, size):
+def fetch(layer, fmt, box, width, height=None):
     query = urllib.parse.urlencode({
         "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": layer, "STYLES": "",
-        "CRS": "EPSG:3857", "BBOX": ",".join(f"{v:.6f}" for v in box), "WIDTH": size, "HEIGHT": size, "FORMAT": fmt})
+        "CRS": "EPSG:3857", "BBOX": ",".join(f"{v:.6f}" for v in box), "WIDTH": width, "HEIGHT": height or width,
+        "FORMAT": fmt})
     for attempt in range(6):
         try:
             with urllib.request.urlopen(f"{WMS}?{query}", timeout=60) as r:

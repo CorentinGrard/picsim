@@ -954,9 +954,14 @@ There are less than half of the triangles. The pictures of both eyes of a headse
 | Typical distance between a roof and the survey | Before | Now |
 | --- | --- | --- |
 | Village beside the airfield, 876 buildings | 0.50 m | 0.16 m |
-| Mountain village, where the survey was read more coarsely, 242 buildings | 0.75 m | 0.28 m |
+| Around 9 km east of it, 783 buildings | 0.50 m | 0.19 m |
+| Mountain village 40 km north-west, 344 buildings | 0.75 m | 0.31 m |
 
-Measured on buildings of 25 m² or more, with the same survey that shaped them. A glider hits the roof that is drawn.
+Measured on buildings of 25 m² or more, with the same survey that shaped them, read every 0.6 m. A glider hits the roof that is drawn.
+
+Trees are found in heights every 1.2 m in most of the area. That is too coarse for roofs: it left 0.44 m in the mountain village. So finer heights are fetched wherever the map has a building, 3.6 GB around LFNL instead of 17 for everywhere.
+
+Yards inside a building are open, when they have 9 m² at least: some 760 of them. They come from BD TOPO. The survey shows hardly any other.
 
 **Roofs from the images.** Three things had to be put right:
 
@@ -975,15 +980,14 @@ Images show 20 cm within about 5 km of the airfield, and 86 cm further out. Tile
 | | Time for each picture, before | Now | More video memory |
 | --- | --- | --- | --- |
 | Over the village | 7.2 ms | 7.5 ms | 0.13 GB |
-| Over Montpellier | 7.3 ms | 8.8 ms | 0.56 GB |
+| Over Montpellier | 7.3 ms | 9.0 ms | 0.57 GB |
 
-The buildings, trees and power lines of the area take 202 MB instead of 188. Terrain made for version 0.1.0 still works, with its old buildings.
+The buildings, trees and power lines of the area take 204 MB instead of 188. Terrain made for version 0.1.0 still works, with its old buildings.
 
 **What could be better:**
 
 - **Church towers, and roofs of odd shapes,** are only roughly right.
-- **Closed courtyards,** as in the old town of Montpellier, are covered by the roof around them, with the yard shown on it.
-- **Roofs further than 5 km from the airfield** would gain from finer heights, about 2 GB to fetch.
+- **Images further than 5 km from the airfield** show 86 cm, so roofs are blurred there from close up. Finer ones would make the terrain much larger.
 - **Small buildings under trees,** which neither the survey nor the images show, get a usual height.
 - **Real walls** would need photographs taken from the street, with a licence that allows it.
 

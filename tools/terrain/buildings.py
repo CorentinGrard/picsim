@@ -25,9 +25,37 @@ SHORTEST = 0.8                      # metres of a wall that touches another roof
 MOST_CORNERS, MOST_PLANES = 255, 4
 
 
+def with_yards(outline, yards):
+    """One outline for a building with yards: a seam leads to each of them, and back. Also which sides are seams."""
+    points, seams = np.asarray(outline, float), [False] * len(outline)
+    left = [np.asarray(y, float) for y in yards]
+    while left:
+        sides = np.concatenate([np.stack([p, roofs.after(p)], 1) for p in (points, *left)])
+        ways = [(math.dist(p, q), i, k, j) for i, p in enumerate(points) for k, yard in enumerate(left) for j, q in enumerate(yard)]
+        # The shortest that crosses no wall.
+        way = next(((i, k, j) for _, i, k, j in sorted(ways)[:200] if not crosses(points[i], left[k][j], sides)), None)
+        if not way:
+            break
+        i, k, j = way
+        yard = left.pop(k)
+        if roofs.area(yard) * roofs.area(points) > 0:
+            yard, j = yard[::-1], len(yard) - 1 - j
+        points = np.concatenate([points[:i + 1], yard[j:], yard[:j + 1], points[i:]])
+        seams = seams[:i] + [True] + [False] * len(yard) + [True] + seams[i:]
+    return points, seams
+
+
+def crosses(a, b, sides):
+    """Whether a straight line passes through one of some others. Touching them is not enough."""
+    turn = lambda p, q, r: (q[..., 0] - p[..., 0]) * (r[..., 1] - p[..., 1]) - (q[..., 1] - p[..., 1]) * (r[..., 0] - p[..., 0])
+    c, d = sides[:, 0], sides[:, 1]
+    return bool(((turn(a, b, c) * turn(a, b, d) < -1e-9) & (turn(c, d, a) * turn(c, d, b) < -1e-9)).any())
+
+
 class Building:
-    def __init__(self, points, info):
+    def __init__(self, points, info, seams=None):
         self.points, self.info = np.asarray(points, float), info
+        self.seams = seams or [False] * len(points)
         self.parts = []
         self.area = abs(roofs.area(self.points))
         self.hut = False
@@ -56,11 +84,12 @@ def shape(building, x, y, above, sea, step, slate):
     if building.hut and built.any() and np.median(above[built]) > HIGHEST_HUT:
         built[:] = False
     steepest = roofs.STEEPEST_TILES if tiled else roofs.STEEPEST
-    parts = roofs.shape(building.points, x[built], y[built], sea[built], step, steepest) if built.any() else []
+    survey = x[built], y[built], sea[built]
+    parts = roofs.shape(building.points, building.seams, *survey, step, steepest) if built.any() else []
     building.parts = [p for p in parts if len(p.points) >= 3]
     building.known = any(p.planes is not None for p in building.parts)
     if not building.parts:
-        points, cut = roofs.tidy(building.points, [False] * len(building.points))
+        points, cut = roofs.tidy(building.points, building.seams)
         if len(points) >= 3:
             building.parts = [roofs.Part(points, cut, (np.zeros(0),) * 3, 1.0)]
 
@@ -121,6 +150,8 @@ def meet(parts):
                 highest[there] = np.maximum(highest[there], parts[j].height(*beyond[there].T))
         own = part.height(*places.T)
         state = np.where(highest == -np.inf, WALL, np.where(highest > own - 0.1, HIDDEN, CUT))
+        # Seams to a yard have the same roof on both sides.
+        state[roofs.within(p, *beyond.T)[0]] = HIDDEN
         points, sides = [], []
         for i in range(n):
             s = state[owner == i]

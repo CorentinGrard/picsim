@@ -240,10 +240,10 @@ def join(part, others, outline):
         return
 
 
-def shape(points, x, y, h, step, steepest=STEEPEST):
-    """The parts of a building with their roofs. `x`, `y` and `h` are the survey around it, a sample every `step`,
-    without what is not above the ground."""
-    points, cut = tidy(points, [False] * len(points))
+def shape(points, cut, x, y, h, step, steepest=STEEPEST):
+    """The parts of a building with their roofs. `cut` says which sides are no walls. `x`, `y` and `h` are the survey
+    around it, a sample every `step`, without what is not above the ground."""
+    points, cut = tidy(points, cut)
     if len(points) < 3:
         return []
     skip = max(1, math.isqrt(len(h) // MOST_SAMPLES))
