@@ -385,7 +385,11 @@ func _words(w: Dictionary) -> Array:
 	elif base >= w.mixed_to:
 		lines.append(Words.say("Blue sky, dry thermals up to about %d m.", top))
 	else:
-		lines.append(Words.say("Cumulus from about %d m, up to %d m.", [roundi(base / 50.0) * 50, top]))
+		# Bases are not all at one height. On six ready-made days, a quarter of the clouds began above a height that was
+		# within 240 m of the one half-way to the tops.
+		var low := roundi(base / 50.0) * 50
+		var high := maxi(roundi(lerpf(base, w.mixed_to, 0.5) / 50.0) * 50, low + 50)
+		lines.append(Words.say("Cumulus: bases between about %d and %d m, tops at %d m.", [low, high, maxi(top, high + 50)]))
 	match flight.threat(w):
 		1:
 			lines.append(Words.say("Some clouds may grow tall and rain."))
@@ -402,8 +406,16 @@ func _words(w: Dictionary) -> Array:
 		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))
 	if w.wind_speed <= 20.0 and w.temperature >= 20.0:
 		lines.append(Words.say("By day, a cooler wind comes inland from the sea, if it is near: low thermals behind its front, lift along it."))
-	if GliderFlight.dims(w) > 0.15:
-		lines.append(Words.say("High clouds weaken the sun and the thermals."))
+	var layers: Array[String] = []
+	for layer in GliderFlight.layers_of(w):
+		layers.append(Words.say("%d%% of the sky at %d m", [roundi(layer.y * 20.0) * 5, roundi(layer.x / 100.0) * 100]))
+	if not layers.is_empty():
+		lines.append(Words.say("Higher clouds: %s.", ", ".join(layers)))
+	var dims := GliderFlight.dims(w)
+	if dims > 0.5:
+		lines.append(Words.say("They hide the sun: weak thermals, or none."))
+	elif dims > 0.03:
+		lines.append(Words.say("Their shade comes and goes, and thermals with the sun."))
 	return lines
 
 

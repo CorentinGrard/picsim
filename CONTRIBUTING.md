@@ -35,6 +35,7 @@ cargo test --release -p soaring-core
 python3 tools/words.py
 python3 tools/shaders.py
 godot --headless --path game -s tests/controls.gd
+godot --headless --path game -s tests/pages.gd
 ```
 
 The same checks run by themselves on each pull request, on Linux and Windows. By contributing, you agree that your work is published under the licence of the project.

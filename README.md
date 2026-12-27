@@ -81,7 +81,7 @@ godot --path game
 | `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
-| `game/tests` | Tests the controls with a simulated cockpit: `godot --headless --path game -s tests/controls.gd` |
+| `game/tests` | Tests the controls with a simulated cockpit, and opens every page of the menu: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd` |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 | `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
 | `tools/package.py` | Makes the versions for Windows and Linux |

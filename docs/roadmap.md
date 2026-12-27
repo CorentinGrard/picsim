@@ -87,9 +87,9 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 - **Real days, layer by layer.** Done for one place on 2026-12-28: the layers come from the moisture at each height, which agrees better with real skies than the amounts of cloud that [Open-Meteo](https://open-meteo.com/en/docs) gives. Still to do: ask for the air at several places. It is known at one only, so fog and storms may be elsewhere. This is the weakest point of real days.
 - **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once.
 - **Lift that doesn't repeat** every 10 km, nor the clouds on top of it.
-- **Light between layers:** the shade of one on the next, undersides lit by a low sun, a ring around the sun behind thin cirrus.
+- **Light between layers:** the shade of one on the next, light of its own height for each, and a ring around the sun behind thin cirrus. Done on 2026-12-28, except undersides lit by a sun below the clouds.
 
-The weather page then has to say "clouds from 1,300 to 1,600 m", not one height, and the manual too.
+Since 2026-12-28, the weather page and the manual give a range of bases, such as "between about 1,450 and 1,650 m", and the height of each layer above.
 
 **Done when:**
 

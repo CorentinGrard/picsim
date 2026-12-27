@@ -450,6 +450,15 @@ impl GliderFlight {
         self::weather(&weather).dims()
     }
 
+    /// The layers of cloud far above the thermals in such weather, from the lowest to the highest: the height of each,
+    /// metres, and the part of the sky that it covers.
+    #[func]
+    fn layers_of(weather: VarDictionary) -> PackedVector2Array {
+        let layers = self::weather(&weather).layers();
+        let some = layers.iter().filter(|layer| layer.cover > 0.0);
+        some.map(|layer| Vector2::new(layer.base as f32, layer.cover as f32)).collect()
+    }
+
     /// Height above sea level from which cumulus form in such weather. Above `mixed_to`, the day is blue.
     #[func]
     fn cloud_base(&self, weather: VarDictionary) -> f64 {

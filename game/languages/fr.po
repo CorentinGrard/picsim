@@ -1326,8 +1326,8 @@ msgid "Blue sky, dry thermals up to about %d m."
 msgstr "Ciel bleu, thermiques secs jusque vers %d m."
 
 #: weather_panel.gd
-msgid "Cumulus from about %d m, up to %d m."
-msgstr "Cumulus à partir d'environ %d m, jusqu'à %d m."
+msgid "Cumulus: bases between about %d and %d m, tops at %d m."
+msgstr "Cumulus : bases entre %d et %d m environ, sommets vers %d m."
 
 #: weather_panel.gd
 msgid "Slopes that face the wind lift."
@@ -1379,8 +1379,20 @@ msgid "Clouds may grow into storms: hail, lightning, and strong gusts far ahead 
 msgstr "Des orages peuvent se former : grêle, foudre et fortes rafales loin devant eux. Posez-vous avant qu'ils n'approchent."
 
 #: weather_panel.gd
-msgid "High clouds weaken the sun and the thermals."
-msgstr "Les nuages élevés affaiblissent le soleil et les thermiques."
+msgid "%d%% of the sky at %d m"
+msgstr "%d %% du ciel à %d m"
+
+#: weather_panel.gd
+msgid "Higher clouds: %s."
+msgstr "Nuages plus élevés : %s."
+
+#: weather_panel.gd
+msgid "They hide the sun: weak thermals, or none."
+msgstr "Ils cachent le soleil : thermiques faibles, ou aucun."
+
+#: weather_panel.gd
+msgid "Their shade comes and goes, and thermals with the sun."
+msgstr "Leur ombre va et vient, et les thermiques avec le soleil."
 
 msgid "By day, a cooler wind comes inland from the sea, if it is near: low thermals behind its front, lift along it."
 msgstr "Le jour, un vent plus frais entre dans les terres si la mer est proche : thermiques bas derrière son front, ascendances le long."
