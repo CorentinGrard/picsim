@@ -982,7 +982,7 @@ Images show 20 cm within about 5 km of the airfield, and 86 cm further out. Tile
 | Over the village | 7.2 ms | 7.5 ms | 0.13 GB |
 | Over Montpellier | 7.3 ms | 9.0 ms | 0.57 GB |
 
-The buildings, trees and power lines of the area take 204 MB instead of 188. Terrain made for version 0.1.0 still works, with its old buildings.
+The files of buildings, trees and power lines of the area hold 174 MB, instead of 150 in version 0.2.0. Terrain made for version 0.1.0 still works, with its old buildings.
 
 **What could be better:**
 
