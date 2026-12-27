@@ -11,7 +11,7 @@ var parts := {}
 
 func _ready() -> void:
 	process_priority = 1
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_vsync_mode(Settings.without_waiting())
 	_run()
 
 
@@ -60,7 +60,8 @@ func _run() -> void:
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(views[0]))
 		clouds.append(RenderingServer.viewport_get_measured_render_time_gpu(views[1]))
 		drawing.append(RenderingServer.viewport_get_measured_render_time_cpu(views[0]) + RenderingServer.get_frame_setup_time_cpu())
-	print("%s, %s, %d frames, %.0f fps" % [RenderingServer.get_video_adapter_name(), get_viewport().size, frames.size(), frames.size() / ((before - start) / 1e6)])
+	# Through X11, the size may be larger than the screen really is.
+	print("%s, %s, %s, %d frames, %.0f fps" % [RenderingServer.get_video_adapter_name(), DisplayServer.get_name(), get_viewport().size, frames.size(), frames.size() / ((before - start) / 1e6)])
 	print("air ran at %.2f of real time" % ((main.flight.readings().hour - air) * 3600.0 / ((before - start) / 1e6)))
 	var late := 0
 	for f in frames:

@@ -992,3 +992,27 @@ The files of buildings, trees and power lines of the area hold 174 MB, instead o
 - **Real walls** would need photographs taken from the street, with a licence that allows it.
 
 To reproduce it: `tools/terrain/scenery.py`, then `cargo test --release -p soaring-core --lib -- houses paint` and `--test obstacles`.
+
+## 43. Why was it slow at full screen on Linux?
+
+**Decided, 2026-12-27:** full screen must be fluid. Reason: the project owner saw less than 15 pictures per second.
+
+**Found:** the game drew four times as many pixels as the screen has. Godot uses X11 unless told otherwise, and on a Wayland desktop X11 programs go through a compatibility layer. GNOME gives that layer one scale for all screens: the largest of them, rounded up. With a laptop screen at 167% beside a wide screen at 100%, both count as 200%. So a screen of 3440 × 1440 was drawn as 6880 × 2880, and then shrunk.
+
+**Proposed, 2026-12-27:** use Wayland where there is one, and X11 otherwise. The same flight on an RTX 3060 laptop, on that wide screen, with the usual settings and a view of 85°:
+
+| Pictures per second | Through X11, 6880 × 2880 | Wayland, 3440 × 1440 |
+| --- | --- | --- |
+| 900 m above the airfield | 26 | 129 |
+| Final approach, low over trees | 25 | 116 |
+| Landscape alone, 80 m above Montpellier | 56 | 181 |
+
+The laptop screen, 2560 × 1600 at 167%, is drawn as it is too. Pictures look the same, and words keep their size.
+
+- **Tried on Wayland,** in a hidden desktop with keys and a mouse that a program moved: steering with both, the menu, the views, pausing, and changing between window and full screen.
+- **Headsets stay on X11,** as they were only tried that way. With Monado's simulated headset, the game starts again through X11 and finds it.
+- **Not waiting for the screen** doesn't exist on Wayland. There, the screen takes the newest picture instead, so nothing is torn.
+- **Sizes given above for a screen of 3840 × 2400** are those that were drawn. That screen was smaller, for the same reason.
+- **Only tried with GNOME.** `--display-driver x11` goes back to the old way.
+
+To reproduce it: `godot --path game -- --fly --start=final --measure=8`, which prints the size that is drawn, with and without `--display-driver x11` before the `--`.

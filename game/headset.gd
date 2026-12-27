@@ -53,7 +53,7 @@ func start() -> bool:
 	_interface.session_focussed.connect(func() -> void: worn.emit(true))
 	_interface.session_visible.connect(func() -> void: worn.emit(false))
 	# The headset gives the rhythm, not the screen.
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_vsync_mode(Settings.without_waiting())
 	return true
 
 

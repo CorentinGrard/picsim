@@ -26,7 +26,7 @@ var screenshots := ""
 func _ready() -> void:
 	process_priority = 1  # after main, so the eyes follow this frame's camera
 	main.camera.controlled = false
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_vsync_mode(Settings.without_waiting())
 	screenshots = main.option("--screenshots=", "")
 	main.terrain.max_error = float(main.option("--error=", str(main.terrain.max_error)))
 	var step := int(main.option("--step=", str(main.terrain.mesh_step)))

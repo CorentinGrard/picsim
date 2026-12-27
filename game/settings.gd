@@ -39,6 +39,12 @@ func value(key: String) -> Variant:
 	return _file.get_value("settings", key, USUAL[key])
 
 
+## How to draw without waiting for the screen. Wayland never shows parts of two pictures at once, so it has no such
+## mode: there, the screen takes the newest picture, and the game doesn't wait either.
+static func without_waiting() -> DisplayServer.VSyncMode:
+	return DisplayServer.VSYNC_MAILBOX if DisplayServer.get_name() == "Wayland" else DisplayServer.VSYNC_DISABLED
+
+
 func store(key: String, new_value: Variant) -> void:
 	if value(key) == new_value:
 		return

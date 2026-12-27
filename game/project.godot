@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.8", "Mobile")
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/aspect="expand"
+display_server/driver.linuxbsd="wayland"
 
 [internationalization]
 

@@ -40,7 +40,7 @@ var folder := ""
 
 func _ready() -> void:
 	process_priority = 1
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_vsync_mode(Settings.without_waiting())
 	_run()
 
 

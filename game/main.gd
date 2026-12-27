@@ -274,7 +274,7 @@ func _apply(key: String) -> void:
 	match key:
 		"language": _speak(value)
 		"fullscreen": get_window().mode = Window.MODE_FULLSCREEN if value else Window.MODE_WINDOWED
-		"vsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value and not headset.on else DisplayServer.VSYNC_DISABLED)
+		"vsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if value and not headset.on else Settings.without_waiting())
 		"headset":
 			if value != headset.on:
 				_start_again("vulkan" if value else "")
@@ -329,6 +329,10 @@ func _start_again(through: String) -> void:
 	var options := OS.get_cmdline_args()
 	if through != "":
 		options.append_array(["--xr-mode", "on", "--rendering-driver", through])
+		# Headsets were only tried this way. Without one, Wayland is used: through X11, some desktops ask for up to
+		# four times as many pixels as the screen has.
+		if OS.get_name() == "Linux":
+			options.append_array(["--display-driver", "x11"])
 	options.append("--")
 	for old in OS.get_cmdline_user_args():
 		if not old.begins_with("--headset-through="):
