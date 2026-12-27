@@ -732,7 +732,7 @@ Sources: R. Heinze and others, [Evaluation of large-eddy simulations forced with
 
 - **Thermals** don't fit in cells of 2 km. What they do to the air is calculated as weather models do, by the method of Holtslag and Boville.
 - **The weather that is asked for is that of the airfield.** The wide simulation only says how other places differ from it. So a real day stays right where the service was asked, at every hour.
-- **The fine air around the glider** gets that weather. If it differs within the square, as at a front, its parts are drawn towards their own, over 10 minutes.
+- **The fine air around the glider** gets that weather. If the wind differs within the square, as at a front, its parts are drawn towards their own, over 10 minutes. Since 2026-12-27, warmth and moisture differ from one side to the other as they do in the country ([question 44](#why-bases-were-too-level)).
 - **Mountain waves** are left to their own model (question 17): from the wide one, only averages over 26 km are taken above the thermals, or waves would count twice.
 - **Far cumulus** are drawn as high and as dense as the wide simulation has them there, or not at all.
 - **The sea and the soil** are as usual at that place in that month, from the tables of NOAA (means of 1991 to 2020), unless the player chooses. For a real day, the temperature of the nearest sea is asked from the same weather service.
@@ -744,7 +744,7 @@ Sources: R. Heinze and others, [Evaluation of large-eddy simulations forced with
 | Through its front, on the way inland | Lift of 0.24 m/s on average over 3 km. No step in the air above 0.15 m/s or 0.2 °C |
 | 14 June 2025, known at the airfield only, against what the weather service says of eight places, at 13 and 16 h | Inland, within 1.5 °C. At sea and on the coast, up to 3.8 °C too cold. On average 0.5 °C too cold |
 | Usual weather at the airfield, before and after | Cloud base 1440 to 1470 m, now 1470 to 1500 m. Tops 2310 m, now 2520 m |
-| Preparing the air, usual weather, Ryzen 5 5600H | 68 s instead of 41 |
+| Preparing the air, usual weather, Ryzen 5 5600H | 68 s instead of 41, and 76 s since 2026-12-27 |
 | Pictures at 3840 × 2400 on an RTX 3060 laptop | 0.13 ms more. In a flight of 25 s, none late for 60 a second |
 
 What it does not do yet, or not well:
@@ -1047,7 +1047,7 @@ What else real skies show:
 | Two layers of them or more | 16% of the time that there are any |
 | Time that a patch of them takes to pass | 14 minutes in the middle case, and between 5 and 40 for the middle half |
 
-So what is missing most is the sky above the cumulus. Bases are too level on some days, not on all. Why is not known yet.
+So what is missing most is the sky above the cumulus. Bases are too level on some days, not on all. The reasons are [further down](#why-bases-were-too-level).
 
 What these figures don't say:
 
@@ -1084,8 +1084,51 @@ Reports of airports don't help: except for storm clouds, they usually leave out 
 
 To reproduce it: `godot --path game -- --photos=<folder> --day=Cumulus --only=ground,below,level`, and the `storm` and `places` examples of `soaring-core` with `VEIL=0.12`.
 
+### Why bases were too level
+
+**Measured, 2026-12-27.** Three reasons were found, by changing one thing at a time:
+
+| Reason | How it was found |
+| --- | --- |
+| **Little room for clouds.** On both days, thermals stopped 150 to 370 m above the height where clouds begin. Clouds then are thin, and little dry air comes down between them | "The wind gets up" with 460 m of room: a spread of 175 m instead of 25. "Cumulus" with only 150 m: 25 instead of 88 |
+| **The air near the glider was too even at the start.** It was simulated for 44 minutes before the flight, but it takes hours before some places are drier than others (de Roode and others, 2004) | Two hours more: 34 m instead of 12, and 31 instead of 25 |
+| **Differences of the country were lost.** The wide simulation knows that the air is drier or warmer inland, over woods or on high ground: within 10 km, its cloud bases differ by 40 to 75 m. Only its wind reached the air near the glider | That air had 0 to 40% of these differences |
+
+Real skies agree with the first reason. Thin clouds have level bases, deep ones don't:
+
+| Depth of the clouds | A quarter of the hours have less | Half | Three quarters |
+| --- | --- | --- | --- |
+| Less than 250 m | 31 | 50 | 83 |
+| 250 to 500 m | 39 | 90 | 202 |
+| More than 500 m | 62 | 127 | 247 |
+
+What does **not** count: the rise of the bases during the hour (without it, 72 m instead of 78), and how green the plants are. Their greenness, measured by satellites in cells of 250 m, was tried as a source of moisture. It made no difference to the bases, so it was left out.
+
+**Proposed, 2026-12-27:**
+
+- **Two hours of stirring** before the flight, in coarse cells, so that thermals make some places drier than others by themselves.
+- **The country decides how warm and moist the low air is from one side of the square to the other.** Smaller differences are left to the thermals. Weather models are held to what is around them in the same way (von Storch and others, 2000). A test checks it: over 5 km, the air is 0.77 °C warmer inland, and 0.79 in the country. Before, it was 0.5 °C *colder*.
+- **More room for clouds on two days:** thermals stop at 1,800 m instead of 1,700 on "The wind gets up", and at 2,000 m instead of 1,800 on "A front comes near".
+- **A mistake corrected:** the air near the glider follows the country's average fast and its details slowly. It was the other way round.
+
+| Spread of the bases, m | A quarter | Half | Three quarters | Depth of the clouds | Sky covered |
+| --- | --- | --- | --- | --- | --- |
+| Real skies | 45 | 90 | 207 | 486 | 5 to 60% were counted |
+| "Cumulus" | 50 | 94 | 156 | 450 | 25% |
+| "The wind gets up" | 62 | 100 | 169 | 350 | 44% |
+| "A front comes near" | 25 | 38 | 62 | 375 | 32% |
+| "High summer clouds" | 25 | 50 | 102 | 388 | 23% |
+| "Sea breeze" | 30 | 50 | 75 | 206 | 25% |
+
+So all days now are within what real skies show, and two of them are in the middle. "Strong wind on the ridges" has too few clouds to measure, 3% of the sky.
+
+- **What it costs:** preparing the air of a new day takes 76 s instead of 69 (Ryzen 5 5600H, 4 threads). During the flight, nothing.
+- **Each sky was looked at once.** Another moment of the same day may differ by 30 m or so.
+
+To reproduce it: the `bases` example of `soaring-core`, with `DAY`, `WARM`, `TOP` and others for the weather and `LATER` for minutes of flight, then `tools/skies.py ours`.
+
 Still open:
 
 - **What it costs.** Each layer more takes time to draw, and the levels of the wide simulation get thicker with height, where layers of cloud can be thin.
 
-Source: Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station". To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.
+Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how large is large enough?, Journal of the Atmospheric Sciences 61, 2004; H. von Storch, H. Langenberg and F. Feser, A spectral nudging technique for dynamical downscaling purposes, Monthly Weather Review 128, 2000; Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station". To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.

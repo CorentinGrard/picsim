@@ -13,8 +13,8 @@ the CC BY 4.0 licence. Its stations look straight up with a radar and a lidar, a
 are droplets or ice, in steps of 20 to 40 m. Very thin cirrus escapes them.
 
 So both skies are seen from a fixed point below, for an hour, while the wind carries the clouds over it. The base of a
-cloud is where a quarter of its profiles begin lower. The spread is the height between the lowest and the highest
-quarter of the clouds of that hour.
+cloud is where a quarter of its profiles begin lower, and its top where a tenth of them end higher. The spread is the
+height between the lowest and the highest quarter of the bases of that hour.
 """
 
 import json
@@ -50,8 +50,8 @@ def runs(on):
     return list(zip(edges[::2], edges[1::2]))
 
 
-def single_clouds(bases, step):
-    """Time, as a part of all the profiles, and base of each cloud that passes, and how many were too long to be single."""
+def single_clouds(bases, tops, step):
+    """Base and depth of each cloud that passes, and how many were too long to be single."""
     on = np.isfinite(bases)
     # One missing profile doesn't split a cloud.
     for a, b in runs(~on):
@@ -61,8 +61,9 @@ def single_clouds(bases, step):
     for a, b in runs(on):
         lasts = (b - a) * step
         if PASSES[0] <= lasts <= PASSES[1]:
-            seen = bases[a:b][np.isfinite(bases[a:b])]
-            found.append(((a + b) / 2 / len(bases), np.percentile(seen, 25, method="nearest")))
+            seen = np.isfinite(bases[a:b])
+            base = np.percentile(bases[a:b][seen], 25, method="nearest")
+            found.append((base, np.percentile(tops[a:b][seen], 90, method="nearest") - base))
         long += lasts > PASSES[1]
     return found, long
 
@@ -133,8 +134,12 @@ def hours_of(path):
         return None
     step = np.median(np.diff(when)) * 3600
     drops, cloud = np.isin(kinds, DROPLETS), np.isin(kinds, CLOUD)
-    lowest = np.where(drops.any(1), height[drops.argmax(1)], np.nan)
+    first = drops.argmax(1)
+    lowest = np.where(drops.any(1), height[first], np.nan)
     lowest[lowest >= LOW] = np.nan
+    # Where the droplets above that end.
+    ends = ~drops & (np.arange(len(height)) > first[:, None])
+    top = np.where(ends.any(1), height[ends.argmax(1)], height[-1])
     hours = []
     for hour in range(9, 17):
         now, near = (when >= hour) & (when < hour + 1), (air[0] >= hour) & (air[0] < hour + 1)
@@ -147,13 +152,15 @@ def hours_of(path):
         condensation = 125.0 * (celsius - 237.3 * part / (17.27 - part))
         # At their true times, so that a pause doesn't join two clouds.
         slots = round(3600 / step)
-        profiles = np.full(slots, np.nan)
-        profiles[np.clip((when[now] - hour) * slots, 0, slots - 1).astype(int)] = lowest[now]
-        found, long = single_clouds(profiles, step)
-        cover, base = np.isfinite(lowest[now]).mean(), np.median([b for _, b in found]) if found else np.nan
+        profiles = np.full((2, slots), np.nan)
+        profiles[:, np.clip((when[now] - hour) * slots, 0, slots - 1).astype(int)] = lowest[now], top[now]
+        found, long = single_clouds(*profiles, step)
+        cover = np.isfinite(lowest[now]).mean()
+        base, depth = np.median(found, 0) if found else (np.nan, np.nan)
         cumulus = (hour >= 10 and not rain[now].any() and len(found) >= 4 and long == 0 and 0.05 <= cover <= 0.6
                    and -300 <= base - condensation <= 500)
-        hours.append((hour, cumulus, base, base - condensation, spread([b for _, b in found]) if found else np.nan))
+        differ = spread([b for b, _ in found]) if found else np.nan
+        hours.append((hour, cumulus, base, base - condensation, differ, depth))
 
     layers, heights = [], []
     deep = np.median(np.diff(height))
@@ -189,6 +196,11 @@ def real(folder):
         rises += [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(bases, bases[1:]) if b[0] - a[0] <= 2]
     print(f"{len(paths)} days, {len(hours)} hours with cumulus on {len(chosen)} of them. For 10 / 25 / 50 / 75 / 90 % of them:")
     print("spread of the bases, m:             ", told([hour[4] for hour in hours]))
+    depths = np.array([hour[5] for hour in hours])
+    for low, high in ((0, 250), (250, 500), (500, 9999)):
+        some = [hour[4] for hour in hours if low <= hour[5] < high]
+        print(f"  with clouds {low} to {high} m deep:".ljust(36), told(some), f"({len(some)} hours)")
+    print("depth of the clouds, m:             ", told(depths))
     print("bases above condensation, m:        ", told([hour[3] for hour in hours]))
     print("rise of the bases, m each hour:     ", told(rises))
     covers = np.array([np.mean(np.array(day[1]) > 0) for day in chosen if day[1]])
@@ -208,22 +220,25 @@ def ours(path):
     head, data = path.read_bytes().split(b"\n", 1)
     about = json.loads(head)
     n, step = about["cells"], 30
-    bases = np.frombuffer(data, "<f4").reshape(n, n).astype(float)
+    bases, tops = np.frombuffer(data, "<f4").reshape(2, n, n).astype(float)
     upwind = np.array([math.cos(math.radians(about["from"])), math.sin(math.radians(about["from"]))])
     chance = np.random.default_rng(1)
-    spreads, higher = [], []
+    spreads, higher, depths = [], [], []
     # 400 places from which to look up for an hour. The square goes round, and its clouds don't change meanwhile.
     for _ in range(400):
         away = np.arange(3600 // step) * step * about["wind"] / about["width"]
         rows, columns = (np.floor(chance.uniform(0, n) + away * upwind[i]).astype(int) % n for i in (0, 1))
         # In steps of 25 m, like the instruments.
         shift = chance.uniform(0, 25)
-        seen = np.floor((bases[rows, columns] + shift) / 25) * 25 + 12.5 - shift
-        found, long = single_clouds(seen, step)
+        seen, ends = (np.floor((side[rows, columns] + shift) / 25) * 25 + 12.5 - shift for side in (bases, tops))
+        found, long = single_clouds(seen, ends, step)
         if len(found) >= 4 and long == 0 and 0.05 <= np.isfinite(seen).mean() <= 0.6:
-            spreads.append(spread([b for _, b in found]))
-            higher.append(np.median([b for _, b in found]) - about["condensation"])
-    print(f"{path.name}: spread of the bases, m: {told(spreads)}; above condensation, m: {told(higher)}; {len(spreads)} hours")
+            spreads.append(spread([b for b, _ in found]))
+            base, depth = np.median(found, 0)
+            higher.append(base - about["condensation"])
+            depths.append(depth)
+    print(f"{path.name}: spread of the bases, m: {told(spreads)}; depth of the clouds, m: {told(depths)}; "
+          f"above condensation, m: {told(higher)}; {len(spreads)} hours")
 
 
 def main():

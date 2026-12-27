@@ -3,10 +3,11 @@
 //!
 //!     cargo run --release -p soaring-core --example bases -- <file to write>
 //!
-//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY` and `VEIL` change the weather.
+//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY` and `VEIL` change the weather. `LATER` waits so many
+//! minutes before looking.
 //!
-//! The file starts with a line of JSON. Then come the heights above the sea, metres, as 32-bit numbers in rows from the
-//! south-west, or NaN where there is no cloud.
+//! The file starts with a line of JSON. Then come the heights above the sea of the lower side of the clouds, metres, as
+//! 32-bit numbers in rows from the south-west, or NaN where there is no cloud. Those of their upper side follow.
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::clouds::EXTINCTION;
 use soaring_core::atmosphere::live::{Detail, Weather, prepare};
@@ -38,31 +39,43 @@ fn main() {
     let (condensation, wind, from) = (weather.condensation(), weather.wind_speed, weather.wind_from);
     let detail = Detail::default();
     let region = Region::new(tiles, place, detail.cells, detail.width);
-    let clouds = prepare(region, weather, &detail, place, |_| true).expect("nobody stopped it").clouds();
+    let mut air = prepare(region, weather, &detail, place, |_| true).expect("nobody stopped it");
+    let until = air.flow.time + 60.0 * of("LATER", 0.0);
+    while air.flow.time < until {
+        air.step(place);
+    }
+    let clouds = air.clouds();
 
     let columns = clouds.n * clouds.n;
     let water = |level: usize, column: usize| clouds.water[level * columns + column];
-    let base = |column: usize| {
+    // Lower and upper side.
+    let sides = |column: usize| {
         let all: f32 = (0..clouds.levels).map(|k| water(k, column).max(0.0)).sum();
         // Too thin to be seen from below.
         if all * clouds.thickness * EXTINCTION <= 1.0 {
-            return f32::NAN;
+            return [f32::NAN; 2];
         }
         let first = (0..clouds.levels).find(|&k| water(k, column) > 0.0).unwrap_or(0);
-        let middle = clouds.base + (first as f32 + 0.5) * clouds.thickness;
-        if first == 0 {
-            return middle;
-        }
-        // Between the last level without droplets and the first one with some.
-        let (below, here) = (water(first - 1, column), water(first, column));
-        middle - clouds.thickness * (here / (here - below)).clamp(0.0, 1.0)
+        let last = (first..clouds.levels).take_while(|&k| water(k, column) > 0.0).last().unwrap_or(first);
+        let middle = |level: usize| clouds.base + (level as f32 + 0.5) * clouds.thickness;
+        // Between the last level with droplets and the next one without.
+        let edge = |here: usize, next: usize| {
+            let (here, next) = (water(here, column), water(next, column));
+            clouds.thickness * (here / (here - next)).clamp(0.0, 1.0)
+        };
+        let base = middle(first) - if first > 0 { edge(first, first - 1) } else { 0.0 };
+        let top = middle(last) + if last + 1 < clouds.levels { edge(last, last + 1) } else { 0.0 };
+        [base, top]
     };
     let mut bytes = format!(
         "{{\"cells\": {}, \"width\": {}, \"wind\": {wind}, \"from\": {from}, \"condensation\": {condensation}}}\n",
         clouds.n, clouds.width
     )
     .into_bytes();
-    bytes.extend((0..columns).flat_map(|column| base(column).to_le_bytes()));
+    let sides: Vec<[f32; 2]> = (0..columns).map(sides).collect();
+    for side in 0..2 {
+        bytes.extend(sides.iter().flat_map(|of| of[side].to_le_bytes()));
+    }
     std::fs::write(&path, bytes).expect("cannot write");
     println!("{:.0}% of the sky covered, condensation at {condensation:.0} m", 100.0 * clouds.cover());
 }

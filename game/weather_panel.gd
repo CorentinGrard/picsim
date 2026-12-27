@@ -40,9 +40,9 @@ const DAYS := {
 	"Fog in the valleys": {wind_from = 160, wind_speed = 5, wind_aloft = 15, month = 10, hour = 8, temperature = 9, dew_point = 8, mixed_to = 600, visibility = 30, pressure = 1024},
 	"Low cloud from the sea": {wind_from = 150, wind_speed = 20, wind_aloft = 30, month = 4, hour = 10, temperature = 16, dew_point = 13, mixed_to = 900, high = 0.4, visibility = 25, pressure = 1012},
 	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, middle = 0.1, high = 0.4, visibility = 25, pressure = 1022},
-	"The wind gets up": {wind_from = 330, wind_speed = 15, wind_aloft = 30, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, middle = 0.2, high = 0.1, visibility = 90, pressure = 1013,
+	"The wind gets up": {wind_from = 330, wind_speed = 15, wind_aloft = 30, month = 4, temperature = 17, dew_point = 6, mixed_to = 1800, middle = 0.2, high = 0.1, visibility = 90, pressure = 1013,
 		later = {after = 2, wind_speed = 50, wind_aloft = 80, middle = 0, high = 0}},
-	"A front comes near": {wind_from = 200, wind_speed = 15, wind_aloft = 45, month = 5, temperature = 21, dew_point = 11, mixed_to = 1800, high = 0.3, visibility = 40, pressure = 1011,
+	"A front comes near": {wind_from = 200, wind_speed = 15, wind_aloft = 45, month = 5, temperature = 21, dew_point = 11, mixed_to = 2000, high = 0.3, visibility = 40, pressure = 1011,
 		later = {after = 2, wind_from = 230, wind_speed = 35, wind_aloft = 85, middle = 0.8, high = 1.0, pressure = 1007}},
 }
 

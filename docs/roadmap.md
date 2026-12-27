@@ -70,7 +70,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 | Finding | Measured |
 | --- | --- |
 | Most days had nothing above the cumulus | At the start, 12 of the 13 ready-made days had no middle or high clouds, though two sliders can add them. In real skies, 69% of the days with cumulus have some, at all heights from 3.5 to 10 km. **This is the largest difference** |
-| Bases are too level on some days | On "The wind gets up" and "A front comes near", those of neighbouring cumulus differ by 19 to 25 m. In real skies it is 90 m, and less than 25 m in one hour of ten only |
+| Bases were too level on some days | On "The wind gets up" and "A front comes near", those of neighbouring cumulus differed by 19 to 25 m. In real skies it is 90 m, and less than 25 m in one hour of ten only |
 | On other days, they are right | 88 m on "Cumulus", and 125 m on "High summer clouds". In the usual weather from 10:30 UTC on, they rise about as fast as real ones, and four hours later they are 440 m higher over Mont Aigoual than over Montpellier |
 | The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference |
 | Higher clouds are two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weaken the sun equally everywhere, so no patch of shade ever comes over a thermal |
@@ -80,7 +80,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 
 - **Measure real skies first.** Done on 2026-12-27, with the summer of 2025 above six European stations. `tools/skies.py` measures real and simulated skies in the same way.
 - **A sky above each ready-made day** that suits it. Done on 2026-12-27: nine of the 13 have one, with new shapes for both kinds of cloud.
-- **Bases that differ, for real reasons,** on the days when they are too level. First find out why some days are right and others not. Soil that is drier or wetter from place to place, after the rain of the days before. Woods, towns, irrigated fields and high ground. Dry air that comes down between the clouds. Never by chance alone: a higher base must mean drier or warmer air below.
+- **Bases that differ, for real reasons.** Done on 2026-12-27: thermals stir the air for two hours before the flight, and it is drier, moister, warmer or cooler from place to place as in the wide simulation.
 - **Less perfect cumulus.** Young ones as shreds, old ones that lose their base and fray, some that spread out under the warm air above and hide the sun. Bases are drawn flat to within 2 m today, which may be too neat.
 - **Several layers at once, from the air.** The wide simulation already reaches 15 km. Clouds should form at each height where its air is moist enough, each layer with its own height, thickness, holes and wind: stratus, stratocumulus, altocumulus, altostratus, cirrus. That ends the only exception to "clouds are never placed by hand". Only what is finer than its cells of 2 km stays made up.
 - **Shade that moves.** A patch of higher cloud passes over, for 5 to 40 minutes in half of the real cases, the thermals below weaken, and they come back with the sun. Pilots plan their flight around it.

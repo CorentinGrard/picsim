@@ -62,6 +62,8 @@ pub struct Atmosphere {
     /// The country, if its air differs from place to place, and how the wind does so inside the square.
     around: Option<Around>,
     uneven: Option<Uneven>,
+    /// Seconds since `differ` last looked.
+    unseen: f32,
     /// How it goes on, if it changes, and the waves to come.
     course: Option<(Course, Forecast)>,
     covers: Vec<Cover>,
@@ -112,6 +114,11 @@ const DRAWN_HERE: (f32, f32) = (1200.0, 7200.0);
 const LED: f32 = 600.0;
 const PARTS: usize = 4;
 const DIFFERS: f32 = 1.5;
+/// How long warmth and water take to differ from one side of the square to the other as they do in the country, seconds.
+/// That is short, because the wind and the weight of cool air work against it all the time. See `differ`.
+const DIFFER: f32 = 60.0;
+/// Seconds between two looks at them.
+const DIFFER_EVERY: f32 = 15.0;
 /// Thermals may be that much lower elsewhere than where the flight starts, as a part of their height.
 const LOWER: f64 = 0.5;
 /// Pull towards the waves above the thermals, 1/s: twice as fast as the wind crosses them, or they would be weaker.
@@ -301,6 +308,7 @@ impl Atmosphere {
             far,
             around,
             uneven: None,
+            unseen: 0.0,
             course: None,
             covers,
             began: clock.0,
@@ -516,6 +524,7 @@ impl Atmosphere {
         self.change(dt);
         self.guide.pull(&self.region, &mut self.flow, dt);
         self.lead(dt);
+        self.differ(dt);
         dt
     }
 
@@ -525,7 +534,7 @@ impl Atmosphere {
         Geodetic { lat, lon, height: 0.0 }
     }
 
-    /// How the low wind of the country differs inside the square.
+    /// How the low air of the country differs inside the square.
     fn unevenness(&self) -> Option<Uneven> {
         let reach = self.region.width() * self.region.n as f64 / 2.0;
         let heights = &self.flow.grid.centres;
@@ -558,25 +567,121 @@ impl Atmosphere {
         self.guide.adapt(&self.flow, &self.weather);
     }
 
-    /// Adds to the wind how it differs from place to place, instead of how it did where the square was before.
+    /// Adds to the air how it differs from place to place, instead of how it did where the square was before.
     fn superpose(&mut self, before: Option<(Uneven, Square)>) {
         let Some(uneven) = &self.uneven else { return };
         let (square, nz) = (self.region.square(), self.flow.grid.nz);
         let now = &mut self.flow.now;
-        (now.u.par_chunks_mut(nz), now.v.par_chunks_mut(nz)).into_par_iter().enumerate().for_each(
-            |(c, (u, v))| {
-                let mut add = |uneven: &Uneven, square: &Square, sign: f32| {
-                    for (wind, part) in uneven.near(square.place(c)) {
-                        let part = part * square.inside(c) * sign;
-                        for ((u, v), wind) in u.iter_mut().zip(v.iter_mut()).zip(wind) {
-                            *u += wind[0] * part;
-                            *v += wind[1] * part;
-                        }
+        let fields = (
+            now.u.par_chunks_mut(nz),
+            now.v.par_chunks_mut(nz),
+            now.t.par_chunks_mut(nz),
+            now.q.par_chunks_mut(nz),
+        );
+        fields.into_par_iter().enumerate().for_each(|(c, (u, v, t, q))| {
+            let mut add = |uneven: &Uneven, square: &Square, sign: f32| {
+                for (air, part) in uneven.near(square.place(c)) {
+                    let part = part * square.inside(c) * sign;
+                    for (i, field) in [&mut *u, &mut *v, &mut *t, &mut *q].into_iter().enumerate() {
+                        field.iter_mut().zip(air).for_each(|(value, air)| *value += air[i] * part);
                     }
-                };
-                add(uneven, &square, 1.0);
-                if let Some((uneven, square)) = &before {
-                    add(uneven, square, -1.0);
+                }
+            };
+            add(uneven, &square, 1.0);
+            if let Some((uneven, square)) = &before {
+                add(uneven, square, -1.0);
+            }
+        });
+    }
+
+    /// Leaves to the country how warm and how moist the low air is from one side of the square to the other. Differences
+    /// that thermals make grow wider for hours, until they fill the square: clouds would then stand in one band, and again
+    /// in each square beside it. Smaller ones are left alone. Weather models keep to what is around them in the same way
+    /// (von Storch and others 2000, Mon. Wea. Rev. 128).
+    fn differ(&mut self, dt: f32) {
+        self.unseen += dt;
+        let Some(uneven) = self.uneven.as_ref().filter(|_| self.unseen >= DIFFER_EVERY) else { return };
+        let dt = std::mem::take(&mut self.unseen);
+        let (square, n, nz) = (self.region.square(), self.region.n, self.flow.grid.nz);
+        let Flow { now, open, grid, .. } = &mut self.flow;
+        let levels =
+            grid.centres.partition_point(|z| (*z as f64) < self.weather.mixed_to).max(uneven.mixed).min(nz);
+        // The widest waves that fit into the square: along it, across it, and both ways at once.
+        const WAVES: usize = 8;
+        let turn = std::f32::consts::TAU / n as f32;
+        let waves = |c: usize| -> [f32; WAVES] {
+            let (i, j) = (c % n, c / n);
+            let [a, b, c, d] = [i, j, i + j, i + n - j].map(|at| (at as f32 * turn).sin_cos());
+            [a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1]
+        };
+        // What each level lacks, in warmth and in water: the number of places, sums of the waves, of their squares and of
+        // what is missing, and that times the waves. Every other column each way tells enough.
+        #[derive(Clone, Copy, Default)]
+        struct Sums {
+            count: f64,
+            waves: [f64; WAVES],
+            squares: [f64; WAVES],
+            lacks: [f64; 2],
+            both: [[f64; WAVES]; 2],
+        }
+        let none = || vec![Sums::default(); levels];
+        let sums = (0..n * n / 4)
+            .into_par_iter()
+            .fold(none, |mut sums, a| {
+                let c = a / (n / 2) * 2 * n + a % (n / 2) * 2;
+                let (waves, inside, near) = (waves(c), square.inside(c), uneven.near(square.place(c)));
+                for k in open.first[c] as usize..levels {
+                    let wanted =
+                        |i: usize| near.iter().map(|(air, part)| air[k][i] * part).sum::<f32>() * inside;
+                    let lacks = [wanted(2) - now.t[c * nz + k], wanted(3) - now.q[c * nz + k]];
+                    let sum = &mut sums[k];
+                    sum.count += 1.0;
+                    for (m, wave) in waves.iter().enumerate() {
+                        sum.waves[m] += *wave as f64;
+                        sum.squares[m] += (wave * wave) as f64;
+                        (0..2).for_each(|f| sum.both[f][m] += (lacks[f] * wave) as f64);
+                    }
+                    (0..2).for_each(|f| sum.lacks[f] += lacks[f] as f64);
+                }
+                sums
+            })
+            .reduce(none, |mut a, b| {
+                for (a, b) in a.iter_mut().zip(b) {
+                    a.count += b.count;
+                    for m in 0..WAVES {
+                        a.waves[m] += b.waves[m];
+                        a.squares[m] += b.squares[m];
+                        (0..2).for_each(|f| a.both[f][m] += b.both[f][m]);
+                    }
+                    (0..2).for_each(|f| a.lacks[f] += b.lacks[f]);
+                }
+                a
+            });
+        // How much of each wave to add, and what keeps the average of the level.
+        let part = (dt / (DIFFER + dt)) as f64;
+        let gains: Vec<[([f32; WAVES], f32); 2]> = sums
+            .iter()
+            .map(|s| {
+                [0, 1].map(|f| {
+                    let count = s.count.max(1.0);
+                    let gain: [f64; WAVES] = std::array::from_fn(|m| {
+                        let varies = s.squares[m] - s.waves[m] * s.waves[m] / count;
+                        part * (s.both[f][m] - s.lacks[f] * s.waves[m] / count) / varies.max(0.1 * count)
+                    });
+                    let mean = (0..WAVES).map(|m| gain[m] * s.waves[m] / count).sum::<f64>();
+                    (gain.map(|g| g as f32), mean as f32)
+                })
+            })
+            .collect();
+        (now.t.par_chunks_mut(nz), now.q.par_chunks_mut(nz)).into_par_iter().enumerate().for_each(
+            |(c, (t, q))| {
+                let waves = waves(c);
+                for (k, gains) in gains.iter().enumerate() {
+                    let more = |(gain, mean): &([f32; WAVES], f32)| {
+                        gain.iter().zip(&waves).map(|(gain, wave)| gain * wave).sum::<f32>() - mean
+                    };
+                    t[k] += more(&gains[0]);
+                    q[k] += more(&gains[1]);
                 }
             },
         );
@@ -698,7 +803,7 @@ impl Atmosphere {
         // come on top of it.
         let ground = weather.potential_on_ground() as f32;
         let above: Vec<f32> = next.t.iter().map(|t| (t - ground - 0.5).clamp(0.0, 1.0)).collect();
-        let (rest, together) = match &weather.profile {
+        let (together, rest) = match &weather.profile {
             _ if self.around.is_some() => DRAWN_HERE,
             Some(_) => (DRAWN, DRAWN),
             None => (f32::INFINITY, f32::INFINITY),
@@ -1216,7 +1321,7 @@ const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 8;
+const SAVED_VERSION: u32 = 9;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1483,20 +1588,35 @@ pub fn prepare(
     let waves = Waves::new(region.tiles(), weather, Geodetic { lat, lon, height: 0.0 });
     let waves = Arc::new(Swell::steady(Arc::new(waves)));
     let thickness = 2.0 * detail.thickness;
-    let mut coarse =
-        Atmosphere::within(rough_region, weather.clone(), thickness, (began, 0.0), waves, around);
-    // A coarse minute costs about sixteen times less than a full one.
-    let whole = rough / 16.0 + full;
-    while coarse.flow.time < rough {
-        coarse.step(place);
-        if !tell((coarse.flow.time / 16.0 / whole) as f32) {
+    let stirred = stirred(weather, detail, (lat, lon), began);
+    // Coarse minutes cost far less than full ones: these are the parts that were measured.
+    let costs = [stirred / 100.0, rough / 16.0, full];
+    let whole: f64 = costs.iter().sum();
+    let (first, thick) = if stirred > 0.0 {
+        (rough_region.coarser(), 2.0 * thickness)
+    } else {
+        (rough_region.like(), thickness)
+    };
+    let mut air = Atmosphere::within(first, weather.clone(), thick, (began, -stirred), waves, around);
+    while air.flow.time < 0.0 {
+        air.step(place);
+        if !tell(((stirred + air.flow.time) / 100.0 / whole) as f32) {
             return None;
         }
     }
-    let mut air = coarse.refined(region, detail.thickness);
+    if stirred > 0.0 {
+        air = air.refined(rough_region, thickness);
+    }
+    while air.flow.time < rough {
+        air.step(place);
+        if !tell(((costs[0] + air.flow.time / 16.0) / whole) as f32) {
+            return None;
+        }
+    }
+    let mut air = air.refined(region, detail.thickness);
     while air.flow.time < rough + full {
         air.step(place);
-        if !tell(((rough / 16.0 + air.flow.time - rough) / whole) as f32) {
+        if !tell(((costs[0] + costs[1] + air.flow.time - rough) / whole) as f32) {
             return None;
         }
     }
@@ -1505,6 +1625,24 @@ pub fn prepare(
         let _ = air.save(&path).and_then(|()| tidy(path.parent().unwrap()));
     }
     Some(air)
+}
+
+/// Before the warm-up, thermals stir the air for so many minutes, on cells four times as wide as in flight. The views of
+/// the country begin later: until then, the first one counts. Without that, the air is too even, since it takes hours
+/// before some places are drier than others (de Roode and others 2004, J. Atmos. Sci. 61).
+const STIRRED: f64 = 120.0;
+/// The widest cells that still show thermals, metres, the fewest along a side, and how high the sun must stand to make any
+/// worth the time, as its sine.
+const STIRS: (f64, usize, f64) = (200.0, 32, 0.2);
+
+/// Seconds for which the air is stirred before the warm-up, which starts at the hour `began`, UTC.
+fn stirred(weather: &Weather, detail: &Detail, (lat, lon): (f64, f64), began: f64) -> f64 {
+    if 4.0 * detail.width > STIRS.0 || detail.cells / 4 < STIRS.1 {
+        return 0.0;
+    }
+    let high = |minutes: &f64| sun(weather.day, began - minutes / 60.0, lat, lon)[2] > STIRS.2;
+    let steps = (1..=(STIRRED / 10.0) as usize).map(|i| i as f64 * 10.0);
+    60.0 * steps.take_while(high).last().unwrap_or(0.0)
 }
 
 /// Part of the time that the air of the country takes to prepare.
@@ -1743,6 +1881,19 @@ mod tests {
         println!("{before:.1} m/s before the trees, {behind:.1} behind them, {above:.1} well above");
         assert!(behind < 0.75 * before && above > before);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_the_sun_stirs_the_air() {
+        let day =
+            |hour: f64| stirred(&Weather::default(), &Detail::default(), (0.764, 0.066), began(hour)) / 60.0;
+        // At noon, before that, and at sunrise.
+        let minutes = [12.5, 8.0, 5.0].map(day);
+        println!("{minutes:?} minutes");
+        assert!(minutes[0] == STIRRED && (30.0..150.0).contains(&minutes[1]) && minutes[2] == 0.0);
+        // Cells of 360 m would show no thermals.
+        let coarse = Detail { width: 90.0, ..Detail::default() };
+        assert_eq!(stirred(&Weather::default(), &coarse, (0.764, 0.066), 12.0), 0.0);
     }
 
     /// Somebody leaves the glider hanging and looks around far away, then comes back.

@@ -37,6 +37,8 @@ const WINDY: (f32, f32, f32) = (6.0, 2500.0, 6.0);
 const HEIGHTS: [(f32, f32); 3] = [(50.0, 5000.0), (100.0, 8000.0), (300.0, 15_000.0)];
 /// Lowest top of the thermals of a place, metres above its ground.
 const LEAST: f32 = 100.0;
+/// Up to this part of their height, thermals keep the air evenly mixed. Higher up, they bring down the air above.
+const MIXED: f32 = 0.7;
 
 /// The air of a column of the country.
 #[derive(Clone, Debug, Default)]
@@ -105,7 +107,7 @@ impl View {
                 let (ground, top) = (open.height[c], country.mixing().top[c].max(LEAST));
                 let first = (open.first[c] as usize).min(nz - 1);
                 let until =
-                    flow.grid.centres.partition_point(|z| *z < ground + 0.7 * top).clamp(first + 1, nz);
+                    flow.grid.centres.partition_point(|z| *z < ground + MIXED * top).clamp(first + 1, nz);
                 let mean = |which: usize| {
                     air[first..until].iter().map(|a| a[which]).sum::<f32>() / (until - first) as f32
                 };
@@ -441,7 +443,7 @@ impl Around {
         weather
     }
 
-    /// How the wind differs around a place from that at it, at some heights above the sea, metres, as far as `reach` metres
+    /// How the air differs around a place from that at it, at some heights above the sea, metres, as far as `reach` metres
     /// each way.
     pub fn uneven(&self, place: Geodetic, hour: f64, reach: f64, heights: &[f32]) -> Uneven {
         let middle = geo::square(place.lat, place.lon);
@@ -449,29 +451,31 @@ impl Around {
         let half = (reach / WIDTH).ceil() as i64 + 1;
         let corner = [middle.0, 1.0 - middle.1].map(|at| (at * around).floor() as i64 - half);
         let side = 2 * half as usize + 1;
-        let low = |place: (f64, f64)| {
-            let column = self.column(place, hour);
-            // Above the thermals, the air goes with the waves.
-            let until = column.ground + column.top.max(RETURN);
-            let of = |z: &f32| {
-                let [east, north, ..] = between(&self.centres, &column.air, *z);
-                [east, north, 1.0 - ((z - until) / CALM.0).clamp(0.0, 1.0)]
-            };
-            heights.iter().map(of).collect::<Vec<_>>()
-        };
-        let here = low(middle);
-        let mut wind = Vec::with_capacity(side * side * heights.len());
-        let mut most = 0.0f32;
+        let here = self.column(middle, hour);
+        // Above the thermals, the air goes with the waves.
+        let calm = here.ground + here.top.max(RETURN);
+        let mut air = Vec::with_capacity(side * side * heights.len());
+        let (mut most, mut highest) = (0.0f32, 0.0f32);
         for c in 0..side * side {
             let at = [c % side, c / side];
             let [x, y] = [0, 1].map(|a| (corner[a] as f64 + at[a] as f64 + 0.5) / around);
-            for (there, here) in low((x, 1.0 - y)).iter().zip(&here) {
-                let more = [0, 1].map(|i| (there[i] - here[i]) * here[2]);
+            let there = self.column((x, 1.0 - y), hour);
+            // Warmth and water differ as they do here only where thermals mix the air of both places. The simulated ones
+            // make their own way through the layer that stops them.
+            let [mixed, top] =
+                [MIXED, 1.0].map(|part| (here.ground + part * here.top).min(there.ground + part * there.top));
+            highest = highest.max(top);
+            for z in heights {
+                let [a, b] = [&there, &here].map(|column| between(&self.centres, &column.air, *z));
+                let wind = 1.0 - ((z - calm) / CALM.0).clamp(0.0, 1.0);
+                let rest = 1.0 - ((z - mixed) / (top - mixed).max(1.0)).clamp(0.0, 1.0);
+                let more: [f32; 4] = std::array::from_fn(|i| (a[i] - b[i]) * if i < 2 { wind } else { rest });
                 most = most.max(more[0].hypot(more[1]));
-                wind.push(more);
+                air.push(more);
             }
         }
-        Uneven { around, corner, side, wind, most }
+        let mixed = heights.partition_point(|z| *z < highest);
+        Uneven { around, corner, side, air, most, mixed }
     }
 
     /// The views just before and just after an hour, UTC.
@@ -607,31 +611,33 @@ impl Sky {
     }
 }
 
-/// How the wind differs from place to place around the middle of the detailed simulation.
+/// How the air differs from place to place around the middle of the detailed simulation.
 pub struct Uneven {
     /// Cells of the country around the earth, and the south-west one of those kept.
     around: f64,
     corner: [i64; 2],
     side: usize,
-    /// Towards the east and the north, m/s, at each height of each of them.
-    wind: Vec<[f32; 2]>,
-    /// The largest difference, m/s.
+    /// Wind towards the east and the north, m/s, warmth, K, and water, kg per kg, at each height of each of them.
+    air: Vec<[f32; 4]>,
+    /// The largest difference in wind, m/s.
     pub most: f32,
+    /// Heights, from the lowest, at which warmth and water differ.
+    pub mixed: usize,
 }
 
 impl Uneven {
     /// The four columns around a place, given as parts of the way around the earth eastwards and northwards, and how much
     /// each counts.
-    pub fn near(&self, place: [f64; 2]) -> [(&[[f32; 2]], f32); 4] {
+    pub fn near(&self, place: [f64; 2]) -> [(&[[f32; 4]], f32); 4] {
         let split = |a: usize| {
             let at =
                 (place[a] * self.around - self.corner[a] as f64 - 0.5).clamp(0.0, self.side as f64 - 1.001);
             (at as usize, at.fract() as f32)
         };
         let ((i, fx), (j, fy)) = (split(0), split(1));
-        let levels = self.wind.len() / (self.side * self.side);
+        let levels = self.air.len() / (self.side * self.side);
         [(0, 0, (1.0 - fx) * (1.0 - fy)), (1, 0, fx * (1.0 - fy)), (0, 1, (1.0 - fx) * fy), (1, 1, fx * fy)]
-            .map(|(di, dj, part)| (&self.wind[((j + dj) * self.side + i + di) * levels..][..levels], part))
+            .map(|(di, dj, part)| (&self.air[((j + dj) * self.side + i + di) * levels..][..levels], part))
     }
 }
 
@@ -789,6 +795,56 @@ mod tests {
         let (front, behind) = (lift(end - 4.0, end + 4.0), lift(0.0, end - 12.0));
         println!("lift {front:.2} m/s at the front, {behind:.2} m/s behind it, on average over 3 km");
         assert!(front > 0.12 && behind.abs() < 0.08);
+    }
+
+    /// Between the coast and the front, the low air gets warmer and drier inland, inside the square too.
+    #[test]
+    fn warmth_and_water_differ_inside_the_square() {
+        let around = around();
+        let middle = 12.0;
+        let region = Region::new(around.tiles(), inland(middle), 64, 160.0);
+        // What the country has 300 m high.
+        let wanted = |around: &Around, km: f64| {
+            let weather = around.weather(inland(km), 14.5);
+            let base = weather.background(&around.levels, inland(km).lat);
+            let k = around.levels.centres.partition_point(|z| *z < 300.0);
+            [base.t[k], base.q[k] * 1e3]
+        };
+        let [south, north] = [-2.5, 2.5].map(|km| wanted(&around, middle + km));
+        let wanted = [0, 1].map(|i| north[i] - south[i]);
+        let far = hot_day().start().clone();
+        let waves = Arc::new(Swell::steady(Arc::new(Waves::new(region.tiles(), &far, coast()))));
+        let mut air = Atmosphere::within(region, far, 60.0, (14.0, 0.0), waves, Some(around));
+        let (mut sum, mut count) = ([0.0f32; 2], 0.0);
+        while air.flow.time < 2400.0 {
+            air.step(inland(middle));
+            if air.flow.time < 1200.0 {
+                continue;
+            }
+            // Means over 8 km from west to east and 1.6 km the other way, 5 km apart.
+            let (n, nz) = (air.region.n, air.flow.grid.nz);
+            let at = air.region.cells(inland(middle)).map(|c| c as i64);
+            let k = air.flow.grid.centres.partition_point(|z| *z < 300.0);
+            let mean = |j: i64| {
+                let mut sum = [0.0f32; 2];
+                for a in 0..50 * 10 {
+                    let (i, j) = (at[0] + a % 50 - 25, at[1] + j + a / 50 - 5);
+                    let wrap = |a: i64| a.rem_euclid(n as i64) as usize;
+                    let c = (wrap(j) * n + wrap(i)) * nz + k;
+                    sum[0] += air.flow.now.t[c] / 500.0;
+                    sum[1] += air.flow.now.q[c] * 1e3 / 500.0;
+                }
+                sum
+            };
+            let (south, north) = (mean(-16), mean(16));
+            (0..2).for_each(|i| sum[i] += north[i] - south[i]);
+            count += 1.0;
+        }
+        let found = sum.map(|s| s / count);
+        println!("over 5 km, {found:.2?} K and g/kg more inland, and {wanted:.2?} in the country");
+        assert!(wanted[0] > 0.2);
+        assert!((0.6..1.5).contains(&(found[0] / wanted[0])));
+        assert!((found[1] - wanted[1]).abs() < 0.4 * wanted[1].abs().max(0.2));
     }
 
     /// The country is simulated ahead of a long flight, and moves with it.
