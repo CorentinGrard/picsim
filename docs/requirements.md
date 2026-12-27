@@ -54,6 +54,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G42 | Cockpits and gliders look real, not like simple shapes put together. Real photographs may help. |
 | G43 | Players choose the instruments on their panel. |
 | G44 | The whole of France can be flown. |
+| G45 | Clouds and weather feel as natural as possible. The bases of cumulus are not the same everywhere, and there are other clouds, such as stratus and cirrus, in more than one layer. |
 
 Everything below is **proposed**.
 
@@ -95,6 +96,8 @@ Everything below is **proposed**.
 | A14 | Showers and storms grow where the air and the ground let clouds get tall. They bring rain, hail, lightning, thunder, strong lift, strong sink and gusts ahead of them, and they move, grow and die. On a real day, they come only if its air allows them. See G39. | 2 |
 | A15 | Rain makes the wing worse, above all a smooth one, and ice makes it much worse and stalls it earlier, as far as measured in wind tunnels. The pilot sees and hears rain, hail and ice on the canopy. See G39. | 2 |
 | A16 | Fog and low cloud form where damp air cools or the sea brings it, and lie in valleys and on plains below the hills. They keep the sun from the ground, so there are no thermals under them, and the sun thins them. See G39. | 2 |
+| A17 | Bases of cumulus differ from cloud to cloud and from place to place as much as in measured skies, because the ground and the air differ. See G45. | 2 |
+| A18 | Several layers of cloud can lie above each other, where the air is moist, each with its own height, thickness and wind. Their shade passes over the ground and weakens the thermals there for a while. See G45. | 2 |
 
 ## World
 

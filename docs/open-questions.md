@@ -834,6 +834,8 @@ Sources: G. Stephens, Radiation profiles in extended water clouds, Journal of th
 
 **Decided, 2026-12-26:** the order of the [roadmap](roadmap.md). Reason: the project owner agreed to it. How to do each step, and the other ideas for later, are proposed there. Terrain comes before France, because it changes how the terrain of the whole country is prepared.
 
+**Decided, 2026-12-27:** clouds and weather are worked on again. See question 44.
+
 What was measured about trees, and how:
 
 - **Trees on buildings:** in 120 tiles of 441 m chosen at random, 947 of 95,748 trees stand where IGN's [CoSIA](https://www.data.gouv.fr/datasets/cosia) map of 2021 to 2023 has a building.
@@ -841,7 +843,7 @@ What was measured about trees, and how:
 
 ## 39. How does all of France get to the player?
 
-With the detail of today's flying area, metropolitan France would take about 450 GB, and one download holds 2 GB (question 26). The [roadmap](roadmap.md#5-the-whole-of-france) gives the size at each level of detail.
+With the detail of today's flying area, metropolitan France would take about 450 GB, and one download holds 2 GB (question 26). The [roadmap](roadmap.md#6-the-whole-of-france) gives the size at each level of detail.
 
 | Way | For | Against |
 | --- | --- | --- |
@@ -1016,3 +1018,27 @@ The laptop screen, 2560 × 1600 at 167%, is drawn as it is too. Pictures look th
 - **Only tried with GNOME.** `--display-driver x11` goes back to the old way.
 
 To reproduce it: `godot --path game -- --fly --start=final --measure=8`, which prints the size that is drawn, with and without `--display-driver x11` before the `--`.
+
+## 44. How do clouds and weather come to feel natural?
+
+**Decided, 2026-12-27:** work on clouds and weather again, until they feel as natural as possible. Reason: project owner's request. On a day with cumulus, the ceiling seems to be the same everywhere, and there seems to be only one layer of cloud, when a real sky may also have stratus, cirrus and others.
+
+**Decided, 2026-12-27:** it is step 3 of the [roadmap](roadmap.md#3-clouds-and-weather), before the new interface, and starts with measuring real skies. Reason: the project owner agreed to it. How to do the rest is proposed there. Nothing is built yet.
+
+Height of the bases of cumulus, in metres above the sea, at one moment of two ready-made days:
+
+| | Usual day, 12:30 UTC | "High summer clouds", 14:00 UTC |
+| --- | --- | --- |
+| Where rising air should condense | 1436 | 2918 |
+| In the simulated square of 10 km: number of cumulus at least 400 m wide | 23 | 16 |
+| Middle half of them | 1634 to 1717 | 2894 to 2922 |
+| Nine tenths of them | 1585 to 1931 | 2888 to 2998 |
+| Up to 25 km away, in the wide simulation: middle half | 1472 to 1608 | 2872 to 2905 |
+| Up to 100 km away: middle half | 1365 to 1522 | 2883 to 2951 |
+
+So on the usual day bases do differ a little over long distances, but neighbours hardly do. On the hot day, they are almost level everywhere. The highest ones may be the remains of old clouds. The base of a cloud is taken where a quarter of its columns begin lower.
+
+Still open:
+
+- **How much real bases differ** between neighbouring cumulus. No publication with that figure was found. It has to be measured first, or the simulation could be made too uneven as easily as it is now too even.
+- **What it costs.** Each layer more takes time to draw, and the levels of the wide simulation get thicker with height, where layers of cloud can be thin.

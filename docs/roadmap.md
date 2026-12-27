@@ -1,19 +1,20 @@
 # Roadmap
 
-What comes next, in the order that the project owner agreed to on 2026-12-26. What the simulator must do is in the [requirements](requirements.md); what was decided and why is in the [open questions](open-questions.md).
+What comes next, in the order that the project owner agreed to on 2026-12-26. Step 3 was added on 2026-12-27, also with their agreement. What the simulator must do is in the [requirements](requirements.md); what was decided and why is in the [open questions](open-questions.md).
 
-**Asked** means that the project owner asked for it, on 2026-12-26. **Proposed** is a suggestion to accept, change or remove. How each thing would be done is proposed. There are no dates.
+**Asked** means that the project owner asked for it. **Proposed** is a suggestion to accept, change or remove. How each thing would be done is proposed. There are no dates.
 
 | | Step | Why at this place |
 | --- | --- | --- |
 | 1 | [Try it for real](#1-try-it-for-real) | The engine is still on trial, and everything below is built on it |
 | 2 | [Trees, buildings and ground](#2-trees-buildings-and-ground) | It changes how terrain is prepared, so it must come before preparing all of France |
-| 3 | [New interface](#3-new-interface) | The panel editor and the choice of a place in France need it |
-| 4 | [Gliders, cockpits and panel editor](#4-gliders-cockpits-and-panel-editor) | The new cockpit decides where instruments can go |
-| 5 | [The whole of France](#5-the-whole-of-france) | It needs steps 2 and 3, and a server for the data |
-| 6 | [Later](#6-later) | |
+| 3 | [Clouds and weather](#3-clouds-and-weather) | The sky is half of what a pilot sees and all that they fly in. Longer flights need weather that differs on the way |
+| 4 | [New interface](#4-new-interface) | The panel editor and the choice of a place in France need it. Its weather cards show what step 3 brings |
+| 5 | [Gliders, cockpits and panel editor](#5-gliders-cockpits-and-panel-editor) | The new cockpit decides where instruments can go |
+| 6 | [The whole of France](#6-the-whole-of-france) | It needs steps 2 to 4, and a server for the data |
+| 7 | [Later](#7-later) | |
 
-Steps 3 and 4 don't depend on step 2, so they can go on at the same time.
+Steps 3, 4 and 5 don't depend on step 2, so they can go on at the same time.
 
 ## 1. Try it for real
 
@@ -60,7 +61,44 @@ The same land cover would tell the air how fast the ground warms, and the wheels
 
 **Done when** nobody can point at a tree that is a house in the villages around LFNL, pictures from the same places are compared with real photographs, and it is as fluid as before.
 
-## 3. New interface
+## 3. Clouds and weather
+
+**Asked:** work on them again, until they feel as natural as possible. On a day with cumulus, the ceiling seems to be the same everywhere. There seems to be only one layer of cloud, when a real sky may also have stratus, cirrus and others.
+
+What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-and-weather-come-to-feel-natural)):
+
+| Finding | Measured |
+| --- | --- |
+| Neighbouring cumulus have almost the same base | Within the simulated square of 10 km, the middle half of them lie within 83 m of each other on the usual day, and within 28 m on the day "High summer clouds" |
+| Far ones hardly differ more | Up to 25 km away, the middle half lie within 136 m on the first day, and 33 m on the second |
+| The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference |
+| Most days have nothing above the cumulus | At the start, 12 of the 13 ready-made days have no middle or high clouds, though two sliders can add them. Only the two wave days have lens clouds |
+| Higher clouds are two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weaken the sun equally everywhere, so no patch of shade ever comes over a thermal |
+| Low clouds of a real day are left out | The weather service gives them, but they are not asked for. Low layers come from our own air only, one at most above each place |
+
+**Proposed,** in this order:
+
+- **Measure real skies first.** How much bases differ between neighbouring cumulus was not found in publications. Airports report the height and amount of several layers, and flight recorders show how high pilots climbed in each thermal. Both give numbers to compare with, for the same day and hour.
+- **A sky above each ready-made day** that suits it: cirrus on a fine day, a veil that thickens before a front, small puffs of middle height on the morning of a stormy day, nothing at all on some. Little work, and it shows at once.
+- **Bases that differ, for real reasons.** Soil that is drier or wetter from place to place, after the rain of the days before. Woods, towns, irrigated fields and high ground. Dry air that comes down between the clouds. Bases that rise during the day. Never by chance alone: a higher base must mean drier or warmer air below.
+- **Less perfect cumulus.** Young ones as shreds, old ones that lose their base and fray, some that spread out under the warm air above and hide the sun. Bases are drawn flat to within 2 m today, which may be too neat.
+- **Several layers at once, from the air.** The wide simulation already reaches 15 km. Clouds should form at each height where its air is moist enough, each layer with its own height, thickness, holes and wind: stratus, stratocumulus, altocumulus, altostratus, cirrus. That ends the only exception to "clouds are never placed by hand". Only what is finer than its cells of 2 km stays made up.
+- **Shade that moves.** A patch of higher cloud passes over, the thermals below weaken, and they come back with the sun. Pilots plan their flight around it.
+- **Real days, layer by layer.** [Open-Meteo](https://open-meteo.com/en/docs) says that it gives cloud at each pressure, for several models worked out from the moisture there. Ask for the air at several places too: it is known at one only, so fog and storms may be elsewhere. This is the weakest point of real days.
+- **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once.
+- **Lift that doesn't repeat** every 10 km, nor the clouds on top of it.
+- **Light between layers:** the shade of one on the next, undersides lit by a low sun, a ring around the sun behind thin cirrus.
+
+The weather page then has to say "clouds from 1,300 to 1,600 m", not one height, and the manual too.
+
+**Done when:**
+
+- bases of cumulus differ as much as in the skies that were measured, and are higher where the ground is drier;
+- on real days, the layers above an airport have about the heights and amounts that it reported, more often than now;
+- glider pilots who see pictures of ten skies find them natural;
+- it is as fluid as before, with levels of quality for what is heavy.
+
+## 4. New interface
 
 **Asked:** redesign all of it, to be prettier and more modern.
 
@@ -80,7 +118,7 @@ It must keep what works: French and English, readable words on any screen, keybo
 
 **Done when** a person who has never seen it flies within a minute without help, and each page fits from 1280 × 720 to 4K.
 
-## 4. Gliders, cockpits and panel editor
+## 5. Gliders, cockpits and panel editor
 
 ### Gliders and cockpits
 
@@ -113,7 +151,7 @@ This is because they are: each one is computed from a few outlines, a ball, some
 
 Each new instrument measures what a real one does, with its delays and errors (requirement C8).
 
-## 5. The whole of France
+## 6. The whole of France
 
 **Asked:** make it available for all of France.
 
@@ -142,15 +180,12 @@ What the server must do, and how much it would send, is in [question 39](open-qu
 
 **Done when** a flight can start from any gliding airfield of France, and go 300 km without a gap.
 
-## 6. Later
+## 7. Later
 
 All **proposed**, the most useful first within each group.
 
 ### Weather
 
-- **Several places for a real day.** It is known at one place only, so its fog and storms may be elsewhere. This is the weakest point of real days, and matters more on long flights.
-- **Fronts that come from one side,** with their rain, instead of everywhere at once.
-- **Lift that doesn't repeat** every 10 km.
 - **A day's briefing** as pilots get it: a sounding, cloud base, wind at each height, and how far one could fly.
 
 ### Flying
