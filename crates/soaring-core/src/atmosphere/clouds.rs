@@ -256,7 +256,8 @@ impl Clouds {
                 let range = |a: f32, b: f32| (a.max(-DRIEST) - b.max(-DRIEST)).abs();
                 let spread = range(of((i + 1) % n, j), of((i + n - 1) % n, j))
                     .max(range(of(i, (j + 1) % n), of(i, (j + n - 1) % n)))
-                    .max(range(above[c], below[c] + self.gains[k]));
+                    .max(range(above[c], below[c] + self.gains[k]))
+                    .max(ROUGH);
                 let light = sun.map_or(0.0, |(low, high)| passes(0.5 * (low[c] + high[c])));
                 let (up, down) = (up[a * columns + c], down[a * columns + c]);
                 let sky = SKY * passes(up) + (1.0 - SKY) * passes(down);
@@ -311,6 +312,10 @@ pub const DRIEST: f32 = 0.7e-3;
 pub const WETTEST: f32 = 1.8e-3;
 /// Largest variation inside a cell that pictures keep, kg/m³.
 pub const SPREAD: f32 = 1.0e-3;
+/// Least difference between the sides of a cell, kg/m³: air is never perfectly even. Just above the bases of simulated
+/// cumulus, places 40 m apart differ by 1.1e-4 on average, and turbulence (differences grow like the cube root of the
+/// distance) gives nearly the same from those 160 m apart. Without it, wide clouds have a smooth ceiling as underside.
+const ROUGH: f32 = 1.1e-4;
 /// Part of the light around a cloud that comes from the sky; the rest comes back from the ground,
 /// which reflects about a fifth of the sunshine.
 const SKY: f32 = 0.45;

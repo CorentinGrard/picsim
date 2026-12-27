@@ -1124,23 +1124,23 @@ What does **not** count: the rise of the bases during the hour (without it, 72 m
 So all days now are within what real skies show at the start, and two of them are in the middle. Later on "Cumulus", the spread goes up and down without growing for ever: in coarser cells, 159 m at the start, 88 after 45 minutes, 225 after 90 and 162 after 150. When it is large, some clouds have spread out below the warm air that stops them, 2,200 m high, as real ones do on such days. "Strong wind on the ridges" has too few clouds to measure, 3% of the sky.
 
 - **What it costs:** preparing the air of a new day takes 76 s instead of 69 (Ryzen 5 5600H, 4 threads). During the flight, nothing.
-- **Each sky was looked at once.** Another moment of the same day may differ by 30 m or so.
+- **Each sky was looked at once,** except "Cumulus".
 
 To reproduce it: the `bases` example of `soaring-core`, with `DAY`, `WARM`, `TOP` and others for the weather and `LATER` for minutes of flight, then `tools/skies.py ours`.
 
 ### Several layers, from the air
 
-**Measured, 2026-12-27:** how much cloud there is in air of a certain moisture, far above the thermals. The clouds that five Cloudnet stations saw from May to August 2025, in 12,961 hours without rain, were compared with the moisture that Open-Meteo gives for the same air. What counts is how full of water the air is compared with what it can hold beside *ice*, at all heights from 3.5 to 12 km alike:
+**Measured, 2026-12-27:** how much cloud there is in air of a certain moisture, far above the thermals. The clouds that five Cloudnet stations saw from May to August 2025, in 12,748 hours without rain, were compared with the moisture that Open-Meteo gives for the same air. What counts is how full of water the air is compared with what it can hold beside *ice*, at all heights from 3.5 to 12 km alike:
 
-| Moisture | 50% | 60% | 70% | 80% | 90% | 95% | Full |
+| Moisture | 50 to 60% | 60 to 70% | 70 to 80% | 80 to 90% | 90 to 95% | 95 to 100% | Full |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Part of the time with cloud at that height | 3% | 6% | 11% | 20% | 36% | 48% | 59% |
+| Part of the time with cloud at that height | 4% | 7% | 13% | 24% | 36% | 48% | 59% |
 
-One rule says it well: 0.62 × moisture⁵. Clouds 1,000 m above each other are there independently.
+One rule says it well: 0.62 × moisture⁵. (Taking all heights together, 0.56 fits best. 0.62 was kept because it fits nearly full air better, where most of the cloud is.) Clouds 1,000 m above each other are there independently.
 
 | | Error, 3 to 8 km | Above 8 km | How well it follows, 3 to 8 km | Above 8 km |
 | --- | --- | --- | --- | --- |
-| This rule, from the moisture alone | 0.26 | 0.26 | 0.75 | 0.71 |
+| This rule, from the moisture alone | 0.26 | 0.25 | 0.76 | 0.71 |
 | The amounts of cloud that the service gives itself | 0.33 | 0.30 | 0.63 | 0.67 |
 
 So the moisture that the game already asks for tells more than the amounts of cloud that it also asked for. The service has numbers for cloud at each pressure too, but they are four times too small: 2% of the time, when 8% is seen. Jülich was left out, because its weather model gives moisture over ice.
@@ -1158,6 +1158,12 @@ So the moisture that the game already asks for tells more than the amounts of cl
 What stays estimated: how many times such clouds stop light, how thick a layer is when only its cover is chosen, and all shapes. They are still drawn flat.
 
 To reproduce it: `tools/skies.py fetch`, then `layers`, and the tests of `layers.rs`.
+
+### Less perfect cumulus
+
+**Measured, 2026-12-28:** pictures of "Cumulus" from a dozen places show what was missed: shreds, ragged sides, old clouds that spread out, bases at several heights. Since the air is stirred before the flight, they come by themselves. One thing was still too perfect: seen from less than 100 m below, wide clouds had a smooth ceiling.
+
+The cause is what is too small for the simulation. Just above the bases, the droplets of places 40 m apart differ by 1.1 × 10⁻⁴ kg/m³ on average, about what turbulence gives from those 160 m apart. But the calmest cells had much less, and there the underside was drawn flat. Each cell now has at least that average difference inside it, which moves the underside by 30 m or so. It costs nothing.
 
 Still open:
 

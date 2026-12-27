@@ -2,7 +2,7 @@
 //!
 //! Where they are, how thick, and how much of the sky they cover follows from how moist the air is at each height. The
 //! rule was found by comparing the air of a weather service with what the radars and lidars of Cloudnet saw above five
-//! stations, in 12,961 hours of the summer of 2025 (question 44 of docs/open-questions.md): what counts is how full of
+//! stations, in 12,748 hours of the summer of 2025 (question 44 of docs/open-questions.md): what counts is how full of
 //! water the air is compared with ice, at all heights alike.
 //!
 //! The country carries that moisture in cells of 2 km. What is finer is made up: puffs, fibres and holes come from a
