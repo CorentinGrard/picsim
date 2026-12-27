@@ -1059,6 +1059,31 @@ What these figures don't say:
 
 Reports of airports don't help: except for storm clouds, they usually leave out what is above 5,000 feet, about 1,500 m.
 
+**Proposed, 2026-12-27:** nine of the 13 ready-made days have clouds far above the thermals, which is 69%, as measured. How much of the sky they cover is estimated:
+
+| Day | At 3 to 8 km | Above 8 km | Why |
+| --- | --- | --- | --- |
+| "Cumulus" | 10% | 30% | An ordinary fine day |
+| "High summer clouds" | 20% | | Hot air that lifts moisture high |
+| "Storms" | 10% | 30% | Often seen before storms |
+| "Mountain wave" | | 20% | Strong wind high up. The clouds of the waves are below |
+| "Wave and rotor" | | 40% | The same, with more wind |
+| "Low cloud from the sea" | | 40% | Mild, damp air from the south, before a change |
+| "Calm evening" | 10% | 40% | |
+| "The wind gets up" | 20%, then none | 10%, then none | What a front has left. The dry north wind clears it |
+| "A front comes near" | none, then 80% | 30%, then all | As before |
+| The four others | | | "Blue thermals", "Sea breeze" and "Strong wind on the ridges" have dry air above. "Fog in the valleys" needs a night without clouds |
+
+- **New shapes.** High clouds are fibres in two sizes, bent alike and smoothly, and thin enough to see the blue through them. Those of middle height are puffs of several sizes with ragged edges. They are still made up, and still flat.
+- **They cover what they should.** Some cloud shows on as much of the sky as the weather says, within 6%, measured from 10% to a full sky.
+- **Haze.** A pixel may show a near cloud and one far behind it. Their mean distance put both in the haze, so the edges of near cumulus looked grey. The mean is now made of numbers that get smaller with distance, as haze lets less through.
+- **What they do to the air.** They keep 4 to 14% of the sunlight from the ground at the start. On "Cumulus", at the start and an hour later, the air at eight places differs by 0.4 °C at most. On "Storms", storms still grow: until 16:00 UTC, clouds reach 12,800 m instead of 12,400.
+- **What they cost.** 0.1 to 0.3 ms more for each picture than the old shapes, at 3076×1283 on an RTX 3060 for laptops. Without high clouds, nothing changes.
+- **Tried** on all 13 days, and with both eyes of a headset, which agree as before. Not with a real headset, nor with Monado.
+- **Not good yet:** with a low sun, as on "Calm evening", they look dull and brown, because they get the light of the air near the ground.
+
+To reproduce it: `godot --path game -- --photos=<folder> --day=Cumulus --only=ground,below,level`, and the `storm` and `places` examples of `soaring-core` with `VEIL=0.12`.
+
 Still open:
 
 - **What it costs.** Each layer more takes time to draw, and the levels of the wide simulation get thicker with height, where layers of cloud can be thin.

@@ -26,21 +26,22 @@ const USUAL_AFTER := 3
 ## simulating three such mornings.
 const DAMP := 450.0
 ## Typical days in the south of France. Whatever is not listed is as in `USUAL`, and stays as at the start unless it is
-## in `later`, which says `after` how many hours.
+## in `later`, which says `after` how many hours. Nine of the 13 have clouds far above the thermals, as was measured on
+## days with cumulus: see question 44 of docs/open-questions.md. How much of the sky they cover is estimated.
 const DAYS := {
-	"Cumulus": {},
+	"Cumulus": {middle = 0.1, high = 0.3},
 	"Blue thermals": {wind_from = 320, wind_speed = 10, wind_aloft = 15, dew_point = 5, month = 7, temperature = 30, mixed_to = 2200, visibility = 35, pressure = 1020},
 	"Sea breeze": {wind_from = 330, wind_speed = 5, wind_aloft = 15, month = 7, hour = 13.5, temperature = 31, dew_point = 16, mixed_to = 2200, visibility = 40},
-	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400, visibility = 40},
-	"Storms": {wind_from = 220, wind_speed = 15, wind_aloft = 50, month = 7, hour = 13, temperature = 30, dew_point = 18, mixed_to = 1800, storms = 1, visibility = 30, pressure = 1012},
+	"High summer clouds": {wind_speed = 10, wind_aloft = 15, month = 8, hour = 14, temperature = 33, dew_point = 11, mixed_to = 3400, middle = 0.2, visibility = 40},
+	"Storms": {wind_from = 220, wind_speed = 15, wind_aloft = 50, month = 7, hour = 13, temperature = 30, dew_point = 18, mixed_to = 1800, storms = 1, middle = 0.1, high = 0.3, visibility = 30, pressure = 1012},
 	"Strong wind on the ridges": {wind_from = 330, wind_speed = 45, wind_aloft = 55, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, visibility = 90, pressure = 1014},
-	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, visibility = 110, pressure = 1010},
-	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, visibility = 90, pressure = 1012},
+	"Mountain wave": {wind_from = 330, wind_speed = 50, wind_aloft = 90, month = 3, hour = 11, temperature = 14, dew_point = 3, mixed_to = 1300, moist_at = 4000, high = 0.2, visibility = 110, pressure = 1010},
+	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, high = 0.4, visibility = 90, pressure = 1012},
 	"Fog in the valleys": {wind_from = 160, wind_speed = 5, wind_aloft = 15, month = 10, hour = 8, temperature = 9, dew_point = 8, mixed_to = 600, visibility = 30, pressure = 1024},
-	"Low cloud from the sea": {wind_from = 150, wind_speed = 20, wind_aloft = 30, month = 4, hour = 10, temperature = 16, dew_point = 13, mixed_to = 900, visibility = 25, pressure = 1012},
-	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, visibility = 25, pressure = 1022},
-	"The wind gets up": {wind_from = 330, wind_speed = 15, wind_aloft = 30, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, visibility = 90, pressure = 1013,
-		later = {after = 2, wind_speed = 50, wind_aloft = 80}},
+	"Low cloud from the sea": {wind_from = 150, wind_speed = 20, wind_aloft = 30, month = 4, hour = 10, temperature = 16, dew_point = 13, mixed_to = 900, high = 0.4, visibility = 25, pressure = 1012},
+	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, middle = 0.1, high = 0.4, visibility = 25, pressure = 1022},
+	"The wind gets up": {wind_from = 330, wind_speed = 15, wind_aloft = 30, month = 4, temperature = 17, dew_point = 6, mixed_to = 1700, middle = 0.2, high = 0.1, visibility = 90, pressure = 1013,
+		later = {after = 2, wind_speed = 50, wind_aloft = 80, middle = 0, high = 0}},
 	"A front comes near": {wind_from = 200, wind_speed = 15, wind_aloft = 45, month = 5, temperature = 21, dew_point = 11, mixed_to = 1800, high = 0.3, visibility = 40, pressure = 1011,
 		later = {after = 2, wind_from = 230, wind_speed = 35, wind_aloft = 85, middle = 0.8, high = 1.0, pressure = 1007}},
 }

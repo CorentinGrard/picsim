@@ -2,8 +2,8 @@
 //!
 //!     cargo run --release -p soaring-core --example storm -- <folder of the maps> [hours]
 //!
-//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY` and `STORMS`, from 0 to 1, change the weather of
-//! the start. `REAL` names a file with a real day instead, like that of the tests.
+//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY`, `VEIL` and `STORMS` change the weather of the start,
+//! the last two from 0 to 1. `REAL` names a file with a real day instead, like that of the tests.
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::country::{CELLS, Country};
 use soaring_core::atmosphere::weather::Weather;
@@ -32,6 +32,7 @@ fn main() {
         mixed_to: of("TOP", 1800.0),
         sea: of("SEA", climate::sea(day, place.lat, place.lon)),
         soil: climate::soil(day, place.lat, place.lon),
+        veil: of("VEIL", 0.0),
         ..Weather::default().unstable(of("STORMS", 1.0))
     };
     let hour = weather.hour;

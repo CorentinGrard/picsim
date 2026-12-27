@@ -7,6 +7,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_
 
 #include "res://haze.gdshaderinc"
 #include "res://fog.gdshaderinc"
+#include "res://cloud_distance.gdshaderinc"
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D clouds : repeat_disable, filter_linear;
@@ -67,7 +68,7 @@ void fragment() {
 		ALBEDO = all.rgb;
 		ALPHA = 1.0 - all.a;
 	} else {
-		float far = c.b / hidden * 1000.0;
+		float far = cloud_distance(c.b / hidden);
 		// In front of the cloud there is only the mist the camera is in, if any.
 		float share = seen < far ? min((1.0 - exp(-mist * seen)) / hidden, 1.0) : 1.0;
 		vec3 colour = sunshine * c.r + skylight * c.g;

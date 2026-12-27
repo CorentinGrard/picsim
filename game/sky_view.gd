@@ -263,14 +263,15 @@ func _show_storms(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 ## only say how much of the sky they cover.
 static func _sheets() -> Texture2D:
 	const SIDE := 256
-	# Its seed, how often it changes in a pixel, and how far its places are pushed aside.
-	var kinds := [[3, 0.012, 55.0], [5, 0.014, 30.0], [7, 0.07, 9.0], [9, 0.03, 0.0]]
+	# Its seed, how often it changes in a pixel, how far its places are pushed aside, and in how many sizes. Fibres have
+	# fewer, to be smooth.
+	var kinds := [[3, 0.012, 55.0, 5], [5, 0.014, 30.0, 5], [7, 0.07, 9.0, 0], [9, 0.03, 0.0, 3]]
 	var parts: Array[PackedByteArray] = []
 	for kind: Array in kinds:
 		var noise := FastNoiseLite.new()
 		noise.seed = kind[0]
 		noise.frequency = kind[1]
-		noise.fractal_octaves = 5
+		noise.fractal_octaves = maxi(kind[3], 1)
 		noise.domain_warp_enabled = kind[2] > 0.0
 		noise.domain_warp_amplitude = kind[2]
 		noise.domain_warp_frequency = kind[1]

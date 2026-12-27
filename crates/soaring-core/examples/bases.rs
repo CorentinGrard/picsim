@@ -3,7 +3,7 @@
 //!
 //!     cargo run --release -p soaring-core --example bases -- <file to write>
 //!
-//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT` and `DAY` change the weather.
+//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY` and `VEIL` change the weather.
 //!
 //! The file starts with a line of JSON. Then come the heights above the sea, metres, as 32-bit numbers in rows from the
 //! south-west, or NaN where there is no cloud.
@@ -30,6 +30,7 @@ fn main() {
         temperature: of("WARM", usual.temperature),
         dew_point: of("DEW", usual.dew_point),
         mixed_to: of("TOP", usual.mixed_to),
+        veil: of("VEIL", 0.0),
         sea: climate::sea(day, place.lat, place.lon),
         soil: climate::soil(day, place.lat, place.lon),
         ..usual

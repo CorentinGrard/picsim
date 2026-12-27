@@ -69,7 +69,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 
 | Finding | Measured |
 | --- | --- |
-| Most days have nothing above the cumulus | At the start, 12 of the 13 ready-made days have no middle or high clouds, though two sliders can add them. In real skies, 69% of the days with cumulus have some, at all heights from 3.5 to 10 km. **This is the largest difference** |
+| Most days had nothing above the cumulus | At the start, 12 of the 13 ready-made days had no middle or high clouds, though two sliders can add them. In real skies, 69% of the days with cumulus have some, at all heights from 3.5 to 10 km. **This is the largest difference** |
 | Bases are too level on some days | On "The wind gets up" and "A front comes near", those of neighbouring cumulus differ by 19 to 25 m. In real skies it is 90 m, and less than 25 m in one hour of ten only |
 | On other days, they are right | 88 m on "Cumulus", and 125 m on "High summer clouds". In the usual weather from 10:30 UTC on, they rise about as fast as real ones, and four hours later they are 440 m higher over Mont Aigoual than over Montpellier |
 | The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference |
@@ -79,7 +79,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 **Proposed,** in this order:
 
 - **Measure real skies first.** Done on 2026-12-27, with the summer of 2025 above six European stations. `tools/skies.py` measures real and simulated skies in the same way.
-- **A sky above each ready-made day** that suits it: cirrus on a fine day, a veil that thickens before a front, small puffs of middle height on the morning of a stormy day, and nothing at all on three days of ten. Little work, and it shows at once.
+- **A sky above each ready-made day** that suits it. Done on 2026-12-27: nine of the 13 have one, with new shapes for both kinds of cloud.
 - **Bases that differ, for real reasons,** on the days when they are too level. First find out why some days are right and others not. Soil that is drier or wetter from place to place, after the rain of the days before. Woods, towns, irrigated fields and high ground. Dry air that comes down between the clouds. Never by chance alone: a higher base must mean drier or warmer air below.
 - **Less perfect cumulus.** Young ones as shreds, old ones that lose their base and fray, some that spread out under the warm air above and hide the sun. Bases are drawn flat to within 2 m today, which may be too neat.
 - **Several layers at once, from the air.** The wide simulation already reaches 15 km. Clouds should form at each height where its air is moist enough, each layer with its own height, thickness, holes and wind: stratus, stratocumulus, altocumulus, altostratus, cirrus. That ends the only exception to "clouds are never placed by hand". Only what is finer than its cells of 2 km stays made up.
