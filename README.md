@@ -113,4 +113,6 @@ The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [C
 
 How warm the sea and how moist the soil usually are in each month comes from the [NOAA Physical Sciences Laboratory](https://psl.noaa.gov) in Boulder, Colorado, in the public domain: OISST version 2 for the sea, and the soil moisture of the Climate Prediction Center. `tools/climate.py` prepares `crates/soaring-core/data/climate.bin`.
 
+The simulated clouds are compared with real ones seen by the stations of [Cloudnet](https://cloudnet.fmi.fi), part of ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `tools/skies.py` fetches their data, which are not part of the game.
+
 This project is not affiliated with Condor.

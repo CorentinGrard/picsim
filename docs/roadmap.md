@@ -69,22 +69,22 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 
 | Finding | Measured |
 | --- | --- |
-| Neighbouring cumulus have almost the same base | Within the simulated square of 10 km, the middle half of them lie within 83 m of each other on the usual day, and within 28 m on the day "High summer clouds" |
-| Far ones hardly differ more | Up to 25 km away, the middle half lie within 136 m on the first day, and 33 m on the second |
+| Most days have nothing above the cumulus | At the start, 12 of the 13 ready-made days have no middle or high clouds, though two sliders can add them. In real skies, 69% of the days with cumulus have some, at all heights from 3.5 to 10 km. **This is the largest difference** |
+| Bases are too level on some days | On "The wind gets up" and "A front comes near", those of neighbouring cumulus differ by 19 to 25 m. In real skies it is 90 m, and less than 25 m in one hour of ten only |
+| On other days, they are right | 88 m on "Cumulus", and 125 m on "High summer clouds". In the usual weather from 10:30 UTC on, they rise about as fast as real ones, and four hours later they are 440 m higher over Mont Aigoual than over Montpellier |
 | The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference |
-| Most days have nothing above the cumulus | At the start, 12 of the 13 ready-made days have no middle or high clouds, though two sliders can add them. Only the two wave days have lens clouds |
 | Higher clouds are two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weaken the sun equally everywhere, so no patch of shade ever comes over a thermal |
 | Low clouds of a real day are left out | The weather service gives them, but they are not asked for. Low layers come from our own air only, one at most above each place |
 
 **Proposed,** in this order:
 
-- **Measure real skies first.** How much bases differ between neighbouring cumulus was not found in publications. Airports report the height and amount of several layers, and flight recorders show how high pilots climbed in each thermal. Both give numbers to compare with, for the same day and hour.
-- **A sky above each ready-made day** that suits it: cirrus on a fine day, a veil that thickens before a front, small puffs of middle height on the morning of a stormy day, nothing at all on some. Little work, and it shows at once.
-- **Bases that differ, for real reasons.** Soil that is drier or wetter from place to place, after the rain of the days before. Woods, towns, irrigated fields and high ground. Dry air that comes down between the clouds. Bases that rise during the day. Never by chance alone: a higher base must mean drier or warmer air below.
+- **Measure real skies first.** Done on 2026-12-27, with the summer of 2025 above six European stations. `tools/skies.py` measures real and simulated skies in the same way.
+- **A sky above each ready-made day** that suits it: cirrus on a fine day, a veil that thickens before a front, small puffs of middle height on the morning of a stormy day, and nothing at all on three days of ten. Little work, and it shows at once.
+- **Bases that differ, for real reasons,** on the days when they are too level. First find out why some days are right and others not. Soil that is drier or wetter from place to place, after the rain of the days before. Woods, towns, irrigated fields and high ground. Dry air that comes down between the clouds. Never by chance alone: a higher base must mean drier or warmer air below.
 - **Less perfect cumulus.** Young ones as shreds, old ones that lose their base and fray, some that spread out under the warm air above and hide the sun. Bases are drawn flat to within 2 m today, which may be too neat.
 - **Several layers at once, from the air.** The wide simulation already reaches 15 km. Clouds should form at each height where its air is moist enough, each layer with its own height, thickness, holes and wind: stratus, stratocumulus, altocumulus, altostratus, cirrus. That ends the only exception to "clouds are never placed by hand". Only what is finer than its cells of 2 km stays made up.
-- **Shade that moves.** A patch of higher cloud passes over, the thermals below weaken, and they come back with the sun. Pilots plan their flight around it.
-- **Real days, layer by layer.** [Open-Meteo](https://open-meteo.com/en/docs) says that it gives cloud at each pressure, for several models worked out from the moisture there. Ask for the air at several places too: it is known at one only, so fog and storms may be elsewhere. This is the weakest point of real days.
+- **Shade that moves.** A patch of higher cloud passes over, for 5 to 40 minutes in half of the real cases, the thermals below weaken, and they come back with the sun. Pilots plan their flight around it.
+- **Real days, layer by layer.** [Open-Meteo](https://open-meteo.com/en/docs) has numbers for cloud at each pressure, but on the one day tried they were all zero, even under a sky that it calls overcast. So the layers have to come from the moisture at each height, which the game already asks for, and from its low, middle and high amounts. Ask for the air at several places too: it is known at one only, so fog and storms may be elsewhere. This is the weakest point of real days.
 - **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once.
 - **Lift that doesn't repeat** every 10 km, nor the clouds on top of it.
 - **Light between layers:** the shade of one on the next, undersides lit by a low sun, a ring around the sun behind thin cirrus.
@@ -93,8 +93,9 @@ The weather page then has to say "clouds from 1,300 to 1,600 m", not one height,
 
 **Done when:**
 
-- bases of cumulus differ as much as in the skies that were measured, and are higher where the ground is drier;
-- on real days, the layers above an airport have about the heights and amounts that it reported, more often than now;
+- on each day with cumulus, neighbouring bases differ by 45 to 210 m, as in the middle half of the hours that were measured, and are higher where the ground is drier;
+- about seven of ten days with cumulus have other clouds above them, and these are in two layers or more for about a sixth of the time;
+- on real days above one of the stations, the layers have about the heights and amounts that it measured, more often than now;
 - glider pilots who see pictures of ten skies find them natural;
 - it is as fluid as before, with levels of quality for what is heavy.
 

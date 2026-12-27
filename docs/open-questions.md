@@ -1023,22 +1023,44 @@ To reproduce it: `godot --path game -- --fly --start=final --measure=8`, which p
 
 **Decided, 2026-12-27:** work on clouds and weather again, until they feel as natural as possible. Reason: project owner's request. On a day with cumulus, the ceiling seems to be the same everywhere, and there seems to be only one layer of cloud, when a real sky may also have stratus, cirrus and others.
 
-**Decided, 2026-12-27:** it is step 3 of the [roadmap](roadmap.md#3-clouds-and-weather), before the new interface, and starts with measuring real skies. Reason: the project owner agreed to it. How to do the rest is proposed there. Nothing is built yet.
+**Decided, 2026-12-27:** it is step 3 of the [roadmap](roadmap.md#3-clouds-and-weather), before the new interface, and starts with measuring real skies. Reason: the project owner agreed to it. How to do the rest is proposed there.
 
-Height of the bases of cumulus, in metres above the sea, at one moment of two ready-made days:
+**Measured, 2026-12-27.** No publication was found that says how much the bases of neighbouring cumulus differ. So it was measured, with the radars and lidars of [Cloudnet](https://cloudnet.fmi.fi), which look straight up and tell every 30 seconds at which heights there is cloud. From May to August 2025, six stations between Granada and Berlin saw cumulus in 308 hours, on 195 of 721 days, counting those of each station. The simulated clouds were then looked at in the same way: from a fixed point below, for an hour, while the wind carries them over it.
 
-| | Usual day, 12:30 UTC | "High summer clouds", 14:00 UTC |
-| --- | --- | --- |
-| Where rising air should condense | 1436 | 2918 |
-| In the simulated square of 10 km: number of cumulus at least 400 m wide | 23 | 16 |
-| Middle half of them | 1634 to 1717 | 2894 to 2922 |
-| Nine tenths of them | 1585 to 1931 | 2888 to 2998 |
-| Up to 25 km away, in the wide simulation: middle half | 1472 to 1608 | 2872 to 2905 |
-| Up to 100 km away: middle half | 1365 to 1522 | 2883 to 2951 |
+The spread is the height between the lowest and the highest quarter of the clouds of an hour, in metres:
 
-So on the usual day bases do differ a little over long distances, but neighbours hardly do. On the hot day, they are almost level everywhere. The highest ones may be the remains of old clouds. The base of a cloud is taken where a quarter of its columns begin lower.
+| | A quarter of the hours have less | Half | Three quarters |
+| --- | --- | --- | --- |
+| Real skies | 45 | 90 | 207 |
+| "Cumulus" | 50 | 88 | 169 |
+| "High summer clouds" | 64 | 125 | 225 |
+| "The wind gets up" | 12 | 25 | 50 |
+| "A front comes near" | 0 | 19 | 25 |
+
+What else real skies show:
+
+| On days with cumulus | |
+| --- | --- |
+| How fast the bases of the cumulus rise | 90 m each hour in the middle case, and between 6 and 147 for the middle half. Ours, in the usual weather from 10:30 to 14:30 UTC: 74 at Pic Saint-Loup, 20 at Montpellier, 109 at Mont Aigoual |
+| Other clouds, beginning more than 3,500 m above the ground | On 69% of the days for at least a twentieth of the time. On half of the days, for more than 22% of the time |
+| Their heights | Half of them between 5,200 and 8,700 m, a tenth above 9,800 m |
+| Two layers of them or more | 16% of the time that there are any |
+| Time that a patch of them takes to pass | 14 minutes in the middle case, and between 5 and 40 for the middle half |
+
+So what is missing most is the sky above the cumulus. Bases are too level on some days, not on all. Why is not known yet.
+
+What these figures don't say:
+
+- **Some large spreads are two kinds of cloud at once,** such as cumulus below a layer of middle height. Without clouds more than 600 m from the others, half of the hours have a spread below 76 m instead of 90.
+- **Thin cirrus escapes these instruments,** so there are more high clouds than they count.
+- **How bases differ from place to place** at the same hour. The stations are too far from each other: the two nearest that could be used, Leipzig and Lindenberg, had cumulus together in five hours only.
+- **The south of France.** No station is there. Those in Spain and Italy gave 45 of the 308 hours.
+- **The simulated days** were each looked at in one moment, without clouds growing and dying during the hour.
+
+Reports of airports don't help: except for storm clouds, they usually leave out what is above 5,000 feet, about 1,500 m.
 
 Still open:
 
-- **How much real bases differ** between neighbouring cumulus. No publication with that figure was found. It has to be measured first, or the simulation could be made too uneven as easily as it is now too even.
 - **What it costs.** Each layer more takes time to draw, and the levels of the wide simulation get thicker with height, where layers of cloud can be thin.
+
+Source: Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station". To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.
