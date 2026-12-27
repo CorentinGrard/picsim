@@ -6,6 +6,7 @@ mod fog;
 mod glider;
 mod grass;
 mod launches;
+mod layers;
 mod lessons;
 mod loader;
 mod scenery;

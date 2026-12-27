@@ -6,7 +6,10 @@ What changed for players, by version. Versions follow [Semantic Versioning](http
 
 Better:
 
-- **A sky above the cumulus.** Nine of the 13 ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes. They take a little of the sun, so thermals are slightly weaker on these days.
+- **A sky above the cumulus.** Nine of the 13 ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes.
+- **Several layers of cloud,** up to four far above the thermals, each at its own height and with its own wind. They are where the air is moist: on real days, at the heights that the weather service tells.
+- **Shade that moves.** Patches of higher cloud pass over the ground. Thermals below them weaken, and come back with the sun. You see the shade on the land, on lower clouds and in the cockpit.
+- **Clouds in the evening** get the light of their own height: high ones are still bright when the ground is not.
 - **Cloud bases are no longer all at the same height.** Where the air is drier or warmer, inland or over high ground, cumulus start higher, by about as much as in real skies. Two days have deeper cumulus: "The wind gets up" and "A front comes near". Preparing the air of a new day takes a few seconds more, once.
 - **High clouds look more like real ones.** Streaks are thin, bent by the wind and let the blue through, and puffs differ in size and have ragged edges. Those far away no longer make the cumulus in front of them look hazy.
 - **Trees look like trees.** They are pictures of real, scanned ones, with depth close up. Bushes are bushes. Woods far away are one uneven surface in the colours of the aerial images.

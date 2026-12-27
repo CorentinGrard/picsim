@@ -3,6 +3,7 @@
 
     python3 tools/skies.py fetch <folder> [first day] [last day]
     python3 tools/skies.py real <folder>
+    python3 tools/skies.py layers <folder>
     python3 tools/skies.py ours <file> ...
 
 `fetch` takes the summer of 2025 unless it is told other days, like 2025-05-01: about 250 MB. The files of `ours` come
@@ -15,6 +16,9 @@ are droplets or ice, in steps of 20 to 40 m. Very thin cirrus escapes them.
 So both skies are seen from a fixed point below, for an hour, while the wind carries the clouds over it. The base of a
 cloud is where a quarter of its profiles begin lower, and its top where a tenth of them end higher. The spread is the
 height between the lowest and the highest quarter of the bases of that hour.
+
+`layers` compares the clouds above the same stations with the moisture of the air that Open-Meteo gives there, to know how
+much cloud there is in air of a certain moisture. Its data is under the CC BY 4.0 licence (https://open-meteo.com).
 """
 
 import json
@@ -214,6 +218,112 @@ def real(folder):
     print("time that a patch takes, minutes:   ", told([p for day in chosen for p in day[3]]))
 
 
+# Clouds and the moisture of the air
+
+# Its model gives moisture over ice when it is cold, the others over water.
+OVER_ICE = ["juelich"]
+SERVICE = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+PRESSURES = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150]
+FIRST, LAST = "2025-05-01", "2025-08-31"
+# Heights above the sea at which both are compared, metres.
+STEP = 250.0
+LEVELS = np.arange(3625.0, 12000.0, STEP)
+# Between which heights above the ground clouds are added up, and where all those of a slice are independent, metres.
+MIDDLE, HIGH, INDEPENDENT = (3000.0, 8000.0), (8000.0, 13000.0), 1000.0
+
+
+def air_above(station, folder):
+    """Height of a station, and what the weather service said of the air above it: each hour, by pressure."""
+    path = folder / f"{station}_air.json"
+    if not path.exists():
+        site = next(s for s in json.loads(ask(SITE + "api/sites")) if s["id"] == station)
+        kinds = [f"{kind}_{p}hPa" for kind in ("geopotential_height", "temperature", "relative_humidity") for p in PRESSURES]
+        said = json.loads(ask(f"{SERVICE}?latitude={site['latitude']}&longitude={site['longitude']}&timezone=GMT"
+                              f"&start_date={FIRST}&end_date={LAST}&hourly={','.join(kinds + ['cloud_cover_mid', 'cloud_cover_high'])}"))
+        path.write_text(json.dumps(said | {"altitude": site["altitude"]}))
+    said = json.loads(path.read_text())
+    numbers = {name: np.array(values, float) for name, values in said["hourly"].items() if name != "time"}
+    of = lambda kind: np.array([numbers[f"{kind}_{p}hPa"] for p in PRESSURES]).T
+    told_of = np.array([numbers["cloud_cover_mid"], numbers["cloud_cover_high"]]).T / 100
+    return float(said["altitude"]), of("geopotential_height"), of("temperature"), of("relative_humidity") / 100, told_of
+
+
+def clouds_of(path):
+    """For each hour without rain of a day: the hour, the part of it with cloud at each of `LEVELS`, and between the heights
+    of `MIDDLE` and of `HIGH`."""
+    import h5py
+    try:
+        with h5py.File(path) as file:
+            when, height, kinds, rain = (file[name][()] for name in ("time", "height", "target_classification", "rain_detected"))
+            ground = float(np.mean(file["altitude"][()]))
+    except (OSError, KeyError):
+        return []
+    cloud = np.isin(kinds, CLOUD)
+    if height.max() < LEVELS[-1]:
+        return []
+    seen = []
+    for hour in range(24):
+        now = (when >= hour) & (when < hour + 1)
+        if now.sum() < 80 or np.mean(np.array(rain[now], float) > 0) >= 0.02:
+            continue
+        part = lambda low, high: cloud[now][:, (height >= low) & (height < high)].any(1).mean()
+        seen.append([hour, *(part(z - STEP / 2, z + STEP / 2) for z in LEVELS), *(part(ground + a, ground + b) for a, b in (MIDDLE, HIGH))])
+    return seen
+
+
+def over_ice(humidity, celsius):
+    """Humidity compared with what air holds beside ice, from that beside water, by the formulas of layers of cold air in
+    vapour.rs (Bolton 1980, Buck 1981)."""
+    water = np.exp(17.67 * celsius / (celsius + 243.5))
+    ice = np.exp(22.46 * celsius / (celsius + 272.62))
+    return np.where(celsius < 0, humidity * water / ice, humidity)
+
+
+def layers(folder):
+    full, cover, bands, service = [], [], [], []
+    for station in STATIONS:
+        if station in OVER_ICE:
+            continue
+        ground, height, celsius, humidity, says = air_above(station, folder)
+        paths = [p for p in sorted(folder.glob(f"{station}_*_clouds.nc")) if FIRST <= p.name.split("_")[1] <= LAST]
+        with multiprocessing.Pool() as pool:
+            days = pool.map(clouds_of, paths, 8)
+        for path, day in zip(paths, days):
+            first = (np.datetime64(path.name.split("_")[1]) - np.datetime64(FIRST)).astype(int) * 24
+            for hour, *seen in day:
+                at = first + hour
+                if np.isnan(height[at]).any() or np.isnan(humidity[at]).any():
+                    continue
+                here = [np.interp(LEVELS, height[at], values[at]) for values in (humidity, celsius)]
+                full.append(np.minimum(over_ice(*here), 1))
+                cover.append(seen[:-2])
+                bands.append((seen[-2:], [(LEVELS >= ground + a) & (LEVELS < ground + b) for a, b in (MIDDLE, HIGH)]))
+                service.append(says[at])
+    full, cover, service = np.array(full), np.array(cover), np.array(service)
+    print(f"{len(full)} hours without rain above {len(STATIONS) - len(OVER_ICE)} stations, from {LEVELS[0]:.0f} to {LEVELS[-1]:.0f} m")
+    print("moisture, % of what air holds beside ice, and part of the time with cloud at such a height, %:")
+    for low in (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95):
+        some = (full >= low) & (full < low + (0.05 if low >= 0.9 else 0.1))
+        print(f"  from {100 * low:.0f}: {100 * cover[some].mean():.0f}")
+    print(f"  full: {100 * cover[full >= 1].mean():.0f}")
+    best = None
+    for power in (3, 4, 5, 6, 7):
+        rule = full**power
+        most = (rule * cover).sum() / (rule * rule).sum()
+        error = np.sqrt(np.mean((most * rule - cover) ** 2))
+        print(f"  {most:.2f} × moisture^{power}: error {error:.3f}, correlation {np.corrcoef(rule.ravel(), cover.ravel())[0, 1]:.3f}")
+        best = min(best or (9,), (error, most, power))
+    _, most, power = best
+    each = most * full**power
+    for name, band in (("middle height", 0), ("great height", 1)):
+        seen = np.array([b[0][band] for b in bands])
+        adds = np.array([np.log(1 - e[b[1][band]]).sum() for e, b in zip(each, bands)]) * STEP / INDEPENDENT
+        top = np.array([e[b[1][band]].max() for e, b in zip(each, bands)])
+        for who, says in (("this rule", np.maximum(1 - np.exp(adds), top)), ("the service itself", service[:, band])):
+            print(f"cover by clouds of {name}, by {who}: error {np.sqrt(np.mean((says - seen) ** 2)):.2f}, "
+                  f"correlation {np.corrcoef(says, seen)[0, 1]:.2f}, seen when it says over 80 %: {100 * seen[says > 0.8].mean():.0f} %")
+
+
 # The simulated air
 
 def ours(path):
@@ -247,6 +357,8 @@ def main():
         fetch(pathlib.Path(rest[0]), *rest[1:3])
     elif what == "real" and rest:
         real(pathlib.Path(rest[0]))
+    elif what == "layers" and rest:
+        layers(pathlib.Path(rest[0]))
     elif what == "ours" and rest:
         for path in rest:
             ours(pathlib.Path(path))

@@ -2,8 +2,10 @@
 
 use super::flow::{Background, GRAVITY, REFERENCE};
 use super::grid::Grid;
+use super::layers::{self, LEAST};
+use super::rain::liquid;
 use super::real_day::Profile;
-use super::vapour::{Vapour, condensation_height, from_dew_point, saturation};
+use super::vapour::{Vapour, condensation_height, from_dew_point, saturation, saturation_over_ice};
 use super::wave::Upstream;
 use crate::air::density_of;
 
@@ -36,13 +38,11 @@ pub struct Weather {
     pub moist_at: f64,
     /// Pressure at sea level, hPa.
     pub pressure: f64,
-    /// Part of the sunlight that clouds far above the thermals keep from the ground, from 0 to 1.
-    pub veil: f64,
     /// The air of a real day. It replaces what the numbers above say of wind, temperature and moisture at each
     /// height; they still describe it.
     pub profile: Option<Profile>,
-    /// How much of the sky is covered by clouds of middle height and by high ones, from 0 to 1. They are drawn, and
-    /// `veil` says what they do to the sun; the simulated air knows nothing else of them.
+    /// How much of the sky is covered by clouds of middle height and by high ones, from 0 to 1: the air up there is as
+    /// moist as that takes. If there is a `profile`, that counts, and these two are only what somebody was told.
     pub middle: f64,
     pub high: f64,
     /// Temperature of the sea, °C, and how much water the soil holds, from 0 to 1. `climate` knows the usual ones.
@@ -50,22 +50,12 @@ pub struct Weather {
     pub soil: f64,
 }
 
-/// Clouds far above the thermals, spread out like a sheet.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sheet {
-    /// Above the sea, metres.
-    pub height: f64,
-    /// Part of the sky that they cover, from 0 to 1.
-    pub cover: f64,
-    /// Wind up there, towards the east and the north, m/s.
-    pub wind: [f64; 2],
-}
-
-/// Between which heights weather services count clouds as middle or high ones, metres: those of Open-Meteo. The top
-/// is that of the air that can hold any.
-const SHEETS: [(f64, f64); 2] = [(3000.0, 8000.0), (8000.0, 12_000.0)];
-/// Where they are if nothing is known of the moisture up there, metres.
-const USUAL_SHEETS: [f64; 2] = [5000.0, 10_000.0];
+/// Where the clouds of middle height and the high ones are if somebody asks for some, metres.
+const CHOSEN: [f64; 2] = [5000.0, 10_000.0];
+/// How far their moist air is from the thermals at least, metres, and how far it fades into the dry air around, as a part
+/// of half its thickness.
+const APART: f64 = 700.0;
+const FADES: f64 = 0.3;
 
 impl Default for Weather {
     /// A good day in late spring, with the wind on the north face of Pic Saint-Loup and cumulus
@@ -86,7 +76,6 @@ impl Default for Weather {
             station: 180.0,
             moist_at: 0.0,
             pressure: 1018.0,
-            veil: 0.0,
             profile: None,
             middle: 0.0,
             high: 0.0,
@@ -114,9 +103,6 @@ const TROPOPAUSE: f64 = 11_000.0;
 pub(super) const STRATOSPHERE: f64 = 0.018;
 /// Height at which `wind_aloft` is given, metres.
 const ALOFT: f64 = 5000.0;
-/// Part of the sunlight that a sky covered by clouds of middle height, or by high ones, keeps from the ground. Estimated.
-const DIMS: [f64; 2] = [0.6, 0.2];
-
 /// What the air gives to clouds that grow through it.
 #[derive(Clone, Copy, Debug)]
 pub struct Growth {
@@ -125,11 +111,6 @@ pub struct Growth {
     pub stops: f64,
     /// Height that it reaches, metres.
     pub top: f64,
-}
-
-/// `Weather::veil` under such clouds, whose cover is given from 0 to 1.
-pub fn veil(middle: f64, high: f64) -> f64 {
-    1.0 - (1.0 - DIMS[0] * middle) * (1.0 - DIMS[1] * high)
 }
 
 impl Growth {
@@ -231,7 +212,6 @@ impl Weather {
             station: self.station,
             moist_at: if both { mix(self.moist_at, other.moist_at) } else { nearest.moist_at },
             pressure: mix(self.pressure, other.pressure),
-            veil: mix(self.veil, other.veil),
             profile,
             middle: mix(self.middle, other.middle),
             high: mix(self.high, other.high),
@@ -242,15 +222,7 @@ impl Weather {
 
     /// Whether mountains make the same waves in both.
     pub(super) fn waves_like(&self, other: &Self) -> bool {
-        let air = |w: &Self| Self {
-            hour: 0.0,
-            veil: 0.0,
-            middle: 0.0,
-            high: 0.0,
-            sea: 0.0,
-            soil: 0.0,
-            ..w.clone()
-        };
+        let air = |w: &Self| Self { hour: 0.0, middle: 0.0, high: 0.0, sea: 0.0, soil: 0.0, ..w.clone() };
         air(self) == air(other)
     }
 
@@ -270,23 +242,9 @@ impl Weather {
         self.pressure * 100.0 * (-(GRAVITY as f64) * self.station / (287.04 * kelvin)).exp()
     }
 
-    /// The clouds of middle height, then the high ones: at the moistest height among those where they may be.
-    pub fn sheets(&self) -> [Sheet; 2] {
-        const STEP: f64 = 100.0;
-        [0, 1].map(|i| {
-            let (low, high) = SHEETS[i];
-            let height = self.profile.as_ref().map_or(USUAL_SHEETS[i], |profile| {
-                let heights = (0..=((high - low) / STEP) as usize).map(|j| low + j as f64 * STEP);
-                let moister = |a: &f64, b: &f64| profile.at(*a).humidity.total_cmp(&profile.at(*b).humidity);
-                heights.max_by(moister).unwrap_or(USUAL_SHEETS[i])
-            });
-            Sheet { height, cover: [self.middle, self.high][i].clamp(0.0, 1.0), wind: self.wind(height) }
-        })
-    }
-
-    /// What the air is made from, to recognise air that was saved: not the clouds that are only drawn.
+    /// What the air is made from, to recognise air that was saved.
     pub(super) fn signature(&self) -> String {
-        format!("{:?}", Weather { middle: 0.0, high: 0.0, ..self.clone() })
+        format!("{self:?}")
     }
 
     /// Wind towards the east and the north at a height above sea level, m/s, without thermals or relief.
@@ -343,6 +301,38 @@ impl Weather {
         }
         let off = (z - self.moist_at) / (LAYER / 2.0);
         usual + (LAYER_HUMIDITY - usual).max(0.0) * (1.0 - off * off).max(0.0).sqrt()
+    }
+
+    /// Relative humidity that the chosen clouds far above the thermals need at each height, from 0 to 1: 0 elsewhere.
+    fn chosen(&self, sounding: &Sounding) -> impl Fn(f64) -> f64 {
+        let clouds = [self.middle, self.high].into_iter().zip(CHOSEN).filter(|(cover, _)| *cover >= LEAST);
+        let clouds: Vec<(f64, f64, f64)> = clouds
+            .filter(|_| self.profile.is_none())
+            .map(|(cover, usual)| {
+                let (thick, full) = layers::wanted(cover);
+                (usual.max(self.mixed_to + APART + thick / 2.0), thick / 2.0, full)
+            })
+            .collect();
+        move |z| {
+            let there = clouds.iter().map(|(middle, half, full)| {
+                full * (1.0 - ((z - middle).abs() / half - 1.0) / FADES).clamp(0.0, 1.0)
+            });
+            let full = there.fold(0.0, f64::max);
+            if full > 0.0 { full * over_ice(sounding.at(z)) } else { 0.0 }
+        }
+    }
+
+    /// Part of the sky that clouds far above the thermals cover at each height, metres, from one to another.
+    pub(super) fn covers(&self, from: f64, to: f64, step: f64) -> Vec<f64> {
+        let sounding = self.sounding();
+        let chosen = self.chosen(&sounding);
+        (0..=((to - from) / step) as usize)
+            .map(|i| {
+                let z = from + i as f64 * step;
+                let humidity = self.profile.as_ref().map_or_else(|| chosen(z), |p| p.at(z).humidity);
+                layers::cover(humidity / over_ice(sounding.at(z)))
+            })
+            .collect()
     }
 
     /// Pressure, Pa, and temperature, K, every 100 m from sea level.
@@ -403,18 +393,24 @@ impl Weather {
         let water = from_dew_point(self.dew_point.min(self.temperature) + 273.15, pressure);
         let sea_level = (self.pressure * 100.0) as f32;
         let holds = Vapour::new(grid, &t, &vec![water as f32; nz], sea_level);
+        let sounding = self.sounding();
+        let chosen = self.chosen(&sounding);
         let q = (0..nz)
             .map(|k| {
                 let z = grid.centres[k] as f64;
                 let part = ((z - clouds) / (self.mixed_to - clouds).max(1.0)).clamp(0.0, 1.0);
                 let above = ((z - self.mixed_to) / 150.0).clamp(0.0, 1.0);
                 let most = holds.holds(k, t[k]) as f64;
+                // More would be cloud at once, everywhere: droplets, and ice where it is cold.
+                let there = sounding.at(z);
+                let full = FULL * (1.0 - (1.0 - over_ice(there)) * (1.0 - liquid(there.1 as f32) as f64));
                 if let Some(profile) = &self.profile {
-                    return (profile.at(z).humidity.min(FULL) * most) as f32;
+                    return (profile.at(z).humidity.min(full) * most) as f32;
                 }
                 let humidity = 1.0 + (MOIST - 1.0) * if self.mixed_to > clouds { part } else { 0.0 };
                 let below = water.min(humidity * most);
-                (below + (self.humidity_above(z) * most - below).min(0.0) * above) as f32
+                let usual = below + (self.humidity_above(z) * most - below).min(0.0) * above;
+                usual.max(chosen(z).min(full) * most * above) as f32
             })
             .collect();
         Background {
@@ -428,6 +424,12 @@ impl Weather {
             slow: None,
         }
     }
+}
+
+/// Water that air at this pressure, Pa, and temperature, K, can hold beside ice, as a part of what it can hold beside
+/// droplets.
+pub(super) fn over_ice((pressure, kelvin): (f64, f64)) -> f64 {
+    if kelvin >= 273.15 { 1.0 } else { saturation_over_ice(kelvin, pressure) / saturation(kelvin, pressure) }
 }
 
 /// Pressure and temperature of the day at each height.
@@ -447,30 +449,21 @@ impl Sounding {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::atmosphere::real_day::Level;
 
     #[test]
-    fn clouds_that_are_only_drawn_change_no_saved_air() {
+    fn chosen_clouds_make_the_air_moist_up_there_only() {
         let day = Weather::default();
         let grey = Weather { middle: 0.4, high: 0.9, ..day.clone() };
-        assert_eq!(day.signature(), grey.signature());
-        assert_ne!(day.signature(), Weather { veil: 0.2, ..day.clone() }.signature());
-    }
-
-    #[test]
-    fn sheets_of_cloud_are_where_the_air_is_moist() {
-        let level = |height, humidity, east| Level { height, wind: [east, 0.0], potential: 0.0, humidity };
-        let levels = vec![
-            level(200.0, 0.9, 2.0),
-            level(3000.0, 0.2, 5.0),
-            level(5600.0, 0.8, 12.0),
-            level(7900.0, 0.1, 20.0),
-            level(9400.0, 0.7, 30.0),
-            level(13_000.0, 0.1, 10.0),
-        ];
-        let day = Weather { profile: Some(Profile(levels)), middle: 0.3, high: 1.0, ..Weather::default() };
-        let [middle, high] = day.sheets();
-        assert_eq!((middle.height, middle.cover, middle.wind), (5600.0, 0.3, [12.0, 0.0]));
-        assert_eq!((high.height, high.cover, high.wind), (9400.0, 1.0, [30.0, 0.0]));
+        assert_ne!(day.signature(), grey.signature());
+        let grid = Grid::new(1, 2000.0, Grid::levels(0.0, 80.0, 1600.0, 15_000.0));
+        let [dry, moist] = [&day, &grey].map(|w| w.background(&grid, 0.76).q);
+        for (k, z) in grid.centres.iter().enumerate() {
+            let more = moist[k] / dry[k];
+            match z {
+                4900.0..5100.0 | 9000.0..11_000.0 => assert!(more > 1.3, "{more} at {z} m"),
+                0.0..4000.0 | 6200.0..7500.0 => assert_eq!(more, 1.0, "at {z} m"),
+                _ => {}
+            }
+        }
     }
 }

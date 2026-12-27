@@ -66,6 +66,14 @@ impl SkyLight {
         self.texture.clone()
     }
 
+    /// Sunlight that reaches `count` heights, from sea level to `top`, metres, all as far from each other: things far up
+    /// still have white light when the ground has none.
+    #[func]
+    fn sunshine(&self, top: f64, count: i64, sun: f64) -> PackedVector3Array {
+        let Some(air) = &self.air else { return PackedVector3Array::new() };
+        (0..count).map(|i| vector(air.light(top * i as f64 / (count - 1) as f64, sun)[0])).collect()
+    }
+
     /// What the shaders need to put haze in front of things: light that `molecules` and `haze` stop for each metre at
     /// sea level, the `top` of the haze, and in it, `sunlight` and light that comes from `around`.
     #[func]

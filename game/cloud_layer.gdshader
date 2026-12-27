@@ -11,7 +11,11 @@ render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D clouds : repeat_disable, filter_linear;
-uniform vec3 sunshine = vec3(1.0);
+/// Sunlight at sea level and at heights each `SHINE_STEP` above the last.
+uniform vec3 sunshine[6];
+const float SHINE_STEP = 2500.0;
+/// Part of it that fog gets below other clouds.
+uniform float fog_lit = 1.0;
 uniform vec3 skylight = vec3(0.4);
 /// Right, up and back of the camera for which the clouds were drawn, and half the size of its view at one metre.
 uniform mat3 axes = mat3(1.0);
@@ -20,6 +24,13 @@ uniform vec2 lens = vec2(1.0);
 uniform float mist = 0.0;
 /// Whether there is anything in that picture.
 uniform bool clouded = true;
+
+/// Sunlight on what is so far on the way of a `ray`.
+vec3 shine(vec3 ray, float far) {
+	float at = clamp(fog_height(far, dot(ray, haze_up.xyz)) / SHINE_STEP, 0.0, 4.999);
+	int below = int(at);
+	return mix(sunshine[below], sunshine[below + 1], at - float(below));
+}
 
 /// Sunlit clouds are brighter than a screen. This keeps the shape of their brightest parts.
 vec3 softened(vec3 light) {
@@ -30,7 +41,7 @@ vec3 softened(vec3 light) {
 
 /// What is behind it seen through some fog: `behind` holds light and the part that is let through.
 vec4 fogged(vec4 behind, vec3 ray, float from, float to) {
-	Fog fog = through_fog(ray, from, to, sunshine, skylight);
+	Fog fog = through_fog(ray, from, to, sunshine[0] * fog_lit, skylight);
 	float hidden = 1.0 - fog.left;
 	if (hidden < 0.002) {
 		return behind;
@@ -71,7 +82,7 @@ void fragment() {
 		float far = cloud_distance(c.b / hidden);
 		// In front of the cloud there is only the mist the camera is in, if any.
 		float share = seen < far ? min((1.0 - exp(-mist * seen)) / hidden, 1.0) : 1.0;
-		vec3 colour = sunshine * c.r + skylight * c.g;
+		vec3 colour = shine(straight, far) * c.r + skylight * c.g;
 		Veil veil = look_through_haze(straight * far);
 		colour = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
 		// Fog behind the clouds, them, and fog in front of them.

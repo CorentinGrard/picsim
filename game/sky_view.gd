@@ -15,6 +15,8 @@ const IMAGES := 1.6
 ## From which size of the picture of the clouds: places where their light is looked at, and length of the steps
 ## through them. See clouds.gdshader.
 const CARE := {0.0: [0, 1.4], 0.5: [2, 1.1], 0.75: [3, 0.9], 1.0: [5, 0.7]}
+## Sunlight is worked out for clouds up to this height, metres: `SHINE_STEP` in cloud_layer.gdshader for each step.
+const SHINES := 12500.0
 ## Clouds are soft: on screens with more lines than this, their picture grows no more. By eye.
 const LINES := 1800.0
 
@@ -51,6 +53,10 @@ var _fog_view := FogView.new()
 ## Fog and low cloud, see `update` in fog.rs. Empty without any.
 var fog := {}
 var _fog_shown: Texture2D
+var _layer_view := LayerView.new()
+## The layers of cloud far above the thermals, see `update` in layers.rs. Empty without any.
+var layers := {}
+var _shade_shown: Texture2D
 ## What lets thunder be heard, if anything does.
 var sound: CockpitAudio
 
@@ -69,7 +75,7 @@ func _ready() -> void:
 	add_child(_picture)
 	_march.shader = preload("res://clouds.gdshader")
 	_march.set_shader_parameter("billows", view.billows())
-	var shapes := _sheets()
+	var shapes := LayerView.shapes()
 	_march.set_shader_parameter("sheet_picture", shapes)
 	_layer.set_shader_parameter("fog_shapes", shapes)
 	var sheet := ColorRect.new()
@@ -101,7 +107,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	for light: DirectionalLight3D in [_sun, _glider_sun]:
 		light.global_basis = Basis.looking_at(-direction, up)
 		light.light_color = _white_balance(sun.colour).linear_to_srgb()
-		light.light_energy = NOON * (1.0 - sun.veil) if direction.y > 0.0 else 0.0
+		light.light_energy = NOON if direction.y > 0.0 else 0.0
 	# Eyes adapt: a tenth of the light looks a third as bright.
 	var bright := pow(clampf(sun.strength, 0.0, 1.0), 0.5)
 	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)
@@ -109,15 +115,16 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
-	var sheets := view.sheets(flight, terrain, camera.global_position)
+	layers = _layer_view.update(flight, terrain, camera.global_position)
 	storms = _storm_view.update(flight, terrain, camera.global_position)
 	fog = _fog_view.update(flight, terrain, camera.global_position)
 	var cumulus := not clouds.is_empty()
-	var clouded := cumulus or not lenses.is_empty() or not sheets.is_empty() or not storms.is_empty()
+	var clouded := cumulus or not lenses.is_empty() or not layers.is_empty() or not storms.is_empty()
 	_quad.visible = clouded or not fog.is_empty()
 	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if clouded else SubViewport.UPDATE_DISABLED
 	_layer.set_shader_parameter("clouded", clouded)
 	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cumulus else 0.0)
+	_show_layers(flight, terrain, camera.global_position, glider, sun.height)
 	_show_storms(flight, terrain, camera.global_position, glider)
 	_show_fog(flight, terrain, camera.global_position, glider, direction.dot(sun.up))
 	var flashes := _lightning.update(flight, terrain, _storm_view, not storms.is_empty(), camera.global_position, glider, visibility, sound, get_process_delta_time())
@@ -127,8 +134,11 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_march.set_shader_parameter("storm_flashes", flashes)
 	if not _quad.visible:
 		return
-	var shine := _white_balance(sun.colour) * _sun.light_energy
-	_layer.set_shader_parameter("sunshine", Vector3(shine.r, shine.g, shine.b))
+	var shine := PackedVector3Array()
+	for colour in _light.sunshine(SHINES, 6, sun.height):
+		var white := _white_balance(Color(colour.x, colour.y, colour.z)) * NOON
+		shine.append(Vector3(white.r, white.g, white.b))
+	_layer.set_shader_parameter("sunshine", shine)
 	# Sky and sunlit ground together, on a surface that sees both.
 	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
 	if not clouded:
@@ -142,12 +152,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 		_march.set_shader_parameter("lens_place", lenses.place)
 		_march.set_shader_parameter("lens_metre", lenses.metre)
 		_march.set_shader_parameter("lens_heights", Vector2(lenses.low, lenses.high))
-	_march.set_shader_parameter("sheets", not sheets.is_empty())
-	if not sheets.is_empty():
-		_march.set_shader_parameter("sheet_skies", sheets.skies)
-		_march.set_shader_parameter("sheet_axes", sheets.axes)
-		_march.set_shader_parameter("above_all", 1.0 / maxf(1.0 - sun.veil, 0.1))
-	var axis: Dictionary = clouds if cumulus else lenses if not lenses.is_empty() else sheets if not sheets.is_empty() else storms
+	var axis: Dictionary = clouds if cumulus else lenses if not lenses.is_empty() else layers if not layers.is_empty() else storms
 	if cumulus:
 		_glider_sun.light_energy *= view.sunlight(terrain, glider)
 		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward", "country_eye", "country_heights"]:
@@ -189,6 +194,41 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	RenderingServer.global_shader_parameter_set("cloud_east", east)
 	RenderingServer.global_shader_parameter_set("cloud_north", north)
 	RenderingServer.global_shader_parameter_set("cloud_part", clouds.part)
+
+
+## Gives the layers far above the thermals to the shaders, and takes their shade into account. `sun_up` is the sine of the height
+## of the sun.
+func _show_layers(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vector3, sun_up: float) -> void:
+	var some := not layers.is_empty()
+	var set_global := RenderingServer.global_shader_parameter_set
+	_march.set_shader_parameter("sheets", some)
+	_layer.set_shader_parameter("fog_lit", layers.here.x if some else 1.0)
+	if not some:
+		set_global.call("layer_sky", Vector4(0, 0, 0, 1))
+		return
+	_glider_sun.light_energy *= LayerView.sunlight(flight, terrain, glider).y
+	# What they turn aside comes from all sides: it goes to the light around, which has no direction. The ground has shaders
+	# of its own, which know the light of each place, and leave out what it gets in this way.
+	var around: float = layers.here.x - layers.here.y
+	_environment.ambient_light_color *= layers.here.x + around * NOON * maxf(sun_up, 0.0) / SHADE.g
+	set_global.call("layer_sky", Vector4(1.0, layers.shade_part, around, layers.usual))
+	if _shade_shown != layers.shade:
+		_shade_shown = layers.shade
+		set_global.call("layer_shade", _shade_shown)
+		_march.set_shader_parameter("sheet_shade", _shade_shown)
+	var east: Vector3 = layers.shade_east
+	var north: Vector3 = layers.shade_north
+	set_global.call("layer_east", Vector4(east.x, east.y, east.z, layers.shade_place.x - eye.dot(east)))
+	set_global.call("layer_north", Vector4(north.x, north.y, north.z, layers.shade_place.y - eye.dot(north)))
+	_march.set_shader_parameter("sheet_skies", layers.skies)
+	_march.set_shader_parameter("sheet_axes", layers.axes)
+	_march.set_shader_parameter("sheet_light", layers.light)
+	_march.set_shader_parameter("sheet_covers", layers.covers)
+	_march.set_shader_parameter("sheet_covers_place", layers.covers_place)
+	_march.set_shader_parameter("sheet_shade_place", layers.shade_place)
+	_march.set_shader_parameter("sheet_lean", layers.shade_lean)
+	_march.set_shader_parameter("sheet_shade_part", layers.shade_part)
+	_march.set_shader_parameter("sheet_usual", layers.usual)
 
 
 ## Gives fog and low cloud to the shaders, and takes their shade into account. `sun_up` is the sine of the height of the sun.
@@ -257,55 +297,6 @@ func _show_storms(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 	_march.set_shader_parameter("storm_map_after", now[3])
 	RenderingServer.global_shader_parameter_set("storm_before", now[2])
 	RenderingServer.global_shader_parameter_set("storm_after", now[3])
-
-
-## What clouds.gdshader draws high clouds and those of middle height from. Their shapes are made up: weather services
-## only say how much of the sky they cover.
-static func _sheets() -> Texture2D:
-	const SIDE := 256
-	# Its seed, how often it changes in a pixel, how far its places are pushed aside, and in how many sizes. Fibres have
-	# fewer, to be smooth.
-	var kinds := [[3, 0.012, 55.0, 5], [5, 0.014, 30.0, 5], [7, 0.07, 9.0, 0], [9, 0.03, 0.0, 3]]
-	var parts: Array[PackedByteArray] = []
-	for kind: Array in kinds:
-		var noise := FastNoiseLite.new()
-		noise.seed = kind[0]
-		noise.frequency = kind[1]
-		noise.fractal_octaves = maxi(kind[3], 1)
-		noise.domain_warp_enabled = kind[2] > 0.0
-		noise.domain_warp_amplitude = kind[2]
-		noise.domain_warp_frequency = kind[1]
-		if parts.size() == 2:
-			# Puffs: bright in the middle of cells.
-			noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-			noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
-			noise.fractal_type = FastNoiseLite.FRACTAL_NONE
-		parts.append(_evened(noise.get_seamless_image(SIDE, SIDE, parts.size() == 2).get_data()))
-	var all := PackedByteArray()
-	all.resize(SIDE * SIDE * 4)
-	for i in SIDE * SIDE:
-		for part in 4:
-			all[4 * i + part] = parts[part][i]
-	var image := Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBA8, all)
-	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
-
-
-## The same order, but with every number as common as any other: then a tenth of the places are above nine tenths.
-static func _evened(numbers: PackedByteArray) -> PackedByteArray:
-	var many := PackedInt32Array()
-	many.resize(256)
-	for n in numbers:
-		many[n] += 1
-	var below := 0
-	var now := PackedByteArray()
-	now.resize(256)
-	for n in 256:
-		now[n] = int(255.0 * (below + many[n] / 2.0) / numbers.size())
-		below += many[n]
-	for i in numbers.size():
-		numbers[i] = now[numbers[i]]
-	return numbers
 
 
 ## Gives the sky and the haze to the shaders. See haze.gdshaderinc.

@@ -12,6 +12,7 @@ use super::clouds::{ABSORBS, opens, passes, stops};
 use super::course::Course;
 use super::flow::{Background, Flow, Ground, HEAT_CAPACITY, REFERENCE};
 use super::grid::{FINE, Grid, Openings};
+use super::layers::{self, Moist, SLOTS};
 use super::mixing::Mixing;
 use super::rain::{Rain, liquid};
 use super::region::{Region, Square, sunlight};
@@ -76,6 +77,8 @@ pub struct Country {
     wet: Vec<f32>,
     /// How fast clouds lose their heat to the sky, K/s.
     cools: Vec<f32>,
+    /// Where the air far above the thermals is moister than around, and has more cloud.
+    moist: Arc<Moist>,
     covers: Vec<Cover>,
     square: Square,
     /// The weather of the flight, and what is known of the whole day.
@@ -162,6 +165,7 @@ impl Country {
             rain,
             wet: vec![0.0; n * n],
             cools: vec![0.0; n * n * LEVELS],
+            moist: Arc::default(),
             covers,
             square,
             course,
@@ -394,9 +398,25 @@ impl Country {
             return;
         }
         self.sunned = time;
-        let (weather, middle) = (self.day.at(self.hour()), self.square.middle());
-        let (direct, sky) = sunlight(&self.flow.grid, &self.flow.open, self.sun());
-        let bright = 1.0 - weather.veil as f32;
+        let (weather, middle, sun) = (self.day.at(self.hour()), self.square.middle(), self.sun());
+        let (direct, sky) = sunlight(&self.flow.grid, &self.flow.open, sun);
+        self.moist = Arc::new(self.moisture());
+        let above = self.day.layers(self.hour()).over([self.moist.clone(), self.moist.clone()], 1.0);
+        let (square, width) = (self.square, self.flow.grid.dx as f64);
+        // Means over a few places of each cell.
+        let bright = |c: usize, z: f32| {
+            const EACH: usize = 2;
+            if !above.is_any() {
+                return 1.0;
+            }
+            let [x, y] = square.place(c);
+            let light = |i: usize| {
+                let off = [i % EACH, i / EACH].map(|a| (a as f64 + 0.5) / EACH as f64 - 0.5);
+                let there = (x + off[0] / square.around as f64, 1.0 - y - off[1] / square.around as f64);
+                above.sunlight(there, z as f64, sun, width / EACH as f64)[0]
+            };
+            (0..EACH * EACH).map(light).sum::<f32>() / (EACH * EACH) as f32
+        };
         let (flow, covers, wet) = (&self.flow, &self.covers, &self.wet);
         let nz = flow.grid.nz;
         let given: Vec<[f32; 2]> = self
@@ -415,13 +435,15 @@ impl Country {
                                 * flow.grid.dz[k]
                         })
                         .sum();
-                    let light = (direct[c] + sky) * passes(depth) * bright;
+                    // Partly the same clouds, if whole cells of this air are full of them: they count once.
+                    let bright = bright(c, flow.open.height[c]);
+                    let light = (direct[c] + sky) * passes(depth).min(bright);
                     // What the sky takes from a cloud: most from its top.
                     let (mut above, mut left) = (0.0, 1.0);
                     for k in (0..nz).rev() {
                         above += drops[k].max(0.0) * flow.grid.rho[k] * flow.grid.dz[k];
                         let passes = (-ABSORBS * above).exp();
-                        cools[k] = COOLS * bright * (left - passes) * flow.grid.thin[k] / HEAT_CAPACITY;
+                        cools[k] = COOLS * (left - passes) * flow.grid.thin[k] / HEAT_CAPACITY;
                         left = passes;
                     }
                     let soil = weather.soil as f32;
@@ -435,6 +457,44 @@ impl Country {
             self.flow.ground.moisture[c] = water;
         }
         self.warmed = self.morning.warmed(self.course.start(), &self.covers, middle, self.hour());
+    }
+
+    /// How much more of the sky the layers of cloud far above cover in each column than in the weather around.
+    fn moisture(&self) -> Moist {
+        let above = self.day.layers(self.hour());
+        let (square, flow) = (&self.square, &self.flow);
+        let (n, nz, g) = (square.n, flow.grid.nz, &flow.grid);
+        if !above.is_any() {
+            return Moist::default();
+        }
+        // The levels of each layer, at least the one in its middle.
+        let levels: [_; SLOTS] = std::array::from_fn(|s| {
+            let (base, top) = layers::extent(s, &above.layers[s]);
+            let [from, to] = [base, top].map(|z| g.centres.partition_point(|c| (*c as f64) < z));
+            let middle = g.faces.partition_point(|z| (*z as f64) < 0.5 * (base + top)).clamp(1, nz) - 1;
+            if from < to { from..to } else { middle..middle + 1 }
+        });
+        let own: Vec<[f32; SLOTS]> = (0..n * n)
+            .into_par_iter()
+            .map(|c| {
+                let c = square.index([c % n, c / n]);
+                std::array::from_fn(|s| {
+                    if above.layers[s].cover <= 0.0 {
+                        return 0.0;
+                    }
+                    let full = |k: usize| flow.vapour.full(k, flow.now.t[c * nz + k], flow.now.q[c * nz + k]);
+                    let many = levels[s].len() as f64;
+                    let mean = levels[s].clone().map(full).sum::<f64>() / many;
+                    layers::covered(mean, layers::extent(s, &above.layers[s])) as f32
+                })
+            })
+            .collect();
+        Moist::from(square.around as f64, square.corner, n, &own)
+    }
+
+    /// How much more of the sky the layers of cloud far above cover in each column than in the weather around.
+    pub fn moist(&self) -> Arc<Moist> {
+        self.moist.clone()
     }
 
     /// The weather goes on far around, and the pressure that drives the wind with it.
@@ -552,12 +612,13 @@ impl Morning {
     fn given(&self, start: &Weather, covers: &[Cover], middle: (f64, f64), until: f64) -> [f64; 2] {
         const EVERY: f64 = 0.25;
         let land = Cover::mean(covers);
+        let bright = 1.0 - start.dims();
         let mut sum = [0.0; 2];
         let mut hour = self.from + EVERY / 2.0;
         while hour < until {
             let up = sun(start.day, hour, middle.0, middle.1)[2];
             let (direct, sky) = clear_sky(up);
-            let light = (direct * up.max(0.0) + sky) * (1.0 - start.veil);
+            let light = (direct * up.max(0.0) + sky) * bright;
             let given = land.gives(light as f32, 1.0, start.soil as f32, start.temperature as f32);
             for (sum, given) in sum.iter_mut().zip(given) {
                 *sum += given.max(0.0) as f64 * EVERY * 3600.0;

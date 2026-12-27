@@ -180,6 +180,14 @@ impl Vapour {
         holds(self.exner[k] * (t - self.usual[k]), self.curve.each_ref().map(|c| c[k])).0
     }
 
+    /// How full of water air is at level `k`, compared with what it can hold beside ice, or beside droplets if that is less
+    /// cold than freezing: for a potential temperature minus `REFERENCE`, and water, kg per kg.
+    pub fn full(&self, k: usize, t: f32, q: f32) -> f64 {
+        let kelvin = (self.exner[k] * (REFERENCE + t)) as f64;
+        let holds = if kelvin < 273.15 { saturation_over_ice } else { saturation };
+        q as f64 / holds(kelvin, self.pressure[k] as f64)
+    }
+
     /// Droplets, kg per kg, in each cell of a column.
     #[inline(always)]
     pub fn cloud(&self, t: &[f32], q: &[f32], out: &mut [f32]) {

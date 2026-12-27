@@ -299,13 +299,11 @@ func weather() -> Dictionary:
 ## Completes a day whose `later` only says what changes `after` how many hours.
 static func _whole(day: Dictionary) -> Dictionary:
 	day.day = day.month * 30.4 - 15.0
-	day.veil = GliderFlight.veil(day.middle, day.high)
 	if day.has("later"):
 		var then := day.merged(day.later, true)
 		then.erase("later")
 		then.erase("after")
 		then.hour = day.hour + day.later.after
-		then.veil = GliderFlight.veil(then.middle, then.high)
 		day.later = [then]
 	return day
 
@@ -404,7 +402,7 @@ func _words(w: Dictionary) -> Array:
 		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))
 	if w.wind_speed <= 20.0 and w.temperature >= 20.0:
 		lines.append(Words.say("By day, a cooler wind comes inland from the sea, if it is near: low thermals behind its front, lift along it."))
-	if w.get("veil", 0.0) > 0.15:
+	if GliderFlight.dims(w) > 0.15:
 		lines.append(Words.say("High clouds weaken the sun and the thermals."))
 	return lines
 

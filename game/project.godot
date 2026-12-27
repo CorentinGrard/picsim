@@ -133,6 +133,22 @@ storm_on={
 "type": "float",
 "value": 0.0
 }
+layer_shade={
+"type": "sampler2D",
+"value": ""
+}
+layer_east={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+layer_north={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+layer_sky={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
 fog_map={
 "type": "sampler2D",
 "value": ""

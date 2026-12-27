@@ -9,6 +9,7 @@ use super::course::Course;
 use super::flow::REFERENCE;
 use super::fog::{Fog, Foggy};
 use super::grid::Grid;
+use super::layers::{Layers, Moist};
 use super::real_day::{Level, Profile};
 use super::region::Region;
 use super::storms::{Storms, Stormy};
@@ -78,6 +79,7 @@ struct View {
     water: Vec<f32>,
     storms: Arc<Storms>,
     fog: Arc<Fog>,
+    moist: Arc<Moist>,
 }
 
 impl View {
@@ -140,7 +142,7 @@ impl View {
         let storms = Arc::new(if let Some(before) = before { storms.after(before) } else { storms });
         let (hour, around, corner) = (country.hour(), square.around as f64, square.corner);
         let fog = Arc::new(Fog::of(country));
-        Self { hour, around, corner, n, columns, water, storms, fog }
+        Self { hour, around, corner, n, columns, water, storms, fog, moist: country.moist() }
     }
 
     /// The column at a place, given in the square of the whole earth (see `geo::square`). Outside the country, the
@@ -483,6 +485,13 @@ impl Around {
         let next = self.views.partition_point(|v| v.hour <= hour).clamp(1, self.views.len().max(2) - 1);
         let before = &self.views[next - 1];
         [before, self.views.get(next).unwrap_or(before)]
+    }
+
+    /// The layers of cloud far above the thermals at an hour, UTC.
+    pub fn layers(&self, hour: f64) -> Layers {
+        let [a, b] = self.beside(hour);
+        let part = if b.hour > a.hour { ((hour - a.hour) / (b.hour - a.hour)).clamp(0.0, 1.0) } else { 1.0 };
+        self.course.layers(hour).over([a.moist.clone(), b.moist.clone()], part as f32)
     }
 
     /// Its fog and low cloud at an hour, UTC, if there are any.

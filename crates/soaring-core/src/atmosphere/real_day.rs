@@ -6,7 +6,7 @@
 
 use super::flow::REFERENCE;
 use super::vapour::{condensation_height, from_dew_point, saturation};
-use super::weather::{STRATOSPHERE, Weather, veil};
+use super::weather::{STRATOSPHERE, Weather};
 
 /// The air at one height.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -169,7 +169,6 @@ impl RealDay {
             dew_point: now.dew_point.min(now.temperature),
             station,
             pressure: now.pressure,
-            veil: veil(now.middle, now.high),
             middle: now.middle,
             high: now.high,
             ..Weather::default()

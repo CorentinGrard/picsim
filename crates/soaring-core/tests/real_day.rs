@@ -92,7 +92,7 @@ fn a_dry_hot_day_is_blue_and_thermals_get_higher() {
     // Wind from the south, moderate.
     assert!((140.0..220.0).contains(&noon.wind_from) && (4.0..12.0).contains(&noon.wind_speed));
     // Clouds of middle height covered 6 % of the sky.
-    assert!((0.0..0.1).contains(&noon.veil));
+    assert!((0.0..0.1).contains(&noon.dims()));
 }
 
 /// On 14 June, warm air held all clouds down. On 22 June, Open-Meteo.com counted storms over the Cévennes, and 0.8 mm of rain
@@ -188,10 +188,15 @@ fn a_moister_day_makes_cumulus_and_a_grey_sky_weakens_them() {
         }
     }
     let mut grey = moist.clone();
-    for hour in &mut grey.0 {
-        hour.middle = 1.0;
+    for level in grey.0.iter_mut().flat_map(|hour| &mut hour.levels) {
+        if (3500.0..8000.0).contains(&level.height) {
+            level.humidity = 100.0;
+        }
     }
     let (moist, grey) = (over_grass(&moist, 12.0), over_grass(&grey, 12.0));
+    let dims = [&moist, &grey].map(|air| air.weather.dims());
+    println!("clouds above keep {dims:.2?} of the light");
+    assert!(dims[0] < 0.1 && dims[1] > 0.6);
     let extent = moist.clouds().extent().expect("no cumulus");
     println!("cumulus from {:.0} to {:.0} m, cover {:.2}", extent.0, extent.1, moist.clouds().cover());
     println!(

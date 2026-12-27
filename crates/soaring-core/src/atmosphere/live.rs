@@ -8,6 +8,7 @@ use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::fog::Foggy;
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
+use super::layers::Layers;
 use super::local::{Around, Sky, Uneven};
 use super::rain::liquid;
 use super::region::{Region, Square, sunlight};
@@ -385,15 +386,23 @@ impl Atmosphere {
             };
             shade.par_iter_mut().enumerate().for_each(dims);
         }
+        let above = self.layers();
+        let bright: Vec<f32> = if above.is_any() {
+            let (square, sun, height) = (self.region.square(), self.sun(), &self.flow.open.height);
+            let fine = self.region.width();
+            let light = |c: usize| above.sunlight(square.on_map(c), height[c] as f64, sun, fine)[0];
+            (0..shade.len()).into_par_iter().map(light).collect()
+        } else {
+            vec![1.0; shade.len()]
+        };
         let (direct, sky) = &self.light;
-        let bright = 1.0 - self.weather.veil as f32;
         let part = if self.fresh { 1.0 } else { 1.0 - (-SHADOWS_MOVE / GROUND_DELAY).exp() as f32 };
         self.fresh = false;
         let flow = &mut self.flow;
         let (soil, sea) = (self.weather.soil as f32, self.weather.sea as f32);
         for c in 0..shade.len() {
             // Clouds also brighten the sky around them, which is left out.
-            let light = (direct[c] + sky) * shade[c] * bright;
+            let light = (direct[c] + sky) * shade[c] * bright[c];
             let open = opens(depth_of(shade[c]));
             let given = flow.given(c, &self.covers[c], [light, open], soil, sea);
             for (now, given) in
@@ -408,6 +417,15 @@ impl Atmosphere {
         let top = self.weather.mixed_to.min(self.weather.condensation()) as f32;
         let depth = (top - ground).max(200.0);
         flow.gusts = (GRAVITY / REFERENCE * (mean / 1200.0).max(0.0) * depth).cbrt();
+    }
+
+    /// The layers of cloud far above the thermals.
+    pub fn layers(&self) -> Layers {
+        match (&self.around, &self.course) {
+            (Some(around), _) => around.layers(self.hour()),
+            (None, Some((course, _))) => course.layers(self.hour()),
+            (None, None) => Course::from(self.far.clone()).layers(self.hour()),
+        }
     }
 
     /// Showers and storms of the country, if there are any.
@@ -856,6 +874,7 @@ pub struct Patch {
     waves: Arc<Swell>,
     pub(super) storms: Option<Stormy>,
     pub(super) fog: Option<Foggy>,
+    pub(super) layers: Layers,
     /// Hour, UTC, at that instant.
     pub(super) hour: f64,
 }
@@ -895,6 +914,7 @@ impl Patch {
             weather: air.weather.clone(),
             waves: air.guide.waves.clone(),
             storms: air.storms(),
+            layers: air.layers(),
             fog: air.fog(),
             hour: air.hour(),
         };
@@ -1321,7 +1341,7 @@ const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 9;
+const SAVED_VERSION: u32 = 10;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1393,6 +1413,13 @@ impl LiveAir {
     pub fn fog(&self) -> Option<(Foggy, f64)> {
         let (patch, _) = self.patch()?;
         Some((patch.fog.clone()?, self.wind.began + self.clock / 3600.0))
+    }
+
+    /// The layers of cloud far above the thermals, now.
+    pub fn layers(&self) -> Option<Layers> {
+        let (patch, _) = self.patch()?;
+        // Those of the patch are a few seconds old: only how the country differs changes so slowly.
+        Some(self.course.layers(self.wind.began + self.clock / 3600.0).like(&patch.layers))
     }
 
     /// Showers and storms of the country, if there are any, and the hour, UTC.

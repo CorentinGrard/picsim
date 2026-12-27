@@ -113,7 +113,7 @@ Everything below is **proposed**.
 | W8 | Cumulus have flat bases, round tops, and shade of their own that follows the sun. Whatever the quality chosen, clouds stand in the same places with the same shapes. See G34. | 2 |
 | W9 | While landing, the ground shows its height and speed: grass, soil or stone where the land cover has them, in the colours of the aerial image. See G35. | 2 |
 | W10 | Shadows of trees and buildings follow the sun. Pines, firs and leafy trees stand where the images and the forest inventory have them. See G35. | 2 |
-| W11 | The high clouds of a real day cover as much of the sky as its weather says. Far away, no pattern of clouds repeats visibly, and near the glider each cumulus stays on its lift. See G35. | 2 |
+| W11 | The higher clouds of a real day are where its air is moist, and cover as much of the sky as real ones do in such air. Far away, no pattern of clouds repeats visibly, and near the glider each cumulus stays on its lift. See G35. | 2 |
 | W12 | Storms can be seen from afar: their towers, their tops spread by the wind, their rain and their lightning. Lightning never makes the whole view flicker fast. See G39. | 2 |
 | W13 | Fog hides the ground, the trees and the cables as much as its water says. Hills stand out of it, and the light under it is grey and without shadows. See G39. | 2 |
 

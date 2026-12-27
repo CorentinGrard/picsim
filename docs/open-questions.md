@@ -644,7 +644,7 @@ Two things pay for part of it. The slower way of drawing the ground is kept for 
 What it does not do yet, or not well:
 
 - **Cypresses and trees along roads** are told from their shape only, and other kinds outside woods not at all.
-- **High clouds are flat sheets.** Their shadow is the same everywhere: the sun weakens, but doesn't come and go.
+- **High clouds are flat sheets.** Their shadow is the same everywhere: the sun weakens, but doesn't come and go. That shadow moves [since 2026-12-28](#several-layers-from-the-air).
 - **The haze is not shaded** by any of them.
 
 Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public domain; IGN BD Forêt under the Etalab 2.0 licence; [Open-Meteo](https://open-meteo.com/en/docs) for the heights between which it counts high clouds. To reproduce it: `tools/ground.py`, `tools/terrain/scenery.py woods`, and `godot --path game -- --fly --photos=<folder>`.
@@ -1080,9 +1080,9 @@ Reports of airports don't help: except for storm clouds, they usually leave out 
 - **What they do to the air.** They keep 4 to 14% of the sunlight from the ground at the start. On "Cumulus", at the start and an hour later, the air at eight places differs by 0.4 °C at most. On "Storms", storms still grow: until 16:00 UTC, clouds reach 12,800 m instead of 12,400.
 - **What they cost.** 0.1 to 0.3 ms more for each picture than the old shapes, at 3076×1283 on an RTX 3060 for laptops. Without high clouds, nothing changes.
 - **Tried** on all 13 days, and with both eyes of a headset, which agree as before. Not with a real headset, nor with Monado.
-- **Not good yet:** with a low sun, as on "Calm evening", they look dull and brown, because they get the light of the air near the ground.
+- **Not good yet:** with a low sun, as on "Calm evening", they look dull and brown, because they get the light of the air near the ground. Solved [since](#several-layers-from-the-air).
 
-To reproduce it: `godot --path game -- --photos=<folder> --day=Cumulus --only=ground,below,level`, and the `storm` and `places` examples of `soaring-core` with `VEIL=0.12`.
+To reproduce it: `godot --path game -- --photos=<folder> --day=Cumulus --only=ground,below,level`, and the `storm` and `places` examples of `soaring-core` with `MIDDLE=0.1 HIGH=0.3`.
 
 ### Why bases were too level
 
@@ -1115,20 +1115,52 @@ What does **not** count: the rise of the bases during the hour (without it, 72 m
 | --- | --- | --- | --- | --- | --- |
 | Real skies | 45 | 90 | 207 | 486 | 5 to 60% were counted |
 | "Cumulus" | 50 | 94 | 156 | 450 | 25% |
+| The same, an hour and a half later | 200 | 300 | 414 | 350 | 30% |
 | "The wind gets up" | 62 | 100 | 169 | 350 | 44% |
 | "A front comes near" | 25 | 38 | 62 | 375 | 32% |
 | "High summer clouds" | 25 | 50 | 102 | 388 | 23% |
 | "Sea breeze" | 30 | 50 | 75 | 206 | 25% |
 
-So all days now are within what real skies show, and two of them are in the middle. "Strong wind on the ridges" has too few clouds to measure, 3% of the sky.
+So all days now are within what real skies show at the start, and two of them are in the middle. Later on "Cumulus", the spread goes up and down without growing for ever: in coarser cells, 159 m at the start, 88 after 45 minutes, 225 after 90 and 162 after 150. When it is large, some clouds have spread out below the warm air that stops them, 2,200 m high, as real ones do on such days. "Strong wind on the ridges" has too few clouds to measure, 3% of the sky.
 
 - **What it costs:** preparing the air of a new day takes 76 s instead of 69 (Ryzen 5 5600H, 4 threads). During the flight, nothing.
 - **Each sky was looked at once.** Another moment of the same day may differ by 30 m or so.
 
 To reproduce it: the `bases` example of `soaring-core`, with `DAY`, `WARM`, `TOP` and others for the weather and `LATER` for minutes of flight, then `tools/skies.py ours`.
 
+### Several layers, from the air
+
+**Measured, 2026-12-27:** how much cloud there is in air of a certain moisture, far above the thermals. The clouds that five Cloudnet stations saw from May to August 2025, in 12,961 hours without rain, were compared with the moisture that Open-Meteo gives for the same air. What counts is how full of water the air is compared with what it can hold beside *ice*, at all heights from 3.5 to 12 km alike:
+
+| Moisture | 50% | 60% | 70% | 80% | 90% | 95% | Full |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Part of the time with cloud at that height | 3% | 6% | 11% | 20% | 36% | 48% | 59% |
+
+One rule says it well: 0.62 × moisture⁵. Clouds 1,000 m above each other are there independently.
+
+| | Error, 3 to 8 km | Above 8 km | How well it follows, 3 to 8 km | Above 8 km |
+| --- | --- | --- | --- | --- |
+| This rule, from the moisture alone | 0.26 | 0.26 | 0.75 | 0.71 |
+| The amounts of cloud that the service gives itself | 0.33 | 0.30 | 0.63 | 0.67 |
+
+So the moisture that the game already asks for tells more than the amounts of cloud that it also asked for. The service has numbers for cloud at each pressure too, but they are four times too small: 2% of the time, when 8% is seen. Jülich was left out, because its weather model gives moisture over ice.
+
+**Proposed, 2026-12-28:**
+
+- **Clouds are where the air is moist,** up to four layers between 2.5 and 12.5 km, each with its own height, thickness, cover and wind. On real days they follow from the moisture at each height. On ready-made days, the two sliders make the air up there moist, and the clouds follow from that. Nothing says any more by itself where a cloud is.
+- **The wide simulation carries that moisture,** so a layer is denser on one side of the country than on the other. What is finer than its cells of 2 km is made up: puffs below 6.5 km, fibres of ice above.
+- **The simulation and the picture have the same patches.** Before, clouds far above weakened the sun equally everywhere. Now the sun of each place is what comes through the patch in its way, seen from the side of the sun. In a test on flat grass, with a cover of 40%, the ground gives 222 W/m² to the air in the shade and 287 in the sun, and 93% of the places have both within 40 minutes. Patches pass in 9 to 46 minutes for the middle half, 19 in the middle case. In real skies it is 5 to 40, and 14.
+- **Their shade shows** on the ground, on trees and buildings, on cumulus and in the cockpit. Shadows get soft under thin cloud, and go away under thick cloud, while light from all sides grows.
+- **Light by height.** Each cloud gets the sunlight of its own height. In the evening, high clouds are still bright when the ground is not, and cirrus has a faint ring 22° from the sun.
+- **No rows.** Seen from above, the same patches came back every 33 km. Places are now pushed aside, and some have more cloud than others.
+- **What they cost.** For the graphics card, 0.4 ms more at most at 3440×1440, on an RTX 3060 for laptops, and 0.1 to 0.2 less in other views. For the processor, 12 µs for each picture, and 80 ms every 6 s on a thread of its own. The air is saved in a new form, so it is prepared once more.
+
+What stays estimated: how many times such clouds stop light, how thick a layer is when only its cover is chosen, and all shapes. They are still drawn flat.
+
+To reproduce it: `tools/skies.py fetch`, then `layers`, and the tests of `layers.rs`.
+
 Still open:
 
-- **What it costs.** Each layer more takes time to draw, and the levels of the wide simulation get thicker with height, where layers of cloud can be thin.
+- **Layers lower than 2.5 km** come from the simulated air only, one at most above each place.
 
-Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how large is large enough?, Journal of the Atmospheric Sciences 61, 2004; H. von Storch, H. Langenberg and F. Feser, A spectral nudging technique for dynamical downscaling purposes, Monthly Weather Review 128, 2000; Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station". To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.
+Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how large is large enough?, Journal of the Atmospheric Sciences 61, 2004; H. von Storch, H. Langenberg and F. Feser, A spectral nudging technique for dynamical downscaling purposes, Monthly Weather Review 128, 2000; Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station"; [Open-Meteo](https://open-meteo.com), CC BY 4.0, for the air above them. To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.

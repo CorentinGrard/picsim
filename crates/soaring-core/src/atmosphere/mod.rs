@@ -24,6 +24,7 @@ pub mod flow;
 pub mod fog;
 pub mod grid;
 pub mod gusts;
+pub mod layers;
 pub mod live;
 pub mod local;
 pub mod mixing;

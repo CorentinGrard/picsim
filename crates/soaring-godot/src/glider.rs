@@ -8,15 +8,15 @@ use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::clouds::Picture;
 use soaring_core::atmosphere::course::Course;
 use soaring_core::atmosphere::fog::Foggy;
+use soaring_core::atmosphere::layers::Layers;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
 use soaring_core::atmosphere::local::Sky;
 use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
 use soaring_core::atmosphere::storms::Stormy;
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::swell::Swell;
-use soaring_core::atmosphere::weather::veil;
 use soaring_core::flight::{FELT, FIRM, Flight, GRAVITY};
-use soaring_core::geo::{Frame, Geodetic};
+use soaring_core::geo::{Frame, Geodetic, from_square};
 use soaring_core::glider::{Build, Glider, Shape, twin_iii};
 use soaring_core::gliders::{self, PILOT};
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
@@ -112,7 +112,6 @@ fn weather(numbers: &VarDictionary) -> Weather {
         station: number("station", usual.station),
         moist_at: number("moist_at", usual.moist_at),
         pressure: number("pressure", usual.pressure),
-        veil: number("veil", veil(number("middle", 0.0), number("high", 0.0))),
         profile: profile(numbers),
         middle: number("middle", 0.0),
         high: number("high", 0.0),
@@ -165,7 +164,6 @@ fn told(w: &Weather) -> VarDictionary {
         "station" => w.station,
         "moist_at" => w.moist_at,
         "pressure" => w.pressure,
-        "veil" => w.veil,
         "middle" => w.middle,
         "high" => w.high,
         "storms" => w.storms(),
@@ -251,6 +249,21 @@ impl GliderFlight {
     /// Speed at which clouds drift, eastwards and northwards, m/s.
     pub fn drift(&self) -> [f64; 2] {
         self.air.as_ref().map_or([0.0; 2], |air| air.drift())
+    }
+
+    /// The layers of cloud far above the thermals at an hour, UTC.
+    pub fn layers(&self, hour: f64) -> Layers {
+        let layers = self.course.layers(hour);
+        match self.air.as_ref().and_then(|air| air.layers()) {
+            Some(known) => layers.like(&known),
+            None => layers,
+        }
+    }
+
+    /// Direction of the sun at a place (see `geo::square`) and an hour, UTC: east, north, up.
+    pub fn sun_over(&self, (x, y): (f64, f64), hour: f64) -> [f64; 3] {
+        let (lat, lon) = from_square(x, y);
+        sun(self.course.start().day, hour, lat, lon)
     }
 
     /// Showers and storms of the country, if there are any, and the hour, UTC.
@@ -431,10 +444,10 @@ impl GliderFlight {
         told(&Weather { sea: f64::NAN, soil: f64::NAN, ..w })
     }
 
-    /// Part of the sunlight that such a cover of clouds of middle height and of high ones keeps from the ground, 0 to 1.
+    /// Part of the sunlight that clouds far above the thermals keep from the ground in such weather, on average, 0 to 1.
     #[func]
-    fn veil(middle: f64, high: f64) -> f64 {
-        veil(middle, high)
+    fn dims(weather: VarDictionary) -> f64 {
+        self::weather(&weather).dims()
     }
 
     /// Height above sea level from which cumulus form in such weather. Above `mixed_to`, the day is blue.
@@ -465,7 +478,6 @@ impl GliderFlight {
             "colour" => Color::from_rgb(red, green, blue),
             "strength" => (direct * up.max(0.0) + sky) / 1000.0,
             "height" => up,
-            "veil" => now.veil,
             "up" => Vector3::new(vertical.x as f32, vertical.y as f32, vertical.z as f32),
         }
     }

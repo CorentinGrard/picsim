@@ -76,7 +76,7 @@ fn the_wind_of_the_simulated_air_follows() {
 #[test]
 fn clouds_far_above_weaken_the_thermals() {
     let start = calm(12.0);
-    let grey = Weather { hour: 12.25, veil: 0.85, ..start.clone() };
+    let grey = Weather { hour: 12.25, middle: 1.0, high: 1.0, ..start.clone() };
     let [sunny, covered] = [Course::from(start.clone()), Course::new(start, [grey])].map(|course| {
         let mut air = over_grass(&course, 1500.0);
         let from = air.flow.time;
@@ -90,6 +90,40 @@ fn clouds_far_above_weaken_the_thermals() {
         sunny.0, sunny.1, covered.0, covered.1
     );
     assert!(covered.0 < 0.65 * sunny.0 && covered.1 < 0.8 * sunny.1);
+}
+
+/// Patches of higher cloud pass over: the ground below cools, and warms the air again once they are gone.
+#[test]
+fn shade_comes_and_goes() {
+    // Too dry for cumulus, whose shade would come on top.
+    let start = Weather { middle: 0.4, dew_point: 0.0, ..calm(12.0) };
+    let mut air = over_grass(&Course::from(start), 600.0);
+    let columns = air.flow.ground.heat.len();
+    let mut seen = vec![(f32::MAX, 0.0f32); columns];
+    let (from, square) = (air.flow.time, air.region.square());
+    let (mut dark, mut bright) = ((0.0, 0), (0.0, 0));
+    while air.flow.time < from + 2400.0 {
+        air.step(place());
+        let (layers, sun) = (air.layers(), air.sun());
+        for c in (0..columns).step_by(7) {
+            let heat = air.flow.ground.heat[c];
+            seen[c] = (seen[c].0.min(heat), seen[c].1.max(heat));
+            let sum = match layers.sunlight(square.on_map(c), 0.0, sun, 100.0)[0] {
+                0.0..0.75 => &mut dark,
+                0.98..=1.0 => &mut bright,
+                _ => continue,
+            };
+            *sum = (sum.0 + heat as f64, sum.1 + 1);
+        }
+    }
+    let [dark, bright] = [dark, bright].map(|(sum, count)| sum / count as f64);
+    let both = seen.iter().step_by(7).filter(|(least, most)| *least < 0.75 * most).count();
+    let part = both as f64 / columns.div_ceil(7) as f64;
+    println!(
+        "{dark:.0} W/m² in the shade, {bright:.0} in the sun; {:.0}% of the places had both",
+        100.0 * part
+    );
+    assert!(dark < 0.8 * bright && part > 0.25);
 }
 
 /// Air whose temperature grows with height as it does above thermals, warmer by some degrees, and its wind.

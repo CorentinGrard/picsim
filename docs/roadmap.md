@@ -73,7 +73,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 | Bases were too level on some days | On "The wind gets up" and "A front comes near", those of neighbouring cumulus differed by 19 to 25 m. In real skies it is 90 m, and less than 25 m in one hour of ten only |
 | On other days, they are right | 88 m on "Cumulus", and 125 m on "High summer clouds". In the usual weather from 10:30 UTC on, they rise about as fast as real ones, and four hours later they are 440 m higher over Mont Aigoual than over Montpellier |
 | The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference |
-| Higher clouds are two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weaken the sun equally everywhere, so no patch of shade ever comes over a thermal |
+| Higher clouds were two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weakened the sun equally everywhere, so no patch of shade ever came over a thermal |
 | Low clouds of a real day are left out | The weather service gives them, but they are not asked for. Low layers come from our own air only, one at most above each place |
 
 **Proposed,** in this order:
@@ -81,10 +81,10 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 - **Measure real skies first.** Done on 2026-12-27, with the summer of 2025 above six European stations. `tools/skies.py` measures real and simulated skies in the same way.
 - **A sky above each ready-made day** that suits it. Done on 2026-12-27: nine of the 13 have one, with new shapes for both kinds of cloud.
 - **Bases that differ, for real reasons.** Done on 2026-12-27: thermals stir the air for two hours before the flight, and it is drier, moister, warmer or cooler from place to place as in the wide simulation.
-- **Less perfect cumulus.** Young ones as shreds, old ones that lose their base and fray, some that spread out under the warm air above and hide the sun. Bases are drawn flat to within 2 m today, which may be too neat.
-- **Several layers at once, from the air.** The wide simulation already reaches 15 km. Clouds should form at each height where its air is moist enough, each layer with its own height, thickness, holes and wind: stratus, stratocumulus, altocumulus, altostratus, cirrus. That ends the only exception to "clouds are never placed by hand". Only what is finer than its cells of 2 km stays made up.
-- **Shade that moves.** A patch of higher cloud passes over, for 5 to 40 minutes in half of the real cases, the thermals below weaken, and they come back with the sun. Pilots plan their flight around it.
-- **Real days, layer by layer.** [Open-Meteo](https://open-meteo.com/en/docs) has numbers for cloud at each pressure, but on the one day tried they were all zero, even under a sky that it calls overcast. So the layers have to come from the moisture at each height, which the game already asks for, and from its low, middle and high amounts. Ask for the air at several places too: it is known at one only, so fog and storms may be elsewhere. This is the weakest point of real days.
+- **Less perfect cumulus.** Young ones as shreds, and old ones that lose their base and fray. Some already spread out under the warm air above, by themselves. Bases are drawn flat to within 2 m today, which may be too neat.
+- **Several layers at once, from the air.** Done on 2026-12-28: up to four between 2.5 and 12.5 km, where the air is moist, each with its own height, thickness, holes and wind. How much cloud there is in moist air was measured. Only what is finer than the cells of 2 km of the wide simulation is made up.
+- **Shade that moves.** Done on 2026-12-28: patches of higher cloud pass over, the ground below cools, and the thermals come back with the sun. The simulation and the picture have the same patches.
+- **Real days, layer by layer.** Done for one place on 2026-12-28: the layers come from the moisture at each height, which agrees better with real skies than the amounts of cloud that [Open-Meteo](https://open-meteo.com/en/docs) gives. Still to do: ask for the air at several places. It is known at one only, so fog and storms may be elsewhere. This is the weakest point of real days.
 - **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once.
 - **Lift that doesn't repeat** every 10 km, nor the clouds on top of it.
 - **Light between layers:** the shade of one on the next, undersides lit by a low sun, a ring around the sun behind thin cirrus.

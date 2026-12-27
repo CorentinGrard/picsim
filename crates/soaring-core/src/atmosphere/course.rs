@@ -3,7 +3,8 @@
 //! It only tells the air far around: the wind, temperature and moisture at each height, and the clouds far above the
 //! thermals. What the simulated air makes of it is up to that air (see `Atmosphere::goes_on`).
 
-use super::weather::{Sheet, Sounding, Weather};
+use super::layers::{self, Layer, Layers, SLOTS};
+use super::weather::{Sounding, Weather};
 
 /// Seconds in an hour.
 const HOUR: f64 = 3600.0;
@@ -12,10 +13,26 @@ const HOUR: f64 = 3600.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Course {
     states: Vec<Weather>,
-    /// The clouds far above the thermals at the same hours (see `Weather::sheets`).
-    sheets: Vec<[Sheet; 2]>,
-    /// What is known of the hours before the start. It only matters to the air of the country.
+    /// What is known of the hours before the start. It only matters to the air of the country, and to where clouds far
+    /// above the thermals are.
     earlier: Vec<Weather>,
+    /// These clouds at all hours that are known, before the start too.
+    above: Vec<Above>,
+}
+
+/// The layers of cloud at an hour, and the wind that carries each of them, towards the east and the north, m/s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Above {
+    hour: f64,
+    layers: [Layer; SLOTS],
+    wind: [[f64; 2]; SLOTS],
+}
+
+impl Above {
+    fn of(weather: &Weather) -> Self {
+        let wind = std::array::from_fn(|s| weather.wind(layers::middle(s)));
+        Self { hour: weather.hour, layers: weather.layers(), wind }
+    }
 }
 
 impl From<Weather> for Course {
@@ -37,8 +54,8 @@ impl Course {
         states.push(start);
         states.sort_by(|a, b| a.hour.total_cmp(&b.hour));
         states.dedup_by(|b, a| b.hour - a.hour < 1e-3);
-        let sheets = states.iter().map(Weather::sheets).collect();
-        Self { states, sheets, earlier }
+        let above = earlier.iter().chain(&states).map(Above::of).collect();
+        Self { states, earlier, above }
     }
 
     /// The same day from the first hour that is known.
@@ -74,20 +91,9 @@ impl Course {
         Self::new(change(self.start().clone()), others)
     }
 
-    /// The states before and after an hour, and how far it is from the first to the second, from 0 to 1.
-    fn around(&self, hour: f64) -> (usize, usize, f64) {
-        let next = self.states.partition_point(|w| w.hour <= hour);
-        if next == 0 || next == self.states.len() {
-            let only = next.max(1) - 1;
-            return (only, only, 0.0);
-        }
-        let (a, b) = (self.states[next - 1].hour, self.states[next].hour);
-        (next - 1, next, (hour - a) / (b - a))
-    }
-
     /// The weather at an hour, UTC. Before the start and after the last hour that is known, nothing changes.
     pub fn at(&self, hour: f64) -> Weather {
-        let (a, b, part) = self.around(hour);
+        let (a, b, part) = around(&self.states, |w| w.hour, hour);
         Weather { hour, ..self.states[a].towards(&self.states[b], part) }
     }
 
@@ -96,35 +102,29 @@ impl Course {
         Self::new(self.at(hour), self.earlier.iter().chain(&self.states).cloned())
     }
 
-    /// The clouds of middle height, then the high ones, and how far the wind has carried them, metres towards the east
-    /// and the north.
-    pub fn sheets(&self, hour: f64) -> [(Sheet, [f64; 2]); 2] {
-        let (sheets, (a, b, part)) = (&self.sheets, self.around(hour));
-        let mix = |a: f64, b: f64, part: f64| a + (b - a) * part;
-        [0, 1].map(|i| {
-            let wind = |a: usize, b: usize, part: f64| {
-                [0, 1].map(|axis| mix(sheets[a][i].wind[axis], sheets[b][i].wind[axis], part))
-            };
-            let now = wind(a, b, part);
-            // As if the wind of the start had blown since midnight.
-            let mut gone = sheets[0][i].wind.map(|w| w * self.states[0].hour * HOUR);
-            let mut blow = |from: [f64; 2], to: [f64; 2], hours: f64| {
-                for axis in 0..2 {
-                    gone[axis] += (from[axis] + to[axis]) / 2.0 * hours * HOUR;
-                }
-            };
-            for s in 0..a {
-                blow(sheets[s][i].wind, sheets[s + 1][i].wind, self.states[s + 1].hour - self.states[s].hour);
+    /// The clouds far above the thermals at an hour, UTC.
+    pub fn layers(&self, hour: f64) -> Layers {
+        let (above, first) = (&self.above, &self.above[0]);
+        let (a, b, part) = around(above, |a| a.hour, hour);
+        // As if the first wind that is known had blown since midnight.
+        let mut gone = first.wind.map(|w| w.map(|w| w * hour.min(first.hour) * HOUR));
+        let mut blow = |from: &[[f64; 2]; SLOTS], to: &[[f64; 2]; SLOTS], hours: f64| {
+            for (gone, (from, to)) in gone.iter_mut().zip(from.iter().zip(to)) {
+                (0..2).for_each(|i| gone[i] += (from[i] + to[i]) / 2.0 * hours.max(0.0) * HOUR);
             }
-            blow(sheets[a][i].wind, now, hour - self.states[a].hour);
-            let (a, b) = (&sheets[a][i], &sheets[b][i]);
-            let sheet = Sheet {
-                height: mix(a.height, b.height, part),
-                cover: mix(a.cover, b.cover, part),
-                wind: now,
-            };
-            (sheet, gone)
-        })
+        };
+        for pair in above[..=a].windows(2) {
+            blow(&pair[0].wind, &pair[1].wind, pair[1].hour - pair[0].hour);
+        }
+        let mix = |a: f64, b: f64| a + (b - a) * part;
+        let now = std::array::from_fn(|s| [0, 1].map(|i| mix(above[a].wind[s][i], above[b].wind[s][i])));
+        blow(&above[a].wind, &now, hour - above[a].hour);
+        let along = first.wind.map(|[east, north]| {
+            let speed = east.hypot(north);
+            if speed > 0.1 { [east / speed, north / speed] } else { [1.0, 0.0] }
+        });
+        let layers = std::array::from_fn(|s| above[a].layers[s].towards(&above[b].layers[s], part));
+        Layers::new(layers, along, gone)
     }
 
     /// Pressure and temperature all along a flight.
@@ -136,6 +136,17 @@ impl Course {
         let all = (0..count).map(|i| self.at((from + i as f64 * EVERY).min(last)).sounding()).collect();
         Soundings { from, every: EVERY, all }
     }
+}
+
+/// The items of a list before and after an hour, and how far it is from the first to the second, from 0 to 1.
+fn around<T>(list: &[T], hour_of: impl Fn(&T) -> f64, hour: f64) -> (usize, usize, f64) {
+    let next = list.partition_point(|item| hour_of(item) <= hour);
+    if next == 0 || next == list.len() {
+        let only = next.max(1) - 1;
+        return (only, only, 0.0);
+    }
+    let (a, b) = (hour_of(&list[next - 1]), hour_of(&list[next]));
+    (next - 1, next, (hour - a) / (b - a))
 }
 
 /// The pressure and temperature at each height, as they change with the weather.
@@ -197,14 +208,29 @@ mod tests {
     #[test]
     fn high_clouds_drift_without_a_jump() {
         let course = turning();
-        for i in 0..400 {
-            let hours = [9.5 + i as f64 / 100.0, 9.51 + i as f64 / 100.0];
-            let [a, b] = hours.map(|h| course.sheets(h)[1]);
-            for axis in 0..2 {
-                let (moved, wind) = (b.1[axis] - a.1[axis], (a.0.wind[axis] + b.0.wind[axis]) / 2.0);
-                assert!((moved - wind * 36.0).abs() < 1.0, "{moved} m with {wind} m/s for 36 s");
+        let moved = |hour: f64| {
+            let [a, b] = [hour, hour + 0.01].map(|h| course.layers(h));
+            for (a, b) in a.layers.iter().zip(&b.layers) {
+                assert!((a.cover - b.cover).abs() < 0.006 && a.base.min(a.top) >= 0.0);
             }
-            assert!((a.0.cover - b.0.cover).abs() < 0.005);
+            [0, 1].map(|axis| b.gone[2][axis] - a.gone[2][axis])
+        };
+        let mut last = moved(8.5);
+        for i in 1..400 {
+            let next = moved(8.5 + i as f64 / 100.0);
+            // Less than 30 m/s for 36 s, and it changes by a few metres.
+            assert!(next[0].hypot(next[1]) < 1100.0 && (next[0] - last[0]).hypot(next[1] - last[1]) < 12.0);
+            last = next;
+        }
+        // The same clouds stand at the same places for the air of the country, which starts in the morning, and nearly so for
+        // whoever starts later.
+        for (other, most) in [(course.since_morning(), 1.0), (course.starting_at(11.0), 6000.0)] {
+            let [a, b] = [&course, &other].map(|c| c.layers(11.8));
+            for (a, b) in a.layers.iter().zip(&b.layers) {
+                assert!((a.cover - b.cover).abs() < 0.01 && (a.base - b.base).abs() < 300.0);
+            }
+            let off = (a.gone[2][0] - b.gone[2][0]).hypot(a.gone[2][1] - b.gone[2][1]);
+            assert!(off < most, "{off} m");
         }
     }
 
