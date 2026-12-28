@@ -1388,3 +1388,23 @@ Still open:
 - **Low cloud between the nine places** of a real day is a guess, and only one low layer is drawn above each place.
 
 Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how large is large enough?, Journal of the Atmospheric Sciences 61, 2004; H. von Storch, H. Langenberg and F. Feser, A spectral nudging technique for dynamical downscaling purposes, Monthly Weather Review 128, 2000; Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station"; [Open-Meteo](https://open-meteo.com), CC BY 4.0, for the air above them. To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.
+
+## 45. What if files are damaged, or the weather makes no sense?
+
+**Proposed, 2026-12-28:** whatever is read makes sense, or it is left out, and the rest goes on. Files are cut short when a computer stops or a disk is full, copied badly, or written by another version. Each is checked where it is read, not where it is used.
+
+**Found and corrected, 2026-12-28,** by damaging files at random:
+
+| File | Before | Now |
+| --- | --- | --- |
+| Settings | One value of the wrong kind, and pages of the menu stayed empty | That one is as usual. They are also written whole or not at all |
+| Kept flights | One damaged description hid all the good flights | Only that flight is left out |
+| Flight from a recorder (IGC) | One wrong time lost all lines until that time, or made hours out of minutes | Only that line is lost |
+| Prepared air | Not checked: one wrong number would have spread through the whole air | It carries a checksum. If it is wrong, the air is prepared again |
+| Weather of a real day | One word instead of a number stopped the reading, and any number was believed | Levels that no air on earth has are left out, and the rest is brought within what weather on earth can be |
+| Terrain | A damaged list of tiles was believed | It is refused, with a message |
+| Windsocks, runways and lines | One wrong digit could hang a cable across the world, on endless poles | That line is left out |
+
+**Found and corrected, 2026-12-28:** the wind far above the thermals could reach twice that at 5,000 m only 1,000 m higher, if the thermals went up to 4,000 m. Now it reaches that at the height of jets, 9,500 m, at the earliest. Trying weathers at random found it.
+
+To reproduce it: `crates/soaring-core/tests/damaged.rs` and `game/tests/damaged.gd` for the files, and `crates/soaring-core/tests/weathers.rs`, which sets the sliders of the weather at random, half of the time at one of their ends, and flies through the air that comes out.

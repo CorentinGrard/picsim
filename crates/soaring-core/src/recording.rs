@@ -203,14 +203,17 @@ impl Moment {
             let mut all = [0.0; N];
             for value in &mut all {
                 *value = f32::from_le_bytes(take(from)?) as f64;
-                // The ground may be too far to know.
-                if value.is_nan() {
+                if !value.is_finite() {
                     return Err(io::Error::other("the flight is damaged"));
                 }
             }
             Ok(all)
         }
-        let turned = |a: [f64; 4]| DQuat::from_array(a).normalize();
+        let turned = |a: [f64; 4]| {
+            let a = DQuat::from_array(a);
+            let sound = (a.length() - 1.0).abs() < 0.01;
+            sound.then(|| a.normalize()).ok_or(io::Error::other("the flight is damaged"))
+        };
         let [time] = exact(from)?;
         let position = DVec3::from_array(exact(from)?);
         let cable = if holds & 2 != 0 { Some(DVec3::from_array(exact(from)?)) } else { None };
@@ -219,7 +222,7 @@ impl Moment {
             time,
             position,
             velocity: DVec3::from_array(rest(from)?),
-            attitude: turned(rest(from)?),
+            attitude: turned(rest(from)?)?,
             rotation: DVec3::from_array(rest(from)?),
             controls: {
                 let [aileron, elevator, rudder, airbrakes, trim, flaps] = rest(from)?;
@@ -228,11 +231,15 @@ impl Moment {
             flow: DVec3::from_array(rest(from)?),
             felt: DVec3::from_array(rest(from)?),
             bent: rest(from)?,
-            clearance: rest::<1>(from)?[0],
+            clearance: match f32::from_le_bytes(take(from)?) as f64 {
+                // The ground may be too far to know.
+                clearance if clearance.is_nan() => return Err(io::Error::other("the flight is damaged")),
+                clearance => clearance,
+            },
             carried: rest::<1>(from)?[0],
             cable,
             tug: match tug {
-                Some(place) => Some((place, turned(rest(from)?))),
+                Some(place) => Some((place, turned(rest(from)?)?)),
                 None => None,
             },
         })

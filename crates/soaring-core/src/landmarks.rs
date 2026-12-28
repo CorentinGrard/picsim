@@ -12,6 +12,12 @@ const POLE: f32 = 10.5;
 const GAP: f64 = 0.8;
 /// Poles are never further apart than this, metres: more are added where a map only shows the bends.
 const SPAN: f64 = 100.0;
+/// Anything beyond these is a mistake: distance between two bends of a line, length of a runway and its width, and
+/// height of what stands alone, metres.
+const STRETCH: f64 = 5000.0;
+const RUNWAY: (f64, f64) = (50.0, 6000.0);
+const WIDE: (f64, f64) = (3.0, 300.0);
+const TALLEST: f64 = 500.0;
 
 #[derive(Default)]
 pub struct Landmarks {
@@ -30,24 +36,35 @@ impl Landmarks {
             let words: Vec<&str> = words.collect();
             let numbers =
                 |from: usize| -> Vec<f64> { words.iter().skip(from).map_while(|w| w.parse().ok()).collect() };
-            let place = |v: &[f64; 2]| Geodetic::from_degrees(v[0], v[1], 0.0);
+            // The map has no poles.
+            let place = |v: &[f64; 2]| {
+                (v[0].abs() < 85.0 && v[1].abs() <= 180.0).then(|| Geodetic::from_degrees(v[0], v[1], 0.0))
+            };
+            let apart = |a: &Geodetic, b: &Geodetic| a.to_ecef().distance(b.to_ecef());
             let tall = |kind: Tall| (kind, numbers(0));
             let (kind, v) = match what {
                 "windsock" => {
-                    all.windsocks.extend(numbers(0).as_chunks().0.iter().take(1).map(place));
+                    all.windsocks.extend(numbers(0).as_chunks().0.iter().take(1).filter_map(place));
                     continue;
                 }
                 "runway" => {
-                    if let [width, a, b, c, d] = numbers(2)[..] {
+                    if let [width, a, b, c, d] = numbers(2)[..]
+                        && (WIDE.0..WIDE.1).contains(&width)
+                        && let [Some(from), Some(to)] = [place(&[a, b]), place(&[c, d])]
+                        && (RUNWAY.0..RUNWAY.1).contains(&apart(&from, &to))
+                    {
                         let surface = if words[1] == "asphalt" { ASPHALT } else { SHORT_GRASS };
-                        let ends = [place(&[a, b]), place(&[c, d])];
+                        let ends = [from, to];
                         all.runways.push((words[0].to_string(), Runway { ends, width, surface }));
                     }
                     continue;
                 }
                 "line" => {
-                    let path: Vec<Geodetic> = numbers(0).as_chunks().0.iter().map(place).collect();
-                    all.string(&path);
+                    let path: Option<Vec<Geodetic>> = numbers(0).as_chunks().0.iter().map(place).collect();
+                    let path = path.unwrap_or_default();
+                    if path.windows(2).all(|w| apart(&w[0], &w[1]) < STRETCH) {
+                        all.string(&path);
+                    }
                     continue;
                 }
                 "mast" => tall(Tall::Mast),
@@ -57,8 +74,12 @@ impl Landmarks {
                 "turbine" => tall(Tall::Turbine),
                 _ => continue,
             };
-            if let [height, lat, lon] = v[..] {
-                let (id, at) = tile(square(lat.to_radians(), lon.to_radians()));
+            if let [height, lat, lon] = v[..]
+                && height > 0.0
+                && height < TALLEST
+                && let Some(g) = place(&[lat, lon])
+            {
+                let (id, at) = tile(square(g.lat, g.lon));
                 all.tiles.entry(id).or_default().towers.push(Tower { at, height: height as f32, kind });
             }
         }

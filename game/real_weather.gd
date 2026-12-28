@@ -188,6 +188,11 @@ static func day_of_year(date: Array) -> int:
 	return int(Time.get_unix_time_from_datetime_dict({year = date[0], month = date[1], day = date[2]}) - first) / 86400 + 1
 
 
+## Whether this is a year, a month and a day, whoever wrote it.
+static func is_date(given: Variant) -> bool:
+	return given is Array and given.size() == 3 and given.all(Settings.is_number) and given[0] >= 1900 and given[0] < 2200 and exists(given)
+
+
 static func exists(date: Array) -> bool:
 	var back := Time.get_datetime_dict_from_unix_time(Time.get_unix_time_from_datetime_dict({year = date[0], month = date[1], day = date[2]}))
 	return back.month == date[1] and back.day == date[2]
@@ -207,13 +212,14 @@ static func read(text: String) -> Day:
 		var hours: Array[Dictionary] = []
 		if place is Dictionary:
 			# The sea is exactly as high as the sea.
-			hours = _hours(place.get("hourly"), said.get("sea"), place.get("elevation", 1.0) != 0.0)
+			hours = _hours(place.get("hourly"), said.get("sea"), not place.get("elevation") is float or place.elevation != 0.0)
 		day.there.append({hours = hours, height = place.elevation if place is Dictionary and place.get("elevation") is float else 0.0})
 	if day.there.is_empty():
 		return day
 	day.hours = day.there[day.there.size() / 2].hours
 	var whole := day.there.size() == 9 and day.there.all(func(place: Dictionary) -> bool: return place.hours.size() == day.hours.size())
-	if whole and said.get("latitudes") is Array and said.get("longitudes") is Array:
+	var placed := ["latitudes", "longitudes"].all(func(key: String) -> bool: return said.get(key) is Array and said[key].size() == 3 and said[key].all(Settings.is_number))
+	if whole and placed:
 		day.latitudes = said.latitudes
 		day.longitudes = said.longitudes
 	else:
@@ -239,7 +245,8 @@ static func _hours(table: Variant, sea: Variant, on_land: bool) -> Array[Diction
 	var none: Array[Dictionary] = []
 	if not table is Dictionary:
 		return none
-	var count: int = table.get("time", []).size()
+	var times: Variant = table.get("time")
+	var count: int = times.size() if times is Array else 0
 	var number := func(key: String, i: int) -> float:
 		var column: Variant = table.get(key)
 		return column[i] if column is Array and i < column.size() and column[i] is float else NAN

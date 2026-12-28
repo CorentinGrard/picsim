@@ -120,7 +120,7 @@ func build(new_settings: Settings) -> void:
 		if DETAILS[text] == settings.value("detail"):
 			_detail.select(_detail.item_count - 1)
 	row.add_child(_detail)
-	var last: Dictionary = settings.value("weather")
+	var last := _last()
 	if last.has("date"):
 		var said := service.of_day(place[0], place[1], last.date)
 		if not said.hours.is_empty():
@@ -150,14 +150,45 @@ func _add_after() -> void:
 	line.add_child(_after)
 
 
-## The weather that was chosen last and that comes later, and after how many hours.
+## The weather that was chosen last.
+func _last() -> Dictionary:
+	return sound(settings.value("weather"))
+
+
+## What comes later in it, and after how many hours.
 func _last_later() -> Dictionary:
-	var later: Variant = settings.value("weather").get("later")
-	return later[0] if later is Array and not later.is_empty() and later[0] is Dictionary else {}
+	var later: Array = _last().get("later", [])
+	return {} if later.is_empty() else later[0]
 
 
 func _last_after() -> float:
-	return _last_later().get("hour", 0.0) - settings.value("weather").get("hour", 0.0) if _last_later() else 0.0
+	return _last_later().hour - _last().get("hour", 0.0) if _last_later() else 0.0
+
+
+## What was kept of a weather, by the settings or with a flight, without what makes no sense: the file may be damaged, or
+## come from another version.
+static func sound(kept: Dictionary) -> Dictionary:
+	var right := {}
+	for key: Variant in kept:
+		var given: Variant = kept[key]
+		match str(key):
+			"later", "earlier":
+				var others: Array = given if given is Array else []
+				right[key] = others.filter(func(w: Variant) -> bool: return w is Dictionary and Settings.is_number(w.get("hour"))).map(sound)
+			"around":
+				if given is Dictionary and ["latitudes", "longitudes", "there"].all(func(list: String) -> bool: return given.get(list) is Array):
+					if given.there.all(func(w: Variant) -> bool: return w is Dictionary and Settings.is_number(w.get("hour"))):
+						right[key] = given.merged({there = given.there.map(sound)}, true)
+			"date":
+				if RealWeather.is_date(given):
+					right[key] = given
+			"levels":
+				if (given is Array and given.all(Settings.is_number)) or given is PackedFloat64Array:
+					right[key] = given
+			_:
+				if Settings.is_number(given):
+					right[key] = given
+	return right
 
 
 ## Shows the second column, if there is anything to say there.
@@ -447,7 +478,7 @@ func _words(w: Dictionary) -> Array:
 
 
 func _slider(key: String, words: String, limits: Array, shown: Callable) -> void:
-	var last: Dictionary = settings.value("weather")
+	var last := _last()
 	_sliders[key] = Menu.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _changed(key), 290.0)
 	# The second column.
 	var side := HBoxContainer.new()

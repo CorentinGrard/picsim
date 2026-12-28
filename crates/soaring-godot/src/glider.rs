@@ -122,6 +122,7 @@ fn weather(numbers: &VarDictionary) -> Weather {
         ..usual
     }
     .unstable(number("storms", 0.0))
+    .within_reason()
 }
 
 /// Coldest sea that somebody may choose, °C. Below, and with a soil below 0, both are as usual at that time of the year.

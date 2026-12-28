@@ -37,12 +37,12 @@ func build(new_settings: Settings, new_where: Callable) -> Control:
 
 ## Shows what has been passed, and proposes the first lesson that has not.
 func refresh() -> void:
-	var passed: Dictionary = settings.value("lessons")
+	var passed := _passed()
 	var next := -1
 	for i in lessons.size():
 		var line := "%d.   %s" % [i + 1, Words.say(lessons[i].title)]
 		if passed.has(lessons[i].id):
-			line += "      " + Words.say("passed, %d of %d good", Array(passed[lessons[i].id]))
+			line += "      " + Words.say("passed, %d of %d good", passed[lessons[i].id])
 		elif next < 0:
 			next = i
 		_list.set_item_text(i, line)
@@ -67,9 +67,19 @@ func after(id: String) -> Dictionary:
 	return {}
 
 
+## How well each lesson went that was passed: good marks, and all of them.
+func _passed() -> Dictionary:
+	var kept: Dictionary = settings.value("lessons").duplicate()
+	for id: Variant in kept.keys():
+		var marks: Variant = kept[id]
+		if not marks is Array or marks.size() != 2 or not marks.all(Settings.is_number) or marks[1] < 1:
+			kept.erase(id)
+	return kept
+
+
 ## Remembers how well a lesson went, if it went better than before.
 func remember(id: String, good: int, all: int) -> void:
-	var passed: Dictionary = settings.value("lessons").duplicate()
+	var passed := _passed()
 	var before: Array = passed.get(id, [0, 1])
 	if not passed.has(id) or float(good) / all > float(before[0]) / before[1]:
 		passed[id] = [good, all]

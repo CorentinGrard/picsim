@@ -173,3 +173,4 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | Q5 | It works offline once its data is there. | 2 |
 | Q6 | No account and no tracking. | 1 |
 | Q7 | The interface is in French and English, and follows the computer's language unless told otherwise. Another language can be added without changing the simulator. See G18. | 1 |
+| Q9 | Damaged files, and weather that makes no sense, never stop it: what is wrong is left out, and the rest goes on. See question 45. | 1 |

@@ -114,10 +114,11 @@ pub(super) const STRATOSPHERE: f64 = 0.018;
 /// Height at which `wind_aloft` is given, metres.
 const ALOFT: f64 = 5000.0;
 /// How much faster the wind may get on the way there, 1/s: more is torn into turbulence, but for thin layers. And how many
-/// times that wind the one at the top of the weather may reach. Above LFNL, that at 9,000 to 10,000 m is 1.1 to 1.8 times
-/// the one at 5,600 m in half of the hours, and 2.6 times or less in 95% (six days of 2025, 25 places, Open-Meteo).
+/// times that wind the one at the height of jets may reach, with less below. Above LFNL, that at 9,000 to 10,000 m is 1.1
+/// to 1.8 times the one at 5,600 m in half of the hours, and 2.6 times or less in 95% (six days of 2025, 25 places,
+/// Open-Meteo).
 const SHEAR: f64 = 0.02;
-const JET: f64 = 2.0;
+const JET: (f64, f64) = (9500.0, 2.0);
 /// What the air gives to clouds that grow through it.
 #[derive(Clone, Copy, Debug)]
 pub struct Growth {
@@ -273,6 +274,49 @@ impl Weather {
         format!("{self:?}")
     }
 
+    /// The same without what no weather on earth can be, for numbers that come from a file or from the internet. What is
+    /// not a number is as usual, but for the sea and the soil, which are then unknown.
+    pub fn within_reason(self) -> Self {
+        let usual = Self::default();
+        let sound = |value: f64, usual: f64, least: f64, most: f64| {
+            if value.is_finite() { value.clamp(least, most) } else { usual }
+        };
+        let part = |value: f64| sound(value, 0.0, 0.0, 1.0);
+        let temperature = sound(self.temperature, usual.temperature, -60.0, 55.0);
+        let profile = self.profile.filter(|p| {
+            p.0.iter().all(|l| {
+                (-500.0..50_000.0).contains(&l.height)
+                    && l.wind[0].hypot(l.wind[1]) < 150.0
+                    && (-100.0..1000.0).contains(&l.potential)
+                    && (0.0..=1.0).contains(&l.humidity)
+            })
+        });
+        Self {
+            day: sound(self.day, usual.day, 0.0, 366.0),
+            hour: sound(self.hour, usual.hour, -48.0, 72.0),
+            wind_from: sound(self.wind_from, usual.wind_from, -360.0, 720.0),
+            // Twice as much at the height of jets is as fast as they ever get.
+            wind_speed: sound(self.wind_speed, usual.wind_speed, 0.0, 55.0),
+            wind_aloft: sound(self.wind_aloft, usual.wind_aloft, 0.0, 55.0),
+            mixed_to: sound(self.mixed_to, usual.mixed_to, 100.0, 7000.0),
+            inversion: sound(self.inversion, usual.inversion, 0.0, 30.0),
+            stability: sound(self.stability, usual.stability, 0.0, 0.03),
+            humidity: part(self.humidity),
+            temperature,
+            dew_point: sound(self.dew_point, usual.dew_point, -80.0, 40.0).min(temperature),
+            station: sound(self.station, usual.station, -500.0, 6000.0),
+            moist_at: sound(self.moist_at, usual.moist_at, 0.0, 12_000.0),
+            pressure: sound(self.pressure, usual.pressure, 850.0, 1090.0),
+            profile,
+            middle: part(self.middle),
+            high: part(self.high),
+            low: part(self.low),
+            rain: sound(self.rain, 0.0, 0.0, 50.0),
+            sea: self.sea.clamp(-2.0, 40.0),
+            soil: self.soil.clamp(-1.0, 1.0),
+        }
+    }
+
     /// Wind towards the east and the north at a height above sea level, m/s, without thermals or relief.
     pub fn wind(&self, z: f64) -> [f64; 2] {
         if let Some(profile) = &self.profile {
@@ -282,7 +326,8 @@ impl Weather {
         let more = self.wind_aloft - self.wind_speed;
         let from = self.mixed_to.min(ALOFT - 1000.0).min(ALOFT - more.abs() / SHEAR);
         let part = ((z.min(TROPOPAUSE) - from) / (ALOFT - from)).max(0.0);
-        let most = JET * self.wind_aloft.max(self.wind_speed);
+        let high = ((z - ALOFT) / (JET.0 - ALOFT)).clamp(0.0, 1.0);
+        let most = (1.0 + (JET.1 - 1.0) * high) * self.wind_aloft.max(self.wind_speed);
         let speed = (self.wind_speed + part * more).clamp(0.5, most.max(0.5));
         [-speed * sin, -speed * cos]
     }
@@ -493,8 +538,9 @@ mod tests {
             };
             assert!((at(5000.0) - aloft.max(0.5)).abs() < 1e-9 && (at(0.0) - low.max(0.5)).abs() < 1e-9);
             for z in (0..150).map(|i| i as f64 * 100.0) {
+                let more = 1.0 + ((z - 5000.0) / 4500.0).clamp(0.0, 1.0);
                 assert!(
-                    at(z) <= 2.0 * low.max(aloft) && (at(z + 100.0) - at(z)).abs() < 2.01,
+                    at(z) <= more * low.max(aloft).max(0.5) + 1e-9 && (at(z + 100.0) - at(z)).abs() < 2.01,
                     "{} at {z} m",
                     at(z)
                 );

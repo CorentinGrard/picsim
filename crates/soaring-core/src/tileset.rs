@@ -20,6 +20,10 @@ pub const LAND_ZOOM: u32 = 12;
 pub const LAND_PIXELS: usize = 256;
 /// The maps of woods cover as much.
 pub const WOOD_PIXELS: usize = 512;
+/// Heights on earth, metres, and the most detailed tiles that a map has.
+const LOWEST: f32 = -1000.0;
+const HIGHEST: f32 = 10_000.0;
+const DEEPEST: u32 = 24;
 
 /// The list of available tiles. Tiles themselves are read on demand.
 pub struct Tileset {
@@ -50,6 +54,10 @@ impl Tileset {
             let at = 8 + i * 20;
             let id = TileId::new(u32_at(index, at)?, u32_at(index, at + 4)?, u32_at(index, at + 8)?);
             let range = (f32::from_bits(u32_at(index, at + 12)?), f32::from_bits(u32_at(index, at + 16)?));
+            let on_earth = id.z <= DEEPEST && id.x >> id.z == 0 && id.y >> id.z == 0;
+            if !(on_earth && LOWEST < range.0 && range.0 <= range.1 && range.1 < HIGHEST) {
+                return Err(invalid("damaged terrain index"));
+            }
             tiles.insert(id, range);
         }
         let mut roots: Vec<_> =

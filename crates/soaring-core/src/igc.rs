@@ -120,10 +120,27 @@ fn altitude(pressure: f64) -> f64 {
 /// Nothing without an engine goes faster over the ground, m/s: a position further away is a mistake.
 const FASTEST: f64 = 150.0;
 
+/// A pause between two fixes that is worth a doubt, and the longest one after the first of all and before the last,
+/// seconds.
+const PAUSE: f64 = 60.0;
+const LONE: f64 = 3600.0;
+const DAY: f64 = 24.0 * 3600.0;
+
+/// The same fix with the days added that make it come after another. `None` if nothing flies there in that time.
+fn next_to(last: &Fix, mut fix: Fix) -> Option<Fix> {
+    fix.time += (last.time / DAY).floor() * DAY;
+    if fix.time < last.time - DAY / 2.0 {
+        // Past midnight.
+        fix.time += DAY;
+    }
+    let passed = fix.time - last.time;
+    let place = |f: &Fix| Geodetic::from_degrees(f.lat, f.lon, 0.0).to_ecef();
+    (passed > 0.0 && place(&fix).distance(place(last)) < FASTEST * passed.min(60.0)).then_some(fix)
+}
+
 /// Reads any IGC file. Lines that make no sense are left out.
 pub fn read(text: &str) -> Option<Track> {
     let mut track = Track::default();
-    let mut days = 0.0;
     for line in text.lines() {
         // Some recorders write names in other alphabets: never cut in the middle of a letter.
         let line = line.trim();
@@ -140,23 +157,36 @@ pub fn read(text: &str) -> Option<Track> {
         } else if let Some(rest) = after("HFGID").or(after("HOGID")).or(after("HPGID")) {
             track.registration = value(rest);
         } else if line.starts_with('B')
-            && let Some(mut fix) = fix(line)
+            && let Some(fix) = fix(line)
         {
-            let Some(last) = track.fixes.last() else {
-                track.fixes.push(fix);
+            // One wrong time must not cost all that comes before it: if the last fix came after a pause and this one goes
+            // on from the fix before that, then the last one was wrong.
+            if let [.., before, last] = track.fixes[..]
+                && last.time - before.time > PAUSE
+                && let Some(right) = next_to(&before, fix)
+                && right.time < last.time
+            {
+                track.fixes.pop();
+                track.fixes.push(right);
                 continue;
-            };
-            // Past midnight.
-            if fix.time + days < last.time - 12.0 * 3600.0 {
-                days += 24.0 * 3600.0;
             }
-            fix.time += days;
-            let passed = fix.time - last.time;
-            let place = |f: &Fix| Geodetic::from_degrees(f.lat, f.lon, 0.0).to_ecef();
-            if passed > 0.0 && place(&fix).distance(place(last)) < FASTEST * passed.min(60.0) {
-                track.fixes.push(fix);
+            match (&track.fixes[..], track.fixes.last().and_then(|last| next_to(last, fix))) {
+                (_, Some(right)) => track.fixes.push(right),
+                // Either of the first two may be the wrong one: the later one is replaced again if it is.
+                ([] | [_], None) => track.fixes = vec![fix],
+                _ => {}
             }
         }
+    }
+    if let [.., before, last] = track.fixes[..]
+        && last.time - before.time > LONE
+    {
+        track.fixes.pop();
+    }
+    if let [first, second, ..] = track.fixes[..]
+        && second.time - first.time > LONE
+    {
+        track.fixes.remove(0);
     }
     (track.fixes.len() > 10).then_some(track)
 }
@@ -174,6 +204,9 @@ fn date(words: &str) -> Option<Date> {
 fn fix(line: &str) -> Option<Fix> {
     let number = |from: usize, to: usize| line.get(from..to)?.trim().parse::<f64>().ok();
     let (h, m, s) = (number(1, 3)?, number(3, 5)?, number(5, 7)?);
+    if h >= 24.0 || m >= 60.0 || s > 60.0 {
+        return None;
+    }
     let lat = number(7, 9)? + number(9, 14)? / 60_000.0;
     let lon = number(15, 18)? + number(18, 23)? / 60_000.0;
     let south = match line.get(14..15)? {

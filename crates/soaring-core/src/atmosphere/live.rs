@@ -477,7 +477,7 @@ impl Atmosphere {
     fn save(&self, path: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().unwrap())?;
         let part = path.with_extension("part");
-        let mut file = BufWriter::new(File::create(&part)?);
+        let mut file = Summed { to: BufWriter::new(File::create(&part)?), sum: DefaultHasher::new() };
         file.write_all(&self.flow.time.to_le_bytes())?;
         for corner in self.region.corner {
             file.write_all(&corner.to_le_bytes())?;
@@ -496,7 +496,9 @@ impl Atmosphere {
         if let Some(around) = &self.around {
             around.save(&mut file)?;
         }
-        file.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        let Summed { mut to, sum } = file;
+        to.write_all(&sum.finish().to_le_bytes())?;
+        to.into_inner().map_err(|e| e.into_error())?.sync_all()?;
         std::fs::rename(part, path)
     }
 
@@ -509,6 +511,13 @@ impl Atmosphere {
         place: Geodetic,
     ) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
+        // One wrong number would spread through the whole air.
+        let (bytes, last) = bytes.split_last_chunk()?;
+        let mut sum = DefaultHasher::new();
+        sum.write(bytes);
+        if sum.finish() != u64::from_le_bytes(*last) {
+            return None;
+        }
         let word = |i: usize| Some(<[u8; 8]>::try_from(bytes.get(i * 8..i * 8 + 8)?).unwrap());
         let time = f64::from_le_bytes(word(0)?);
         region.corner = [i64::from_le_bytes(word(1)?), i64::from_le_bytes(word(2)?)];
@@ -1410,7 +1419,7 @@ const WARM_UP: (f64, f64) = (20.0, 2.5);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 19;
+const SAVED_VERSION: u32 = 20;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1763,6 +1772,24 @@ fn tidy(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Adds up what is written, to tell later whether it is still the same.
+struct Summed<W> {
+    to: W,
+    sum: DefaultHasher,
+}
+
+impl<W: Write> Write for Summed<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.to.write(bytes)?;
+        self.sum.write(&bytes[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.to.flush()
+    }
+}
+
 /// Air that has been replaced.
 #[derive(Default)]
 struct Old {
@@ -1964,9 +1991,17 @@ mod tests {
                 air.step(place);
             }
             air.save(&path).unwrap();
-            let again = Atmosphere::load(&path, region(), &weather.clone().into(), &detail, place);
+            let load = || Atmosphere::load(&path, region(), &weather.clone().into(), &detail, place);
+            let again = load().expect("the air was kept for nothing");
+            // Cut short, or with a single wrong bit, it is of no use.
+            let whole = std::fs::read(&path).unwrap();
+            let mut wrong = whole.clone();
+            wrong[whole.len() / 3] ^= 64;
+            for damaged in [&wrong, &whole[..whole.len() / 2], &whole[..5], &[]] {
+                std::fs::write(&path, damaged).unwrap();
+                assert!(load().is_none(), "{} bytes of damaged air were used", damaged.len());
+            }
             std::fs::remove_file(&path).unwrap();
-            let again = again.expect("the air was kept for nothing");
             assert_eq!(air.flow.grid.faces, again.flow.grid.faces);
             // Three seconds pass until its pressure has found its balance.
             assert_eq!(again.flow.time, air.flow.time + 3.0);

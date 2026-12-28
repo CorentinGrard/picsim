@@ -73,8 +73,19 @@ func _ready() -> void:
 
 func use(new_settings: Settings) -> void:
 	settings = new_settings
-	_given = settings.value("rig").duplicate(true)
+	_given = _sound(settings.value("rig").duplicate(true))
 	look_for_devices()
+
+
+## The assignments that make sense: the settings may be damaged, or come from another version.
+static func _sound(kept: Dictionary) -> Dictionary:
+	for control: Variant in kept.keys():
+		var given: Variant = kept[control]
+		var numbers := ["axis", "least", "middle", "most"] if AXES.has(control) else ["button"]
+		var known: bool = (AXES.has(control) or BUTTONS.has(control)) and given is Dictionary and given.get("device") is String and given.get("name") is String
+		if not known or not numbers.all(func(key: String) -> bool: return Settings.is_number(given.get(key))) or AXES.has(control) and given.least == given.most:
+			kept.erase(control)
+	return kept
 
 
 ## Whether this control is assigned to something that is plugged in.

@@ -84,6 +84,18 @@ pub struct Said {
     pub wind_speed: f64,
 }
 
+impl Said {
+    /// Whether there is such air anywhere on earth: files may be damaged.
+    fn is_sound(&self) -> bool {
+        (1.0..1100.0).contains(&self.pressure)
+            && (-500.0..50_000.0).contains(&self.height)
+            && (-120.0..60.0).contains(&self.temperature)
+            && (0.0..=150.0).contains(&self.humidity)
+            && (0.0..150.0).contains(&self.wind_speed)
+            && self.wind_from.abs() <= 720.0
+    }
+}
+
 /// The same for the whole column.
 #[derive(Clone, Debug)]
 pub struct Hour {
@@ -186,7 +198,8 @@ impl RealDay {
     /// ground there, metres. Nothing if too little is known.
     pub fn weather(&self, day: f64, hour: f64, station: f64) -> Option<Weather> {
         let now = self.at(hour)?;
-        let mut said: Vec<Said> = now.levels.iter().copied().filter(|l| l.height > station + CLEAR).collect();
+        let high = |l: &Said| l.height > station + CLEAR && l.is_sound();
+        let mut said: Vec<Said> = now.levels.iter().copied().filter(high).collect();
         said.sort_by(|a, b| a.height.total_cmp(&b.height));
         said.dedup_by(|b, a| b.height - a.height < 1.0);
         if said.len() < 4 || said.last()?.height < 5000.0 {
@@ -266,7 +279,7 @@ impl RealDay {
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|&(humidity, _)| humidity >= MOIST);
         weather.moist_at = moistest.map_or(0.0, |(_, z)| z);
-        Some(weather)
+        Some(weather.within_reason())
     }
 }
 

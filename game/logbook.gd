@@ -77,9 +77,7 @@ func flights(flight: GliderFlight) -> Array[Dictionary]:
 		var about := {}
 		match file.get_extension().to_lower():
 			"flight":
-				var said: Variant = JSON.parse_string(GliderFlight.about(path))
-				if said is Dictionary and said.has_all(["date", "hour", "length", "name", "glider", "weather"]):
-					about = said
+				about = _sound(GliderFlight.about(path))
 			"igc" when not FileAccess.file_exists(folder.path_join(file.get_basename() + ".flight")):
 				about = flight.look_into(path)
 				if not about.is_empty():
@@ -90,6 +88,28 @@ func flights(flight: GliderFlight) -> Array[Dictionary]:
 		found.append(about)
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _when(a) > _when(b))
 	return found
+
+
+## What a kept flight says of itself. Empty if it makes no sense: the file may be damaged, or come from another version.
+static func _sound(text: String) -> Dictionary:
+	var said: Variant = JSON.parse_string(text) if text != "" else null
+	if not said is Dictionary or not RealWeather.is_date(said.get("date")) or not said.get("weather") is Dictionary:
+		return {}
+	for key: String in ["hour", "length"]:
+		if not Settings.is_number(said.get(key)) or said[key] < 0.0 or said[key] > 1e6:
+			return {}
+	for key: String in ["name", "glider"]:
+		if not said.get(key) is String:
+			return {}
+	# Whatever is missing there is as usual for the air too. These are read by the pages.
+	var known: Dictionary = WeatherPanel.USUAL
+	said.weather = WeatherPanel.sound(said.weather).merged({wind_from = known.wind_from, wind_speed = known.wind_speed, temperature = known.temperature, hour = said.hour, visibility = known.visibility, station = 0.0})
+	var usual := {place = "", lesson = "", highest = 0.0}
+	for key: String in usual:
+		said[key] = Settings.sound(said.get(key), usual[key])
+	for key: String in ["begin", "tow", "people", "water", "detail"]:
+		said[key] = Settings.right(key, said.get(key))
+	return said
 
 
 static func _when(about: Dictionary) -> String:

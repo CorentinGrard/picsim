@@ -37,6 +37,7 @@ python3 tools/shaders.py
 godot --headless --path game -s tests/controls.gd
 godot --headless --path game -s tests/pages.gd
 godot --headless --path game -s tests/real_days.gd
+godot --headless --path game -s tests/damaged.gd
 ```
 
 The same checks run by themselves on each pull request, on Linux and Windows.

@@ -24,6 +24,12 @@ const USUAL := {
 	# Lessons that were passed: how many marks were good, and how many there were.
 	lessons = {},
 }
+## The least and the most of what would make the game useless, or stop it, if a damaged file said something else.
+const LIMITS := {
+	interface = [0.5, 3.0], render_scale = [0.25, 2.0], msaa = [0, 3], clouds = [0.1, 1.0], ground = [0, 2], shadows = [0.0, 5000.0], trees = [0.0, 10000.0],
+	view = [15.0, 85.0], screen = [5.0, 200.0], distance = [0.1, 20.0], volume = [0.0, 1.0], slack = [0.0, 0.5], mouse = [0.05, 20.0],
+	people = [0.0, 500.0], water = [0.0, 1000.0], detail = [16.0, 200.0], tow = [100.0, 5000.0],
+}
 
 var _file := ConfigFile.new()
 var _path := ""
@@ -36,7 +42,25 @@ func _init(path: String) -> void:
 
 
 func value(key: String) -> Variant:
-	return _file.get_value("settings", key, USUAL[key])
+	return right(key, _file.get_value("settings", key, USUAL[key]))
+
+
+## What was kept of a setting, or what is usual if that makes no sense: the file may be damaged, or come from another
+## version.
+static func right(key: String, kept: Variant) -> Variant:
+	var given: Variant = sound(kept, USUAL[key])
+	return clamp(given, LIMITS[key][0], LIMITS[key][1]) if LIMITS.has(key) else given
+
+
+## The same if it is of the same kind as `usual`, otherwise `usual`.
+static func sound(kept: Variant, usual: Variant) -> Variant:
+	if is_number(usual):
+		return kept if is_number(kept) else usual
+	return kept if typeof(kept) == typeof(usual) else usual
+
+
+static func is_number(kept: Variant) -> bool:
+	return kept is int or kept is float and is_finite(kept)
 
 
 ## How to draw without waiting for the screen. Wayland never shows parts of two pictures at once, so it has no such
@@ -49,5 +73,7 @@ func store(key: String, new_value: Variant) -> void:
 	if value(key) == new_value:
 		return
 	_file.set_value("settings", key, new_value)
-	_file.save(_path)
+	# Whole or not at all, even if the computer stops meanwhile.
+	if _file.save(_path + ".part") == OK:
+		DirAccess.rename_absolute(_path + ".part", _path)
 	changed.emit(key)
