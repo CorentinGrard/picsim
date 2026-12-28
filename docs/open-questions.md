@@ -1445,6 +1445,6 @@ Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how lar
 | Terrain | A damaged list of tiles was believed | It is refused, with a message |
 | Windsocks, runways and lines | One wrong digit could hang a cable across the world, on endless poles | That line is left out |
 
-**Found and corrected, 2026-12-28:** the wind far above the thermals could reach twice that at 5,000 m only 1,000 m higher, if the thermals went up to 4,000 m. Now it reaches that at the height of jets, 9,500 m, at the earliest. Trying weathers at random found it.
+**Found and corrected, 2026-12-28:** the wind far above the thermals could reach twice that at 5,000 m only 1,000 m higher, if the thermals went up to 4,000 m. Now it reaches that at the height of jets, 9,500 m, at the earliest. Trying weathers at random found it. Since then, 36 of them were flown through for five minutes each, up to 6,000 m, and all were fine: at most 67 m/s of wind, and 12 of lift.
 
 To reproduce it: `crates/soaring-core/tests/damaged.rs` and `game/tests/damaged.gd` for the files, and `crates/soaring-core/tests/weathers.rs`, which sets the sliders of the weather at random, half of the time at one of their ends, and flies through the air that comes out.
