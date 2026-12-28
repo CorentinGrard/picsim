@@ -65,6 +65,11 @@ uniform sampler2D sheet_picture : filter_linear_mipmap_anisotropic, repeat_enabl
 /// Height, metres, how many times the thickest parts stop light, 0 without any, and where the eye is on the picture.
 uniform vec4 sheet_skies[4];
 uniform vec4 sheet_axes[4];
+/// The eye divides a layer in two: at which heights the part above it and the part below it are drawn, metres, and how much
+/// of the layer each is. Then how much light each layer stops around the eye, 1/m, and the part of the sunlight there.
+uniform vec4 sheet_parts[4];
+uniform vec4 sheet_mist;
+uniform float sheet_light_here = 1.0;
 /// Part of the sunlight that those above leave to each.
 uniform vec4 sheet_light;
 /// How much of the sky each covers over the country, where the eye is on that map, and parts of it for a metre.
@@ -155,8 +160,9 @@ const float FIBRES_WIDER = 2.0;
 const vec2 SHEETS_EDGE = vec2(0.008, 0.04);
 /// How far towards the sun the next bump is looked for that shades a puff, metres.
 const float PUFFS_SHADED = 160.0;
-/// Closer than this, sheets fade, so that one can fly through them, metres.
-const float SHEETS_NEAR = 2500.0;
+/// The mist around an eye inside a layer of droplets reaches so far, and inside one of ice, metres. Further away, the
+/// layer is as its picture shows. Estimated from the size of puffs and of fibres.
+const vec2 SHEETS_MIST = vec2(1000.0, 5000.0);
 /// The round earth hides them further than this, even seen from the height where gliders fly, metres.
 const float SHEETS_FAR = 800000.0;
 
@@ -517,10 +523,14 @@ vec4 sheet(int which, vec3 ray, float once, vec3 next_rays[2]) {
 	if (sky.y <= 0.0) {
 		return clear_air;
 	}
-	vec2 hits = crossings(ray.z, sky.x);
-	float t = eye.z < sky.x ? hits.y : hits.x;
+	// The part below the eye, or the one above it if the ray doesn't meet that.
+	vec4 parts = sheet_parts[which];
+	float down = parts.w > 0.0 ? crossings(ray.z, parts.y).x : -1.0;
+	bool sinks = down > 0.0;
+	float t = sinks ? down : crossings(ray.z, parts.x).y;
+	float amount = sinks ? parts.w : parts.z;
 	vec2 sea = crossings(ray.z, 0.0);
-	if (t <= 0.0 || t > SHEETS_FAR || (sea.x > 0.0 && sea.x < t)) {
+	if (amount <= 0.0 || t <= 0.0 || t > SHEETS_FAR || (sea.x > 0.0 && sea.x < t)) {
 		return clear_air;
 	}
 	vec4 axes = sheet_axes[which];
@@ -541,7 +551,7 @@ vec4 sheet(int which, vec3 ray, float once, vec3 next_rays[2]) {
 	bool ice = which >= SHEETS_OF_ICE;
 	vec3 there = strewn(at, cover);
 	float dense = ice ? fibres(there.xy, pixels, there.z) : puffs(there.xy, pixels, there.z);
-	float depth = sky.y * dense;
+	float depth = sky.y * amount * dense;
 	// Much of the light that thin clouds turn aside hardly leaves its way.
 	float hidden = 1.0 - exp(-min(STRAIGHT * depth / steep, 40.0));
 	// Of puffs: how much one is shaded by the next one, compared with a flat cloud.
@@ -556,13 +566,14 @@ vec4 sheet(int which, vec3 ray, float once, vec3 next_rays[2]) {
 			hidden = mix(hidden, puffs_afar(there.xy, pixels, there.z, max(abs(slope), 0.01)), lost);
 			dense = mix(dense, 0.35, lost);
 			next = mix(next, 0.4, lost);
-			depth = sky.y * dense;
+			depth = sky.y * amount * dense;
 		}
 	}
-	hidden *= (1.0 - smoothstep(0.9 * SHEETS_FAR, SHEETS_FAR, t)) * smoothstep(0.0, SHEETS_NEAR, t) * smoothstep(SHEETS_EDGE.x, SHEETS_EDGE.y, abs(slope));
+	float within = smoothstep(0.0, 0.02, min(parts.z, parts.w));
+	hidden *= (1.0 - smoothstep(0.9 * SHEETS_FAR, SHEETS_FAR, t)) * mix(smoothstep(SHEETS_EDGE.x, SHEETS_EDGE.y, abs(slope)), 1.0, within);
 	// Seen from the side of the sun or from the other one.
-	bool lit_side = (eye.z < sky.x) != (sun.z > 0.0);
-	float lit = lit_side ? sky.y * max(next - dense, 0.0) : mix(depth, sky.y * next, 0.5) / max(sun.z, 0.15);
+	bool lit_side = sinks == (sun.z > 0.0);
+	float lit = lit_side ? sky.y * (max(next - dense, 0.0) + (1.0 - amount) * dense / max(abs(sun.z), 0.15)) : mix(depth, sky.y * amount * next, 0.5) / max(sun.z, 0.15);
 	float bounced = BOUNCED * passes(lit);
 	if (lit_side) {
 		bounced *= mix(TILTED, 1.0, smoothstep(-0.3, 0.3, dense - next));
@@ -572,7 +583,12 @@ vec4 sheet(int which, vec3 ray, float once, vec3 next_rays[2]) {
 		float away = degrees(acos(clamp(dot(ray, sun), -1.0, 1.0)));
 		once += RING * smoothstep(21.0, 22.0, away) * exp(-max(away - 22.0, 0.0) / 2.0);
 	}
-	return vec4(hidden * sheet_light[which] * (bounced * 0.9 + once * exp(-lit)), hidden * mix(1.0, 0.75, 1.0 - exp(-lit)), hidden * cloud_nearness(t), 1.0 - hidden);
+	vec4 far = vec4(hidden * sheet_light[which] * (bounced * 0.9 + once * exp(-lit)), hidden * mix(1.0, 0.75, 1.0 - exp(-lit)), hidden * cloud_nearness(t), 1.0 - hidden);
+	// The mist around the eye, equally bright on all sides.
+	float mist = STRAIGHT * sheet_mist[which];
+	float left = exp(-mist * min(t, ice ? SHEETS_MIST.y : SHEETS_MIST.x));
+	vec3 near = vec3(BOUNCED * 0.9 * sheet_light_here, 0.75, cloud_nearness(min(t, 1.0 / max(mist, 1e-6))));
+	return vec4((1.0 - left) * near + left * far.rgb, left * far.a);
 }
 
 void fragment() {

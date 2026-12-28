@@ -40,6 +40,8 @@ const ENDS: f64 = 0.5;
 /// Part of the light turned aside by a cloud that leaves its way so much that it no longer seems to come from the sun.
 /// Estimated. The same number stands in clouds.gdshader.
 const STRAIGHT: f32 = 0.6;
+/// Part of its thickness over which a layer gets as dense as it is in its middle. Estimated.
+const EDGE: f64 = 0.1;
 /// Less than this part of the sky does not show.
 pub const LEAST: f64 = 0.03;
 
@@ -81,6 +83,15 @@ impl Layer {
     /// Where it is drawn, metres above the sea: seen from below, most of what shows is its lower part.
     pub fn height(&self) -> f64 {
         self.base + 0.25 * (self.top - self.base)
+    }
+
+    /// How it looks from a height: where the part above the eye and the part below it are drawn, metres above the sea, and
+    /// how much of the layer each is. So one can fly through it, and never meets a flat sheet.
+    pub fn around(&self, z: f64) -> [(f64, f64); 2] {
+        let below = ((z - self.base) / (self.top - self.base).max(1.0)).clamp(0.0, 1.0);
+        let above = self.height() + below * (self.top - self.height());
+        let under = self.base + below * (self.height() - self.base);
+        [(above, 1.0 - below), (under, below)]
     }
 
     /// How many times light is stopped on the way straight through its thickest parts. Estimated: common values are 5
@@ -231,6 +242,21 @@ impl Layers {
         (usual + more as f64).clamp(0.0, 1.0)
     }
 
+    /// How much light a layer stops at a place at a height, 1/m: 0 outside of it and in its gaps.
+    pub fn stops(&self, slot: usize, place: (f64, f64), z: f64) -> f64 {
+        let layer = &self.layers[slot];
+        let thick = (layer.top - layer.base).max(1.0);
+        // It gets denser from its edges inwards.
+        let inside = ((z - layer.base).min(layer.top - z) / (EDGE * thick)).clamp(0.0, 1.0);
+        let cover = self.cover(slot, place);
+        if inside <= 0.0 || cover < LEAST {
+            return 0.0;
+        }
+        let at = self.at(slot, place).map(|a| a.rem_euclid(TURNS) as f32);
+        dense(slot, at, cover as f32, (100.0 / WIDE[slot].0) as f32) as f64 * layer.depth(slot) / thick
+            * inside
+    }
+
     /// Part of the sunlight that a layer lets through, on average: all of it, and what still comes straight from the sun,
     /// whose height has this sine.
     pub fn usual_light(&self, slot: usize, sun_up: f64) -> [f32; 2] {
@@ -249,8 +275,9 @@ impl Layers {
     pub fn sunlight(&self, place: (f64, f64), z: f64, sun: [f64; 3], fine: f64) -> [f32; 2] {
         let mut left = [1.0; 2];
         for (slot, layer) in self.layers.iter().enumerate() {
-            let above = layer.height() - z;
-            if above <= 0.0 || (layer.cover <= 0.0 && self.moist.is_none()) {
+            let (height, part) = layer.around(z)[0];
+            let above = height - z;
+            if part <= 0.0 || (layer.cover <= 0.0 && self.moist.is_none()) {
                 continue;
             }
             // Where the light comes through, on a flat earth: less than 10 km wrong with the sun 6° high.
@@ -261,8 +288,8 @@ impl Layers {
                 continue;
             }
             let at = self.at(slot, there).map(|a| a.rem_euclid(TURNS) as f32);
-            let depth =
-                dense(slot, at, cover as f32, (fine / WIDE[slot].0) as f32) * layer.depth(slot) as f32;
+            let depth = dense(slot, at, cover as f32, (fine / WIDE[slot].0) as f32)
+                * (layer.depth(slot) * part) as f32;
             left[0] *= passes(depth);
             left[1] *= (-STRAIGHT * depth / sun[2].max(0.1) as f32).exp();
         }
@@ -731,6 +758,31 @@ mod tests {
         let found = [0.25, 0.5, 0.75].map(of);
         println!("{found:?} minutes, {} patches", passing.len());
         assert!((4..14).contains(&found[0]) && (10..30).contains(&found[1]) && (28..70).contains(&found[2]));
+    }
+
+    /// A glider climbs through a closed layer: the light grows without a jump, and what is drawn stays away from the eye.
+    #[test]
+    fn one_can_fly_through() {
+        let layers = Course::from(Weather { middle: 1.0, ..Weather::default() }).layers(12.0);
+        let slot = layers.layers.iter().position(|l| l.cover > 0.0).unwrap();
+        let (layer, place, sun) = (layers.layers[slot], (0.51, 0.36), [0.0, 0.0, 1.0]);
+        let from = layers.sunlight(place, 0.0, sun, 100.0);
+        let (mut before, mut stopped) = (from, 0.0);
+        let mut z = layer.base - 500.0;
+        while z < layer.top + 500.0 {
+            let now = layers.sunlight(place, z, sun, 100.0);
+            assert!((0..2).all(|i| (now[i] - before[i]).abs() < 0.05), "from {before:?} to {now:?} at {z} m");
+            let [(above, more), (under, less)] = layer.around(z);
+            assert!(above >= z || more == 0.0 && z >= layer.top, "drawn at {above} m, seen from {z} m");
+            assert!(under <= z || less == 0.0 && z <= layer.base, "drawn at {under} m, seen from {z} m");
+            assert!((more + less - 1.0).abs() < 1e-9);
+            stopped += layers.stops(slot, place, z) * 5.0;
+            (before, z) = (now, z + 5.0);
+        }
+        assert!(from[0] < 0.5 && before == [1.0; 2]);
+        // What the mist stops on the way is what the whole layer does there, but for its edges.
+        let whole = layer.depth(slot);
+        assert!(stopped > 0.3 * whole && stopped < whole, "{stopped} of {whole}");
     }
 
     #[test]

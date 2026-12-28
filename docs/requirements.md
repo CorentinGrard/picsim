@@ -97,7 +97,7 @@ Everything below is **proposed**.
 | A15 | Rain makes the wing worse, above all a smooth one, and ice makes it much worse and stalls it earlier, as far as measured in wind tunnels. The pilot sees and hears rain, hail and ice on the canopy. See G39. | 2 |
 | A16 | Fog and low cloud form where damp air cools or the sea brings it, and lie in valleys and on plains below the hills. They keep the sun from the ground, so there are no thermals under them, and the sun thins them. See G39. | 2 |
 | A17 | Bases of cumulus differ from cloud to cloud and from place to place as much as in measured skies, because the ground and the air differ. See G45. | 2 |
-| A18 | Several layers of cloud can lie above each other, where the air is moist, each with its own height, thickness and wind. Their shade passes over the ground and weakens the thermals there for a while. See G45. | 2 |
+| A18 | Several layers of cloud can lie above each other, where the air is moist, each with its own height, thickness and wind. Their shade passes over the ground and weakens the thermals there for a while. Whoever flies through a thick one sees nothing, and gets ice below 0 °C. See G45. | 2 |
 | A19 | On days when sheets of low cloud cover much of the sky, they do in the simulator too: about as much as the weather service says at the places that it was asked for. They have gaps, weaken the thermals and can be flown over. See G45. | 2 |
 | A20 | Fronts bring steady rain for hours from thick clouds, as much on average as the weather service says, and as uneven as in a fine weather model. It moves with the wind, partly dries up on its way down, cools the air and wets the ground, and it has no lightning. See G45. | 2 |
 

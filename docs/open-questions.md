@@ -1224,11 +1224,13 @@ To reproduce it: `tools/skies.py around <day> <file>`, then the `elsewhere` exam
 
 **Proposed, 2026-12-28,** after pictures of a real day from 1,200 to 9,000 m. Layers are drawn flat, which showed in three ways:
 
-- **Puffs seen from the side** left white dashes at the horizon. Real ones hide the gaps between them. Far away, where a pixel covers more than one puff, their average is now drawn, denser the more it is seen from the side. A layer at the very height of the eye fades.
+- **Puffs seen from the side** left white dashes at the horizon. Real ones hide the gaps between them. Far away, where a pixel covers more than one puff, their average is now drawn, denser the more it is seen from the side.
 - **Puffs seen from above** were white all over. Each is now shaded by the next one towards the sun.
 - **A pink band at the horizon** came from the haze in front of clouds hundreds of kilometres away, worked out as if the sun shone on all of that way alike. From 40 km on, clouds now melt into the sky that is behind them, which takes the round earth into account.
 
 It costs nothing that could be measured. How thick puffs are compared with their distance, 6%, is estimated.
+
+**Found and corrected, 2026-12-28:** a layer disappeared for eyes less than 2.5 km above or below it, so whoever climbed in a wave below a closed sky suddenly saw blue. That was the only way to cross something flat. Now the eye divides the layer in two. The part above it and the part below it are drawn on two surfaces, which it never reaches, and each has as much cloud as is left on its side. Around the eye there is mist as dense as the cloud is there. In a thick grey layer nothing can be seen. It gets brighter with height, until one comes out above it. In a veil of ice, one still sees some kilometres. Clouds of droplets now wet the wing, or put ice on it below 0 °C: 0.03 g/m³ in the middle of the usual closed layer. The colder they are, the more of them is ice, which does not stick.
 
 ### Does lift repeat every 10 km?
 

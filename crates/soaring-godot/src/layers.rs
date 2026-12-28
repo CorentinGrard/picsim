@@ -148,6 +148,7 @@ impl LayerView {
             show(&mut self.covers, COLUMNS as i32, &cells.collect::<Vec<_>>());
         }
         let (mut skies, mut axes) = (PackedVector4Array::new(), PackedVector4Array::new());
+        let (mut parts, mut mist) = (PackedVector4Array::new(), [0.0f32; SLOTS]);
         let mut light = [1.0f32; SLOTS];
         for (slot, layer) in now.layers.iter().enumerate() {
             let depth = if layer.cover > 0.0 { layer.depth(slot) as f32 } else { 0.0 };
@@ -158,6 +159,9 @@ impl LayerView {
             let [a, b, c, d] = [east[0] - here[0], north[0] - here[0], east[1] - here[1], north[1] - here[1]]
                 .map(|v| (v / 1000.0) as f32);
             axes.push(Vector4::new(a, b, c, d));
+            let [above, under] = layer.around(eye.height);
+            parts.push(Vector4::new(above.0 as f32, under.0 as f32, above.1 as f32, under.1 as f32));
+            mist[slot] = now.stops(slot, place, eye.height) as f32;
             light[..slot].iter_mut().for_each(|l| *l *= self.usual[slot][0]);
         }
 
@@ -194,6 +198,8 @@ impl LayerView {
         vdict! {
             "skies" => &skies,
             "axes" => &axes,
+            "parts" => &parts,
+            "mist" => Vector4::new(mist[0], mist[1], mist[2], mist[3]),
             "light" => Vector4::new(light[0], light[1], light[2], light[3]),
             "covers" => covers,
             "covers_place" => Vector3::new(on_covers[0], on_covers[1], (metre * around / n as f64) as f32),

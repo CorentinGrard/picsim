@@ -9,7 +9,7 @@ use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::fog::Foggy;
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
-use super::layers::Layers;
+use super::layers::{ICE, Layers};
 use super::local::{Around, Sky, Uneven};
 use super::rain::liquid;
 use super::region::{Region, Square, sunlight};
@@ -903,6 +903,8 @@ pub struct Patch {
     pub(super) storms: Option<Stormy>,
     pub(super) fog: Option<Foggy>,
     pub(super) layers: Layers,
+    /// Part of the lower ones that is still liquid.
+    droplets_above: [f64; ICE],
     /// Hour, UTC, at that instant.
     pub(super) hour: f64,
 }
@@ -926,6 +928,12 @@ impl Patch {
         let (flow, region) = (&air.flow, &air.region);
         let (n, nz) = (region.n, flow.grid.nz);
         let corner = region.cells(place).map(|c| (c / merged as f64).round() as i64 - side as i64 / 2);
+        let layers = air.layers();
+        let sounding = air.weather.sounding();
+        let droplets_above = std::array::from_fn(|slot| {
+            let layer = &layers.layers[slot];
+            liquid(sounding.at(0.5 * (layer.base + layer.top)).1 as f32) as f64
+        });
         let mut patch = Self {
             time: flow.time,
             side,
@@ -942,7 +950,8 @@ impl Patch {
             weather: air.weather.clone(),
             waves: air.guide.waves.clone(),
             storms: air.storms(),
-            layers: air.layers(),
+            layers,
+            droplets_above,
             fog: air.fog(),
             hour: air.hour(),
         };
@@ -1114,7 +1123,9 @@ impl Patch {
         let [rain, hail, cloud] =
             self.storms.as_ref().map_or([0.0; 3], |storms| storms.water(place, z, hour)).map(|w| w as f64);
         let fog = self.fog.as_ref().map_or(0.0, |fog| fog.look(place, z, hour).stops / EXTINCTION);
-        let cloud = cloud.max(own.max(fog) as f64);
+        let far_above = |slot: usize| self.droplets_above[slot] * self.layers.stops(slot, place, z as f64);
+        let layers = (0..ICE).map(far_above).sum::<f64>() / EXTINCTION as f64;
+        let cloud = cloud.max(own.max(fog) as f64).max(layers);
         Water { rain, hail, cloud, lack: if cloud > 0.0 { 0.0 } else { (-near).max(0.0) as f64 } }
     }
 
@@ -2024,6 +2035,32 @@ mod tests {
         assert!(minutes[0] == most && (30.0..most).contains(&minutes[1]) && minutes[2] == least);
         // Cells of 360 m would show no thermals.
         assert_eq!(stirred(&Weather::default(), 360.0, (0.764, 0.066), 12.0), 60.0 * least);
+    }
+
+    /// A glider that climbs through a layer of cloud gathers ice there, and not below or above it.
+    #[test]
+    fn layers_far_above_have_droplets() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let weather = Weather { middle: 1.0, ..Weather::default() };
+        let layers = Course::from(weather.clone()).layers(weather.hour).layers;
+        let layer = layers.into_iter().find(|l| l.cover > 0.0).unwrap();
+        assert!(layer.cover > 0.9 && layer.top - layer.base > 1000.0, "{layer:?}");
+        let place = |height: f64| Geodetic::from_degrees(43.8, 3.8, height);
+        let detail =
+            Detail { cells: 32, width: 120.0, thickness: 90.0, threads: 2, saved: None, local: false };
+        let mut air = LiveAir::start(nowhere, weather, detail, place(500.0));
+        let asked = std::time::Instant::now();
+        while !air.is_ready() {
+            assert!(asked.elapsed().as_secs() < 120, "waited too long");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let mut cloud = |height: f64| {
+            let near = air.advance(0.0, place(height), Some(0.0)).expect("the air is ready");
+            1000.0 * near.water(place(height).to_ecef()).cloud
+        };
+        let found = [layer.base - 200.0, 0.5 * (layer.base + layer.top), layer.top + 200.0].map(&mut cloud);
+        println!("{found:.3?} g/m³ below, inside and above");
+        assert!(found[0] == 0.0 && (0.01..0.3).contains(&found[1]) && found[2] == 0.0, "{found:?}");
     }
 
     /// Somebody leaves the glider hanging and looks around far away, then comes back.
