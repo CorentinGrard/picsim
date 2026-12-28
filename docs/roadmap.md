@@ -87,6 +87,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 - **Shade that moves.** Done on 2026-12-28: patches of higher cloud pass over, the ground below cools, and the thermals come back with the sun. The simulation and the picture have the same patches.
 - **Real days, layer by layer.** Done on 2026-12-28: the layers come from the moisture at each height, which agrees better with real skies than the amounts of cloud that [Open-Meteo](https://open-meteo.com/en/docs) gives. The air is asked for at nine places, so clouds and storms are nearer to where they were, and fronts come from one side ([question 44](open-questions.md#weather-from-several-places)).
 - **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once. Done on 2026-12-28.
+- **Grey light under a closed sky,** on the ground and in the haze. Done on 2026-12-28 ([question 44](open-questions.md#light-under-a-closed-sky)).
 - **Lift that doesn't repeat** every 10 km. Measured on 2026-12-28: it only does for those who fly straight to within 3° of north, east, south or west, and hardly above real ground, so nothing was changed ([question 44](open-questions.md#does-lift-repeat-every-10-km)).
 - **Light between layers:** the shade of one on the next, light of its own height for each, and a ring around the sun behind thin cirrus. Done on 2026-12-28, with undersides that glow after sunset, when eyes get used to the dark.
 

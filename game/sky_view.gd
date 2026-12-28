@@ -14,6 +14,10 @@ const DARKEST := 0.45
 ## look only as much darker as the light to this power. By eye: half an hour after sunset, one still sees well outside.
 const DUSK := 0.02
 const DARKENS := 0.25
+## When layers of cloud leave less than this part of the light, eyes get used to it: everything then looks brighter by the
+## light to the power of the second number. By eye.
+const GREY := 0.6
+const ADAPTS := 0.25
 ## Aerial images show land brighter than it is, so the sky must be too. By eye: clouds must stay brighter than it.
 const IMAGES := 1.6
 ## From which size of the picture of the clouds: places where their light is looked at, and length of the steps
@@ -44,6 +48,13 @@ var _sky := ShaderMaterial.new()
 var _reflected := Vector2.INF
 ## How much eyes were used to the dark when the haze was last given to the shaders.
 var _dusk := 1.0
+## Light in the haze below a clear sky: straight from the sun, and from around. Then the parts of the sunlight that clouds
+## above the eye leave: what comes straight from the sun, and all of it.
+var _hazy := [Vector3.ZERO, Vector3.ZERO]
+var _left := Vector2.ONE
+## The light of the sun on a surface that faces it, and the part of the light around that comes from the picture of the sky.
+var _sunny := Color.WHITE
+var _blue := 0.0
 var _picture := SubViewport.new()
 var _march := ShaderMaterial.new()
 var _layer := ShaderMaterial.new()
@@ -74,6 +85,7 @@ func _ready() -> void:
 	_environment = $"../WorldEnvironment".environment
 	_sky.shader = preload("res://sky.gdshader")
 	_environment.sky.sky_material = _sky
+	_blue = _environment.ambient_light_sky_contribution
 	_picture.use_hdr_2d = true
 	_picture.transparent_bg = true
 	_picture.disable_3d = true
@@ -122,6 +134,8 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	# Eyes adapt: a tenth of the light looks a third as bright.
 	var bright := pow(clampf(sun.strength, DUSK, 1.0), 0.5) * minf(sun.strength / DUSK, 1.0) * dusk
 	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)
+	_environment.ambient_light_sky_contribution = _blue
+	_sunny = _white_balance(sun.colour) * NOON * dusk
 	_haze(sun, place[2], dusk)
 
 	var clouds := view.update(flight, terrain, camera.global_position)
@@ -138,6 +152,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_show_layers(flight, terrain, camera.global_position, glider, sun.height)
 	_show_storms(flight, terrain, camera.global_position, glider)
 	_show_fog(flight, terrain, camera.global_position, glider, direction.dot(sun.up))
+	_shade_haze(direction.dot(sun.up))
 	var flashes := _lightning.update(flight, terrain, _storm_view, not storms.is_empty(), camera.global_position, glider, visibility, sound, get_process_delta_time())
 	# In poor light, they look brighter.
 	for i in flashes.size():
@@ -212,6 +227,8 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 func _show_layers(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vector3, sun_up: float) -> void:
 	var some := not layers.is_empty()
 	var set_global := RenderingServer.global_shader_parameter_set
+	_left = Vector2(layers.over.y, layers.over.x) if some else Vector2.ONE
+	_environment.tonemap_exposure = pow(minf(_left.y / GREY, 1.0), -ADAPTS)
 	_march.set_shader_parameter("sheets", some)
 	_layer.set_shader_parameter("fog_lit", layers.here.x if some else 1.0)
 	if not some:
@@ -221,7 +238,7 @@ func _show_layers(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 	# What they turn aside comes from all sides: it goes to the light around, which has no direction. The ground has shaders
 	# of its own, which know the light of each place, and leave out what it gets in this way.
 	var around: float = layers.here.x - layers.here.y
-	_environment.ambient_light_color *= layers.here.x + around * NOON * maxf(sun_up, 0.0) / SHADE.g
+	_dim_around(layers.here.x, layers.here.y, sun_up)
 	set_global.call("layer_sky", Vector4(1.0, layers.shade_part, around, layers.usual))
 	if _shade_shown != layers.shade:
 		_shade_shown = layers.shade
@@ -240,6 +257,17 @@ func _show_layers(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 	_march.set_shader_parameter("sheet_lean", layers.shade_lean)
 	_march.set_shader_parameter("sheet_shade_part", layers.shade_part)
 	_march.set_shader_parameter("sheet_usual", layers.usual)
+
+
+## Changes the light around to that below clouds which let so much of the sunlight through, and so much of it `straight` from
+## the sun. The rest comes from all of the sky. Eyes make it look `brighter`.
+func _dim_around(all: float, straight: float, sun_up: float, brighter := 1.0) -> void:
+	# Part of the light around comes from the picture of the clear sky: less and less, the less of it one sees.
+	var blue := _environment.ambient_light_sky_contribution * straight
+	var aside := _sunny * (all - straight) * maxf(sun_up, 0.0) / _environment.ambient_light_energy / (1.0 - blue)
+	_environment.ambient_light_sky_contribution = blue
+	_environment.ambient_light_color = ((_environment.ambient_light_color.srgb_to_linear() * all + aside) * brighter).linear_to_srgb()
+	_sunny *= straight
 
 
 ## Gives fog and low cloud to the shaders, and takes their shade into account. `sun_up` is the sine of the height of the sun.
@@ -272,9 +300,10 @@ func _show_fog(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vec
 	var straight := lerpf(1.0, exp(-fog.over * longer), fog.cover)
 	var passes := lerpf(1.0, 2.0 / (2.0 + 0.15 * fog.over), fog.cover)
 	var left := passes + (passes - straight) * NOON * maxf(sun_up, 0.0) / SHADE.g
+	_left *= Vector2(straight, passes)
 	# Eyes adapt, as to the height of the sun.
 	var adapts := pow(clampf(left, 0.04, 1.0), -0.5)
-	_environment.ambient_light_color *= left * adapts
+	_dim_around(passes, straight, sun_up, adapts)
 	_layer.set_shader_parameter("fog_adapts", adapts)
 
 
@@ -329,8 +358,7 @@ func _haze(sun: Dictionary, height: float, dusk: float) -> void:
 	var haze := _light.haze()
 	set_global.call("haze_molecules", haze.molecules)
 	set_global.call("haze_particles", Vector4(haze.haze.x, haze.haze.y, haze.haze.z, haze.top))
-	set_global.call("haze_sunlight", haze.sunlight * light)
-	set_global.call("haze_around", haze.around * light)
+	_hazy = [haze.sunlight * light, haze.around * light]
 	# Drawing the reflections takes the graphics card some time, and they hardly change.
 	var now := Vector2(height / 500.0, sun.strength / 0.03 + log(dusk) / 0.1)
 	if now.distance_to(_reflected) > 1.0:
@@ -339,9 +367,23 @@ func _haze(sun: Dictionary, height: float, dusk: float) -> void:
 		_sky.set_shader_parameter("version", randf())
 	# Small things that have no shader of their own: windsocks, cables.
 	var stops: Vector3 = haze.molecules + haze.haze
-	var colour: Vector3 = light * (haze.sunlight * 0.25 + haze.around)
-	_environment.fog_light_color = Color(colour.x, colour.y, colour.z).linear_to_srgb()
 	_environment.fog_density = stops.y if height < haze.top else haze.molecules.y
+
+
+## Takes the shade of layers of cloud and of fog into account in the haze below them. `sun_up` is the sine of the height of
+## the sun.
+func _shade_haze(sun_up: float) -> void:
+	# What clouds turn aside comes from the whole sky, but only from above: that is half of what comes from all sides. The
+	# ground sends about a fifth of it back up.
+	var aside: float = maxf(_left.y - _left.x, 0.0) * 0.6 * maxf(sun_up, 0.0)
+	var sunlight: Vector3 = _hazy[0] * _left.x
+	var around: Vector3 = _hazy[1] * _left.y + _hazy[0] * aside
+	var set_global := RenderingServer.global_shader_parameter_set
+	set_global.call("haze_sunlight", sunlight)
+	set_global.call("haze_around", around)
+	set_global.call("haze_shaded", Vector3(_left.x, _left.y, aside))
+	var colour := sunlight * 0.25 + around
+	_environment.fog_light_color = Color(colour.x, colour.y, colour.z).linear_to_srgb()
 
 
 ## Eyes take the light of a high sun for almost white.

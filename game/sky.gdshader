@@ -8,11 +8,15 @@ shader_type sky;
 uniform sampler2D picture : filter_linear, repeat_disable;
 /// From the light of `picture` to that of the screen.
 global uniform vec3 haze_light;
+/// What clouds above the haze leave to it: of the light straight from the sun, of all light, and what they turn aside.
+global uniform vec3 haze_shaded;
 /// Changed when reflections of the sky must be drawn again.
 uniform float version = 0.0;
 
 const float ROWS = 128.0;
 const float COLUMNS = 32.0;
+/// How high above the horizon, in radians, about a third of the light still comes from air below the clouds. Estimated.
+const float LOW = 0.06;
 
 void sky() {
 	vec3 up = haze_up.xyz;
@@ -27,10 +31,13 @@ void sky() {
 	vec2 at = vec2((round * (COLUMNS - 1.0) + 0.5) / COLUMNS, clamp(row, 0.5 / ROWS, 1.0 - 0.5 / ROWS) * 0.5);
 	vec3 most = texture(picture, at).rgb;
 	vec3 haze = texture(picture, at + vec2(0.0, 0.5)).rgb;
-	COLOR = haze_shown((most + haze * haze_phases(towards).y) * haze_light);
+	// Near the horizon, one looks through air that lies below these clouds, higher up mostly through what is above them.
+	most *= mix(1.0, haze_shaded.y + haze_shaded.z, exp(-max(over, 0.0) / LOW));
+	COLOR = haze_shown((most + haze * (haze_shaded.x * haze_phases(towards).y + haze_shaded.z)) * haze_light);
 	if (!AT_CUBEMAP_PASS && over > 0.0) {
 		// The sun, half a degree wide.
 		float apart = acos(min(towards, 1.0));
-		COLOR += haze_sunlight * 30.0 * (1.0 - smoothstep(0.0042, 0.0052, apart));
+		// The clouds are drawn over it: they must not weaken it twice.
+		COLOR += haze_sunlight / max(haze_shaded.x, 0.01) * 30.0 * (1.0 - smoothstep(0.0042, 0.0052, apart));
 	}
 }

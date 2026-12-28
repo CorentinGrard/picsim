@@ -61,6 +61,10 @@ haze_light={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+haze_shaded={
+"type": "vec3",
+"value": Vector3(1, 1, 0)
+}
 cloud_map={
 "type": "sampler2D",
 "value": ""

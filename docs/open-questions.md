@@ -660,7 +660,7 @@ What it does not do yet, or not well:
 
 - **Cypresses and trees along roads** are told from their shape only, and other kinds outside woods not at all.
 - **High clouds are flat sheets,** though in several layers whose shade moves [since 2026-12-28](#several-layers-from-the-air).
-- **The haze is not shaded** by any of them.
+- **The haze is shaded** by all of them as if they were the same everywhere, [since 2026-12-28](#light-under-a-closed-sky). No single shadow or ray of sun shows in it.
 
 Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public domain; IGN BD Forêt under the Etalab 2.0 licence; [Open-Meteo](https://open-meteo.com/en/docs) for the heights between which it counts high clouds. To reproduce it: `tools/ground.py`, `tools/terrain/scenery.py woods`, and `godot --path game -- --fly --photos=<folder>`.
 
@@ -1294,6 +1294,16 @@ Much of what is still missing lies between the nine places that the game knows. 
 **Found and corrected** on the way: water was first added to the air without cooling it. What condensed then heated the air, and below the grey sky there were stronger thermals than on a blue day: 3.4 m/s instead of 0.9 in the wide simulation. The test `a_grey_day_is_cool` now watches over that.
 
 Source: R. Wood, Stratocumulus clouds, Monthly Weather Review 140, 2012. To reproduce it: the `elsewhere` example of `soaring-core`, with `MAP=1`; the `bases` example with `DAY=76 HOUR=12.5 FROM=300 WIND=5.56 ALOFT=8.33 WARM=13 DEW=6 TOP=1500 LOW=0.8`; and `cargo test --release -p soaring-core sheets`.
+
+### Light under a closed sky
+
+**Found and corrected, 2026-12-28.** Three things were wrong under grey skies:
+
+- **The haze was lit as if there were no clouds,** so a bright glow stood around the hidden sun. Now it gets the sunlight that the layers and the fog let through. What they turn aside comes from the whole sky, but only from above, so it counts for 0.6 of that from all sides, with what the ground sends back up.
+- **The ground was violet.** Light that has come through a cloud was multiplied by the colour of a blue sky, and numbers for the screen were added as if they were amounts of light. Now it has the colour of the sun, and the picture of the blue sky counts only as much as one can see of it.
+- **It was darker than it looks to people.** Below layers that let less than 60% of the light through, eyes get used to it. Everything is then drawn brighter, by the light to the power of -0.25. By eye.
+
+Days with a clear sky or scattered high clouds look as before. The shade is the average of the region: single patches don't show in the haze, but it doesn't flicker either.
 
 ### How long the air takes to prepare
 

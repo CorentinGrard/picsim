@@ -15,8 +15,8 @@ struct LayerView {
     /// How much of the sky each layer covers over the country, and the hour, UTC, when that was drawn.
     covers: Option<Gd<ImageTexture>>,
     covered: Option<f64>,
-    /// Part of the sunlight that each lets through on average, then.
-    usual: [f32; SLOTS],
+    /// Part of the sunlight that each lets through on average, then: all of it, and what comes straight from the sun.
+    usual: [[f32; 2]; SLOTS],
     shade: Option<Gd<ImageTexture>>,
     shown: Option<Shade>,
     /// The next shade, on its way.
@@ -110,9 +110,9 @@ impl LayerView {
     /// them, `shade_place` the same for it, but for the light that reaches the camera, and `shade_part` how far it is from
     /// its first time to its second. That place moves by `shade_east` and `shade_north` for each metre of the world, and
     /// eastwards and northwards by `shade_lean` for each metre down, whose third number is the height of the lowest layer.
-    /// `usual` is the part of the light that comes through on average. `here` is
-    /// that light where the camera is: all of it, and what comes straight from the sun. Then the camera's `height`,
-    /// `east`, `north` and `up`. Empty without any.
+    /// `usual` is the part of the light that comes through all of them on average. `over` is the part that comes through
+    /// those above the camera on average, and `here` what really does where it is: all of it, and what comes straight from
+    /// the sun. Then the camera's `height`, `east`, `north` and `up`. Empty without any.
     #[func]
     fn update(&mut self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, camera: Vector3) -> VarDictionary {
         let flight = flight.bind();
@@ -135,7 +135,8 @@ impl LayerView {
         let map = now.map().map_or((1.0, [0, 0], 1), |m| (m.around, m.corner, m.n));
         if self.covered.is_none_or(|drawn| (hour - drawn).abs() > COVERS_EVERY) || self.covers.is_none() {
             self.covered = Some(hour);
-            self.usual = std::array::from_fn(|slot| now.usual_light(slot));
+            let up = flight.sun_over(place, hour)[2];
+            self.usual = std::array::from_fn(|slot| now.usual_light(slot, up));
             let (around, corner, n) = map;
             let step = n as f64 / COLUMNS as f64;
             let cells = (0..COLUMNS * COLUMNS).map(|c| {
@@ -157,7 +158,7 @@ impl LayerView {
             let [a, b, c, d] = [east[0] - here[0], north[0] - here[0], east[1] - here[1], north[1] - here[1]]
                 .map(|v| (v / 1000.0) as f32);
             axes.push(Vector4::new(a, b, c, d));
-            light[..slot].iter_mut().for_each(|l| *l *= self.usual[slot]);
+            light[..slot].iter_mut().for_each(|l| *l *= self.usual[slot][0]);
         }
 
         let (around, corner, n) = map;
@@ -183,6 +184,13 @@ impl LayerView {
         };
         // What the lowest of them hides from the sun is below it only.
         let lowest = now.layers.iter().filter(|l| l.cover > 0.0).map(|l| l.height()).fold(f64::MAX, f64::min);
+        let over = |what: usize| -> f32 {
+            let left = now.layers.iter().zip(&self.usual).map(|(layer, usual)| {
+                let above = (layer.top - eye.height) / (layer.top - layer.base).max(1.0);
+                1.0 + (usual[what] - 1.0) * above.clamp(0.0, 1.0) as f32
+            });
+            left.product()
+        };
         vdict! {
             "skies" => &skies,
             "axes" => &axes,
@@ -194,7 +202,8 @@ impl LayerView {
             "shade_lean" => Vector3::new(lean[0] as f32, lean[1] as f32, lowest as f32),
             "shade_east" => along(0),
             "shade_north" => along(1),
-            "usual" => self.usual.iter().product::<f32>() as f64,
+            "usual" => self.usual.iter().map(|usual| usual[0]).product::<f32>() as f64,
+            "over" => Vector2::new(over(0), over(1)),
             "shade_part" => ((hour - shown.hour) / SHADE_EVERY).clamp(0.0, 1.0),
             "here" => Vector2::new(all, straight),
             "height" => eye.height,

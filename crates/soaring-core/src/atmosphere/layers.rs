@@ -156,13 +156,18 @@ impl Weather {
 
 /// Part of the sunlight that a layer lets through, on average.
 fn usual_light(slot: usize, layer: &Layer) -> f32 {
+    on_average(slot, layer, passes)
+}
+
+/// The average of what is left of the light, if `of` tells it for how many times a cloud stops it. 1 without the layer.
+fn on_average(slot: usize, layer: &Layer, of: impl Fn(f32) -> f32) -> f32 {
     const PLACES: usize = 40;
     if layer.cover < LEAST {
         return 1.0;
     }
     let light = |i: usize| {
         let at = [i % PLACES, i / PLACES].map(|a| (a as f32 + 0.5) / PLACES as f32 * TURNS as f32);
-        passes(dense(slot, at, layer.cover as f32, 0.01) * layer.depth(slot) as f32)
+        of(dense(slot, at, layer.cover as f32, 0.01) * layer.depth(slot) as f32)
     };
     (0..PLACES * PLACES).map(light).sum::<f32>() / (PLACES * PLACES) as f32
 }
@@ -226,9 +231,12 @@ impl Layers {
         (usual + more as f64).clamp(0.0, 1.0)
     }
 
-    /// Part of the sunlight that a layer lets through, on average.
-    pub fn usual_light(&self, slot: usize) -> f32 {
-        usual_light(slot, &self.layers[slot])
+    /// Part of the sunlight that a layer lets through, on average: all of it, and what still comes straight from the sun,
+    /// whose height has this sine.
+    pub fn usual_light(&self, slot: usize, sun_up: f64) -> [f32; 2] {
+        let layer = &self.layers[slot];
+        let straight = |depth: f32| (-STRAIGHT * depth / sun_up.max(0.1) as f32).exp();
+        [usual_light(slot, layer), on_average(slot, layer, straight)]
     }
 
     /// How the country differs from the weather, if it does.

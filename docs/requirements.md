@@ -117,6 +117,7 @@ Everything below is **proposed**.
 | W11 | The higher clouds of a real day are where its air is moist, and cover as much of the sky as real ones do in such air. Far away, no pattern of clouds repeats visibly, and near the glider each cumulus stays on its lift. See G35. | 2 |
 | W12 | Storms can be seen from afar: their towers, their tops spread by the wind, their rain and their lightning. Lightning never makes the whole view flicker fast. See G39. | 2 |
 | W13 | Fog hides the ground, the trees and the cables as much as its water says. Hills stand out of it, and the light under it is grey and without shadows. See G39. | 2 |
+| W14 | Under a closed sky, the ground, the haze and the clouds all get the grey light that comes through, with no glow where the sun is hidden. Eyes get used to it, so everything can still be seen well. See G45. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 
