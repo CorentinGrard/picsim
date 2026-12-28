@@ -80,15 +80,17 @@ func _open_all(path: String, what: String) -> void:
 	rig.list = func() -> Array: return []
 	root.add_child(rig)
 	rig.use(settings)
+	var weather := RealWeather.new(folder)
+	root.add_child(weather)
 	var menu := Menu.new()
 	root.add_child(menu)
 	var runways := [{name = "13/31", ends = [[43.8035, 3.7790], [43.7990, 3.7870]], surface = "grass", width = 40.0}]
-	menu.build(settings, GliderFlight.new(), PLACE, STATION, runways, rig, Logbook.new(folder), RealWeather.new(folder))
+	menu.build(settings, GliderFlight.new(), PLACE, STATION, runways, rig, Logbook.new(folder), weather)
 	for page: String in menu._pages:
 		menu.open(page)
 		await process_frame
-	menu.queue_free()
-	rig.queue_free()
+	for made: Node in [menu, weather, rig]:
+		made.queue_free()
 	await process_frame
 	calm(what)
 

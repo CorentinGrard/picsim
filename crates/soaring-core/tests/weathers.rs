@@ -1,6 +1,7 @@
 //! Any weather that somebody can choose in the menu makes air that can be flown in, however little sense it makes.
 //!
 //! Two are tried each time, because each takes about a minute. To try more: `WEATHERS=60 cargo test --release -p soaring-core --test weathers -- --nocapture`
+//! `WEATHERS=20-40` leaves the first 20 out, so that several programs can share the work.
 
 use soaring_core::air::Air;
 use soaring_core::atmosphere::course::Course;
@@ -109,14 +110,16 @@ fn fly(course: Course, tiles: &Arc<Tileset>, ground: f64) -> Result<[f64; 3], St
 
 #[test]
 fn strange_weathers_can_be_flown_in() {
-    let many = std::env::var("WEATHERS").ok().and_then(|n| n.parse().ok()).unwrap_or(2);
+    let wanted = std::env::var("WEATHERS").unwrap_or("2".into());
+    let (from, to) = wanted.split_once('-').unwrap_or(("0", &wanted));
+    let which = from.parse::<u64>().unwrap()..to.parse().unwrap();
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/terrain/lfnl");
     let real = Tileset::open(&folder).ok();
     let ground = if real.is_some() { 180.0 } else { 0.0 };
     let nowhere = || Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap();
     let tiles = Arc::new(real.unwrap_or_else(nowhere));
     let mut wrong = 0;
-    for i in 0..many {
+    for i in which {
         let mut dice = Dice((i + 1u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let first = Weather { station: ground, ..weather(&mut dice) };
         // Half of them change, to anything, within some hours.
@@ -138,5 +141,5 @@ fn strange_weathers_can_be_flown_in() {
             println!("   {first:?}\n   {later:?}");
         }
     }
-    assert_eq!(wrong, 0, "of {many} weathers");
+    assert_eq!(wrong, 0, "of weathers {wanted}");
 }
