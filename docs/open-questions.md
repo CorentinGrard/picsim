@@ -1223,6 +1223,39 @@ Other distances give 0.1 to 0.2 by chance. So lift repeats only within about 3°
 
 To reproduce it: the `repeats` example of `soaring-core`.
 
+### After sunset
+
+**Proposed, 2026-12-28.** High clouds were already lit from below by a sun under the horizon, as the light at each height is worked out. But hardly anybody could see it: two minutes after sunset, everything was almost black. The ground had no light at all from the sky then, and eyes, which get used to the dark, were only allowed for by day.
+
+- **Light on the ground** now comes from the simulated sky too. It gives 102,000 lux at noon in summer, 590 when the sun disappears and 6 when it is 6° below the horizon. Usual figures are 100,000, 400 and 3.4.
+- **Eyes get used to the dark:** from the light of a sun 2° high down, things look only as much darker as the light to the power of 0.25. That number was chosen by eye. Nothing changes by day.
+
+Half an hour after sunset, one can still find an airfield and land, as outside.
+
+### How long the air takes to prepare
+
+**Measured, 2026-12-28,** on a laptop with a processor of 6 cores, with the usual cells of 32 m. Stirring the air for two hours before a flight had made players wait almost twice as long, which nobody had noticed:
+
+| | Usual day | 27 May 2025, from 11:00 UTC |
+| --- | --- | --- |
+| Before | 135 s | 177 s |
+| Shorter warm-up | 101 s | 120 s |
+| Published versions, compiled with more care | 86 s | 104 s |
+
+Version 0.2.0, without the stirring, takes 112 s for the usual day.
+
+**Proposed:**
+
+- **A warm-up of 20 minutes instead of 40** on cells of 64 m, and of 2.5 minutes instead of 4 on those of 32 m, but 140 minutes of stirring instead of 120, which costs little. The warm-up dates from before the stirring. At three hours of the same day, the strength of lift at three heights, the width of thermals and the amount of cumulus differed by less than from one hour to the next.
+- **Cells of 60 m are stirred too,** the "Fast" choice, on cells of 120 m. Clouds were more alike there.
+- **Published versions are compiled as a whole,** by `tools/package.py`. The air is then simulated 15% faster, in flight too. While developing, that would make each change take 80 s instead of 24.
+
+Three fifths of the time goes to moving wind, warmth and water from cell to cell. Smaller or larger blocks of cells for each thread make no difference, and arrays aligned with the lines of the processor's fast memory save 4%, which is not worth the unsafe code.
+
+To reproduce it: the `prepare` example of `soaring-core`.
+
+**Found and corrected, 2026-12-28:** prepared air was kept, but on some days refused, so that the same day was prepared again before each flight. How high the thin levels of the air reach depends on the highest thermals of the whole country, and was worked out again from a country that had meanwhile changed. That height is now kept with the air. `game/tests/flying.gd`, which plays the game without a display, found it: on the days that it tries, kept air must now be ready within 30 s.
+
 Still open:
 
 - **Layers lower than 2.5 km** come from the simulated air only, one at most above each place.

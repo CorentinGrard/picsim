@@ -91,6 +91,11 @@ pub fn sunlight(mass: f64) -> Rgb {
     each(|c| (-(MOLECULES[c] + OZONE[c] + 0.1 * HAZE[c]) * mass).exp())
 }
 
+/// How bright a colour looks.
+fn bright(c: Rgb) -> f64 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
 /// Lowest angle at which the sky is seen from a height: how far the horizon is below the level, radians.
 fn dip(height: f64) -> f64 {
     (2.0 * height.max(1.0) / EARTH).sqrt()
@@ -117,6 +122,8 @@ pub struct Atmosphere {
     sunlight: Table,
     /// Light that has bounced more than once, the mean of all directions.
     bounced: Table,
+    /// See `daylight`, for each sine of the height of the sun that `Table` has.
+    daylight: Vec<f64>,
 }
 
 /// Colours for each height above the sea, closer to each other low down, and each sine of the height of the sun.
@@ -151,7 +158,7 @@ impl Table {
 impl Atmosphere {
     pub fn new(haze: Haze) -> Self {
         let none = || Table { heights: 2, suns: 2, colours: vec![[0.0; 3]; 4] };
-        let mut air = Self { haze, sunlight: none(), bounced: none() };
+        let mut air = Self { haze, sunlight: none(), bounced: none(), daylight: Vec::new() };
         air.sunlight = Table::new(48, 256, |z, sun| {
             // The edge of the earth is sharp, but the sun is half a degree wide.
             let hidden = -dip(z);
@@ -178,7 +185,41 @@ impl Atmosphere {
             }
             each(|c| once[c] / (1.0 - again[c]))
         });
+        const SUNS: usize = 64;
+        air.daylight = (0..SUNS)
+            .map(|i| {
+                let sun = Table::LOWEST_SUN + (1.0 - Table::LOWEST_SUN) * i as f64 / (SUNS - 1) as f64;
+                air.on_level_ground(sun)
+            })
+            .collect();
         air
+    }
+
+    /// All light on level ground at sea level, from the sun and from the clear sky.
+    fn on_level_ground(&self, sun: f64) -> f64 {
+        const UP: usize = 12;
+        const ROUND: usize = 8;
+        let direct = bright(self.sunlight.at(0.0, sun)) * sun.max(0.0);
+        let sky = (0..UP * ROUND).map(|i| {
+            // Each part of the sky sends as much light down as the others if it is as bright.
+            let up = (((i % UP) as f64 + 0.5) / UP as f64).sqrt().asin();
+            let round = PI * ((i / UP) as f64 + 0.5) / ROUND as f64;
+            let towards = up.sin() * sun + up.cos() * (1.0 - sun * sun).max(0.0).sqrt() * round.cos();
+            let [most, haze] = self.direction(0.0, up, round, sun).map(bright);
+            most + haze * phases(towards)[1]
+        });
+        direct + sky.sum::<f64>() / (UP * ROUND) as f64
+    }
+
+    /// Light on level ground under a clear sky, compared with that on a sheet that faces the sun above the air: about
+    /// 0.8 at noon in summer, and not yet 0 when the sun has just set.
+    pub fn daylight(&self, sun: f64) -> f64 {
+        let last = self.daylight.len() - 1;
+        let at = ((sun - Table::LOWEST_SUN) / (1.0 - Table::LOWEST_SUN)).clamp(0.0, 1.0) * last as f64;
+        let i = (at as usize).min(last - 1);
+        // Its logarithm goes almost straight down after sunset.
+        let [a, b] = [self.daylight[i], self.daylight[i + 1]].map(|l| l.max(1e-12).ln());
+        (a + (b - a) * (at - i as f64)).exp()
     }
 
     /// Light that a ray brings back from the ground.
@@ -284,10 +325,6 @@ mod tests {
     use super::*;
     use crate::atmosphere::surface::sun_colour;
 
-    fn bright(c: Rgb) -> f64 {
-        0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-    }
-
     fn all(air: &Atmosphere, height: f64, up: f64, round: f64, sun: f64) -> Rgb {
         let [most, haze] = air.direction(height, up, round, sun);
         let towards = up.sin() * sun + up.cos() * (1.0 - sun * sun).sqrt() * round.cos();
@@ -307,6 +344,20 @@ mod tests {
                 assert!((here[c] / usual[c] - 1.0).abs() < 0.12);
             }
         }
+    }
+
+    /// Usual figures for a clear sky: about 100,000 lux at noon in summer, 400 at sunset and 3.4 at the end of civil
+    /// twilight, when the sun is 6° below the horizon. Sunlight above the air gives 128,000.
+    #[test]
+    fn it_grows_dark_as_slowly_as_outside() {
+        let air = Atmosphere::new(Haze::new(60_000.0, 1500.0));
+        let lux = |degrees: f64| 128_000.0 * air.daylight(degrees.to_radians().sin());
+        for degrees in [60.0, 30.0, 10.0, 5.0, 0.0, -0.8, -2.0, -4.0, -6.0, -8.0] {
+            println!("{degrees:4}°: {:8.1} lux", lux(degrees));
+        }
+        assert!((85_000.0..115_000.0).contains(&lux(62.0)));
+        assert!((250.0..900.0).contains(&lux(-0.8)));
+        assert!((1.7..7.0).contains(&lux(-6.0)));
     }
 
     /// The International Commission on Illumination gives how bright a clear sky is in each direction, compared with

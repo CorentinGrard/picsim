@@ -87,7 +87,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 - **Real days, layer by layer.** Done on 2026-12-28: the layers come from the moisture at each height, which agrees better with real skies than the amounts of cloud that [Open-Meteo](https://open-meteo.com/en/docs) gives. The air is asked for at nine places, so clouds and storms are nearer to where they were, and fronts come from one side ([question 44](open-questions.md#weather-from-several-places)).
 - **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once. Done on 2026-12-28.
 - **Lift that doesn't repeat** every 10 km. Measured on 2026-12-28: it only does for those who fly straight to within 3° of north, east, south or west, and hardly above real ground, so nothing was changed ([question 44](open-questions.md#does-lift-repeat-every-10-km)).
-- **Light between layers:** the shade of one on the next, light of its own height for each, and a ring around the sun behind thin cirrus. Done on 2026-12-28, except undersides lit by a sun below the clouds.
+- **Light between layers:** the shade of one on the next, light of its own height for each, and a ring around the sun behind thin cirrus. Done on 2026-12-28, with undersides that glow after sunset, when eyes get used to the dark.
 
 Since 2026-12-28, the weather page and the manual give a range of bases, such as "between about 1,450 and 1,650 m", and the height of each layer above.
 

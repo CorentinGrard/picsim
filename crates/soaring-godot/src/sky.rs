@@ -41,8 +41,9 @@ impl SkyLight {
         let known = self.air.clone().filter(|air| air.haze == haze);
         // Low down and near sunset, small changes show more.
         let [last_height, last_sun] = self.seen;
+        let finer = if sun < 0.02 { 0.0005 } else { 0.002 };
         let fits =
-            (height - last_height).abs() < 20.0 + 0.02 * height.abs() && (sun - last_sun).abs() < 0.002;
+            (height - last_height).abs() < 20.0 + 0.02 * height.abs() && (sun - last_sun).abs() < finer;
         if self.work.is_none() && !(known.is_some() && fits) {
             let work = move || {
                 let air = known.unwrap_or_else(|| Arc::new(Atmosphere::new(haze)));
@@ -64,6 +65,13 @@ impl SkyLight {
     #[func]
     fn picture(&self) -> Option<Gd<ImageTexture>> {
         self.texture.clone()
+    }
+
+    /// Light on level ground under a clear sky, compared with that on a sheet that faces the sun above the air. 0 before
+    /// the first `update`.
+    #[func]
+    fn daylight(&self, sun: f64) -> f64 {
+        self.air.as_ref().map_or(0.0, |air| air.daylight(sun))
     }
 
     /// Sunlight that reaches `count` heights, from sea level to `top`, metres, all as far from each other: things far up

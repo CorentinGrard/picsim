@@ -1,0 +1,260 @@
+extends SceneTree
+## Plays: flies in several kinds of weather, from each kind of start, changes views, pauses, watches a flight again and
+## flies on from the middle of it, and begins every lesson. Needs terrain, five minutes, and no display:
+##
+##   godot --headless --path game -s tests/flying.gd
+##   godot --headless --path game -s tests/flying.gd -- --all     in all the ready-made days, which takes longer
+
+## Wide cells, so that the air is soon ready.
+const DETAIL := 100.0
+## Time passes so many times faster, where nobody looks closely.
+const FAST := 5.0
+## Between them, they have all kinds of cloud, waves, storms and fog.
+const DAYS: Array[String] = ["Cumulus", "Storms", "Wave and rotor", "Fog in the valleys"]
+
+## Counts what goes wrong in any script, which Godot only writes to its log.
+class Faults extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _editor: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_WARNING:
+			count += 1
+
+
+var faults := Faults.new()
+var main: Node3D
+var flight: GliderFlight
+var failures := 0
+var _faults_before := 0
+
+
+func _initialize() -> void:
+	if main_options().is_empty():
+		_start_apart()
+	else:
+		run()
+
+
+## What the game was asked to use instead of the player's own settings, air and flights.
+static func main_options() -> Array:
+	return Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a.begins_with("--settings="))
+
+
+## Runs this again as another program that keeps everything in a folder of its own.
+func _start_apart() -> void:
+	var folder := OS.get_temp_dir().path_join("picsim-flying-%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(folder)
+	var arguments := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "tests/flying.gd", "--", "--fly", "--day=" + DAYS[0], "--detail=%d" % DETAIL]
+	for what: String in ["settings", "air", "flights", "weather"]:
+		arguments.append("--%s=%s" % [what, folder.path_join(what)])
+	arguments.append_array(OS.get_cmdline_user_args())
+	var said := []
+	var code := OS.execute(OS.get_executable_path(), arguments, said, true)
+	print(said[0])
+	_delete(folder)
+	quit(code)
+
+
+static func _delete(folder: String) -> void:
+	for inside in DirAccess.get_directories_at(folder):
+		_delete(folder.path_join(inside))
+	for file in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(file))
+	DirAccess.remove_absolute(folder)
+
+
+func check(right: bool, what: String) -> void:
+	if not right:
+		failures += 1
+		printerr("FAILED: ", what)
+
+
+## Waits until something is true. Returns whether it became so in time, seconds.
+func until(what: Callable, most: float) -> bool:
+	var end := Time.get_ticks_msec() + 1000.0 * most
+	while not what.call():
+		if Time.get_ticks_msec() > end:
+			return false
+		await process_frame
+	return true
+
+
+## Lets the flight go on for so many of its seconds.
+func fly(seconds: float) -> void:
+	var from: float = flight.readings().time
+	check(await until(func() -> bool: return flight.readings().time > from + seconds, 20.0 + seconds), "%.0f s of flight took too long" % seconds)
+
+
+func press(key: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.keycode = key
+		event.pressed = down
+		Input.parse_input_event(event)
+	await process_frame
+	await process_frame
+
+
+## Waits for the air. If it was `kept` from an earlier flight, that must be quick.
+func ready(what: String, kept := false) -> bool:
+	var most := 30.0 if kept else 600.0
+	var all_right: bool = await until(func() -> bool: return main.flying and not main.waiting, most)
+	check(all_right, "%s: the air is not ready after %.0f s" % [what, most])
+	return all_right or kept and await ready(what)
+
+
+## Says what has been tried, and whether scripts complained meanwhile.
+func done(what: String) -> void:
+	check(faults.count == _faults_before, "%s: %d errors in scripts, see above" % [what, faults.count - _faults_before])
+	_faults_before = faults.count
+	print("tried: ", what)
+
+
+func run() -> void:
+	OS.add_logger(faults)
+	# Lessons take the cells of the weather page: the widest ones.
+	Settings.new(main_options()[0].trim_prefix("--settings=")).store("detail", 60.0)
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	flight = main.flight
+	await process_frame
+	if main.start == null or main.start.is_empty():
+		print("flying: no terrain, nothing tried")
+		quit(0)
+		return
+	if await ready(DAYS[0]):
+		await _views()
+		await _again()
+		await _beginnings()
+		await _days()
+		await _lessons()
+	OS.remove_logger(faults)
+	print("flying: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))
+	quit(mini(failures, 1))
+
+
+func _views() -> void:
+	var first := flight.readings()
+	check(absf(first.clearance - 900.0) < 300.0, "the flight begins %.0f m above the ground" % first.clearance)
+	check(first.droplets == 0.0, "the flight begins in a cloud")
+	await fly(20.0)
+	var later := flight.readings()
+	check(later.airspeed > 60.0 and later.airspeed < 180.0, "without a hand on the stick, it flies at %.0f km/h" % later.airspeed)
+	for key: Key in [KEY_C, KEY_F, KEY_F, KEY_C]:
+		var before: int = main.view
+		await press(key)
+		check(main.view != before, "%s does not change the view" % OS.get_keycode_string(key))
+		await create_timer(0.5).timeout
+	for key: Key in [KEY_V, KEY_M, KEY_P, KEY_H]:
+		var named: String = {KEY_V: "wind", KEY_M: "vario_sound", KEY_P: "automatic_pedals", KEY_H: "help"}[key]
+		var before: Variant = main.settings.value(named)
+		await press(key)
+		check(main.settings.value(named) != before, "%s changes nothing" % OS.get_keycode_string(key))
+		await press(key)
+		check(main.settings.value(named) == before, "%s twice is not as before" % OS.get_keycode_string(key))
+	await press(KEY_SPACE)
+	var still: float = flight.readings().time
+	await create_timer(0.5).timeout
+	check(flight.readings().time == still, "time goes on during a pause")
+	await press(KEY_SPACE)
+	await press(KEY_ESCAPE)
+	check(main.menu.is_open() and main.paused, "Escape does not open the menu")
+	await press(KEY_ESCAPE)
+	check(not main.menu.is_open() and not main.paused, "Escape does not close the menu")
+	await fly(1.0)
+	done("views and keys")
+
+
+func _again() -> void:
+	var at: float = flight.readings().time
+	await press(KEY_ESCAPE)
+	check(main.menu.can_watch, "a flight of %.0f s cannot be watched" % at)
+	main.menu.watched.emit()
+	if not await ready("the flight again", true):
+		return
+	check(flight.is_replay(), "it is not the kept flight that shows")
+	await create_timer(2.0).timeout
+	main.replay.go_to(at / 2.0)
+	await create_timer(1.0).timeout
+	var shown := flight.readings()
+	check(absf(shown.time - at / 2.0) < 10.0, "the middle of the flight, %.0f s, shows %.0f s" % [at / 2.0, shown.time])
+	main.replay.taken_over.emit()
+	check(not flight.is_replay(), "the player cannot fly on")
+	await fly(5.0)
+	var now := flight.readings()
+	check(absf(now.height - shown.height) < 60.0, "flying on, the height went from %.0f to %.0f m" % [shown.height, now.height])
+	main.menu.left.emit()
+	await process_frame
+	check(main.menu.is_open() and not main.flying, "the main page does not open")
+	check(not main.logbook.flights(flight).is_empty(), "no flight was kept")
+	main.menu.close()
+	done("a flight again, and on from the middle of it")
+
+
+func _begin(from: String) -> bool:
+	main.begin = from
+	main._same_again()
+	return await ready(from, true)
+
+
+func _beginnings() -> void:
+	for from: String in StartPage.BEGINNINGS:
+		if not await _begin(from):
+			continue
+		var start: float = flight.readings().height
+		Engine.time_scale = FAST
+		if StartPage.BEGINNINGS[from].has("by"):
+			check(flight.launch().get("phase") == "stands", "%s: the glider is not ready for a launch" % from)
+			await press(KEY_L)
+			await fly(25.0)
+			check(flight.readings().ground_speed > 10.0, "%s: the launch does not begin" % from)
+			await press(KEY_L)
+			await fly(5.0)
+			check(flight.launch().get("phase") != "stands", "%s: the cable holds on" % from)
+		elif from == "final":
+			# With nobody at the stick, it comes down somewhere, well or not.
+			check(await until(func() -> bool: return flight.readings().wheels > 0.0 or flight.readings().ground_speed < 1.0, 90.0), "it does not reach the ground")
+			await create_timer(10.0).timeout
+		else:
+			await fly(20.0)
+			check(absf(flight.readings().height - start) < 400.0, "%s: from %.0f to %.0f m" % [from, start, flight.readings().height])
+		Engine.time_scale = 1.0
+		done("start: " + from)
+
+
+func _days() -> void:
+	main.begin = "high"
+	var days: Array = WeatherPanel.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
+	for day: String in days:
+		var chosen := WeatherPanel.of(day)
+		chosen.day = chosen.month * 30.4 - 15.0
+		main._prepare_air(chosen, DETAIL)
+		if not await ready(day):
+			continue
+		check(flight.readings().droplets == 0.0, "%s: the flight begins in a cloud" % day)
+		Engine.time_scale = FAST
+		await fly(20.0)
+		main._show(main.View.FREE)
+		await create_timer(2.0).timeout
+		main._show(main.View.COCKPIT)
+		Engine.time_scale = 1.0
+		done("day: " + day)
+
+
+func _lessons() -> void:
+	var known := []
+	for lesson: Dictionary in main.menu.lessons.lessons:
+		main.menu.taught.emit(lesson)
+		if main.menu.is_open():
+			check(false, "%s: the lesson does not begin" % lesson.title)
+			main.menu.close()
+			continue
+		var air := [lesson.calm, main._home()]
+		if not await ready(lesson.title, air in known):
+			continue
+		known.append(air)
+		await fly(3.0)
+		check(flight.lesson().get("state") == "flying", "%s: it is over before it begins" % lesson.title)
+		check(not main._lesson_words(flight.readings().time).is_empty(), "%s: the instructor says nothing" % lesson.title)
+		done("lesson: " + lesson.title)

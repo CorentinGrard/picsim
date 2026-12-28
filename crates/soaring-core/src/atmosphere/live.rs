@@ -79,6 +79,8 @@ pub struct Atmosphere {
     light: (Vec<f32>, f32),
     /// Where to look for clouds.
     layer: Layer,
+    /// Height above sea level up to which all levels are equally thin, metres.
+    even: f64,
     guide: Guide,
 }
 
@@ -261,6 +263,19 @@ impl Atmosphere {
     /// The same when the waves are known, inside a country or not. `weather` is that far around. `clock` holds the hour,
     /// UTC, when the clock of the air was zero, and what it says, seconds.
     pub(super) fn within(
+        region: Region,
+        far: Weather,
+        thickness: f64,
+        clock: (f64, f64),
+        waves: Arc<Swell>,
+        around: Option<Around>,
+    ) -> Self {
+        Self::below(None, region, far, thickness, clock, waves, around)
+    }
+
+    /// The same, but the levels are as thin as `thickness` up to the height `even`, metres, if it is given.
+    fn below(
+        even: Option<f64>,
         mut region: Region,
         far: Weather,
         thickness: f64,
@@ -277,7 +292,7 @@ impl Atmosphere {
         // The air is ready for wherever the glider goes.
         let elsewhere = around.as_ref().map(|around| around.extent(hour));
         let top = elsewhere.map_or(weather.mixed_to, |(_, top)| top.max(weather.mixed_to));
-        let even = highest.max(top) + 400.0;
+        let even = even.unwrap_or(highest.max(top) + 400.0);
         let levels = Grid::levels(0.0, thickness as f32, even as f32, even as f32 + 2200.0);
         let grid = Grid::new(region.n, region.width() as f32, levels);
         let open = Openings::new(&grid, &relief);
@@ -296,8 +311,8 @@ impl Atmosphere {
         let base = elsewhere.map_or(f64::MAX, |(base, _)| base.min(1e5) + CLOUDS_LOWER - CLOUDS_THERE);
         let lowest = weather.condensation().min(base) - CLOUDS_LOWER;
         let from = g.faces.partition_point(|&z| (z as f64) < lowest).min(nz - 8);
-        let even = g.faces.partition_point(|&z| (z as f64) < even).min(nz);
-        let layer = Layer { from: from.min(even - 8), to: even };
+        let to = g.faces.partition_point(|&z| (z as f64) < even).min(nz);
+        let layer = Layer { from: from.min(to - 8), to };
         let lowest = if around.is_some() { LOWER * weather.mixed_to } else { weather.mixed_to };
         let guide = Guide::new(&region, &flow, &weather, lowest, waves);
         // The guide now does the work of the sponge, which would flatten the waves.
@@ -318,6 +333,7 @@ impl Atmosphere {
             fresh: true,
             light: (Vec::new(), 0.0),
             layer,
+            even,
             guide,
         };
         air.flow.time = clock.1;
@@ -457,6 +473,8 @@ impl Atmosphere {
         for corner in self.region.corner {
             file.write_all(&corner.to_le_bytes())?;
         }
+        // Worked out again, it would be another one: the country has changed since the levels were made.
+        file.write_all(&self.even.to_le_bytes())?;
         let now = &self.flow.now;
         let mut bytes = Vec::new();
         for field in [&now.u, &now.v, &now.w, &now.t, &now.q] {
@@ -485,6 +503,7 @@ impl Atmosphere {
         let word = |i: usize| Some(<[u8; 8]>::try_from(bytes.get(i * 8..i * 8 + 8)?).unwrap());
         let time = f64::from_le_bytes(word(0)?);
         region.corner = [i64::from_le_bytes(word(1)?), i64::from_le_bytes(word(2)?)];
+        let even = f64::from_le_bytes(word(3)?);
         // The country comes last.
         let country = if detail.local { Around::SAVED } else { 0 };
         let (own, country) = bytes.split_at(bytes.len().checked_sub(country)?);
@@ -497,8 +516,8 @@ impl Atmosphere {
         let waves = Swell::steady(Arc::new(Waves::new(region.tiles(), course.start(), middle)));
         let clock = (began(course.start().hour), time);
         let far = course.start().clone();
-        let mut air = Self::within(region, far, detail.thickness, clock, Arc::new(waves), around);
-        let (cells, fields) = (air.flow.grid.cells(), own.get(24..)?);
+        let mut air = Self::below(Some(even), region, far, detail.thickness, clock, Arc::new(waves), around);
+        let (cells, fields) = (air.flow.grid.cells(), own.get(32..)?);
         if fields.len() != cells * 20 {
             return None;
         }
@@ -1360,13 +1379,14 @@ pub struct LiveAir {
     shelters: Shelters,
 }
 
-/// Minutes simulated before the flight: roughly, then in full detail. Thermals turn the air over
-/// in about ten minutes; after four times that, they have forgotten how they started.
-const WARM_UP: (f64, f64) = (40.0, 4.0);
+/// Minutes simulated before the flight, once the air has been stirred (see `STIRRED`): on cells twice as wide as in
+/// flight, then in full detail. Thermals turn the air over in about ten minutes. Twice as long changes the lift, the width
+/// of thermals and the cumulus by less than what differs from one hour to the next.
+const WARM_UP: (f64, f64) = (20.0, 2.5);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 11;
+const SAVED_VERSION: u32 = 13;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1640,23 +1660,22 @@ pub fn prepare(
     let waves = Waves::new(region.tiles(), weather, Geodetic { lat, lon, height: 0.0 });
     let waves = Arc::new(Swell::steady(Arc::new(waves)));
     let thickness = 2.0 * detail.thickness;
-    let stirred = stirred(weather, detail, (lat, lon), began);
+    let coarsest = 4.0 * detail.width <= STIRS.0 && detail.cells / 4 >= STIRS.1;
+    let stirred = stirred(weather, if coarsest { 4.0 } else { 2.0 } * detail.width, (lat, lon), began);
     // Coarse minutes cost far less than full ones: these are the parts that were measured.
-    let costs = [stirred / 100.0, rough / 16.0, full];
+    let cheaper = if coarsest { 100.0 } else { 16.0 };
+    let costs = [stirred / cheaper, rough / 16.0, full];
     let whole: f64 = costs.iter().sum();
-    let (first, thick) = if stirred > 0.0 {
-        (rough_region.coarser(), 2.0 * thickness)
-    } else {
-        (rough_region.like(), thickness)
-    };
+    let (first, thick) =
+        if coarsest { (rough_region.coarser(), 2.0 * thickness) } else { (rough_region.like(), thickness) };
     let mut air = Atmosphere::within(first, weather.clone(), thick, (began, -stirred), waves, around);
     while air.flow.time < 0.0 {
         air.step(place);
-        if !tell(((stirred + air.flow.time) / 100.0 / whole) as f32) {
+        if !tell(((stirred + air.flow.time) / cheaper / whole) as f32) {
             return None;
         }
     }
-    if stirred > 0.0 {
+    if coarsest {
         air = air.refined(rough_region, thickness);
     }
     while air.flow.time < rough {
@@ -1679,22 +1698,23 @@ pub fn prepare(
     Some(air)
 }
 
-/// Before the warm-up, thermals stir the air for so many minutes, on cells four times as wide as in flight. The views of
-/// the country begin later: until then, the first one counts. Without that, the air is too even, since it takes hours
-/// before some places are drier than others (de Roode and others 2004, J. Atmos. Sci. 61).
-const STIRRED: f64 = 120.0;
+/// Before the warm-up, thermals stir the air for so many minutes, on cells four times as wide as in flight, or twice if
+/// those are too wide. The views of the country begin later: until then, the first one counts. Without that, the air is
+/// too even, since it takes hours before some places are drier than others (de Roode and others 2004, J. Atmos. Sci. 61).
+/// Without thermals, less is enough for the wind to find its way around the hills.
+const STIRRED: (f64, f64) = (20.0, 140.0);
 /// The widest cells that still show thermals, metres, the fewest along a side, and how high the sun must stand to make any
 /// worth the time, as its sine.
 const STIRS: (f64, usize, f64) = (200.0, 32, 0.2);
 
-/// Seconds for which the air is stirred before the warm-up, which starts at the hour `began`, UTC.
-fn stirred(weather: &Weather, detail: &Detail, (lat, lon): (f64, f64), began: f64) -> f64 {
-    if 4.0 * detail.width > STIRS.0 || detail.cells / 4 < STIRS.1 {
-        return 0.0;
+/// Seconds for which the air is stirred before the warm-up, which starts at the hour `began`, UTC, on cells of a `width`.
+fn stirred(weather: &Weather, width: f64, (lat, lon): (f64, f64), began: f64) -> f64 {
+    if width > STIRS.0 {
+        return 60.0 * STIRRED.0;
     }
     let high = |minutes: &f64| sun(weather.day, began - minutes / 60.0, lat, lon)[2] > STIRS.2;
-    let steps = (1..=(STIRRED / 10.0) as usize).map(|i| i as f64 * 10.0);
-    60.0 * steps.take_while(high).last().unwrap_or(0.0)
+    let steps = (1..=(STIRRED.1 / 10.0) as usize).map(|i| i as f64 * 10.0);
+    60.0 * steps.take_while(high).last().unwrap_or(0.0).max(STIRRED.0)
 }
 
 /// Part of the time that the air of the country takes to prepare.
@@ -1863,6 +1883,47 @@ mod tests {
         assert!((130.0..300.0).contains(&critical));
     }
 
+    /// The levels were made when the air of the country was another one, so that they cannot be worked out again.
+    #[test]
+    fn kept_air_comes_back_the_same() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = Geodetic::from_degrees(44.0, 3.8, 0.0);
+        let weather = Weather { station: 0.0, ..Weather::default() };
+        let detail = Detail { cells: 64, width: 100.0, thickness: 75.0, local: false, ..Detail::default() };
+        let region = || Region::new(nowhere.clone(), place, detail.cells, detail.width);
+        let waves = Arc::new(Swell::steady(Arc::new(Waves::new(&nowhere, &weather, place))));
+        let clock = (began(weather.hour), 0.0);
+        let path = std::env::temp_dir().join(format!("picsim-kept-{}.air", std::process::id()));
+        for even in [1500.0, 3700.0] {
+            let levels = Some(even);
+            let mut air = Atmosphere::below(
+                levels,
+                region(),
+                weather.clone(),
+                detail.thickness,
+                clock,
+                waves.clone(),
+                None,
+            );
+            for _ in 0..5 {
+                air.step(place);
+            }
+            air.save(&path).unwrap();
+            let again = Atmosphere::load(&path, region(), &weather.clone().into(), &detail, place);
+            std::fs::remove_file(&path).unwrap();
+            let again = again.expect("the air was kept for nothing");
+            assert_eq!(air.flow.grid.faces, again.flow.grid.faces);
+            // Three seconds pass until its pressure has found its balance.
+            assert_eq!(again.flow.time, air.flow.time + 3.0);
+            let other =
+                |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            let (warmth, lift) =
+                (other(&air.flow.now.t, &again.flow.now.t), other(&air.flow.now.w, &again.flow.now.w));
+            println!("up to {even} m: {warmth:.3} K and {lift:.3} m/s from what was kept");
+            assert!(warmth < 0.2 && lift < 0.2);
+        }
+    }
+
     #[test]
     fn the_wind_to_look_at_follows_a_glider_that_starts_elsewhere() {
         let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
@@ -1937,15 +1998,14 @@ mod tests {
 
     #[test]
     fn only_the_sun_stirs_the_air() {
-        let day =
-            |hour: f64| stirred(&Weather::default(), &Detail::default(), (0.764, 0.066), began(hour)) / 60.0;
+        let day = |hour: f64| stirred(&Weather::default(), 160.0, (0.764, 0.066), began(hour)) / 60.0;
         // At noon, before that, and at sunrise.
         let minutes = [12.5, 8.0, 5.0].map(day);
         println!("{minutes:?} minutes");
-        assert!(minutes[0] == STIRRED && (30.0..150.0).contains(&minutes[1]) && minutes[2] == 0.0);
+        let (least, most) = STIRRED;
+        assert!(minutes[0] == most && (30.0..most).contains(&minutes[1]) && minutes[2] == least);
         // Cells of 360 m would show no thermals.
-        let coarse = Detail { width: 90.0, ..Detail::default() };
-        assert_eq!(stirred(&Weather::default(), &coarse, (0.764, 0.066), 12.0), 0.0);
+        assert_eq!(stirred(&Weather::default(), 360.0, (0.764, 0.066), 12.0), 60.0 * least);
     }
 
     /// Somebody leaves the glider hanging and looks around far away, then comes back.

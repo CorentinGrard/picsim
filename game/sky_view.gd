@@ -10,6 +10,10 @@ const NOON := 1.1
 const SHADE := Color(0.80, 0.78, 0.73)
 ## Part of the light around that is left in the shade of a storm. By eye: one's eyes get used to it.
 const DARKEST := 0.45
+## From this part of the light of a summer noon down, when the sun is about 2° high, eyes get used to the dark: things then
+## look only as much darker as the light to this power. By eye: half an hour after sunset, one still sees well outside.
+const DUSK := 0.02
+const DARKENS := 0.25
 ## Aerial images show land brighter than it is, so the sky must be too. By eye: clouds must stay brighter than it.
 const IMAGES := 1.6
 ## From which size of the picture of the clouds: places where their light is looked at, and length of the steps
@@ -38,6 +42,8 @@ var _light := SkyLight.new()
 var _sky := ShaderMaterial.new()
 ## Height of the camera and light when reflections of the sky were last drawn.
 var _reflected := Vector2.INF
+## How much eyes were used to the dark when the haze was last given to the shaders.
+var _dusk := 1.0
 var _picture := SubViewport.new()
 var _march := ShaderMaterial.new()
 var _layer := ShaderMaterial.new()
@@ -104,14 +110,17 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var sun := flight.sun(terrain, place[0], place[1])
 	var direction: Vector3 = sun.direction
 	var up := Vector3.UP if absf(direction.y) < 0.99 else Vector3.RIGHT
+	# Just after sunset, the sky still lights the ground.
+	sun.strength = maxf(sun.strength, 1.1 * _light.daylight(sun.height))
+	var dusk := pow(clampf(sun.strength / DUSK, 1e-6, 1.0), DARKENS - 1.0)
 	for light: DirectionalLight3D in [_sun, _glider_sun]:
 		light.global_basis = Basis.looking_at(-direction, up)
 		light.light_color = _white_balance(sun.colour).linear_to_srgb()
-		light.light_energy = NOON if direction.y > 0.0 else 0.0
+		light.light_energy = NOON * dusk if direction.y > 0.0 else 0.0
 	# Eyes adapt: a tenth of the light looks a third as bright.
-	var bright := pow(clampf(sun.strength, 0.0, 1.0), 0.5)
+	var bright := pow(clampf(sun.strength, DUSK, 1.0), 0.5) * minf(sun.strength / DUSK, 1.0) * dusk
 	_environment.ambient_light_color = Color(SHADE.r * bright, SHADE.g * bright, SHADE.b * bright)
-	_haze(sun, place[2])
+	_haze(sun, place[2], dusk)
 
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
@@ -136,7 +145,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 		return
 	var shine := PackedVector3Array()
 	for colour in _light.sunshine(SHINES, 6, sun.height):
-		var white := _white_balance(Color(colour.x, colour.y, colour.z)) * NOON
+		var white := _white_balance(Color(colour.x, colour.y, colour.z)) * NOON * dusk
 		shine.append(Vector3(white.r, white.g, white.b))
 	_layer.set_shader_parameter("sunshine", shine)
 	# Sky and sunlit ground together, on a surface that sees both.
@@ -300,24 +309,25 @@ func _show_storms(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 
 
 ## Gives the sky and the haze to the shaders. See haze.gdshaderinc.
-func _haze(sun: Dictionary, height: float) -> void:
+func _haze(sun: Dictionary, height: float, dusk: float) -> void:
 	var fresh := _light.update(visibility, haze_top, height, sun.height)
 	var set_global := RenderingServer.global_shader_parameter_set
 	# The sky loses less light than the ground when the sun sinks, and eyes make up for part of it.
-	var white := _white_balance(Color.WHITE) * NOON * IMAGES * pow(clampf(sun.strength, 0.02, 1.0), -0.15)
+	var white := _white_balance(Color.WHITE) * NOON * IMAGES * pow(clampf(sun.strength, DUSK, 1.0), -0.15) * dusk
 	var light := Vector3(white.r, white.g, white.b)
 	set_global.call("haze_up", Vector4(sun.up.x, sun.up.y, sun.up.z, height))
 	set_global.call("haze_to_sun", sun.direction)
 	set_global.call("haze_light", light)
-	if not fresh:
+	if not fresh and absf(dusk / _dusk - 1.0) < 0.01:
 		return
+	_dusk = dusk
 	var haze := _light.haze()
 	set_global.call("haze_molecules", haze.molecules)
 	set_global.call("haze_particles", Vector4(haze.haze.x, haze.haze.y, haze.haze.z, haze.top))
 	set_global.call("haze_sunlight", haze.sunlight * light)
 	set_global.call("haze_around", haze.around * light)
 	# Drawing the reflections takes the graphics card some time, and they hardly change.
-	var now := Vector2(height / 500.0, sun.strength / 0.03)
+	var now := Vector2(height / 500.0, sun.strength / 0.03 + log(dusk) / 0.1)
 	if now.distance_to(_reflected) > 1.0:
 		_reflected = now
 		_sky.set_shader_parameter("picture", _light.picture())

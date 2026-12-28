@@ -13,8 +13,11 @@ Better:
 - **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. Days that you asked for before keep their one place: ask again for the others.
 - **Far clouds melt into the sky** at the horizon, without the pink band that was there. Seen from above or from the side, fields of small puffs have light and dark sides, and hide the gaps between them.
 - **No flight begins inside a cloud** any more. If clouds are low, you start below them, and the game tells you how high.
+- **It no longer turns black at sunset.** High clouds glow red from below, and one still sees well for about half an hour, as outside.
+- **New weather is ready sooner:** in about 85 seconds instead of 110 on a laptop with 6 cores, and the air takes 15% less work in flight.
+- **Weather that was ready stays ready.** On some days, among them the calm air of most lessons, the game prepared the same air again before each flight. Now it takes a few seconds from the second flight on.
 - **Clouds in the evening** get the light of their own height: high ones are still bright when the ground is not.
-- **Cloud bases are no longer all at the same height.** Where the air is drier or warmer, inland or over high ground, cumulus start higher, by about as much as in real skies. The weather page gives a range of bases, and the height of each layer above. Two days have deeper cumulus: "The wind gets up" and "A front comes near". Preparing the air of a new day takes a few seconds more, once.
+- **Cloud bases are no longer all at the same height.** Where the air is drier or warmer, inland or over high ground, cumulus start higher, by about as much as in real skies. The weather page gives a range of bases, and the height of each layer above. Two days have deeper cumulus: "The wind gets up" and "A front comes near".
 - **The underside of cumulus** is uneven and misty from close by, no longer a smooth ceiling.
 - **High clouds look more like real ones.** Streaks are thin, bent by the wind and let the blue through, and puffs differ in size and have ragged edges. Those far away no longer make the cumulus in front of them look hazy.
 - **Trees look like trees.** They are pictures of real, scanned ones, with depth close up. Bushes are bushes. Woods far away are one uneven surface in the colours of the aerial images.

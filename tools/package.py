@@ -19,6 +19,8 @@ import version
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = "x86_64-pc-windows-gnu"
 CACHE = ROOT / "target/container"
+# Compiling everything together takes three times as long, but the air is simulated 15% faster.
+BUILD = ["cargo", "build", "--release", "--config", 'profile.release.lto="thin"', "--config", "profile.release.codegen-units=1"]
 START = """PicSim
 
 Start {program}. Everything it needs is in this folder; keep them together.
@@ -57,9 +59,9 @@ def builds_for_windows():
 
 def build(system):
     if system == "linux" or os.name == "nt":
-        run("cargo", "build", "--release")
+        run(*BUILD)
     else:
-        command = ["cargo", "build", "--release", "--target", TARGET]
+        command = [*BUILD, "--target", TARGET]
         run(*command) if builds_for_windows() else in_container(*command)
         # Where soaring.gdextension looks for it.
         shutil.copy2(ROOT / f"target/{TARGET}/release/soaring_godot.dll", ROOT / "target/release/soaring_godot.dll")

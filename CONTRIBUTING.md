@@ -39,7 +39,15 @@ godot --headless --path game -s tests/pages.gd
 godot --headless --path game -s tests/real_days.gd
 ```
 
-The same checks run by themselves on each pull request, on Linux and Windows. By contributing, you agree that your work is published under the licence of the project.
+The same checks run by themselves on each pull request, on Linux and Windows.
+
+If you have the terrain, also let the game play itself. In some ten minutes, it flies in several kinds of weather and from each kind of start, watches a flight again, begins every lesson, and reports errors in scripts:
+
+```
+godot --headless --path game -s tests/flying.gd
+```
+
+By contributing, you agree that your work is published under the licence of the project.
 
 VR can be tried without a headset, with [Monado](https://monado.freedesktop.org) and its simulated one: start `monado-service` with `SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`, then the game with `XR_RUNTIME_JSON` set to Monado's `openxr_monado.json`.
 
