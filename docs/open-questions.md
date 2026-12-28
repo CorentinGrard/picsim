@@ -1091,6 +1091,8 @@ The laptop screen, 2560 × 1600 at 167%, is drawn as it is too. Pictures look th
 - **Sizes given above for a screen of 3840 × 2400** are those that were drawn. That screen was smaller, for the same reason.
 - **Only tried with GNOME.** `--display-driver x11` goes back to the old way.
 
+**Found and corrected, 2026-12-29:** on Wayland, the game sometimes stayed in memory after its window had closed, 1 time in 36. This is a [fault of Godot 4.8](https://github.com/godotengine/godot/issues/123059): the thread that listens to the desktop can miss the message that tells it to end, and then waits for ever. It would also have kept the game from starting again for a headset. Until Godot corrects it, `leaving.rs` in `soaring-godot` watches over the end: once the main thread has done nothing for three seconds, it closes the line to the desktop, which wakes that thread. With a delay put into the thread, the game stayed 8 times out of 8 before, and ended 8 times out of 8 after. When it ends by itself, nothing changes.
+
 To reproduce it: `godot --path game -- --fly --start=final --measure=8`, which prints the size that is drawn, with and without `--display-driver x11` before the `--`.
 
 ## 44. How do clouds and weather come to feel natural?

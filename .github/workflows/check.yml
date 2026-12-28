@@ -39,7 +39,7 @@ jobs:
       - name: Simulation, against theory and measurements
         run: cargo test --release -p soaring-core
       - name: Library for Godot
-        run: cargo build --release
+        run: cargo build --release && cargo test --release -p soaring-godot
       - name: Words and translations
         run: python3 tools/words.py
       - name: Names in the shaders

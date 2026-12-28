@@ -8,6 +8,8 @@ mod glider;
 mod grass;
 mod launches;
 mod layers;
+#[cfg(target_os = "linux")]
+mod leaving;
 mod lessons;
 mod loader;
 mod scenery;
@@ -22,4 +24,11 @@ use godot::prelude::*;
 struct SoaringExtension;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for SoaringExtension {}
+unsafe impl ExtensionLibrary for SoaringExtension {
+    #[cfg(target_os = "linux")]
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            leaving::watch();
+        }
+    }
+}
