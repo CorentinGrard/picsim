@@ -696,25 +696,56 @@ How far a glider goes into the stall depends mostly on its elevator: some can ho
 | Check | Measured or reported | PicSim |
 | --- | --- | --- |
 | Roll from 45 degrees on one side to 45 on the other, 20 gliders | 3.0 to 5.6 s | The same within 6% |
-| Stick held fully back, 14 gliders said to sink gently | Wings held, nose near the horizon | At most 4 degrees of bank; 29 for the Ka 6 |
-| The same, 4 gliders said to drop | A wing or the nose falls | 39 to 70 degrees of bank |
+| Stick held fully back, 14 gliders said to sink gently | Wings held, nose near the horizon | At most 4 degrees of bank; 26 for the Ka 6 |
+| The same, 4 gliders said to drop | A wing or the nose falls | 37 to 72 degrees of bank |
 | Shaking before the stall, 22 gliders | From 1 to 8 km/h before | From 4 to 17, most of them 5 to 10 |
-| ASK 21, weight less than 315 mm behind the leading edge | Doesn't spin, only spirals | The same up to 300 mm |
-| Further back | Spins, at 90 to 140 degrees per second | Spins from 340 mm or a little less, at 138 to 147 |
-| Its recovery | Within a turn and a half | Within a turn |
+| ASK 21, weight less than 315 mm behind the leading edge | Doesn't spin, only spirals above 110 km/h | The same up to 318 mm |
+| The same, two pilots and ballast in the fin, from 343 mm on | Goes on spinning | The same from 343 mm on |
+| Its airspeed indicator then | 56 to 74 km/h | 66 to 68 km/h |
+| Its nose, on average | 40 to 50 degrees down | 43 to 44 degrees down |
+| How fast it turns | 90 to 140 degrees per second | 114 to 123 |
+| Height lost in a turn | 46 to 79 m | 60 to 65 m |
+| Its recovery, alone and light | Half a turn to three quarters | Half a turn |
+| Its recovery, heavy, after ten seconds | Up to a turn and a half | 1.2 to 2 turns |
 
 Before a stall the glider now shakes: one hears it, and on a screen the view trembles. On a headset it doesn't, because it would make people sick.
 
+**Found and corrected, 2026-12-28:** a spin that went on was twice as fast as a real one. The ASK 21 went at 130 to 155 km/h, too steep and hardly stalled. To find out why, each part was compared alone with a measurement, and only then the whole with the spin tests:
+
+| Part | Measured | Before | Now |
+| --- | --- | --- | --- |
+| Stalled wing that turns on a balance: error of its rolling moment, compared with the moment | NACA, 1937 | 101% | 29% |
+| Resistance to rolling, at 40 to 72 degrees of attack | -0.05 to 0.07, NASA in flight | -0.28 to -0.39 | -0.10 to -0.14 |
+| Roll for each degree of slip, at the same | -0.0020 to -0.0010 | -0.0009 to -0.0011 | -0.0023 to -0.0024 |
+| Yaw for each degree of slip, at the same | 0.0006 to 0.0010 | 0.0009 to 0.0006 | 0.0010 to 0.0012 |
+| Yaw for each degree of rudder, at 72 degrees | -0.00018 | -0.00006 | -0.00022 |
+| Push that a stalled tail loses when the elevator goes up by 30 degrees, at 75 degrees of attack | 19% | 4% | 16% |
+| Resistance to a quick yaw less that to a quick roll, compared with that to a quick pitch | 0.97, NASA's glider | 0.88 for the ASK 21 | 0.95 to 0.96 for the ASK 21 |
+
+- **The dead air on a stalled wing is one body.** Each slice of the wing was computed alone. But the suction behind a stalled wing evens out along it, is flung outwards when the wing turns, and is dragged to the lee side when it slips. This was the main error: a stalled wing resisted rolling far too much.
+- **The fin** now feels the whole speed of the air that comes from below, and the rudder less of it. At large angles, vortices roll over the edges of a surface as short as that, and it pushes harder.
+- **A stalled elevator** does more than its area promises, because there is less dead air behind a bent plate. Two ways to compute it agree equally well with the measurements, which begin at 75 degrees, more than in most spins. The one was chosen with which every glider comes out of a spin of 20 seconds. With the other, 10 of 107 did not.
+- **The hull** pushes along its real outline, in eight pieces. It was two points, the same for all gliders.
+- **The masses:** heavy pilots now also make it slower to pitch.
+- **The test flights** begin at 3,000 m, and not at sea level, where they went on below it. In thinner air spins are slower and flatter. This height is estimated: the report on the ASK 21 does not give its own. The pilot now pushes until it no longer turns, as taught.
+
+All gliders were then fitted again. Their glide, their roll and their stall hardly changed. The forces take 5 to 10% longer to compute: at most a microsecond more, of about ten.
+
+Players notice less of it than the table says, because their gliders have the middle balance, where most don't spin for long. When it is held for 20 seconds, the ASK 21 now makes 134 km/h instead of 156 during the last ten, and 8 of 107 types spin slowly then instead of 4.
+
 What it does not do yet, or not well:
 
-- **A spin that goes on is too fast.** The ASK 21 kept 56 to 74 km/h in the real tests, with its nose 40 to 50 degrees down. Here it goes at 130 to 155 km/h, steeper and less deeply stalled, unless its weight is very far back. The entry and the recovery, which matter most, are closer.
+- **Coming out of a long spin takes too long** when the ASK 21 is heavy and its weight far back: 2 to 2.5 turns after half a minute, where the real one needs one and a half at most. At 430 mm, further back than the 406 mm that its maker advises for training, it does not come out within 15 seconds.
+- **With one light pilot,** the ASK 21 only spins slowly from 460 mm on. The real one does from 381 mm. Before that, it spins steeply at 110 to 150 km/h.
+- **The nose does not swing enough.** In the real tests it rose and fell by 15 to 30 degrees, once in one to three turns. Here a slow spin becomes steady.
+- **The ASH 25, the SZD-55 and the Eta** need 8 to 10 seconds to come out of a spin of ten seconds, the Arcus and the EB 28 six. We found no measurements of the real ones. Half of all types need 1.3 seconds or less.
 - **The balance is always the middle one.** Most gliders then turn a spin into a spiral dive, as their manuals say, but a player cannot move the weight back.
-- **The Ka 6 and the Twin III** stall more roughly than reported when the stick is held fully back for long: they drop a wing by 29 and 40 degrees.
+- **The Ka 6 and the Twin III** stall more roughly than reported when the stick is held fully back for long: they drop a wing by 26 and 37 degrees.
 - **Forces on the stick** are not simulated: only a stick with motors could return them.
 - **84 gliders** have no known way to stall, and are given the middle one.
 - **The PIK-20, the ASW 17 and the first Janus and Jantar** were measured in versions a little different from ours.
 
-Sources, from which only figures were taken: E. Laurson and H. Zacher, [Flugmessungen an 35 Segelflugzeugen und Motorseglern](https://ts.ostiv.org/index.php/op/article/view/1770), and H. Zacher's [tests of 1965](https://ts.ostiv.org/index.php/op/article/view/1576), OSTIV; D. B. Janzen and C. J. Precourt's spin tests of the ASK 21 for the US Air Force, in [Technical Note 4b](https://www.alexander-schleicher.de/wp-content/uploads/2015/02/210_TM04B_E_HB.pdf) of its maker; R. H. Johnson's [test of the Twin III](https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf) and others in Soaring magazine; flight and maintenance manuals of the makers, named in the table; English Wikipedia for the whole tailplanes; C. Lindenburg, [Investigation into rotor blade aerodynamics](https://publications.ecn.nl/ECN-C--03-025), ECN, 2003; A. Silverstein and S. Katzoff, [NACA Report 648](https://ntrs.nasa.gov/citations/19930091726), 1939. To reproduce it: `cargo run --release -p soaring-core --example handling`, then `cargo test --release -p soaring-core --test handling`.
+Sources, from which only figures were taken: E. Laurson and H. Zacher, [Flugmessungen an 35 Segelflugzeugen und Motorseglern](https://ts.ostiv.org/index.php/op/article/view/1770), and H. Zacher's [tests of 1965](https://ts.ostiv.org/index.php/op/article/view/1576), OSTIV; D. B. Janzen and C. J. Precourt's spin tests of the ASK 21 for the US Air Force, in [Technical Note 4b](https://www.alexander-schleicher.de/wp-content/uploads/2015/02/210_TM04B_E_HB.pdf) of its maker; R. H. Johnson's [test of the Twin III](https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf) and others in Soaring magazine; flight and maintenance manuals of the makers, named in the table; English Wikipedia for the whole tailplanes; C. Lindenburg, [Investigation into rotor blade aerodynamics](https://publications.ecn.nl/ECN-C--03-025), ECN, 2003; A. Silverstein and S. Katzoff, [NACA Report 648](https://ntrs.nasa.gov/citations/19930091726), 1939. For spins: M. J. Bamber and R. O. House, [NACA Technical Note 612](https://ntrs.nasa.gov/citations/19930081413), 1937; A. G. Sim, [NASA TP-3022](https://ntrs.nasa.gov/citations/19910000766), 1990, a glider flown fully stalled; M. Maisel, G. Laub and W. J. McCroskey, [NASA TM-88373](https://ntrs.nasa.gov/citations/19870005749), 1986; H. Winter, [NACA TM 798](https://ntrs.nasa.gov/citations/19930094619), 1936. To reproduce it: `cargo run --release -p soaring-core --example handling`, then `cargo test --release -p soaring-core --test handling --test spinning`.
 
 ## 34. How does the weather change during a flight?
 

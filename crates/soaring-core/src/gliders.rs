@@ -401,7 +401,8 @@ impl Published {
             wing_mass: 0.49 * self.empty,
             water: 0.0,
             wing_swings: (!braced).then(|| swings(self.build, up, self.span)),
-            inertia: [pitch, pitch + 0.95 * roll, roll],
+            // As NASA measured on a glider (TP-3022, table 2): 1633 = 641 + 0.978 * 1014.
+            inertia: [pitch, pitch + 0.978 * roll, roll],
             wing,
             section: Section {
                 zero_lift: -4.0f64.to_radians(),
@@ -505,7 +506,10 @@ impl Glider {
         let half = self.wing.last().unwrap().span;
         // Tanks reach from the hull to about half of each wing.
         let turning = water * (0.3 * half).powi(2);
-        self.inertia[1] += turning;
+        // People sit about as far from the middle as the rest of the hull weighs.
+        let pitching = self.inertia[0] * ((self.empty + people) / before - 1.0);
+        self.inertia[0] += pitching;
+        self.inertia[1] += pitching + turning;
         self.inertia[2] += turning;
         self.stall *= (self.mass / before).sqrt();
         self

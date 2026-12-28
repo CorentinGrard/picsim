@@ -91,7 +91,31 @@ pub struct Airframe {
     /// Upward flow at slice `i` for a unit of circulation at slice `j`, row by row.
     influence: Vec<f64>,
     beam: Option<Beam>,
+    hull: [Piece; PIECES],
 }
+
+/// Air that has let go above a slice of the wing, or below it when flying on the back.
+#[derive(Clone, Copy, Default)]
+struct Dead {
+    /// Middle of the chord, and where the suction pulls.
+    at: DVec3,
+    upward: DVec3,
+    /// How much of the wing it covers, m², and its suction, pascals.
+    area: f64,
+    suction: f64,
+}
+
+/// Part of the hull: how far behind the centre of gravity it is, and its area seen from the side and from below.
+#[derive(Clone, Copy, Debug)]
+struct Piece {
+    aft: f64,
+    beside: f64,
+    below: f64,
+}
+
+const PIECES: usize = 8;
+/// Drag coefficient of the hull for air that flows across it.
+const ACROSS: f64 = 0.6;
 
 /// What the air remembers from one step to the next, and where the wings that it bends are.
 #[derive(Clone, Debug)]
@@ -120,10 +144,6 @@ impl Default for Wake {
         }
     }
 }
-
-/// Shares of the hull's side that stand in front and behind, and where, as parts of the way from the centre of
-/// gravity to the tailplane. From the drawing of the Twin III.
-const HULL: [(f64, f64); 2] = [(0.7, -0.21), (0.3, 0.49)];
 
 /// The middle of the wing, whose wake may meet the tail: this part of the way to the tips.
 const BEFORE_TAIL: f64 = 0.2;
@@ -179,7 +199,8 @@ impl Airframe {
             })
             .collect();
         let beam = Beam::new(&glider);
-        Self { glider, slices, influence, beam }
+        let hull = pieces(&glider);
+        Self { glider, slices, influence, beam, hull }
     }
 
     /// Points where the air should be sampled: every wing slice, then the tail, then the fuselage.
@@ -267,6 +288,7 @@ impl Airframe {
         let mut pushed = [0.0; 2];
         let mut middle = DVec2::ZERO;
         let mut unsteady = 0.0;
+        let mut dead = [Dead::default(); SLICES];
         for (i, s) in self.slices.iter().enumerate() {
             let row = &self.influence[i * SLICES..(i + 1) * SLICES];
             let induced: f64 = row.iter().zip(&old).map(|(a, b)| a * b).sum();
@@ -290,6 +312,15 @@ impl Airframe {
                 middle += DVec2::new(drag, 1.0) * s.width;
             }
 
+            // The less of the flow has let go, the thinner is the dead air too.
+            let square = (lift * v.x + drag * v.y) / speed;
+            dead[i] = Dead {
+                at: at + s.rearward * (0.25 * s.chord),
+                upward,
+                area: separated * separated * s.chord * s.width,
+                suction: SUCTION * 0.5 * density * speed * speed * square,
+            };
+
             let wanted = 0.5 * speed * s.chord * lift;
             wake.circulation[i] += (wanted - old[i]) * s.response;
 
@@ -308,6 +339,7 @@ impl Airframe {
             load.moment.x += pressure * s.chord * moment;
         }
 
+        self.even_out(&dead, flow, density, &mut load, &mut pushed);
         wake.swing.push = pushed;
 
         let hull = DVec3::Y * self.hull(wake)[1];
@@ -337,17 +369,64 @@ impl Airframe {
         let half = 0.5 * density;
         let wheel = if c.wheel_up { 0.0 } else { g.wheel_drag.unwrap_or(0.0) };
         load.force += b * (half * b.length() * (g.body_drag + wheel));
-        // Wide in front and slender behind, it balances when it slips, and resists being turned.
+        // Air that flows across it. Wide in front and slender behind, it hardly turns when it slips, and resists being
+        // turned.
         let behind = self.point(&g.tailplane).z;
-        for (share, place) in HULL {
-            let side = b.x + (t.x - b.x) * place;
-            let push = half * side * side.hypot(b.y) * share * g.body_side * 0.6;
-            load.add(DVec3::Z * (place * behind), DVec3::X * push);
+        for p in &self.hull {
+            let past = b + (t - b) * (p.aft / behind);
+            let push = half * ACROSS * past.x.hypot(past.y);
+            load.add(DVec3::Z * p.aft, DVec3::new(push * p.beside * past.x, push * p.below * past.y, 0.0));
         }
         // A slender body turns away from the flow (Munk).
         load.moment.x += density * g.body_volume * 0.9 * b.z * b.y;
         load.moment.y -= density * g.body_volume * 0.9 * b.z * b.x;
         load
+    }
+
+    /// The dead air on a stalled wing is one body that lies along it, and not slices that know nothing of each other.
+    /// Its suction evens out. When the wing turns, it is flung towards the tips, so there is more suction near the
+    /// middle. When the glider slips, the wind drags it to the lee side.
+    ///
+    /// Without this, a stalled wing resists rolling three times as much as measured, and does not feel a slip: see
+    /// `tests/spinning.rs`.
+    fn even_out(
+        &self,
+        dead: &[Dead; SLICES],
+        flow: &[DVec3],
+        density: f64,
+        load: &mut Load,
+        pushed: &mut [f64; 2],
+    ) {
+        let sum = |f: &dyn Fn(&Dead) -> f64| dead.iter().map(|d| d.area * f(d)).sum::<f64>();
+        let whole = sum(&|_| 1.0);
+        // Square metres: too little to matter.
+        if whole < 0.02 {
+            return;
+        }
+        let mean = sum(&|d| d.suction) / whole;
+        let middle = sum(&|d| d.at.x) / whole;
+        let spread = sum(&|d| d.at.x * d.at.x) / whole;
+        let half = self.span() / 2.0;
+        let pressure = 0.5 * density;
+        // How fast the wing turns around anything but its own length, from the flow at both ends.
+        let ends = (flow[SLICES - 1] - flow[0]) / (self.slices[SLICES - 1].at.x - self.slices[0].at.x);
+        let turning = ends.y.hypot(ends.z);
+        let hull = flow[SLICES + 1];
+        let dragged = DRAGGED * pressure * hull.x * hull.length() / half;
+        for d in dead {
+            let x = d.at.x;
+            // Air that turns as a whole has no pressure left over at its ends, which are at 3 `spread` from the middle
+            // if there is as much of it everywhere.
+            let flung = pressure * turning * turning * (3.0 * spread - x * x);
+            let suction = mean + mean.signum() * (flung - dragged * (x - middle));
+            let more = d.area * (suction - d.suction);
+            load.add(d.at, d.upward * more);
+            if let Some(b) = &self.beam {
+                let u = x.abs() / half;
+                pushed[0] += more * b.together.height(u);
+                pushed[1] += more * b.against.height(u) * x.signum();
+            }
+        }
     }
 
     /// Part of the air's push that a place of the tail loses in the slow air behind the wing, from NACA's
@@ -394,8 +473,21 @@ fn travel(position: f64, (positive, negative): (f64, f64)) -> f64 {
     -if position > 0.0 { position * positive } else { position * negative }
 }
 
-/// Drag coefficient of a plate square to the flow, about six times as long as wide (Hoerner).
-const PLATE: f64 = 1.2;
+/// Cuts the hull into pieces of the same length.
+fn pieces(glider: &Glider) -> [Piece; PIECES] {
+    let look = &glider.look;
+    let (from, to) = (look.nose(), look.outline.last().unwrap()[0]);
+    let step = (to - from) / PIECES as f64;
+    let mut pieces = [0; PIECES].map(|_| Piece { aft: 0.0, beside: 0.0, below: 0.0 });
+    for (i, p) in pieces.iter_mut().enumerate() {
+        let aft = from + (i as f64 + 0.5) * step;
+        let [top, bottom, wide] = look.ring(aft);
+        *p = Piece { aft: aft - glider.cg_aft, beside: (top - bottom) * step, below: 2.0 * wide * step };
+    }
+    // Its side is known better than from a few pieces.
+    let part = glider.body_side / pieces.iter().map(|p| p.beside).sum::<f64>();
+    pieces.map(|p| Piece { beside: p.beside * part, below: p.below * part, ..p })
+}
 
 /// Coefficient of the force square to a surface whose flow has separated, `aspect` times as long as wide, for the
 /// sine of its angle to the flow (C. Lindenburg, "Investigation into rotor blade aerodynamics", ECN-C--03-025, 2003,
@@ -411,30 +503,42 @@ const TAIL_STALLS: (f64, f64) = (1.0, 0.035);
 
 /// Force across and along the axis. `flow` is (rearward, across), and `lengthwise` the flow from root to tip, or
 /// the other way.
+///
+/// In a spin the air comes from below, and flows along the fin more than from front to rear. As the fin is short, it
+/// still feels the whole speed, but the rudder only does as much as the rearward part lets it. NASA measured so in
+/// flight, up to 72 degrees of attack: see `tests/spinning.rs`.
 fn tail_force(tail: &Tail, flow: DVec2, lengthwise: f64, control: f64, density: f64) -> (f64, f64) {
-    let speed = flow.length().max(0.1);
-    let (sine, cosine) = (flow.y / speed, flow.x / speed);
-    let angle = flow.y.atan2(flow.x) + tail.incidence.to_radians();
+    let past = flow.x.hypot(lengthwise).max(0.1);
+    let speed = past.hypot(flow.y);
+    let (sine, cosine, rearward) = (flow.y / speed, past / speed, flow.x / past);
+    let angle = sine.asin() + tail.incidence.to_radians() * rearward;
     let slope = 2.0 * PI * tail.effective_aspect / (tail.effective_aspect + 2.2);
     // At large angles the air no longer follows a plain flap: 25 degrees do about 70% of what small angles
     // promise, as usual in wind tunnels.
     let turned = if tail.effect == 1.0 { control } else { control / (1.0 + (control / 40.0).powi(2)) };
+    let (turned, control) = (turned.to_radians() * rearward, control.to_radians() * rearward);
     // Levels off near its largest lift instead of growing for ever.
-    let lift = 1.15 * (slope * (angle + tail.effect * turned.to_radians()) / 1.15).tanh();
+    let lift = 1.15 * (slope * (angle + tail.effect * turned) / 1.15).tanh();
     let drag = 0.007 + lift * lift / (PI * tail.effective_aspect);
     // The fixed part stalls, whatever the control does: then it is a plate, bent where the control starts. The
-    // control's share of it is close to the square of its effect (thin aerofoil theory).
-    let whole = if tail.effect == 1.0 { control.to_radians() } else { 0.0 };
+    // control's share of it is close to the square of its effect (thin aerofoil theory). When it is bent away from the
+    // wind, there is also less dead air behind it. Together they come within 3% of a wing with a flap that NASA tried
+    // at 75 to 90 degrees (M. Maisel and others, TM-88373, 1986, figure 6). A control that keeps its whole effect would
+    // agree as well, but some gliders would then never leave a long spin, as real ones do.
+    let whole = if tail.effect == 1.0 { control } else { 0.0 };
     let separated = 1.0 / (1.0 + (-((angle + whole).abs() - TAIL_STALLS.0 / slope) / TAIL_STALLS.1).exp());
-    let bent = (angle + tail.effect * tail.effect * control.to_radians()).sin();
-    let square = plate(bent, tail.effective_aspect);
+    let away = if tail.effect < 1.0 && angle * control < 0.0 { control.sin().powi(2) } else { 0.0 };
+    let bent = (angle + tail.effect * tail.effect * control).sin();
+    let square = plate(bent, tail.effective_aspect) * (1.0 - 0.5 * away);
     let lift = lift * (1.0 - separated) + square * cosine * separated;
     let drag = drag * (1.0 - separated) + (0.02 + (square * sine).abs()) * separated;
     let pressure = 0.5 * density * speed * speed * tail.area;
-    // Air that also flows along it pushes harder on its side. This is what slows a flat spin, where the air comes
-    // from below and the fin sweeps sideways through it.
-    let swept = PLATE * 0.5 * density * tail.area * flow.y * (flow.y.hypot(lengthwise) - flow.y.abs());
-    (pressure * (lift * cosine + drag * sine) + swept, pressure * (drag * cosine - lift * sine))
+    let (push, pull) = (lift * cosine + drag * sine, (drag * cosine - lift * sine) * rearward);
+    // Where the wind blows along it, it is a short plate, whose vortices push harder at large angles.
+    let vortices = short_plate(angle + tail.effect * turned, tail.area / (tail.span * tail.span));
+    let more =
+        if vortices.abs() > push.abs() { (1.0 - rearward * rearward) * (vortices - push) } else { 0.0 };
+    (pressure * (push + more), pressure * pull)
 }
 
 /// What a flap over the last 17% of the chord does, from thin aerofoil theory (Glauert 1927): the part of its
@@ -446,6 +550,26 @@ pub const FLAP_SHIFT: f64 = 1.50;
 /// How far behind the quarter chord the lift of separated flow stands, in chords: at usual angles, as measured on
 /// stalled aerofoils (Leishman and Beddoes, 1989), then up to the middle of a plate square to the flow.
 const SHIFTS: [f64; 2] = [0.12, 0.13];
+
+/// Push on a plate that is short across the wind, for its area. Vortices roll over its edges, so that it goes on pushing
+/// harder up to large angles. Within a tenth of what H. Winter measured for aspect ratios from 0.35 to 2 (NACA TM 798,
+/// 1936, figure 3).
+fn short_plate(angle: f64, aspect: f64) -> f64 {
+    let sine = angle.sin();
+    let slope = 2.0 * PI * aspect / (2.0 + aspect.hypot(2.0));
+    let stalls = (14.0 + 33.0 / (1.0 + (aspect / 1.3).powi(5))).to_radians();
+    let separated = 1.0 / (1.0 + (-(sine.abs().asin() - stalls) / TAIL_STALLS.1).exp());
+    let whole = slope * sine * angle.cos().abs() + 3.1 * sine * sine.abs();
+    whole + separated * (plate(sine, aspect) - whole)
+}
+
+/// Part of the push on a stalled wing that is suction in the dead air behind it; the rest is pressure on the side of the
+/// wind. Estimated, as for any plate: 0.5 to 0.8 agree about as well with wings measured while they turn.
+const SUCTION: f64 = 0.65;
+/// How hard wind along the wing drags the dead air to the lee side: change of suction from the middle to a tip, compared
+/// with the pressure of the wind times the sine of the slip. NACA's wings on a spinning balance (Technical Note 612)
+/// want 1.0, and NASA's glider in flight (TP-3022) 0.5.
+const DRAGGED: f64 = 0.8;
 
 /// How much the push on a stalled wing changes from moment to moment, compared with the pressure of the wind.
 /// Estimated: aeroplanes that shake heavily while they stall have 0.02 to 0.05.

@@ -67,7 +67,7 @@ Everything below is **proposed**.
 | F3 | Each part of the wing feels the air around it, so a thermal lifts one wing before the other. | 1 |
 | F4 | The flight behaves the same whatever the display's frame rate. | 1 |
 | F5 | Airbrakes and trim work. | 1 |
-| F6 | Stall, spin entry and spin recovery are realistic. Gliders sink gently or drop a wing as their test pilots reported, and shake before that. See G36. Without orders to pull, the keyboard never leads to a spin. | 2 |
+| F6 | Stall, spin entry and spin recovery are realistic. Gliders sink gently or drop a wing as their test pilots reported, and shake before that. With its weight as far back as in the real tests, the ASK 21 spins as slowly and as steeply as there. See G36. Without orders to pull, the keyboard never leads to a spin. | 2 |
 | F7 | Landing works on a runway and in a field, with ground effect, rollout, crosswind, wheel brake, and damage when it is too hard, in the wrong place, or when something is hit on the way. | 2 |
 | F8 | Winch launch and aerotow are available, and as high, fast and long as published ones. Cables and weak links can break. What happens depends on how the pilot flies. See G31. | 2 |
 | F9 | Flaps, retractable gear and water ballast work on gliders that have them. | 1 |

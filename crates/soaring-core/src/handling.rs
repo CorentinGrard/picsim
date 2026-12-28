@@ -3,7 +3,7 @@
 //!
 //! `data/handling.csv` holds what real pilots measured in the same flights.
 
-use crate::air::{Air, StillAir};
+use crate::air::{Air, SEA_LEVEL_DENSITY, StillAir, density};
 use crate::flight::{FELT, Flight};
 use crate::geo::Geodetic;
 use crate::glider::Glider;
@@ -17,17 +17,18 @@ const MOVES: f64 = 0.5;
 /// How far the stick or the pedals go in a step.
 const STEP: f64 = 2.0 / MOVES * DT;
 
-fn start(glider: &Glider, kmh: f64) -> Flight {
-    // Where true and indicated airspeed are the same.
-    let place = Geodetic::from_degrees(43.8, 3.78, 0.0);
-    Flight::new(glider.clone(), place, 0.0, kmh / 3.6, &StillAir)
+/// Starts with this indicated airspeed.
+fn start(glider: &Glider, kmh: f64, height: f64) -> Flight {
+    let place = Geodetic::from_degrees(43.8, 3.78, height);
+    let speed = kmh / 3.6 * (SEA_LEVEL_DENSITY / density(height)).sqrt();
+    Flight::new(glider.clone(), place, 0.0, speed, &StillAir)
 }
 
 /// Seconds from a steady turn with 45 degrees of bank to 45 on the other side, with full aileron and the yaw string
 /// kept straight as well as the pedals can. None if it takes more than half a minute.
 pub fn reversal(glider: &Glider, kmh: f64) -> Option<f64> {
     const TURNS: f64 = 8.0;
-    let mut f = start(glider, kmh);
+    let mut f = start(glider, kmh, 0.0);
     let mut hands = Hands::new(&f);
     while f.time < TURNS + 30.0 {
         let [[bank, _, _], _] = attitude(&f);
@@ -102,7 +103,7 @@ fn level(f: &mut Flight) {
 
 pub fn stall(glider: &Glider) -> Stall {
     const HOLDS: f64 = 8.0;
-    let mut f = start(glider, 1.2 * glider.stall);
+    let mut f = start(glider, 1.2 * glider.stall, 0.0);
     let mut slowing = Slowing::new(&f);
     let mut r = Stall { slowest: f64::MAX, warned: 0.0, bank: 0.0, nose: 90.0, sink: 0.0 };
     let mut stalled: Option<f64> = None;
@@ -131,30 +132,53 @@ pub fn stall(glider: &Glider) -> Stall {
 
 /// What happens when somebody makes it spin as the US Air Force did with the ASK 21 (D. B. Janzen and
 /// C. J. Precourt, 1989): nose 10 degrees up until it stalls, then full left pedal and the stick fully back. After ten
-/// seconds they do as taught: opposite pedal, then stick forward.
+/// seconds they do as taught: opposite pedal, a short pause, then stick forward until it no longer turns.
 #[derive(Clone, Copy, Debug)]
 pub struct Spin {
     /// Turns during ten seconds, and fastest rotation then, degrees per second.
     pub turns: f64,
     pub fastest: f64,
-    /// Largest angle of attack during the last five of them, degrees, and speed at their end, km/h: slow in a spin,
-    /// quick in the spiral dive that some gliders make of it.
+    /// Largest angle of attack during the last five of them, degrees, and indicated airspeed at their end, km/h: slow
+    /// in a spin, quick in the spiral dive that some gliders make of it.
     pub attack: f64,
     pub speed: f64,
-    /// Seconds from the opposite pedal until it no longer turns. None if it goes on for ten more.
+    /// Seconds from the opposite pedal until it no longer turns. None if it goes on for fifteen more.
     pub stops: Option<f64>,
 }
 
+/// How a spin goes on, on average during the last ten seconds before the opposite pedal.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Steady {
+    /// Angle of attack and nose above the horizon, degrees, indicated airspeed, km/h, and degrees per second.
+    pub attack: f64,
+    pub nose: f64,
+    pub indicated: f64,
+    pub turning: f64,
+    /// Metres lost in a turn.
+    pub loss: f64,
+    /// Turns from the opposite pedal until it stops.
+    pub after: f64,
+}
+
 pub fn spin(glider: &Glider) -> Spin {
-    const HOLDS: f64 = 10.0;
-    let mut f = start(glider, 1.2 * glider.stall);
+    long_spin(glider, 10.0).0
+}
+
+/// The same, but held for this many seconds, at least ten.
+pub fn long_spin(glider: &Glider, holds: f64) -> (Spin, Steady) {
+    // Estimated: the reports don't tell theirs. Lower down, where the air is denser, gliders spin steeper and faster.
+    const HEIGHT: f64 = 3000.0;
+    let mut steady = Steady::default();
+    let mut f = start(glider, 1.2 * glider.stall, HEIGHT);
     let mut r = Spin { turns: 0.0, fastest: 0.0, attack: 0.0, speed: 0.0, stops: None };
     // The published slowest speed may belong to other flaps or another mass.
     let slowest = gliders::slowest(&f.airframe).max(glider.stall);
     let mut stalled: Option<f64> = None;
-    while f.time < 90.0 {
+    while f.time < 85.0 + holds {
         let turning = f.state.rotation.length().to_degrees();
         let towards = |to: f64, now: f64| now + (to - now).clamp(-STEP, STEP);
+        // Around the vertical.
+        let round = attitude(&f)[1][2].abs();
         let c = &mut f.controls;
         match stalled.map(|since| f.time - since) {
             None => {
@@ -167,25 +191,35 @@ pub fn spin(glider: &Glider) -> Spin {
                 }
                 level(&mut f);
             }
-            Some(t) if t < HOLDS => {
+            Some(t) if t < holds => {
                 c.elevator = towards(1.0, c.elevator);
                 c.rudder = towards(-1.0, c.rudder);
                 c.aileron = towards(0.0, c.aileron);
-                // Around the vertical.
-                r.turns += attitude(&f)[1][2].abs() * DT / 360.0;
+                r.turns += round * DT / 360.0;
                 r.fastest = r.fastest.max(turning);
-                if t > HOLDS / 2.0 {
+                if t > holds / 2.0 {
                     r.attack = r.attack.max(f.readings.angle_of_attack);
-                    r.speed = f.readings.true_airspeed * 3.6;
+                    r.speed = f.readings.indicated_airspeed * 3.6;
+                }
+                if t > holds - 10.0 {
+                    let part = DT / 10.0;
+                    steady.attack += f.readings.angle_of_attack * part;
+                    steady.nose += attitude(&f)[0][1] * part;
+                    steady.indicated += f.readings.indicated_airspeed * 3.6 * part;
+                    steady.turning += round * part;
+                    steady.loss -= f.readings.climb * DT;
                 }
             }
-            Some(t) if t < 2.0 * HOLDS => {
+            Some(t) if t < holds + 15.0 => {
+                steady.after += round * DT / 360.0;
                 c.rudder = towards(1.0, c.rudder);
-                if t > HOLDS + 1.0 {
-                    c.elevator = towards(-0.3, c.elevator);
+                if t > holds + 1.0 {
+                    // Quickly past the middle, then on as long as it turns.
+                    let further = (c.elevator - 0.35 * DT).max(-1.0);
+                    c.elevator = if c.elevator > -0.3 { towards(-0.3, c.elevator) } else { further };
                 }
-                if attitude(&f)[1][2].abs() < 15.0 && f.readings.angle_of_attack < 8.0 {
-                    r.stops = Some(t - HOLDS);
+                if round < 15.0 && f.readings.angle_of_attack < 8.0 {
+                    r.stops = Some(t - holds);
                     break;
                 }
             }
@@ -194,5 +228,6 @@ pub fn spin(glider: &Glider) -> Spin {
         let air = uneven(&f);
         f.advance(DT, &air);
     }
-    r
+    steady.loss /= steady.turning * 10.0 / 360.0;
+    (r, steady)
 }
