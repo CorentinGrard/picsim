@@ -1,10 +1,14 @@
 extends SceneTree
 ## Plays: flies in several kinds of weather, from each kind of start, changes views, pauses, watches a flight again and
-## flies on from the middle of it, and begins every lesson. Needs terrain, five minutes, and no display:
+## flies on from the middle of it, and begins every lesson. Needs about eight minutes, and no display. Without the real
+## terrain, it makes some up:
 ##
 ##   godot --headless --path game -s tests/flying.gd
-##   godot --headless --path game -s tests/flying.gd -- --all     in all the ready-made days, which takes longer
+##   godot --headless --path game -s tests/flying.gd -- --all         in all the ready-made days, which takes longer
+##   godot --headless --path game -s tests/flying.gd -- --made-up     over made-up terrain in any case
+##   godot --headless --path game -s tests/flying.gd -- --patience=4  waits four times as long for everything, on a slow computer
 
+const MadeUpLand := preload("res://tests/made_up_land.gd")
 ## Wide cells, so that the air is soon ready.
 const DETAIL := 100.0
 ## Time passes so many times faster, where nobody looks closely.
@@ -25,6 +29,7 @@ var faults := Faults.new()
 var main: Node3D
 var flight: GliderFlight
 var failures := 0
+var patience := 1.0
 var _faults_before := 0
 
 
@@ -48,6 +53,12 @@ func _start_apart() -> void:
 	for what: String in ["settings", "air", "flights", "weather"]:
 		arguments.append("--%s=%s" % [what, folder.path_join(what)])
 	arguments.append_array(OS.get_cmdline_user_args())
+	var usual: String = load("res://main.gd").usual_terrain()
+	if "--made-up" in OS.get_cmdline_user_args() or not FileAccess.file_exists(usual.path_join("tileset.json")):
+		var began := Time.get_ticks_msec()
+		MadeUpLand.write(folder.path_join("terrain"))
+		print("made terrain up in %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0))
+		arguments.append("--terrain=" + folder.path_join("terrain"))
 	var said := []
 	var code := OS.execute(OS.get_executable_path(), arguments, said, true)
 	print(said[0])
@@ -71,7 +82,7 @@ func check(right: bool, what: String) -> void:
 
 ## Waits until something is true. Returns whether it became so in time, seconds.
 func until(what: Callable, most: float) -> bool:
-	var end := Time.get_ticks_msec() + 1000.0 * most
+	var end := Time.get_ticks_msec() + 1000.0 * most * patience
 	while not what.call():
 		if Time.get_ticks_msec() > end:
 			return false
@@ -100,7 +111,7 @@ func press(key: Key) -> void:
 func ready(what: String, kept := false) -> bool:
 	var most := 30.0 if kept else 600.0
 	var all_right: bool = await until(func() -> bool: return main.flying and not main.waiting, most)
-	check(all_right, "%s: the air is not ready after %.0f s" % [what, most])
+	check(all_right, "%s: the air is not ready after %.0f s" % [what, most * patience])
 	return all_right or kept and await ready(what)
 
 
@@ -113,6 +124,9 @@ func done(what: String) -> void:
 
 func run() -> void:
 	OS.add_logger(faults)
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--patience="):
+			patience = argument.trim_prefix("--patience=").to_float()
 	# Lessons take the cells of the weather page: the widest ones.
 	Settings.new(main_options()[0].trim_prefix("--settings=")).store("detail", 60.0)
 	main = load("res://main.tscn").instantiate()

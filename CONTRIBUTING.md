@@ -41,7 +41,7 @@ godot --headless --path game -s tests/real_days.gd
 
 The same checks run by themselves on each pull request, on Linux and Windows.
 
-If you have the terrain, also let the game play itself. In some ten minutes, it flies in several kinds of weather and from each kind of start, watches a flight again, begins every lesson, and reports errors in scripts:
+Also let the game play itself. In some ten minutes, it flies in several kinds of weather and from each kind of start, watches a flight again, begins every lesson, and reports errors in scripts. Without the terrain, or with `-- --made-up` at the end, it does so over terrain that it makes up, as the checks of pull requests do:
 
 ```
 godot --headless --path game -s tests/flying.gd

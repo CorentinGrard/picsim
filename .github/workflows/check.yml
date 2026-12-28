@@ -59,6 +59,27 @@ jobs:
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/real_days.gd | tee real_days.log
           grep -q "real days: ok" real_days.log
 
+  # The game plays itself over made-up terrain. Apart from the rest, which is done sooner.
+  play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-play-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release
+      - run: tools/ci/godot.sh "$RUNNER_TEMP/godot"
+      - name: Weather, starts, replay and lessons
+        run: |
+          "$RUNNER_TEMP/godot/godot" --headless --path game --import
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/flying.gd -- --patience=4 | tee flying.log
+          grep -q "flying: ok" flying.log
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 60
