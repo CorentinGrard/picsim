@@ -118,6 +118,7 @@ fn the_edge_of_a_cliff_is_no_jet() {
     let (background, ground) = (calm(&grid, WIND, 0.0), Ground::even(&grid, 0.0, 0.1));
     let mut flow = Flow::new(grid, open, background, ground);
     let mut most = (0.0f32, 0.0, 0.0);
+    let mut lift = (0.0f32, 0.0);
     while flow.time < 600.0 {
         flow.step();
         // It begins with the same wind everywhere, which is a shock.
@@ -126,6 +127,10 @@ fn the_edge_of_a_cliff_is_no_jet() {
                 let speed = flow.now.u[c * nz + k].hypot(flow.now.v[c * nz + k]);
                 if speed > most.0 {
                     most = (speed, flow.grid.centres[k] - flow.open.height[c], flow.time as f32);
+                }
+                let up = flow.now.w[c * nz + k];
+                if up > lift.0 {
+                    lift = (up, flow.grid.faces[k] - flow.open.height[c]);
                 }
             }
         }
@@ -136,7 +141,9 @@ fn the_edge_of_a_cliff_is_no_jet() {
         most.1,
         most.2
     );
+    println!("lift of up to {:.1} times the wind, {:.0} m above the ground", lift.0 / WIND, lift.1);
     assert!((1.2..2.1).contains(&(most.0 / WIND)));
+    assert!((0.5..1.7).contains(&(lift.0 / WIND)));
 }
 
 #[test]

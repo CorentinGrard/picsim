@@ -73,11 +73,12 @@ fn main() {
         let mut dice = Dice(seed);
         let start = weather(&mut dice, place);
         let changes = dice.next() < 0.3;
-        let course: Course = if changes {
-            let later = Weather { hour: start.hour + 1.0, day: start.day, ..weather(&mut dice, place) };
-            Course::new(start.clone(), [later]).coming_to(place)
-        } else {
-            start.clone().into()
+        // In three hours, as fast as it changes in the ready-made days.
+        let later =
+            changes.then(|| Weather { hour: start.hour + 3.0, day: start.day, ..weather(&mut dice, place) });
+        let course: Course = match &later {
+            Some(later) => Course::new(start.clone(), [later.clone()]).coming_to(place),
+            None => start.clone().into(),
         };
         let w = &start;
         println!(
@@ -141,8 +142,12 @@ fn main() {
         };
         look(broken, "NUMBERS THAT ARE NONE");
         look(air.sky().is_none(), "THE COUNTRY FAILED");
-        look(lift[0] > 20.0 || sink[0] > 20.0, "LIFT OR SINK");
-        look(wind[0] > 1.6 * (w.wind_speed.max(w.wind_aloft) as f32) + 20.0, "WIND");
+        // Wind goes up a cliff about as fast as it blows, and thermals and storms add theirs.
+        let strongest =
+            [Some(w), later.as_ref()].into_iter().flatten().map(|w| w.wind_speed.max(w.wind_aloft));
+        let strongest = strongest.fold(0.0, f64::max) as f32;
+        look(lift[0].max(sink[0]) > 1.2 * strongest + 12.0, "LIFT OR SINK");
+        look(wind[0] > 1.6 * strongest + 20.0, "WIND");
         look(step < 0.7, "SHORT STEPS");
         look(ready > 90.0, "SLOW");
         worried += !odd.is_empty() as u32;

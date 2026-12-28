@@ -119,7 +119,7 @@ It is a large-eddy simulation, the method used to study thermals. The wind meets
 | Wind over ridges with slopes up to 75%, against the exact solution | Within 1 to 4% on two ridges studied in detail, 10% in the lowest cell |
 | Strength of thermals at each height, against aircraft measurements over flat ground (Lenschow and others, 1980) | Within 16% up to 70% of the height of the layer |
 | Vertical gusts 5 to 100 m above flat ground, against measurements (Kaimal and others, 1976) | Within 12% |
-| Wind over the edge of a cliff of 60°, and over the real relief around LFNL, since 2026-12-28 | Up to 2.0 and 1.8 times the wind far away. At Askervein, a real hill, 1.9 were measured |
+| Wind over the edge of a cliff of 60°, and over the real relief around LFNL, since 2026-12-28 | Up to 2.0 and 1.8 times the wind far away. The strongest lift, at the edge of the cliff, is 1.5 times that wind. At Askervein, a real hill, 1.9 were measured |
 | Speed with four threads of a Ryzen 5 5600H, clouds included | 2.6 times faster than real time; 1.3 times with the strong wind of the mountain wave day, because the steps are shorter |
 | Heat received from the ground, against warming of the air | 0.3% apart |
 | Ridge lift at Pic Saint-Loup, wind from 340°, 25 km/h | Strongest 120 m in front of the crest, about 3 m/s |
@@ -129,7 +129,7 @@ It is a large-eddy simulation, the method used to study thermals. The wind meets
 
 The ridge lift and the pilots at dawn were measured with 40 m cells, before clouds were added.
 
-**Found and corrected, 2026-12-28:** right on the edge of the steepest cliffs, in one column of 16,000, the wind was up to three times that far away: 140 km/h on a day with 45. All the air that comes up a cliff went through the narrow openings that the ground leaves in the cells there. These openings now follow the wind just above them, a usual cure for such grids. The `stress` example, which tries weather made up at random, led to it.
+**Found and corrected, 2026-12-28:** right on the edge of the steepest cliffs, in one column of 16,000, the wind was up to three times that far away: 140 km/h on a day with 45. All the air that comes up a cliff went through the narrow openings that the ground leaves in the cells there, sideways and upwards. In nature, turbulence shares such a difference out over the lowest air. So the slower air above now holds the air in these openings back: the more, the thinner it is and the faster. A hard limit was tried first and left out: where the ground leaves no other way, the pressure then grows without end. The `stress` example, which tries weather made up at random, led to it.
 
 What it does not do yet, or not well:
 

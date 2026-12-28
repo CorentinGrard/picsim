@@ -955,7 +955,10 @@ impl Flow {
         self.stage(1, dt / 2.0);
         self.stage(2, dt);
         std::mem::swap(&mut self.now, &mut self.first);
-        hold(&self.grid, &self.open, &mut self.now);
+        // Cells of a whole country have no sharp edges.
+        if !self.wide {
+            drag(&self.grid, &self.open, &mut self.now, dt);
+        }
         self.project(dt, cycles);
         self.time += dt as f64;
     }
@@ -1159,7 +1162,7 @@ fn fill(g: &Grid, open: &Openings, fields: &mut Fields) {
         .enumerate()
         .for_each(|(c, (u, v, w, t, q))| {
             let own = open.first[c] as usize;
-            let [west, south] = open.sides[c].map(|k| k as usize);
+            let [west, south, floor] = open.sides[c].map(|k| k as usize);
             for (x, from) in [(&mut *u, west), (&mut *v, south), (t, own), (q, own)] {
                 let lowest = x[from.min(nz - 1)];
                 x[..from].fill(lowest);
@@ -1167,31 +1170,34 @@ fn fill(g: &Grid, open: &Openings, fields: &mut Fields) {
             // At the ground, the wind follows the slope.
             let k = own.min(nz - 1);
             let along = u[k] * open.slope[c][0] + v[k] * open.slope[c][1];
-            w[..=k].fill(along.clamp(-8.0, 8.0));
+            w[..floor.clamp(k + 1, nz)].fill(along.clamp(-8.0, 8.0));
             w[0] = 0.0;
         });
 }
 
-/// Sides that are less open than this follow the wind above them, where they would be faster.
+/// Faces that are less open than this are narrow.
 const NARROW: f32 = 0.5;
 
-/// Over a sharp edge, all the air that comes up a slope would go through the narrow openings that the grid leaves there,
-/// much faster than above, though in nature the ground slows it. In such grids, small openings are therefore joined to
-/// larger ones beside them (Ye and others 1999, J. Comput. Phys. 156). The pressure then sees to it that no air is lost.
-fn hold(g: &Grid, open: &Openings, fields: &mut Fields) {
+/// All the air that comes up a slope goes over a sharp edge through the narrow openings that the grid leaves there, two or
+/// three times faster than above. In nature, turbulence shares such a difference out over a few times the thickness of the
+/// lowest air. So air in a narrow opening is held back by slower air above it, for `dt` seconds: the more, the thinner it
+/// is and the faster. It is a force and no limit: where the ground leaves no other way, the air still goes through.
+fn drag(g: &Grid, open: &Openings, fields: &mut Fields, dt: f32) {
     let nz = g.nz;
-    (fields.u.par_chunks_mut(nz), fields.v.par_chunks_mut(nz)).into_par_iter().enumerate().for_each(
-        |(c, (u, v))| {
-            for (wind, side, from) in [(u, &open.west, open.sides[c][0]), (v, &open.south, open.sides[c][1])]
-            {
+    let sides = [&open.west, &open.south, &open.bottom];
+    (fields.u.par_chunks_mut(nz), fields.v.par_chunks_mut(nz), fields.w.par_chunks_mut(nz))
+        .into_par_iter()
+        .enumerate()
+        .for_each(|(c, (u, v, w))| {
+            for ((wind, side), from) in [u, v, w].into_iter().zip(sides).zip(open.sides[c]) {
                 let k = from as usize;
                 if k + 1 < nz && side[c * nz + k] < NARROW && wind[k].abs() > wind[k + 1].abs() {
-                    let above = wind[k + 1];
-                    wind[..=k].fill(above);
+                    let faster = wind[k] - wind[k + 1];
+                    let thick = side[c * nz + k] * g.dz[k];
+                    wind[k] = wind[k + 1] + faster / (1.0 + dt * faster.abs() / thick);
                 }
             }
-        },
-    );
+        });
 }
 
 fast! {

@@ -86,9 +86,9 @@ pub struct Openings {
     pub volume: Vec<f32>,
     /// First cell with air in it.
     pub first: Vec<u32>,
-    /// First cells whose west and south faces are open. A crest between two columns closes them higher than the ground of
-    /// either.
-    pub sides: Vec<[u32; 2]>,
+    /// First cells whose west, south and bottom faces are open. A crest between two columns closes the first two higher than
+    /// the ground of either.
+    pub sides: Vec<[u32; 3]>,
     pub clear: Vec<u32>,
     /// Mean height of the ground in each column.
     pub height: Vec<f32>,
@@ -126,7 +126,7 @@ impl Openings {
             bottom: vec![0.0; n * n * nz],
             volume: vec![0.0; n * n * nz],
             first: vec![0; n * n],
-            sides: vec![[0; 2]; n * n],
+            sides: vec![[0; 3]; n * n],
             clear: vec![0; n * n],
             height: vec![0.0; n * n],
             slope: vec![[0.0; 2]; n * n],
@@ -192,11 +192,12 @@ impl Openings {
                 let own = first[c] as usize;
                 west[..own.max(first[near[3]] as usize)].fill(0.0);
                 south[..own.max(first[near[1]] as usize)].fill(0.0);
-                *sides = [&mut *west, south].map(|side| {
-                    side.iter_mut().filter(|part| **part < SLIT).for_each(|part| *part = 0.0);
-                    side.iter().position(|&part| part > 0.0).unwrap_or(nz) as u32
-                });
                 bottom[..(own + 1).min(nz)].fill(0.0);
+                for side in [&mut *west, &mut *south] {
+                    side.iter_mut().filter(|part| **part < SLIT).for_each(|part| *part = 0.0);
+                }
+                *sides = [&*west, &*south, &*bottom]
+                    .map(|side| side.iter().position(|&part| part > 0.0).unwrap_or(nz) as u32);
                 volume[..own].fill(0.0);
                 for v in &mut volume[own..] {
                     *v = v.max(0.3);
