@@ -149,6 +149,8 @@ const float RING = 0.5;
 const float PUFFS_THICK = 0.06;
 /// Metres of a layer in one pixel from which single puffs begin to be lost, and from which only their average shows.
 const vec2 PUFFS_LOST = vec2(150.0, 900.0);
+/// Fibres are averaged over so many pixels each way.
+const float FIBRES_WIDER = 2.0;
 /// A layer hardly higher or lower than the eye is seen from its edge. It has none, being flat, and would show as dashes.
 const vec2 SHEETS_EDGE = vec2(0.008, 0.04);
 /// How far towards the sun the next bump is looked for that shades a puff, metres.
@@ -491,6 +493,8 @@ float pushed(vec2 at) {
 
 /// The same for clouds of ice: fibres of falling ice, drawn out by the wind.
 float fibres(vec2 at, mat2 pixels, float cover) {
+	// A slanted line as thin as one point of this picture would look like beads once it is enlarged.
+	pixels *= FIBRES_WIDER;
 	vec4 seen = shapes(at, pixels, vec2(1.0));
 	float aside = pushed(at);
 	vec2 there = at + vec2(0.0, aside);
