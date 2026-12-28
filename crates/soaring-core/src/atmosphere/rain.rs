@@ -12,6 +12,7 @@ use super::flow::{Flow, HEAT_CAPACITY, REFERENCE};
 use super::vapour::{ICE_HEAT, LATENT_HEAT, saturation, saturation_over_ice};
 use rayon::prelude::*;
 use std::f32::consts::PI;
+use std::ops::Range;
 
 /// Something that falls: weight of a cubic metre of it, kg, how many small ones there are, 1/m⁴, and its speed: `a` times
 /// the diameter to the power `b`.
@@ -49,6 +50,10 @@ const HAIL_TAKES: f32 = 1200.0;
 /// Rasmussen and Heymsfield 1987, J. Atmos. Sci. 44: such hail loses half its mass on the last 3 km).
 const HAIL_FALLS: f32 = 14.0;
 const HAIL_MELTS: f32 = 5000.0;
+/// Air that rises more slowly than the first of these, m/s, makes no lightning, and faster than the second all that its
+/// graupel tells. There is hardly any where air rises by less than 6 to 7 m/s (Zipser and Lutz 1994, Mon. Wea. Rev. 122),
+/// and cells of 2 km are wider than what rises in them.
+const WAKES: (f32, f32) = (4.0, 7.0);
 /// Droplets in a cubic metre of cloud, and how unequal they are: the logarithm of the geometric deviation of their sizes.
 /// Fogs over land have 50 to 200 in a cubic centimetre.
 const DROPLETS: f32 = 1e8;
@@ -146,6 +151,10 @@ pub struct Rain {
     pub fallen: Vec<f32>,
     /// Lightning, flashes per km² and second.
     pub flashes: Vec<f32>,
+    /// Water that condenses in the cloud of a front above each column, kg/m² each second, and the levels of that cloud (see
+    /// `fronts.rs`). Empty if it doesn't anywhere.
+    pub comes: Vec<f32>,
+    pub within: Range<usize>,
     levels: Vec<Level>,
     /// Whether there is anything at all.
     some: bool,
@@ -176,6 +185,8 @@ impl Rain {
             reaches: vec![[0.0; 2]; columns],
             fallen: vec![0.0; columns],
             flashes: vec![0.0; columns],
+            comes: Vec::new(),
+            within: 0..0,
             levels,
             some: false,
         }
@@ -195,7 +206,7 @@ impl Rain {
             }
         }
         let Flow { now, grid, open, vapour, .. } = &mut *flow;
-        let (w, levels) = (&now.w, &self.levels);
+        let (w, levels, comes, within) = (&now.w, &self.levels, &self.comes, &self.within);
         // Heat of what comes to a level from another one and freezes or melts there.
         let turns =
             |to: usize, from: usize| levels[to].freezes * (levels[to].ice - levels[from].ice) * grid.thin[to];
@@ -242,6 +253,14 @@ impl Rain {
                     }
                     let any = |of: &[f32]| of.iter().any(|v| *v > NOTHING);
                     (*reaches, *flashes) = ([0.0; 2], 0.0);
+                    let comes = comes.get(c).copied().unwrap_or(0.0);
+                    if comes > 0.0 {
+                        // The heat that this sets free is what the slow rise of the air uses up.
+                        let high: f32 = grid.dz[within.clone()].iter().sum();
+                        for k in within.clone().skip_while(|k| *k < first) {
+                            falls[k] += dt * comes / (high * grid.rho[k]);
+                        }
+                    }
                     if !any(falls) && !any(hail) && !drops.iter().any(|d| *d > KEPT.1) {
                         falls.fill(0.0);
                         hail.fill(0.0);
@@ -266,7 +285,8 @@ impl Rain {
                             // each m/s of air that rises with each g/kg of graupel where it is -15 °C.
                             let graupel = 1e3
                                 * (falls[k] * (1.0 - part(kelvin, FALLS)) * part(kelvin, ROUND) + hail[k]);
-                            *flashes = 0.042 / 300.0 * rises.max(0.0) * graupel;
+                            let wakes = ((rises - WAKES.0) / (WAKES.1 - WAKES.0)).clamp(0.0, 1.0);
+                            *flashes = 0.042 / 300.0 * rises.max(0.0) * graupel * wakes;
                         }
                     }
                     // The wind has carried some of it to colder or warmer levels.

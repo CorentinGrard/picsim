@@ -1228,6 +1228,19 @@ msgid "Clouds above 8 km"
 msgstr "Nuages au-dessus de 8 km"
 
 #: weather_panel.gd
+msgid "Steady rain of a front"
+msgstr "Pluie continue d'un front"
+
+#: weather_panel.gd
+msgctxt "rain"
+msgid "none"
+msgstr "aucune"
+
+#: weather_panel.gd
+msgid "%.1f mm/h"
+msgstr "%.1f mm/h"
+
+#: weather_panel.gd
 msgid "Grey sheets of low cloud"
 msgstr "Nappes grises de nuages bas"
 
@@ -1371,6 +1384,10 @@ msgstr "Ciel gris"
 #: weather_panel.gd
 msgid "Fog or grey low cloud is likely, above all on plains and in valleys. The sun thins it."
 msgstr "Brouillard ou nuages bas et gris probables, surtout en plaine et dans les vallées. Le soleil les dissipe peu à peu."
+
+#: weather_panel.gd
+msgid "A front rains for hours: %.1f mm/h on average, much more in places and none in others. Rain hides the view, spoils the wing, and ends the thermals."
+msgstr "Un front apporte des heures de pluie : %.1f mm/h en moyenne, bien plus par endroits et rien ailleurs. La pluie cache la vue, dégrade l'aile et met fin aux thermiques."
 
 #: weather_panel.gd
 msgid "A grey layer of low cloud hides much of the sun: thermals are weak."

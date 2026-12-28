@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_another_hour()
 	_soil()
 	_low_cloud()
+	_rain()
 	print("real days: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))
 	quit(mini(failures, 1))
 
@@ -131,6 +132,22 @@ func _low_cloud() -> void:
 	said.hourly.cloud_cover_low = range(24).map(func(hour: int) -> float: return 60.5 if hour < 12 else 20.5)
 	var day: Dictionary = weather.call()
 	check(absf(day.low - 0.605) < 1e-6 and absf(day.later[2].low - 0.205) < 1e-6, "low cloud covers %.2f, then %.2f" % [day.low, day.later[2].low])
+
+
+## Rain counts if it falls from the clouds of a front, and not from showers and storms, which come by themselves.
+func _rain() -> void:
+	var said := _said(0.0)
+	var weather := func() -> Dictionary: return WeatherPanel.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
+	check(weather.call().rain == 0.0, "nobody said anything of rain, and it rains")
+	said.hourly.precipitation = range(24).map(func(hour: int) -> float: return 1.5 if hour >= 12 else 0.5)
+	check(weather.call().rain == 0.0, "it rains steadily from a broken sky")
+	said.hourly.cloud_cover_mid = range(24).map(func(_hour: int) -> float: return 99.5)
+	# What fell until 11 and until 12 o'clock.
+	check(absf(weather.call().rain - 1.0) < 1e-6 and absf(weather.call().later[1].rain - 1.5) < 1e-6, "it rains %.2f mm/h" % weather.call().rain)
+	said.hourly.showers = range(24).map(func(_hour: int) -> float: return 0.5)
+	check(absf(weather.call().rain - 0.5) < 1e-6, "showers count as steady rain")
+	said.hourly.cape = range(24).map(func(_hour: int) -> float: return 1500.5)
+	check(weather.call().rain == 0.0, "storms count as steady rain")
 
 
 ## A real day for a flight that began at another hour.

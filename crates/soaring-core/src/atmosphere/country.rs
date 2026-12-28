@@ -13,6 +13,7 @@ use super::clouds::{ABSORBS, opens, passes, stops};
 use super::course::Course;
 use super::elsewhere::{self, Elsewhere};
 use super::flow::{Background, Flow, Ground, HEAT_CAPACITY, REFERENCE};
+use super::fronts;
 use super::grid::{FINE, Grid, Openings};
 use super::layers::{self, Moist, SLOTS};
 use super::mixing::Mixing;
@@ -214,6 +215,7 @@ impl Country {
             lost: false,
         };
         country.spread_sheets(f32::INFINITY);
+        country.bring_rain();
         country
     }
 
@@ -321,6 +323,7 @@ impl Country {
         air.around = air.day.at(air.hour()).background(&air.flow.grid, air.square.middle().0);
         air.look_around();
         air.spread_sheets(0.0);
+        air.bring_rain();
         air.flow.settle();
         Some((air, region))
     }
@@ -348,6 +351,7 @@ impl Country {
         self.hold(1.0);
         self.held = holds(&square);
         self.spread_sheets(0.0);
+        self.bring_rain();
         self.soils = soils(&self.course, &square);
         for (roughness, cover) in self.flow.ground.roughness.iter_mut().zip(&self.covers) {
             *roughness = cover.roughness;
@@ -372,6 +376,7 @@ impl Country {
         (fine.around, fine.warmed) = (self.around, self.warmed);
         fine.look_around();
         fine.spread_sheets(0.0);
+        fine.bring_rain();
         fine
     }
 
@@ -440,7 +445,7 @@ impl Country {
         let broken = columns.map_init(
             || (vec![[0.0; 4]; nz], vec![0.0; nz]),
             |(more, drops), (c, (q, t, sheet))| {
-                let cover = elsewhere.as_ref().map_or(usual, |elsewhere| elsewhere.low(c));
+                let cover = elsewhere.as_ref().map_or(usual, |elsewhere| elsewhere.ground(c)[0]);
                 let cover = if real { sheets::without_cumulus(cover) } else { cover };
                 if let Some(elsewhere) = &*elsewhere {
                     elsewhere.above(c, more);
@@ -468,6 +473,25 @@ impl Country {
         sheets::count_gaps(all, &broken, self.square.n);
     }
 
+    /// Looks where the clouds of a front give steady rain now, and how much.
+    fn bring_rain(&mut self) {
+        let hour = self.hour();
+        let (usual, layers) = (self.day.at(hour).rain, self.day.layers(hour));
+        let (elsewhere, square) = (&self.elsewhere, &self.square);
+        let comes = (0..square.n * square.n).into_par_iter().map(|c| {
+            let mean = elsewhere.as_ref().map_or(usual, |elsewhere| elsewhere.ground(c)[1] as f64);
+            fronts::rain(mean, &layers, square.on_map(c)) as f32 / 3600.0
+        });
+        let comes: Vec<f32> = comes.collect();
+        self.rain.comes = if comes.iter().any(|r| *r > 0.0) { comes } else { Vec::new() };
+        self.rain.within = fronts::within(&layers, &self.flow.grid.faces);
+    }
+
+    /// How wet the rain has left leaves and the first of the soil above each column, from 0 to 1.
+    pub fn wetness(&self, c: usize) -> f32 {
+        (self.wet[c] / WET).min(1.0)
+    }
+
     /// Advances by one time step and returns its length in seconds.
     pub fn step(&mut self) -> f32 {
         self.shine();
@@ -488,6 +512,7 @@ impl Country {
         let since = self.flow.time - self.spread;
         if since >= elsewhere::EVERY {
             self.spread_sheets(since as f32);
+            self.bring_rain();
         }
         self.lost |= dt.is_nan() || dt < SHORTEST;
         dt
@@ -554,7 +579,7 @@ impl Country {
                         cools[k] = COOLS * (left - passes) * flow.grid.thin[k] / HEAT_CAPACITY;
                         left = passes;
                     }
-                    let soil = soils[c] + (1.0 - soils[c]) * (wet[c] / WET).min(1.0);
+                    let soil = soaked(soils[c], (wet[c] / WET).min(1.0));
                     let open = sheets[c].light(depth, opens);
                     flow.given(c, &covers[c], [light, open], soil, weather.sea as f32)
                 },
@@ -711,6 +736,11 @@ impl Country {
                 },
             );
     }
+}
+
+/// Water that soil gives to the air as if it held it, from 0 to 1, if rain has left it so wet.
+pub(super) fn soaked(soil: f32, wet: f32) -> f32 {
+    soil + (1.0 - soil) * wet
 }
 
 /// How fast the air of each column is held to the weather, 1/s, and which way is inwards from the nearest side.
@@ -886,6 +916,58 @@ mod tests {
         assert!(blue.sheets().iter().all(|s| !s.is_any()) && grey.sheets().iter().all(|s| s.cover == 0.9));
         assert!((50.0..250.0).contains(&water));
         assert!((0.2..0.7).contains(&(heat(&grey) / heat(&blue))));
+    }
+
+    /// In moist air, most of it reaches the ground, unevenly. In dry air, most of weak rain dries up on its way, and cools
+    /// that air. There is hardly any lightning.
+    #[test]
+    fn the_rain_of_a_front_wets_the_ground() {
+        const N: usize = 32;
+        let place = Geodetic::from_degrees(47.0, 3.0, 0.0);
+        let day = |rain: f64, dew_point: f64| {
+            let start = Weather {
+                hour: 10.0,
+                temperature: 20.0,
+                dew_point,
+                mixed_to: 1500.0,
+                middle: 1.0,
+                rain,
+                ..Weather::default()
+            };
+            let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+            let mut region = Region::new(nowhere, place, N, WIDTH);
+            let mut country = Country::new(Land::of(&mut region), Course::from(start));
+            let km2 = (WIDTH / N as f64 / 1000.0).powi(2) as f32;
+            // What condenses and what reaches the ground, mm, once the first drops have arrived.
+            let (mut comes, mut falls, mut flashes) = (0.0, vec![0.0; N * N], 0.0);
+            while country.hour() < 13.0 {
+                let dt = country.step();
+                flashes += dt * country.rain.flashes.iter().sum::<f32>() * km2;
+                if country.hour() > 11.0 {
+                    comes += dt * country.rain.comes.iter().sum::<f32>() / (N * N) as f32;
+                    let reaches = country.rain.reaches.iter().map(|r| r[0]);
+                    falls.iter_mut().zip(reaches).for_each(|(sum, r)| *sum += dt * r);
+                }
+            }
+            assert!(!country.is_lost());
+            (country, comes, falls, flashes)
+        };
+        let warmth = |of: &Country| {
+            (0..N * N).map(|c| of.flow.now.t[c * of.flow.grid.nz]).sum::<f32>() / (N * N) as f32
+        };
+        let left = [16.0, 6.0].map(|dew_point| {
+            let (before, none, ..) = day(0.0, dew_point);
+            let (after, comes, falls, flashes) = day(1.5, dew_point);
+            let mean = falls.iter().sum::<f32>() / falls.len() as f32;
+            let most = falls.iter().copied().fold(0.0, f32::max);
+            let cooler = warmth(&before) - warmth(&after);
+            println!("dew point {dew_point} °C: {comes:.2} mm condense, {mean:.2} reach the ground, {most:.1} at most, {cooler:.1} K cooler, {flashes:.1} flashes");
+            assert!(none == 0.0 && flashes < 5.0);
+            assert!(comes > 0.5 && most > 2.0 * mean, "none falls, or everywhere the same");
+            assert!(cooler > 0.3 && (0..N * N).any(|c| after.wetness(c) > 0.9));
+            mean / comes
+        });
+        assert!((0.5..1.0).contains(&left[0]) && left[1] < 0.7 * left[0], "{left:.2?} is left of the rain");
     }
 
     /// The wind freshens and turns from the west: first there, later in the east.

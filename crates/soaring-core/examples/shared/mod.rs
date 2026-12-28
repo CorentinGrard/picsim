@@ -28,6 +28,7 @@ pub fn real(path: &str, ground: &Weather) -> Course {
             middle,
             high,
             low: None,
+            rain: 0.0,
             mixed: n[6],
             given: None,
             levels,

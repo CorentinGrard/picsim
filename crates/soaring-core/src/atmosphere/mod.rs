@@ -23,6 +23,7 @@ mod elsewhere;
 mod fast;
 pub mod flow;
 pub mod fog;
+pub mod fronts;
 pub mod grid;
 pub mod gusts;
 pub mod layers;

@@ -3,6 +3,7 @@
 //! The simulated square follows the glider, or whoever looks around on their own while it hangs still.
 
 use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens, passes};
+use super::country::soaked;
 use super::course::{Course, Soundings};
 use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::fog::Foggy;
@@ -411,16 +412,24 @@ impl Atmosphere {
         } else {
             vec![1.0; shade.len()]
         };
+        let (soil, sea) = (self.weather.soil as f32, self.weather.sea as f32);
+        let mut soils = vec![soil; shade.len()];
+        if let Some(wet) = self.around.as_ref().and_then(|around| around.wet(self.hour())) {
+            let square = self.region.square();
+            soils
+                .par_iter_mut()
+                .enumerate()
+                .for_each(|(c, soil)| *soil = soaked(*soil, wet(square.on_map(c))));
+        }
         let (direct, sky) = &self.light;
         let part = if self.fresh { 1.0 } else { 1.0 - (-SHADOWS_MOVE / GROUND_DELAY).exp() as f32 };
         self.fresh = false;
         let flow = &mut self.flow;
-        let (soil, sea) = (self.weather.soil as f32, self.weather.sea as f32);
         for c in 0..shade.len() {
             // Clouds also brighten the sky around them, which is left out.
             let light = (direct[c] + sky) * shade[c] * bright[c];
             let open = opens(depth_of(shade[c]));
-            let given = flow.given(c, &self.covers[c], [light, open], soil, sea);
+            let given = flow.given(c, &self.covers[c], [light, open], soils[c], sea);
             for (now, given) in
                 [&mut flow.ground.heat[c], &mut flow.ground.moisture[c]].into_iter().zip(given)
             {
@@ -1390,7 +1399,7 @@ const WARM_UP: (f64, f64) = (20.0, 2.5);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 18;
+const SAVED_VERSION: u32 = 19;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.

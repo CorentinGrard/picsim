@@ -1,6 +1,7 @@
 //! The day: what the air is like at each height before mountains, sun and clouds change it.
 
 use super::flow::{Background, GRAVITY, REFERENCE};
+use super::fronts;
 use super::grid::Grid;
 use super::layers::{self, LEAST};
 use super::rain::liquid;
@@ -47,6 +48,8 @@ pub struct Weather {
     pub high: f64,
     /// The same for sheets of low cloud. On a real day, cumulus count too, as weather services count them. See `sheets.rs`.
     pub low: f64,
+    /// Steady rain of a front, mm/h on average around: see `fronts.rs`. Showers and storms come by themselves.
+    pub rain: f64,
     /// Temperature of the sea, °C, and how much water the soil holds, from 0 to 1. `climate` knows the usual ones.
     pub sea: f64,
     pub soil: f64,
@@ -58,6 +61,9 @@ const CHOSEN: [f64; 2] = [5000.0, 10_000.0];
 /// of half its thickness.
 const APART: f64 = 700.0;
 const FADES: f64 = 0.3;
+/// Relative humidity of the air between the thermals and the cloud of a front that rains. Estimated: a little less makes
+/// no cloud of its own.
+const RAINED: f64 = 0.85;
 
 impl Default for Weather {
     /// A good day in late spring, with the wind on the north face of Pic Saint-Loup and cumulus
@@ -82,6 +88,7 @@ impl Default for Weather {
             middle: 0.0,
             high: 0.0,
             low: 0.0,
+            rain: 0.0,
             sea: 17.6,
             soil: 0.45,
         }
@@ -224,6 +231,7 @@ impl Weather {
             middle: mix(self.middle, other.middle),
             high: mix(self.high, other.high),
             low: mix(self.low, other.low),
+            rain: mix(self.rain, other.rain),
             sea: mix(self.sea, other.sea),
             soil: mix(self.soil, other.soil),
         }
@@ -231,8 +239,16 @@ impl Weather {
 
     /// Whether mountains make the same waves in both.
     pub(super) fn waves_like(&self, other: &Self) -> bool {
-        let air =
-            |w: &Self| Self { hour: 0.0, middle: 0.0, high: 0.0, low: 0.0, sea: 0.0, soil: 0.0, ..w.clone() };
+        let air = |w: &Self| Self {
+            hour: 0.0,
+            middle: 0.0,
+            high: 0.0,
+            low: 0.0,
+            rain: 0.0,
+            sea: 0.0,
+            soil: 0.0,
+            ..w.clone()
+        };
         air(self) == air(other)
     }
 
@@ -317,7 +333,8 @@ impl Weather {
 
     /// Relative humidity that the chosen clouds far above the thermals need at each height, from 0 to 1: 0 elsewhere.
     fn chosen(&self, sounding: &Sounding) -> impl Fn(f64) -> f64 {
-        let clouds = [self.middle, self.high].into_iter().zip(CHOSEN).filter(|(cover, _)| *cover >= LEAST);
+        let middle = self.middle.max(fronts::cloud_for(self.rain));
+        let clouds = [middle, self.high].into_iter().zip(CHOSEN).filter(|(cover, _)| *cover >= LEAST);
         let clouds: Vec<(f64, f64, f64)> = clouds
             .filter(|_| self.profile.is_none())
             .map(|(cover, usual)| {
@@ -325,11 +342,13 @@ impl Weather {
                 (usual.max(self.mixed_to + APART + thick / 2.0), thick / 2.0, full)
             })
             .collect();
+        // The rain of a front has long moistened the air that it falls through.
+        let rained = clouds.first().map_or((0.0, 0.0), |c| (c.0, RAINED * fronts::cloud_for(self.rain)));
         move |z| {
             let there = clouds.iter().map(|(middle, half, full)| {
                 full * (1.0 - ((z - middle).abs() / half - 1.0) / FADES).clamp(0.0, 1.0)
             });
-            let full = there.fold(0.0, f64::max);
+            let full = there.fold(if z < rained.0 { rained.1 } else { 0.0 }, f64::max);
             if full > 0.0 { full * over_ice(sounding.at(z)) } else { 0.0 }
         }
     }

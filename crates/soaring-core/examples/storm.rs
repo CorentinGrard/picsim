@@ -2,8 +2,9 @@
 //!
 //!     cargo run --release -p soaring-core --example storm -- <folder of the maps> [hours]
 //!
-//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY`, `LOW`, `MIDDLE`, `HIGH` and `STORMS` change the weather of the start,
-//! the last two from 0 to 1. `REAL` names a file with a real day instead, like that of the tests.
+//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY`, `LOW`, `MIDDLE`, `HIGH`, `STORMS` and `RAIN` change the
+//! weather of the start: storms from 0 to 1, and the steady rain of a front in mm/h. `REAL` names a file with a real day
+//! instead, like that of the tests.
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::country::{CELLS, Country};
 use soaring_core::atmosphere::weather::Weather;
@@ -35,6 +36,7 @@ fn main() {
         low: of("LOW", 0.0),
         middle: of("MIDDLE", 0.0),
         high: of("HIGH", 0.0),
+        rain: of("RAIN", 0.0),
         ..Weather::default().unstable(of("STORMS", 1.0))
     };
     let hour = weather.hour;
@@ -78,7 +80,7 @@ fn main() {
             100.0 * (0..columns).filter(|c| of(*c)).count() as f64 / columns as f64
         };
         println!(
-            "{told:5.2} h, {steps:3} steps, {:3.0} s: up {:4.1} m/s, clouds to {:5.0} m over {:4.1}% of the country, tall ones {:4.1}%, rain {:5.1} mm/h over {:4.1}%, hail {:4.1}, fallen {:5.1} mm at most and {:5.2} on average, {lightning:4.0} flashes",
+            "{told:5.2} h, {steps:3} steps, {:3.0} s: up {:4.1} m/s, clouds to {:5.0} m over {:4.1}% of the country, tall ones {:4.1}%, rain {:5.1} mm/h over {:4.1}%, hail {:4.1}, fallen {:5.1} mm at most and {:5.2} on average, {lightning:4.0} flashes; of the {:4.2} mm/h of a front {:4.2} reach the ground",
             began.elapsed().as_secs_f64(),
             most(&flow.now.w),
             most(&tops),
@@ -89,6 +91,8 @@ fn main() {
             3600.0 * rain.reaches.iter().map(|r| r[1]).fold(0.0, f32::max),
             most(&rain.fallen),
             rain.fallen.iter().sum::<f32>() / columns as f32,
+            3600.0 * rain.comes.iter().fold(0.0, |sum, r| sum + r) / columns as f32,
+            3600.0 * rain.reaches.iter().map(|r| r[0]).sum::<f32>() / columns as f32,
         );
         (steps, lightning) = (0, 0.0);
         let mut write = |f: &dyn Fn(usize) -> f32| {

@@ -13,8 +13,8 @@ const MadeUpLand := preload("res://tests/made_up_land.gd")
 const DETAIL := 100.0
 ## Time passes so many times faster, where nobody looks closely.
 const FAST := 5.0
-## Between them, they have all kinds of cloud, waves, storms and fog.
-const DAYS: Array[String] = ["Cumulus", "Storms", "Wave and rotor", "Fog in the valleys", "Grey sky"]
+## Between them, they have all kinds of cloud, waves, storms, fog and the rain of a front.
+const DAYS: Array[String] = ["Cumulus", "Storms", "Wave and rotor", "Fog in the valleys", "Grey sky", "A front comes near"]
 
 ## Counts what goes wrong in any script, which Godot only writes to its log.
 class Faults extends Logger:
@@ -242,6 +242,9 @@ func _days() -> void:
 	var days: Array = WeatherPanel.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
 	for day: String in days:
 		var chosen := WeatherPanel.of(day)
+		# What the day would bring after hours is there from the start.
+		if chosen.has("later"):
+			chosen = chosen.later[0]
 		chosen.day = chosen.month * 30.4 - 15.0
 		main._prepare_air(chosen, DETAIL)
 		if not await ready(day):

@@ -67,6 +67,7 @@ fn read(path: &str) -> Vec<Place> {
             middle: n[4] / 100.0,
             high: n[5] / 100.0,
             low: std::env::var("LOW").is_err().then_some(n[7] / 100.0),
+            rain: 0.0,
             mixed: n[6],
             given: None,
             levels: levels.collect(),

@@ -116,6 +116,7 @@ fn weather(numbers: &VarDictionary) -> Weather {
         middle: number("middle", 0.0),
         high: number("high", 0.0),
         low: number("low", 0.0),
+        rain: number("rain", 0.0),
         sea: number("sea", f64::NAN),
         soil: number("soil", f64::NAN),
         ..usual
@@ -189,6 +190,7 @@ fn told(w: &Weather) -> VarDictionary {
         "middle" => w.middle,
         "high" => w.high,
         "low" => w.low,
+        "rain" => w.rain,
         "storms" => w.storms(),
     };
     for (key, value) in [("sea", w.sea), ("soil", w.soil)] {
@@ -243,6 +245,7 @@ fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
             middle: number("middle")?,
             high: number("high")?,
             low: number("low"),
+            rain: number("rain").unwrap_or(0.0),
             mixed: number("mixed")?,
             given: number("heat").zip(number("vapour")).map(|(heat, vapour)| [heat, vapour]),
             levels: levels.as_slice().as_chunks().0.iter().map(said).collect(),

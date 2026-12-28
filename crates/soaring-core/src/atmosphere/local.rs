@@ -77,6 +77,8 @@ struct View {
     columns: Vec<Column>,
     /// Part of each that is water.
     water: Vec<f32>,
+    /// How wet rain has left each, from 0 to 1. Empty if it hasn't anywhere.
+    wet: Vec<f32>,
     storms: Arc<Storms>,
     fog: Arc<Fog>,
     moist: Arc<Moist>,
@@ -138,11 +140,13 @@ impl View {
             })
             .collect();
         let water = (0..n * n).map(|c| country.covers()[place(c)].water).collect();
+        let wet: Vec<f32> = (0..n * n).map(|c| country.wetness(place(c))).collect();
+        let wet = if wet.iter().any(|w| *w > 0.01) { wet } else { Vec::new() };
         let storms = Storms::of(country, |c, k| [columns[c].air[k][0], columns[c].air[k][1]]);
         let storms = Arc::new(if let Some(before) = before { storms.after(before) } else { storms });
         let (hour, around, corner) = (country.hour(), square.around as f64, square.corner);
         let fog = Arc::new(Fog::of(country));
-        Self { hour, around, corner, n, columns, water, storms, fog, moist: country.moist() }
+        Self { hour, around, corner, n, columns, water, wet, storms, fog, moist: country.moist() }
     }
 
     /// The column at a place, given in the square of the whole earth (see `geo::square`). Outside the country, the
@@ -503,6 +507,28 @@ impl Around {
             return None;
         }
         Some(Foggy { fogs, carried: views.map(|v| self.course.layers(v.hour)) })
+    }
+
+    /// How wet rain has left the ground at an hour, UTC, from 0 to 1, at a place (see `geo::square`). Nothing if it hasn't
+    /// anywhere.
+    pub fn wet(&self, hour: f64) -> Option<impl Fn((f64, f64)) -> f32 + Sync> {
+        let [a, b] = self.beside(hour);
+        let part = if b.hour > a.hour { ((hour - a.hour) / (b.hour - a.hour)).clamp(0.0, 1.0) } else { 1.0 };
+        let of = |view: &View, (x, y): (f64, f64)| {
+            if view.wet.is_empty() {
+                return 0.0;
+            }
+            let [i, j] = [x, 1.0 - y].map(|at| at * view.around);
+            let near = |axis: usize, at: f64| {
+                let at = (at - view.corner[axis] as f64 - 0.5).clamp(0.0, view.n as f64 - 1.001);
+                (at as usize, at.fract() as f32)
+            };
+            let ((i, fx), (j, fy)) = (near(0, i), near(1, j));
+            let row = |j: usize| view.wet[j * view.n + i] * (1.0 - fx) + view.wet[j * view.n + i + 1] * fx;
+            row(j) * (1.0 - fy) + row(j + 1) * fy
+        };
+        let any = !a.wet.is_empty() || !b.wet.is_empty();
+        any.then_some(move |place| of(a, place) * (1.0 - part as f32) + of(b, place) * part as f32)
     }
 
     /// Its showers and storms at an hour, UTC, if there are any.

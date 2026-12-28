@@ -28,6 +28,16 @@ const GROUND := {
 	middle = "cloud_cover_mid", high = "cloud_cover_high", mixed = "boundary_layer_height"}
 ## How much of the sky low clouds cover, percent. Without it, as in files of versions up to 0.2, the moisture tells.
 const LOW := "cloud_cover_low"
+## What falls during the hour before, mm: all of it, and what of it comes from showers. Then the energy that air wins by
+## rising, J/kg. Files of versions up to 0.2 don't have them.
+const FALLS := "precipitation"
+const SHOWERS := "showers"
+const ENERGY := "cape"
+## Rain is that of a front, and not of storms, which the game makes by itself, if clouds of middle height cover more than
+## the second of these parts of the sky, and if there is less energy than the first of these, J/kg. In between, a part of it
+## is. Around LFNL, nine tenths of the rain of March to October falls from such clouds, most of it without any energy.
+const COVERED: Array[float] = [0.5, 0.8]
+const CALM: Array[float] = [200.0, 600.0]
 ## What the ground gives to the air. It tells how wet the soil is. Files of versions up to 0.2 don't have them.
 const FROM_LAND := {heat = "sensible_heat_flux", vapour = "latent_heat_flux"}
 
@@ -66,7 +76,7 @@ func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 	var on_day := "timezone=GMT"
 	for end: String in ["start_date", "end_date"]:
 		on_day += "&%s=%04d-%02d-%02d" % ([end] + date)
-	var wanted: Array = GROUND.values() + FROM_LAND.values() + [LOW]
+	var wanted: Array = GROUND.values() + FROM_LAND.values() + [LOW, FALLS, SHOWERS, ENERGY]
 	for pressure in PRESSURES:
 		wanted.append_array(EACH.map(func(what: String) -> String: return "%s_%dhPa" % [what, pressure]))
 	var address := NEAR if ahead > -SETTLED else PAST
@@ -211,6 +221,19 @@ static func read(text: String) -> Day:
 	return day
 
 
+## Rain of fronts during the hour before the one with this number, mm. `number` tells what the service said.
+static func _steady_rain(number: Callable, hour: int) -> float:
+	var falls: float = number.call(FALLS, hour)
+	if is_nan(falls):
+		return 0.0
+	var other := func(key: String) -> float:
+		var said: float = number.call(key, hour)
+		return 0.0 if is_nan(said) else said
+	var covered := clampf(inverse_lerp(COVERED[0], COVERED[1], 0.01 * other.call(GROUND.middle)), 0.0, 1.0)
+	var calm := clampf(inverse_lerp(CALM[1], CALM[0], other.call(ENERGY)), 0.0, 1.0)
+	return maxf(falls - other.call(SHOWERS), 0.0) * covered * calm
+
+
 ## Turns what was said of one place into hours. Empty if something that is needed is missing.
 static func _hours(table: Variant, sea: Variant, on_land: bool) -> Array[Dictionary]:
 	var none: Array[Dictionary] = []
@@ -233,6 +256,8 @@ static func _hours(table: Variant, sea: Variant, on_land: bool) -> Array[Diction
 		var low: float = number.call(LOW, i)
 		if not is_nan(low):
 			hour.low = 0.01 * low
+		# The service gives the rain of the hour before. Half of that and half of the next one is how it rains now.
+		hour.rain = 0.5 * (_steady_rain(number, i) + _steady_rain(number, mini(i + 1, count - 1)))
 		for key: String in FROM_LAND if on_land else {}:
 			var given: float = number.call(FROM_LAND[key], i)
 			if not is_nan(given):

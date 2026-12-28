@@ -97,6 +97,8 @@ pub struct Hour {
     pub high: f64,
     /// The same for low ones, if it is known.
     pub low: Option<f64>,
+    /// Steady rain, mm/h: without what falls from showers and storms, which come by themselves.
+    pub rain: f64,
     /// Thickness of the air that thermals mix, metres.
     pub mixed: f64,
     /// What the ground gives to the air: heat, and the heat in the water that evaporates, W/m², both upwards or both
@@ -154,6 +156,7 @@ impl RealDay {
             middle: mix(a.middle, b.middle),
             high: mix(a.high, b.high),
             low: a.low.zip(b.low).map(|(a, b)| mix(a, b)),
+            rain: mix(a.rain, b.rain),
             mixed: mix(a.mixed, b.mixed),
             given: None,
             levels,
@@ -199,6 +202,7 @@ impl RealDay {
             pressure: now.pressure,
             middle: now.middle,
             high: now.high,
+            rain: now.rain,
             soil: self.soil().unwrap_or(Weather::default().soil),
             ..Weather::default()
         };

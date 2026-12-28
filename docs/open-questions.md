@@ -730,7 +730,7 @@ The air prepared before the flight was the same whatever comes later. Since fron
 
 What it does not do yet, or not well:
 
-- **No rain from fronts.** Storms and sheets of low cloud are simulated since (questions 36 and 44), but not the steady rain of a front, so that of the ready-made day only comes near.
+- **Rain from fronts** came later: storms with question 36, and [steady rain](#the-steady-rain-of-fronts) on 2026-12-28.
 - **Higher thermals after more than three hours.** The simulated air has room for the thermals of the first three hours of a real day. If they get much higher later, they are held back.
 - **High clouds** drift with the wind of the moment, but their fibres keep the direction of the start, or everything far away would slide.
 - **The haze** stays that of the start: weather services say little of it.
@@ -799,7 +799,7 @@ Sources: P. Drobinski and others, [Three-dimensional structure of the sea breeze
 What it does not do, or not well:
 
 - **Cells of 2 km are coarse for storms.** Their sizes and lives are about right, but not the details: small showers are missing, and no tornado can form. Gusts between the cells are estimated from Kolmogorov's theory.
-- **Rain brought by fronts** of the weather service is missing, only the storms that grow within 128 km are there. That is why 23 May 2023 is too dry.
+- **Rain brought by fronts** was missing when these days were compared, and there were only the storms that grow within 128 km. That is why 23 May 2023 was too dry. [Steady rain](#the-steady-rain-of-fronts) is there since 2026-12-28, but storms that a front brings from farther away are not.
 - **Lightning never hits the glider, and hail never breaks it.** Both do in life.
 - **Water on the wing** has the same effect on every type but for how smooth its wing is. Figures for real gliders in rain were not found, only wind tunnel measurements of aerofoils. How fast the wind blows drops off is estimated.
 - **Shapes of the clouds** finer than 2 km are drawn from a pattern, not simulated.
@@ -1295,9 +1295,47 @@ Much of what is still missing lies between the nine places that the game knows. 
 
 Source: R. Wood, Stratocumulus clouds, Monthly Weather Review 140, 2012. To reproduce it: the `elsewhere` example of `soaring-core`, with `MAP=1`; the `bases` example with `DAY=76 HOUR=12.5 FROM=300 WIND=5.56 ALOFT=8.33 WARM=13 DEW=6 TOP=1500 LOW=0.8`; and `cargo test --release -p soaring-core sheets`.
 
+### The steady rain of fronts
+
+**Measured, 2026-12-28.** The simulator only had rain from storms. But near LFNL, most of the rain is of the other kind, from thick clouds of middle height in calm air. In 2024 from June to October, and in 2025 from March to October, 70% of the wet hours by day were like that at two places, with 85% of the water. Such an hour has more than 0.3 mm in half of the cases, and more than 2.9 mm in one case of ten.
+
+It is far from even. In AROME, the fine weather model of Météo-France with cells of 1.5 km, over 100 km around LFNL, in 50 such hours on five days of 2025:
+
+| Rain on average, mm/h | Part of the land that stays dry | Spread, compared with the average | The same in the simulator |
+| --- | --- | --- | --- |
+| 0.1 to 0.3 | 69% | 2.4 | 65%, 2.0 |
+| 0.3 to 1 | 46% | 1.9 | 42%, 1.6 |
+| 1 to 3 | 16% | 1.1 | 14%, 1.2 |
+| more than 3 | 2% | 0.8 | 2%, 0.9 |
+
+**Proposed:**
+
+- **The weather says how much water condenses, the simulated air does the rest.** The air of a front rises a few centimetres each second over hundreds of kilometres. The simulated country is too small for that, so the amount is given. From there on, nothing is new: the water falls as snow, melts, partly dries up in dry air, cools it, and wets the ground. Thermals then end by themselves.
+- **A pattern that the wind carries makes it uneven,** as much as in the table, and about as much alike at places 10, 20 and 30 km apart: 0.60, 0.30 and 0.11, where the model has 0.59, 0.31 and 0.15.
+- **On a real day,** it is the rain that Open-Meteo gives at the nine places, without its showers, if clouds of middle height cover more than half to four fifths of the sky and the air has little energy for storms. That takes 86% of the water by day. The simulated storms are for the rest. Days that were asked for before don't have it.
+- **On days of one's own,** a slider chooses it, up to 5 mm/h. "A front comes near" ends in rain after two hours.
+- **It makes no lightning.** Air must rise faster than 4 to 7 m/s for that (Zipser and Lutz). At first, quiet rain had 92 flashes in half an hour.
+
+| Asked for, mm/h | Condenses over this country | Reaches the ground |
+| --- | --- | --- |
+| 0.3 | 0.18 | 0.14 |
+| 1 | 0.73 | 0.56 |
+| 5 | 3.98 | 3.67 |
+
+The second column differs from the first because the country has only a part of the pattern, sometimes a drier one. The air takes no longer to prepare.
+
+What it does not do yet, or not well:
+
+- **Real days get a little too little.** The service tells what reaches the ground, and here that is what condenses. In the example above, a tenth to a quarter of it dries up on its way. In a test with 0.4 mm/h, 40% did in moist air and 88% in dry air.
+- **A sharp line of heavy rain** at a cold front is only there if storms make it.
+- **Between the nine places** the average is guessed, as for low cloud.
+- **Snow on the ground** does not show, however cold it is.
+
+Sources: [Open-Meteo](https://open-meteo.com), CC BY 4.0, with the model AROME of Météo-France; E. Zipser and K. Lutz, The vertical profile of radar reflectivity of convective cells: a strong indicator of storm intensity and lightning probability?, Monthly Weather Review 122, 1994. To reproduce it: `tools/rain.py`; `cargo test --release -p soaring-core front -- --nocapture`; and the `storm` example with `RAIN=1`.
+
 ### Light under a closed sky
 
-**Found and corrected, 2026-12-28.** Three things were wrong under grey skies:
+**Found and corrected, 2026-12-28.** Three things were wrong under grey skies, and showed most in rain:
 
 - **The haze was lit as if there were no clouds,** so a bright glow stood around the hidden sun. Now it gets the sunlight that the layers and the fog let through. What they turn aside comes from the whole sky, but only from above, so it counts for 0.6 of that from all sides, with what the ground sends back up.
 - **The ground was violet.** Light that has come through a cloud was multiplied by the colour of a blue sky, and numbers for the screen were added as if they were amounts of light. Now it has the colour of the sun, and the picture of the blue sky counts only as much as one can see of it.

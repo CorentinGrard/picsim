@@ -35,8 +35,8 @@ pub struct Elsewhere {
     /// For each place, row by row from the south-west, and each level: wind towards the east and the north, m/s, potential
     /// temperature, K, and water, kg per kg.
     more: Vec<Vec<[f32; 4]>>,
-    /// How much of the sky sheets of low cloud cover there.
-    low: Vec<f32>,
+    /// How much of the sky sheets of low cloud cover there, and steady rain, mm/h.
+    ground: Vec<[f32; 2]>,
 }
 
 impl Elsewhere {
@@ -53,7 +53,7 @@ impl Elsewhere {
             return None;
         }
         let n = square.n;
-        let (more, low): (Vec<Vec<[f32; 4]>>, Vec<f32>) = (0..PLACES * PLACES)
+        let (more, ground): (Vec<Vec<[f32; 4]>>, Vec<[f32; 2]>) = (0..PLACES * PLACES)
             .into_par_iter()
             .map(|p| {
                 let [x, y] = [p % PLACES, p / PLACES].map(|a| a as f64 / (PLACES - 1) as f64 * n as f64);
@@ -73,15 +73,16 @@ impl Elsewhere {
                         air.q[k] - around.q[k],
                     ]
                 };
-                ((0..grid.nz).map(more).collect::<Vec<_>>(), weather.low as f32)
+                ((0..grid.nz).map(more).collect::<Vec<_>>(), [weather.low, weather.rain].map(|v| v as f32))
             })
             .unzip();
-        Some(Self { n, width: grid.dx, corner: square.corner, more, low })
+        Some(Self { n, width: grid.dx, corner: square.corner, more, ground })
     }
 
-    /// How much of the sky sheets of low cloud cover above a column.
-    pub fn low(&self, c: usize) -> f32 {
-        self.near(c).iter().map(|(place, part, _)| part * self.low[*place]).sum()
+    /// How much of the sky sheets of low cloud cover above a column, and its steady rain, mm/h.
+    pub fn ground(&self, c: usize) -> [f32; 2] {
+        let near = self.near(c);
+        [0, 1].map(|i| near.iter().map(|(place, part, _)| part * self.ground[*place][i]).sum())
     }
 
     /// The four places around a column, counted in memory: how much each counts there, and how fast that grows towards the

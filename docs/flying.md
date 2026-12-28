@@ -44,6 +44,8 @@ Both need room: on short runways, or with trees at the end, the other one takes 
 
 **Grey skies.** Choose the day "Grey sky", or move "Grey sheets of low cloud" on another day. Such a sheet hides much of the sun, so thermals are weak, and it leaves a low ceiling. It has gaps that drift with the wind: the ground below them gets sun for a while. Real days have such sheets where the weather service says so.
 
+**The rain of a front.** On the day "A front comes near", high clouds thicken from one side, and after two hours it rains for as long as you fly. You can also move "Steady rain of a front" on another day. It rains much more in some places than in others, and some stay dry. The rain hides the hills, spoils the wing, and wets the ground, so there are no thermals left: be near an airfield before it comes. It has no lightning. Real days have it where the weather service says so.
+
 **Watching flights again.** Each flight longer than a minute is kept, unless you turn that off in the settings. Press Flights in the menu, or "Watch this flight" in the pause. Use C and F to look from outside or from anywhere, and the bar at the bottom to go to any moment. "Fly on from here" gives you the controls at that moment. The weather is the same, but not each single cloud: the air is worked out again.
 
 **Real flights.** Drop the IGC file of a flight recorder on the window, or bring it in from the Flights page. Choose which glider to show, and the weather of that day or another. A recorder only knows where the glider was, so its bank, its speed through the air and the wind are worked out from its track. A line compares the lift that the real glider had with that of the simulated air at the same place and time. Don't expect them to agree for each thermal.

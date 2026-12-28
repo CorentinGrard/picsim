@@ -397,7 +397,7 @@ fn chance(x: i64, y: i64, seed: u64) -> f64 {
 }
 
 /// Smooth noise with so many bumps along the side of the picture (Perlin 2002, ACM Trans. Graph. 21). It goes round.
-fn noise(at: [f64; 2], many: i64, seed: u64) -> f64 {
+pub(super) fn noise(at: [f64; 2], many: i64, seed: u64) -> f64 {
     let [x, y] = at.map(|a| a * many as f64);
     let (i, j) = (x.floor(), y.floor());
     let (fx, fy) = (x - i, y - j);

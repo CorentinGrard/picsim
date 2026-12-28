@@ -1,4 +1,4 @@
-//! Showers and storms of the country, for a glider that comes near them and for the eyes.
+//! Showers and storms of the country, and the rain of fronts, for a glider that comes near them and for the eyes.
 //!
 //! `Country` makes them in cells of 2 km. The detailed simulation is too small to hold one, so what their air does more
 //! than that of the weather around is added to its wind, as it is. What such cells are too coarse to show, small gusts,
@@ -25,6 +25,10 @@ const REACH: (f32, f32) = (3.0, 7.0);
 const STANDS: (f32, f32) = (1.0, 3.0);
 const SPREADS: (f32, f32) = (10.0, 16.0);
 const HIGH: (f32, f32) = (4500.0, 7000.0);
+/// The same for the rain of a front: snow falls for a quarter of an hour, and the wind carries it far meanwhile.
+const DRIFTS: (f32, f32) = (9.0, 12.0);
+/// Less light than this stopped by what falls does not show, 1/m: 0.002 mm/h of rain.
+const FAINT: f32 = 1e-5;
 /// Heights of the pictures: levels, and their thickness, metres.
 pub const LEVELS: usize = 48;
 pub const THICK: f32 = 320.0;
@@ -128,13 +132,21 @@ impl Storms {
         if !rain.is_any() {
             return storms;
         }
+        // The rain of a front makes no storm, and its clouds are layers: see `layers.rs`.
+        let steady = if rain.comes.is_empty() {
+            vec![0.0; n * n]
+        } else {
+            let comes: Vec<bool> = (0..n * n).map(|c| rain.comes[place(c)] > 0.0).collect();
+            around(&comes, n, DRIFTS)
+        };
         let are: Vec<bool> = (0..n * n)
             .into_par_iter()
             .map_init(
                 || vec![0.0; nz],
                 |drops, c| {
+                    let front = steady[c] > 0.0;
                     let c = place(c);
-                    if 3600.0 * rain.reaches[c][0] > RAINS {
+                    if 3600.0 * rain.reaches[c][0] > RAINS && !front {
                         return true;
                     }
                     let own = c * nz..(c + 1) * nz;
@@ -147,7 +159,7 @@ impl Storms {
                 },
             )
             .collect();
-        if !are.iter().any(|is| *is) {
+        if !are.iter().any(|is| *is) && rain.comes.is_empty() {
             return storms;
         }
         storms.ground = (0..n * n)
@@ -166,8 +178,8 @@ impl Storms {
             .collect();
         let near = around(&are, n, REACH);
         storms.blow(country, &near, usual);
-        storms.wet(country, &near);
-        storms.paint(country, [&around(&are, n, STANDS), &around(&are, n, SPREADS)]);
+        storms.wet(country, &near, &steady);
+        storms.paint(country, [&around(&are, n, STANDS), &around(&are, n, SPREADS)], &steady);
         storms
     }
 
@@ -218,25 +230,28 @@ impl Storms {
         });
     }
 
-    /// Works out the water in the air in the same parts.
-    fn wet(&mut self, country: &Country, parts: &[f32]) {
+    /// Works out the water in the air in the same parts, and what falls also in others.
+    fn wet(&mut self, country: &Country, parts: &[f32], steady: &[f32]) {
         let (flow, rain, square) = (country.flow(), country.rain(), country.square());
         let (g, v, n, nz) = (&flow.grid, &flow.vapour, self.n, flow.grid.nz);
         self.water = vec![[0.0; 3]; n * n * nz];
-        self.water.par_chunks_mut(nz).enumerate().filter(|(c, _)| parts[*c] > 0.0).for_each(|(c, column)| {
+        let columns = self.water.par_chunks_mut(nz).enumerate();
+        columns.filter(|(c, _)| parts[*c] > 0.0 || steady[*c] > 0.0).for_each(|(c, column)| {
             let own = square.index([c % n, c / n]) * nz;
+            let falls = parts[c].max(steady[c]);
             let (t, mut cloud) = (&flow.now.t[own..own + nz], vec![0.0; nz]);
             v.cloud(t, &flow.now.q[own..own + nz], &mut cloud);
             for (k, value) in column.iter_mut().enumerate() {
                 let kelvin = v.exner[k] * (REFERENCE + t[k]) + v.heat(k) * cloud[k];
                 let [wet, hard] = drops(kelvin, rain.falls[own + k], rain.hail[own + k]);
-                *value = [wet, hard, cloud[k] * liquid(kelvin)].map(|water| water * g.rho[k] * parts[c]);
+                *value = [wet * falls, hard * falls, cloud[k] * liquid(kelvin) * parts[c]]
+                    .map(|water| water * g.rho[k]);
             }
         });
     }
 
     /// Paints their clouds and their rain, with the light on them.
-    fn paint(&mut self, country: &Country, [low, wide]: [&[f32]; 2]) {
+    fn paint(&mut self, country: &Country, [low, wide]: [&[f32]; 2], steady: &[f32]) {
         let sun = country.sun().map(|s| s as f32);
         let (flow, rain, square) = (country.flow(), country.rain(), country.square());
         let (g, v, n, nz) = (&flow.grid, &flow.vapour, self.n, flow.grid.nz);
@@ -247,7 +262,7 @@ impl Storms {
                 || (vec![0.0; nz], vec![[0.0f32; 2]; nz]),
                 |(drops, hidden), c| {
                     let mut levels = [[0.0; LEVELS]; 2];
-                    if wide[c] <= 0.0 {
+                    if wide[c] <= 0.0 && steady[c] <= 0.0 {
                         return levels;
                     }
                     let own = square.index([c % n, c / n]) * nz;
@@ -264,8 +279,9 @@ impl Storms {
                         let part = ((z - g.centres[k]) / (g.centres[k + 1] - g.centres[k])).clamp(0.0, 1.0);
                         let high = ((z - HIGH.0) / (HIGH.1 - HIGH.0)).clamp(0.0, 1.0);
                         let shown = low[c] + (wide[c] - low[c]) * high;
-                        for (i, levels) in levels.iter_mut().enumerate() {
-                            levels[level] = (hidden[k][i] * (1.0 - part) + hidden[k + 1][i] * part) * shown;
+                        for (i, shown) in [shown, shown.max(steady[c])].into_iter().enumerate() {
+                            let stops = (hidden[k][i] * (1.0 - part) + hidden[k + 1][i] * part) * shown;
+                            levels[i][level] = if i == 1 && stops < FAINT { 0.0 } else { stops };
                         }
                     }
                     levels

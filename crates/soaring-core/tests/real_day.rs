@@ -44,6 +44,7 @@ fn read(text: &str) -> RealDay {
                     high: n[5] / 100.0,
                     mixed: n[6],
                     low: None,
+                    rain: 0.0,
                     given: None,
                     levels: levels.collect(),
                 }
