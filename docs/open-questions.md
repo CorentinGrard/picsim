@@ -131,6 +131,8 @@ The ridge lift and the pilots at dawn were measured with 40 m cells, before clou
 
 **Found and corrected, 2026-12-28:** right on the edge of the steepest cliffs, in one column of 16,000, the wind was up to three times that far away: 140 km/h on a day with 45. All the air that comes up a cliff went through the narrow openings that the ground leaves in the cells there, sideways and upwards. In nature, turbulence shares such a difference out over the lowest air. So the slower air above now holds the air in these openings back: the more, the thinner it is and the faster. A hard limit was tried first and left out: where the ground leaves no other way, the pressure then grows without end. The `stress` example, which tries weather made up at random, led to it.
 
+**Found and corrected, 2026-12-28:** the wind chosen for 5,000 m went on growing in the same way up to 11,000 m. With little wind below and much above, it reached five times the chosen one, and the simulation failed. It now grows by no more than 2 m/s for each 100 m, and to no more than twice the strongest wind chosen. Real winds at 300 hPa, about 9,000 m, were 1.1 to 1.8 times those at 500 hPa in half of the hours, and 2.6 times or less in 95% (six days of 2025, 25 places around LFNL, Open-Meteo).
+
 What it does not do yet, or not well:
 
 - **Small thermals.** Eddies narrower than about 220 m (seven cells) are blurred. Research advises cells about 25 m wide for a layer of 1500 m. Cells of 24 m can be chosen, in a smaller square, and the laptop used here only just keeps up (question 27).

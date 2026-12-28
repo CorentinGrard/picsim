@@ -103,6 +103,11 @@ const TROPOPAUSE: f64 = 11_000.0;
 pub(super) const STRATOSPHERE: f64 = 0.018;
 /// Height at which `wind_aloft` is given, metres.
 const ALOFT: f64 = 5000.0;
+/// How much faster the wind may get on the way there, 1/s: more is torn into turbulence, but for thin layers. And how many
+/// times that wind the one at the top of the weather may reach. Above LFNL, that at 9,000 to 10,000 m is 1.1 to 1.8 times
+/// the one at 5,600 m in half of the hours, and 2.6 times or less in 95% (six days of 2025, 25 places, Open-Meteo).
+const SHEAR: f64 = 0.02;
+const JET: f64 = 2.0;
 /// What the air gives to clouds that grow through it.
 #[derive(Clone, Copy, Debug)]
 pub struct Growth {
@@ -253,9 +258,11 @@ impl Weather {
             return profile.at(z).wind;
         }
         let (sin, cos) = self.wind_from.to_radians().sin_cos();
-        let from = self.mixed_to.min(ALOFT - 1000.0);
+        let more = self.wind_aloft - self.wind_speed;
+        let from = self.mixed_to.min(ALOFT - 1000.0).min(ALOFT - more.abs() / SHEAR);
         let part = ((z.min(TROPOPAUSE) - from) / (ALOFT - from)).max(0.0);
-        let speed = (self.wind_speed + part * (self.wind_aloft - self.wind_speed)).max(0.5);
+        let most = JET * self.wind_aloft.max(self.wind_speed);
+        let speed = (self.wind_speed + part * more).clamp(0.5, most.max(0.5));
         [-speed * sin, -speed * cos]
     }
 
@@ -449,6 +456,27 @@ impl Sounding {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_wind_is_stronger_than_a_jet() {
+        for (low, aloft, mixed_to) in
+            [(0.3, 39.0, 4000.0), (12.0, 32.0, 800.0), (19.0, 0.0, 2000.0), (3.0, 4.0, 3400.0)]
+        {
+            let day = Weather { wind_speed: low, wind_aloft: aloft, mixed_to, ..Weather::default() };
+            let at = |z: f64| {
+                let [east, north] = day.wind(z);
+                east.hypot(north)
+            };
+            assert!((at(5000.0) - aloft.max(0.5)).abs() < 1e-9 && (at(0.0) - low.max(0.5)).abs() < 1e-9);
+            for z in (0..150).map(|i| i as f64 * 100.0) {
+                assert!(
+                    at(z) <= 2.0 * low.max(aloft) && (at(z + 100.0) - at(z)).abs() < 2.01,
+                    "{} at {z} m",
+                    at(z)
+                );
+            }
+        }
+    }
 
     #[test]
     fn chosen_clouds_make_the_air_moist_up_there_only() {
