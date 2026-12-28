@@ -10,7 +10,8 @@ Better:
 - **Several layers of cloud,** up to four far above the thermals, each at its own height and with its own wind. They are where the air is moist: on real days, at the heights that the weather service tells.
 - **Shade that moves.** Patches of higher cloud pass over the ground. Thermals below them weaken, and come back with the sun. You see the shade on the land, on lower clouds and in the cockpit.
 - **Fronts come from one side.** The sky changes there first, then the change crosses the land, on "A front comes near", "The wind gets up" and days of your own with a second column.
-- **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. Days that you asked for before keep their one place: ask again for the others.
+- **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. The soil is as wet as it was, too: after rain, thermals are weaker. Days that you asked for before keep their one place and the usual soil: ask for them again.
+- **The pressure differs from place to place,** as the wind and the weather service tell. So on a long flight, the altimeter slowly goes wrong, as it really does.
 - **Far clouds melt into the sky** at the horizon, without the pink band that was there. Seen from above or from the side, fields of small puffs have light and dark sides, and hide the gaps between them.
 - **No flight begins inside a cloud** any more. If clouds are low, you start below them, and the game tells you how high.
 - **It no longer turns black at sunset.** High clouds glow red from below, and one still sees well for about half an hour, as outside.

@@ -21,7 +21,16 @@ pub fn real(path: &str, ground: &Weather) -> Course {
         };
         let levels = PRESSURES.iter().zip(n[7..].chunks(5)).map(said).collect();
         let (middle, high) = (n[4] / 100.0, n[5] / 100.0);
-        Hour { temperature: n[1], dew_point: n[2], pressure: n[3], middle, high, mixed: n[6], levels }
+        Hour {
+            temperature: n[1],
+            dew_point: n[2],
+            pressure: n[3],
+            middle,
+            high,
+            mixed: n[6],
+            given: None,
+            levels,
+        }
     };
     let day = RealDay(text.lines().filter(|l| !l.starts_with('#')).map(hour).collect());
     let at = |hour: f64| Weather {

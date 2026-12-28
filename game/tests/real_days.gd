@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_nine_places()
 	_what_is_asked()
 	_another_hour()
+	_soil()
 	print("real days: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))
 	quit(mini(failures, 1))
 
@@ -99,6 +100,23 @@ func _what_is_asked() -> void:
 	check(RealWeather._square(85.0, 10.0) == [[85.0], [10.0]], "near a pole, it asks for more than one place")
 	var sea := RealWeather._named(RealWeather._around(43.8, 3.78))
 	check(sea.count(",") == 2 * (8 * RealWeather.SEA_WITHIN.size() - 1), "the sea is looked for at '%s'" % sea)
+
+
+## The more of its heat the ground gives as vapour, the wetter it is.
+func _soil() -> void:
+	var said := _nine()
+	for i in 9:
+		var shares := 0.2 + 0.05 * i
+		var sunny := func(hour: int) -> float: return maxf(sin(PI * (hour - 5) / 14.0), -0.1) if hour in range(5, 20) else -0.1
+		said.places[i].hourly.sensible_heat_flux = range(24).map(func(hour: int) -> float: return -400.5 * (1.0 - shares) * sunny.call(hour))
+		said.places[i].hourly.latent_heat_flux = range(24).map(func(hour: int) -> float: return -400.5 * shares * sunny.call(hour))
+	var weather := WeatherPanel.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
+	var there: Array = weather.around.there
+	check(absf(weather.get("soil", -1.0) - 0.4) < 0.08, "the soil holds %.2f" % weather.get("soil", -1.0))
+	check(not there[0].has("soil"), "the sea has soil")
+	check(range(2, 9).all(func(i: int) -> bool: return there[i].soil > there[i - 1].soil), "the soil is not wetter where more evaporates")
+	check(weather.later[3].soil == weather.soil, "the soil changes during the day")
+	check(not WeatherPanel.real_from(RealWeather.read(JSON.stringify(_nine())), DATE, 11.0, STATION).has("soil"), "nothing is known of the soil, and it has water")
 
 
 ## A real day for a flight that began at another hour.

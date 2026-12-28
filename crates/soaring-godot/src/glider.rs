@@ -220,7 +220,8 @@ fn profile(numbers: &VarDictionary) -> Option<Profile> {
 }
 
 /// What a weather service said, hour by hour: dictionaries with `temperature`, `dew_point`, `pressure`, `middle`, `high`,
-/// `mixed` and `levels`, six numbers for each pressure (see `Said`).
+/// `mixed` and `levels`, six numbers for each pressure (see `Said`), and `heat` and `vapour` if it told them (see
+/// `Hour::given`).
 fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
     let hour = |h: VarDictionary| {
         let number = |key: &str| h.get(key)?.try_to::<f64>().ok();
@@ -240,6 +241,7 @@ fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
             middle: number("middle")?,
             high: number("high")?,
             mixed: number("mixed")?,
+            given: number("heat").zip(number("vapour")).map(|(heat, vapour)| [heat, vapour]),
             levels: levels.as_slice().as_chunks().0.iter().map(said).collect(),
         })
     };
@@ -467,11 +469,13 @@ impl GliderFlight {
     /// Empty if the service left too much out.
     #[func]
     fn weather_of(hours: Array<VarDictionary>, day: f64, hour: f64, station: f64) -> VarDictionary {
-        let Some(w) = real_day(&hours).and_then(|d| d.weather(day, hour, station)) else {
+        let said = real_day(&hours);
+        let Some(w) = said.as_ref().and_then(|d| d.weather(day, hour, station)) else {
             return VarDictionary::new();
         };
-        // It says nothing of the ground.
-        let mut weather = Weather { sea: f64::NAN, soil: f64::NAN, ..w };
+        // It says nothing of the sea, and not always something of the soil.
+        let soil = said.and_then(|d| d.soil()).unwrap_or(f64::NAN);
+        let mut weather = Weather { sea: f64::NAN, soil, ..w };
         // With a day for each of several places, needless digits would fill the files of flights.
         let short = |x: f64, digits: i32| (x * 10f64.powi(digits)).round() / 10f64.powi(digits);
         for level in weather.profile.iter_mut().flat_map(|p| &mut p.0) {

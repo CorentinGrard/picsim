@@ -269,7 +269,7 @@ fn dry_days_are_blue_and_rough_near_the_ground() {
     // What a glider feels on its approach, small gusts included, against measurements in the lowest
     // air under thermals (Kaimal and others 1976): vertical gusts grow as the cube root of height.
     let middle = Geodetic::from_degrees(43.8, 3.8, 600.0);
-    let wind = Wind::new(&Weather::clone(&air.weather).into(), air.region.width());
+    let wind = Wind::new(&Weather::clone(&air.weather).into(), middle, air.region.width());
     let patch = Arc::new(Patch::new(&air, middle));
     for height in [5.0, 10.0, 30.0, 100.0] {
         let mut squares = 0.0;
@@ -292,7 +292,7 @@ fn the_square_of_air_follows_the_glider_without_a_jump() {
     let start = Geodetic::from_degrees(43.8, 3.8, 600.0);
     let region = Region::new(nowhere(), start, 32, 100.0);
     let weather = Weather { wind_speed: 5.0, wind_from: 270.0, ..Default::default() };
-    let wind = Wind::new(&weather.clone().into(), region.width());
+    let wind = Wind::new(&weather.clone().into(), start, region.width());
     let mut air = Atmosphere::new(region, weather, 60.0, 12.0);
     while air.flow.time < 900.0 {
         air.step(start);
@@ -344,7 +344,7 @@ fn threads_show_the_wind_as_it_is() {
     assert!(kept.len() > 800, "{} threads left", kept.len());
     let mean = |a: usize| kept.iter().map(|m| m[a]).sum::<f32>() / kept.len() as f32 / FASTER;
     // The air itself where each thread was, looked up with what moves the glider, gusts left aside.
-    let wind = Wind::new(&weather.clone().into(), air.region.width());
+    let wind = Wind::new(&weather.clone().into(), place, air.region.width());
     let near = Arc::new(Patch::new(&air, place));
     let frame = threads.frame().unwrap();
     let mut air_mean = DVec3::ZERO;

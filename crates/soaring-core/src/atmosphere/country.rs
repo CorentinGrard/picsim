@@ -20,7 +20,7 @@ use super::rain::{Rain, liquid};
 use super::region::{Region, Square, sunlight};
 use super::surface::{Cover, clear_sky, sun};
 use super::weather::Weather;
-use crate::geo::Geodetic;
+use crate::geo::{self, Geodetic};
 use crate::tileset::Tileset;
 use rayon::prelude::*;
 use std::io::Write;
@@ -82,6 +82,8 @@ pub struct Country {
     /// Where the air far above the thermals is moister than around, and has more cloud.
     moist: Arc<Moist>,
     covers: Vec<Cover>,
+    /// Water in the soil of each column, from 0 to 1, without that of the rain.
+    soils: Vec<f32>,
     square: Square,
     /// The weather of the flight, and what is known of the whole day.
     course: Course,
@@ -129,6 +131,15 @@ impl Land {
         let (relief, covers) = region.survey();
         Self { square: region.square(), width: region.width(), relief, covers }
     }
+}
+
+/// Water in the soil of each column of a square.
+fn soils(course: &Course, square: &Square) -> Vec<f32> {
+    let at = |c: usize| {
+        let (x, y) = square.on_map(c);
+        course.soil(geo::from_square(x, y)) as f32
+    };
+    (0..square.n * square.n).into_par_iter().map(at).collect()
 }
 
 impl Country {
@@ -179,6 +190,7 @@ impl Country {
             cools: vec![0.0; n * n * LEVELS],
             moist: Arc::default(),
             covers,
+            soils: soils(&course, &square),
             square,
             course,
             day,
@@ -323,6 +335,7 @@ impl Country {
         self.look_around();
         self.hold(1.0);
         self.held = holds(&square);
+        self.soils = soils(&self.course, &square);
         for (roughness, cover) in self.flow.ground.roughness.iter_mut().zip(&self.covers) {
             *roughness = cover.roughness;
         }
@@ -445,7 +458,7 @@ impl Country {
             };
             (0..EACH * EACH).map(light).sum::<f32>() / (EACH * EACH) as f32
         };
-        let (flow, covers, wet) = (&self.flow, &self.covers, &self.wet);
+        let (flow, covers, soils, wet) = (&self.flow, &self.covers, &self.soils, &self.wet);
         let nz = flow.grid.nz;
         let given: Vec<[f32; 2]> = self
             .cools
@@ -474,8 +487,7 @@ impl Country {
                         cools[k] = COOLS * (left - passes) * flow.grid.thin[k] / HEAT_CAPACITY;
                         left = passes;
                     }
-                    let soil = weather.soil as f32;
-                    let soil = soil + (1.0 - soil) * (wet[c] / WET).min(1.0);
+                    let soil = soils[c] + (1.0 - soils[c]) * (wet[c] / WET).min(1.0);
                     flow.given(c, &covers[c], [light, opens(depth)], soil, weather.sea as f32)
                 },
             )

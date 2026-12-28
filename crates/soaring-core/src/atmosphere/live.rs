@@ -1186,8 +1186,8 @@ fn drift(weather: &Weather) -> [f64; 2] {
 }
 
 impl Wind {
-    /// `width` is the width of a cell, metres.
-    pub fn new(course: &Course, width: f64) -> Self {
+    /// The flight starts at `home`. `width` is the width of a cell, metres.
+    pub fn new(course: &Course, home: Geodetic, width: f64) -> Self {
         Self {
             gusts: Gusts::new(EDDIES as f64 * width),
             shaken: Gusts::new(SHAKEN),
@@ -1195,7 +1195,7 @@ impl Wind {
             drift: drift(course.start()),
             since: 0.0,
             gone: [0.0; 2],
-            soundings: course.soundings(),
+            soundings: course.soundings((home.lat, home.lon)),
             began: began(course.start().hour),
         }
     }
@@ -1235,6 +1235,7 @@ impl Wind {
             width: patches[1].width as f64,
             time,
             hour: self.began + time / 3600.0,
+            pressed: self.soundings.pressed(place, self.began + time / 3600.0),
             gone: self.gone(time),
             breaking: patches[1].waves.roughness((x, y), place.height, time),
             part: ((time - patches[0].time) / length).clamp(0.0, 1.0) as f32,
@@ -1259,6 +1260,8 @@ pub struct Nearby<'a> {
     /// Seconds of the simulated air, and the hour, UTC.
     time: f64,
     hour: f64,
+    /// See `Soundings::pressed`.
+    pressed: f64,
     /// How far gusts have drifted, metres.
     gone: [f64; 2],
     /// How rough breaking waves make the air here (see `Waves::roughness`).
@@ -1318,7 +1321,8 @@ impl Air for Nearby<'_> {
     }
 
     fn state(&self, height: f64) -> (f64, f64) {
-        self.wind.soundings.at(self.hour, height)
+        let (pressure, kelvin) = self.wind.soundings.at(self.hour, height);
+        (pressure * self.pressed, kelvin)
     }
 
     fn water(&self, position: DVec3) -> Water {
@@ -1386,7 +1390,7 @@ const WARM_UP: (f64, f64) = (20.0, 2.5);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 13;
+const SAVED_VERSION: u32 = 14;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1413,7 +1417,7 @@ impl LiveAir {
         let shared = Arc::new(Shared { state: Mutex::new(state), news: Condvar::new() });
         let shelters = Shelters::new(tiles.clone());
         let region = Region::new(tiles, place, detail.cells, detail.width);
-        let wind = Wind::new(&course, region.width());
+        let wind = Wind::new(&course, place, region.width());
         let (work, goes_on) = (shared.clone(), course.clone());
         let thread = std::thread::Builder::new()
             .name("air".into())
@@ -1476,6 +1480,11 @@ impl LiveAir {
     /// The mountain waves, once the air is ready, and how far they are from the first ones to the second.
     pub fn waves(&self) -> Option<(Arc<Swell>, f32)> {
         self.patch().map(|(patch, _)| (patch.waves.clone(), patch.waves.part(self.clock)))
+    }
+
+    /// Pressure and temperature all along the flight.
+    pub fn soundings(&self) -> Soundings {
+        self.wind.soundings.clone()
     }
 
     /// The weather of the whole flight.

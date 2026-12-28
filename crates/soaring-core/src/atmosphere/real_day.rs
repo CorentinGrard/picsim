@@ -5,6 +5,7 @@
 //! then simulated like on any other day: weather services know nothing of anything smaller than a few kilometres.
 
 use super::flow::REFERENCE;
+use super::surface::soil_that_evaporates;
 use super::vapour::{condensation_height, from_dew_point, saturation};
 use super::weather::{STRATOSPHERE, Weather};
 
@@ -95,6 +96,9 @@ pub struct Hour {
     pub high: f64,
     /// Thickness of the air that thermals mix, metres.
     pub mixed: f64,
+    /// What the ground gives to the air: heat, and the heat in the water that evaporates, W/m², both upwards or both
+    /// downwards. Few services tell, and nothing is known at sea.
+    pub given: Option<[f64; 2]>,
     pub levels: Vec<Said>,
 }
 
@@ -147,8 +151,28 @@ impl RealDay {
             middle: mix(a.middle, b.middle),
             high: mix(a.high, b.high),
             mixed: mix(a.mixed, b.mixed),
+            given: None,
             levels,
         })
+    }
+
+    /// Water in the soil on that day, from 0 to 1 (see `climate::soil`): as much as ours needs to share out the heat of the
+    /// day as the service says. Nothing if it doesn't say, or if the sun hardly warmed the ground.
+    pub fn soil(&self) -> Option<f64> {
+        /// What the ground must give for that hour to count, W/m².
+        const STRONG: f64 = 100.0;
+        let mut sums = [0.0; 3];
+        for hour in &self.0 {
+            let [heat, vapour] = hour.given?;
+            let whole = (heat + vapour).abs();
+            if whole > STRONG {
+                sums[0] += whole;
+                sums[1] += (vapour * (heat + vapour).signum()).max(0.0);
+                sums[2] += whole * hour.temperature;
+            }
+        }
+        let [whole, vapour, warmth] = sums;
+        (whole > 0.0).then(|| soil_that_evaporates((vapour / whole) as f32, (warmth / whole) as f32) as f64)
     }
 
     /// The weather for a flight that starts at this hour, UTC, on this day of the year. `station` is the height of the
@@ -171,6 +195,7 @@ impl RealDay {
             pressure: now.pressure,
             middle: now.middle,
             high: now.high,
+            soil: self.soil().unwrap_or(Weather::default().soil),
             ..Weather::default()
         };
         let below = weather.pressure_at_station();

@@ -53,8 +53,8 @@ pub struct About<'a> {
 }
 
 /// Writes a flight as an IGC file. `pressure_at` gives the air's pressure, Pa, at a time of
-/// the recording, seconds, and a height.
-pub fn write(recording: &Recording, about: &About, pressure_at: impl Fn(f64, f64) -> f64) -> String {
+/// the recording, seconds, and a place.
+pub fn write(recording: &Recording, about: &About, pressure_at: impl Fn(f64, Geodetic) -> f64) -> String {
     let [year, month, day] = about.date;
     let mut text = String::new();
     let mut line = |words: std::fmt::Arguments| {
@@ -94,7 +94,7 @@ pub fn write(recording: &Recording, about: &About, pressure_at: impl Fn(f64, f64
             let height = height.round() as i64;
             if height < 0 { format!("-{:04}", -height) } else { format!("{height:05}") }
         };
-        let (pressure, height) = (metres(altitude(pressure_at(m.time, place.height))), metres(place.height));
+        let (pressure, height) = (metres(altitude(pressure_at(m.time, place))), metres(place.height));
         line(format_args!(
             "B{h:02}{min:02}{s:02}{lat:02}{lat_min:05}{north}{lon:03}{lon_min:05}{east}A{pressure}{height}000"
         ));

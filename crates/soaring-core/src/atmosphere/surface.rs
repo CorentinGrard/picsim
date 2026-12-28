@@ -84,6 +84,13 @@ impl Cover {
     }
 }
 
+/// Water in the soil, from 0 to 1, with which grass and fields use this `part` of the energy they give to the air to
+/// evaporate water, at a temperature in °C: what `Cover::gives` does, backwards.
+pub fn soil_that_evaporates(part: f32, celsius: f32) -> f32 {
+    (part / Cover::of(30).evaporation * USUAL_SOIL * by_warmth(USUAL_WARMTH) / by_warmth(celsius))
+        .clamp(0.0, 1.0)
+}
+
 /// Part of the energy received by wet ground that evaporates water, but for a constant, at a temperature in °C.
 fn by_warmth(celsius: f32) -> f32 {
     /// Pa/K, near sea level.
@@ -178,6 +185,16 @@ mod tests {
             (3.0..15.0).contains(&heat) && (20.0..120.0).contains(&(water * LATENT_HEAT)),
             "{heat}, {water}"
         );
+    }
+
+    #[test]
+    fn the_soil_follows_from_what_evaporates() {
+        for (soil, celsius) in [(0.15, 30.0), (0.45, 22.0), (0.7, 12.0)] {
+            let [heat, water] = Cover::of(30).gives(800.0, 1.0, soil, celsius);
+            let vapour = water * LATENT_HEAT;
+            let found = soil_that_evaporates(vapour / (heat + vapour), celsius);
+            assert!((found - soil).abs() < 1e-3, "{found}, not {soil}");
+        }
     }
 
     #[test]

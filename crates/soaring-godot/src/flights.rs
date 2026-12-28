@@ -25,8 +25,9 @@ pub struct Replay {
     day: Day,
 }
 
-/// Pressure and temperature of the day at an hour, without any wind: a recording knows what it met.
-struct Day(f64, Option<Soundings>);
+/// Pressure and temperature of the day at an hour, without any wind: a recording knows what it met. The second number is
+/// `Soundings::pressed` where the glider is.
+struct Day(f64, f64, Option<Soundings>);
 
 impl Air for Day {
     fn velocity(&self, _: glam::DVec3) -> glam::DVec3 {
@@ -34,7 +35,13 @@ impl Air for Day {
     }
 
     fn state(&self, height: f64) -> (f64, f64) {
-        self.1.as_ref().map_or_else(|| standard(height), |day| day.at(self.0, height))
+        self.2.as_ref().map_or_else(
+            || standard(height),
+            |day| {
+                let (pressure, kelvin) = day.at(self.0, height);
+                (pressure * self.1, kelvin)
+            },
+        )
     }
 }
 
@@ -88,7 +95,7 @@ impl GliderFlight {
     ) -> bool {
         let path = std::path::PathBuf::from(path.to_string());
         self.kept.about = about.to_string();
-        let soundings = self.air.as_ref().map(|air| air.course().soundings());
+        let soundings = self.air.as_ref().map(|air| air.soundings());
         let write = || -> std::io::Result<()> {
             // Whole or not at all, even if the computer stops meanwhile.
             let part = path.with_extension("part");
@@ -98,9 +105,9 @@ impl GliderFlight {
             std::fs::rename(&part, &path)?;
             let date = [0, 1, 2].map(|i| date.get(i).unwrap_or(1));
             let about = igc::About { date, hour, glider: self.glider.name, version: &version.to_string() };
-            let pressure = |time: f64, height: f64| match &soundings {
-                Some(soundings) => soundings.at(hour + time / 3600.0, height).0,
-                None => StillAir.state(height).0,
+            let pressure = |time: f64, place: Geodetic| match &soundings {
+                Some(soundings) => soundings.over(place, hour + time / 3600.0).0,
+                None => StillAir.state(place.height).0,
             };
             std::fs::write(path.with_extension("igc"), igc::write(&self.kept, &about, pressure))
         };
@@ -174,7 +181,7 @@ impl GliderFlight {
             recording.moments.iter().find(|m| m.cable.is_some() && m.tug.is_none()).and_then(|m| m.cable);
         self.kept = Recording::default();
         let time = first.time;
-        let day = Day(began, self.air.as_ref().map(|air| air.course().soundings()));
+        let day = Day(began, 1.0, self.air.as_ref().map(|air| air.soundings()));
         self.replay = Some(Replay { recording, began, time, track, winch, day });
         self.show(time, 0.0);
         true
@@ -211,6 +218,8 @@ impl GliderFlight {
         let Some(moment) = replay.now() else { return };
         flight.instruments.subscale = self.subscale;
         replay.day.0 = replay.began + replay.time / 3600.0;
+        let place = Geodetic::from_ecef(moment.position);
+        replay.day.1 = replay.day.2.as_ref().map_or(1.0, |day| day.pressed(place, replay.day.0));
         flight.show(&moment, seconds, &replay.day);
         self.waits = false;
         let c = moment.controls;

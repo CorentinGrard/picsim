@@ -10,6 +10,7 @@ use super::layers::{self, Layer, Layers, SLOTS};
 use super::weather::{Sounding, Weather};
 use crate::geo::Geodetic;
 use std::f64::consts::{PI, TAU};
+use std::sync::Arc;
 
 /// Seconds in an hour.
 const HOUR: f64 = 3600.0;
@@ -47,6 +48,10 @@ const SLOWEST: f64 = 4.0;
 /// metres: as far as the country goes.
 const LAYERS_EVERY: f64 = 0.5;
 const LAYERS_WITHIN: f64 = 110_000.0;
+/// Air near the ground, kg/m³, and by how much the wind may make the pressure differ from that at the start, hPa: lows and
+/// highs end somewhere.
+const DENSITY: f64 = 1.2;
+const DEEPEST: f64 = 15.0;
 /// Metres for a radian of latitude.
 const RADIAN: f64 = 6_371_000.0;
 
@@ -240,14 +245,73 @@ impl Course {
 
     /// The same, but for the hours before the start, which `at` leaves out.
     fn known_at(&self, hour: f64) -> Weather {
+        let (a, b, part) = self.beside(hour);
+        Weather { hour, ..a.towards(b, part) }
+    }
+
+    /// What is known before and after an hour, and how far it is from the first to the second, from 0 to 1.
+    fn beside(&self, hour: f64) -> (&Weather, &Weather, f64) {
         if hour >= self.start().hour || self.earlier.is_empty() {
-            return self.at(hour);
+            let (a, b, part) = around(&self.states, |w| w.hour, hour);
+            return (&self.states[a], &self.states[b], part);
         }
         let of = |i: usize| self.earlier.get(i).unwrap_or(&self.states[0]);
         let next = self.earlier.partition_point(|w| w.hour <= hour);
         let (a, b) = (of(next.max(1) - 1), of(next));
         let part = if b.hour > a.hour { ((hour - a.hour) / (b.hour - a.hour)).clamp(0.0, 1.0) } else { 0.0 };
-        Weather { hour, ..a.towards(b, part) }
+        (a, b, part)
+    }
+
+    /// Water in the soil at a place, latitude and longitude in radians, from 0 to 1.
+    pub fn soil(&self, place: (f64, f64)) -> f64 {
+        let Elsewhere::Known { lats, lons, courses } = &self.elsewhere else { return self.start().soil };
+        let ((i, x), (j, y)) = nearest(lats, lons, place);
+        let row = |j: usize| {
+            let at = |i: usize| courses[j * lons.len() + i].start().soil;
+            at(i) * (1.0 - x) + at(i + 1) * x
+        };
+        row(j) * (1.0 - y) + row(j + 1) * y
+    }
+
+    /// Pressure at sea level at an hour, UTC, hPa, `metres` east and north of a place at a latitude where it is that of
+    /// this course. The wind follows the lines of equal pressure, with the low on its left north of the equator, and is
+    /// faster where they are closer (geostrophic wind). So the wind above the thermals tells how the pressure differs.
+    fn pressure(&self, hour: f64, lat: f64, metres: [f64; 2]) -> f64 {
+        let (a, b, part) = self.beside(hour);
+        let mix = |a: f64, b: f64| a + (b - a) * part;
+        let of = |w: &Weather| {
+            let (sin, cos) = w.wind_from.to_radians().sin_cos();
+            [-w.wind_speed * sin, -w.wind_speed * cos]
+        };
+        let ([a_east, a_north], [b_east, b_north]) = (of(a), of(b));
+        let (east, north) = (mix(a_east, b_east), mix(a_north, b_north));
+        let turns = 2.0 * 7.2921e-5 * lat.sin();
+        let differs = 0.01 * DENSITY * turns * (north * metres[0] - east * metres[1]);
+        mix(a.pressure, b.pressure) + differs.clamp(-DEEPEST, DEEPEST)
+    }
+
+    /// Pressure at sea level somewhere at an hour, UTC, compared with that at `home`, for which `at` holds. Both places are
+    /// latitudes and longitudes, radians.
+    fn pressed(&self, home: (f64, f64), (lat, lon): (f64, f64), hour: f64) -> f64 {
+        let metres = [shorter(lon - home.1) * home.0.cos(), lat - home.0].map(|a| a * RADIAN);
+        let there = match &self.elsewhere {
+            Elsewhere::Same => self.pressure(hour, home.0, metres),
+            Elsewhere::Moves { speed, .. } => {
+                // What comes with the change is known. Along it, the pressure differs as the wind says.
+                let whole = speed[0].hypot(speed[1]);
+                let along = [speed[0] / whole, speed[1] / whole];
+                let far = metres[0] * along[0] + metres[1] * along[1];
+                let beside = [0, 1].map(|i| metres[i] - far * along[i]);
+                self.pressure(hour - far / whole / HOUR, home.0, beside)
+            }
+            Elsewhere::Known { lats, lons, courses } => {
+                let ((i, x), (j, y)) = nearest(lats, lons, (lat, lon));
+                let at = |i: usize, j: usize| courses[j * lons.len() + i].pressure(hour, home.0, [0.0; 2]);
+                let row = |j: usize| at(i, j) * (1.0 - x) + at(i + 1, j) * x;
+                row(j) * (1.0 - y) + row(j + 1) * y
+            }
+        };
+        there / self.pressure(hour, home.0, [0.0; 2])
     }
 
     /// The weather at an hour, UTC, at a place that may be far away: latitude and longitude, radians.
@@ -261,12 +325,7 @@ impl Course {
                 Weather { hour, ..self.known_at(hour - late / HOUR) }
             }
             Elsewhere::Known { lats, lons, courses } => {
-                let near = |of: &[f64], at: f64| {
-                    let next = of.partition_point(|a| *a <= at).clamp(1, of.len() - 1);
-                    (next - 1, ((at - of[next - 1]) / (of[next] - of[next - 1])).clamp(0.0, 1.0))
-                };
-                let middle = lons[lons.len() / 2];
-                let ((i, x), (j, y)) = (near(lons, middle + shorter(lon - middle)), near(lats, lat));
+                let ((i, x), (j, y)) = nearest(lats, lons, (lat, lon));
                 let at = |i: usize, j: usize| courses[j * lons.len() + i].known_at(hour);
                 let row = |j: usize| at(i, j).towards(&at(i + 1, j), x);
                 let (south, north) = (row(j), row(j + 1));
@@ -318,15 +377,26 @@ impl Course {
         Layers::new(layers, along, gone)
     }
 
-    /// Pressure and temperature all along a flight.
-    pub fn soundings(&self) -> Soundings {
+    /// Pressure and temperature all along a flight that starts at a place, latitude and longitude in radians.
+    pub fn soundings(&self, home: (f64, f64)) -> Soundings {
         /// Hours between two of them. The pressure changes too little meanwhile to notice.
         const EVERY: f64 = 1.0 / 6.0;
         let (from, last) = (self.states[0].hour, self.states[self.states.len() - 1].hour);
         let count = ((last - from) / EVERY).ceil() as usize + 1;
         let all = (0..count).map(|i| self.at((from + i as f64 * EVERY).min(last)).sounding()).collect();
-        Soundings { from, every: EVERY, all }
+        Soundings { from, every: EVERY, all, course: Arc::new(self.clone()), home }
     }
+}
+
+/// The places before and after another one in rows of latitudes and longitudes, and how far it is from the first to the
+/// second, from 0 to 1: eastwards, then northwards.
+fn nearest(lats: &[f64], lons: &[f64], (lat, lon): (f64, f64)) -> ((usize, f64), (usize, f64)) {
+    let near = |of: &[f64], at: f64| {
+        let next = of.partition_point(|a| *a <= at).clamp(1, of.len() - 1);
+        (next - 1, ((at - of[next - 1]) / (of[next] - of[next - 1])).clamp(0.0, 1.0))
+    };
+    let middle = lons[lons.len() / 2];
+    (near(lons, middle + shorter(lon - middle)), near(lats, lat))
 }
 
 /// The items of a list before and after an hour, and how far it is from the first to the second, from 0 to 1.
@@ -346,10 +416,23 @@ pub struct Soundings {
     from: f64,
     every: f64,
     all: Vec<Sounding>,
+    course: Arc<Course>,
+    home: (f64, f64),
 }
 
 impl Soundings {
-    /// Pa and K at an hour, UTC, and a height above sea level, metres.
+    /// How many times stronger the pressure is over a place than at the start of the flight, at an hour, UTC.
+    pub fn pressed(&self, place: Geodetic, hour: f64) -> f64 {
+        self.course.pressed(self.home, (place.lat, place.lon), hour)
+    }
+
+    /// The same as `at`, but at a place, at its height.
+    pub fn over(&self, place: Geodetic, hour: f64) -> (f64, f64) {
+        let (pressure, kelvin) = self.at(hour, place.height);
+        (pressure * self.pressed(place, hour), kelvin)
+    }
+
+    /// Pa and K where the flight starts, at an hour, UTC, and a height above sea level, metres.
     pub fn at(&self, hour: f64, z: f64) -> (f64, f64) {
         let at = ((hour - self.from) / self.every).clamp(0.0, (self.all.len() - 1) as f64);
         let (a, part) = (self.all[at as usize].at(z), at.fract());
@@ -508,11 +591,45 @@ mod tests {
     fn the_pressure_falls_smoothly() {
         let start = Weather { hour: 10.0, ..Weather::default() };
         let course = Course::new(start.clone(), [Weather { hour: 13.0, pressure: 1009.0, ..start.clone() }]);
-        let soundings = course.soundings();
+        let soundings = course.soundings((0.7, 0.1));
         for hour in [10.0, 10.05, 11.5, 13.0, 15.0] {
             let (exact, given) = (course.at(hour).sounding().at(1500.0), soundings.at(hour, 1500.0));
             assert!((exact.0 - given.0).abs() < 1.0 && (exact.1 - given.1).abs() < 0.01);
         }
         assert_eq!(soundings.at(3.0, 500.0), start.sounding().at(500.0));
+    }
+
+    /// Buys Ballot's law: with the wind in the back, the low is on the left in the north, and on the right in the south.
+    /// At 45°, a geostrophic wind of 10 m/s goes with 1.2 hPa in 100 km.
+    #[test]
+    fn the_pressure_falls_to_the_left_of_the_wind() {
+        let start = Weather { hour: 10.0, wind_from: 270.0, wind_speed: 10.0, ..Weather::default() };
+        for (lat, left) in [(45.0, 1.0), (-45.0, -1.0)] {
+            let home = Geodetic::from_degrees(lat, 10.0, 1000.0);
+            let soundings = Course::from(start.clone()).soundings((home.lat, home.lon));
+            let there = |east: f64, north: f64| {
+                let (lat, lon) = beside(home, east, north);
+                1018.0 * (soundings.pressed(Geodetic { lat, lon, height: 0.0 }, 10.0) - 1.0)
+            };
+            assert!(there(0.0, 0.0).abs() < 1e-9 && there(100e3, 0.0).abs() < 0.01);
+            assert!((there(0.0, 100e3) + 1.24 * left).abs() < 0.02, "{}", there(0.0, 100e3));
+            assert_eq!(soundings.over(home, 10.0), soundings.at(10.0, 1000.0));
+        }
+    }
+
+    /// Before a front, the pressure is still high where it has not come yet.
+    #[test]
+    fn a_front_brings_its_pressure() {
+        let place = Geodetic::from_degrees(45.0, 5.0, 0.0);
+        let start = Weather { hour: 10.0, wind_from: 270.0, wind_aloft: 20.0, ..Weather::default() };
+        let later = Weather { hour: 13.0, pressure: 1004.0, ..start.clone() };
+        let course = Course::new(start, [later]).coming_to(place);
+        let soundings = course.soundings((place.lat, place.lon));
+        for (east, hour) in [(0.0, 11.0), (-50e3, 11.0), (80e3, 12.0), (30e3, 15.0)] {
+            let (lat, lon) = beside(place, east, 0.0);
+            let (known, home) = (course.over((lat, lon), hour).pressure, course.at(hour).pressure);
+            let given = home * soundings.pressed(Geodetic { lat, lon, height: 0.0 }, hour);
+            assert!((given - known).abs() < 0.02, "{east} m at {hour} h: {given}, not {known}");
+        }
     }
 }

@@ -752,7 +752,7 @@ What it does not do yet, or not well:
 - **Cumulus far inland are not drawn while the air around the glider is blue,** as over the sea, because far clouds repeat those that are near.
 - **The coast is a line of cells of 2 km,** so a place on the beach may count as sea, and lagoons are coarse.
 - **Fronts of the weather service** still arrive everywhere at once (question 34).
-- **The soil of a real day** is the usual one of the month. The service gives it, but its two models differ by a factor of two at one place, so it can't be compared with the table.
+- **The soil of a real day** is the usual one of the month. The service gives it, but its two models differ by a factor of two at one place, so it can't be compared with the table. Solved another way on 2026-12-28, see [the soil of a real day](#the-soil-of-a-real-day).
 
 **A trap for whoever changes it:** air that starts without the pressure that carries it falls during the first long step, and the simulation then fails on some days only. `Flow::settle` finds that pressure first.
 
@@ -1159,6 +1159,18 @@ What stays estimated: how many times such clouds stop light, how thick a layer i
 
 To reproduce it: `tools/skies.py fetch`, then `layers`, and the tests of `layers.rs`.
 
+### The soil of a real day
+
+**Proposed, 2026-12-28.** Dry ground warms the air, wet ground evaporates water instead, so thermals are weaker on days after rain. The water that a weather service puts in the soil can't be compared with ours. But it also tells how the ground shares out its heat, between warming the air and evaporating water. Our own ground does the same sum, so it can be done backwards: how wet must the soil be to share out the heat like that?
+
+Compared for LFNL and eight places around, each day from March to October 2025:
+
+- **The mean of a month is about the usual one of our table,** though both come from different models: at LFNL 0.49 in June (table: 0.43), 0.31 in July (0.37), 0.25 in August (0.33). In March, the service has more, 0.76 against 0.47.
+- **A single day differs from its month by 0.14** in the middle of the cases, a third of the whole. The next day is like it (correlation 0.74). That is what was missing.
+- **From place to place it differs even more:** on 6 September 2025, from 0.14 in the south-west to 0.72 in the north.
+
+So each of the nine places has its own soil on a real day, and in between it is mixed. The sea has none, and on days when the sun hardly warms the ground, the usual one is taken. The ground of the service's model is taken for grass or fields, which is an estimate. Kept days don't have these numbers: ask for them again.
+
 ### Less perfect cumulus
 
 **Measured, 2026-12-28:** pictures of "Cumulus" from a dozen places show what was missed: shreds, ragged sides, old clouds that spread out, bases at several heights. Since the air is stirred before the flight, they come by themselves. One thing was still too perfect: seen from less than 100 m below, wide clouds had a smooth ceiling.
@@ -1188,7 +1200,9 @@ The simulation was compared with what the service says at 24 places, on four day
 - **Tried and left out:** the weight of the air of such places, which pushes the wind. The square of the simulation has no real ends, so the push went on for ever.
 - **What it costs.** The answer of the service is 150 kB, and comes in 1.5 s. A kept flight of a real day is 170 kB larger. Preparing the air takes as long as before.
 
-Not solved: the pressure at sea level is that of the airfield everywhere, so an altimeter doesn't drift on the way as it would.
+**Pressure differs from place to place too,** since 2026-12-28, so an altimeter drifts on the way as it would: by about 9 m for each hPa. On a real day, the nine places tell the pressure. On a day of one's own, a front brings its pressure with it, and the wind above the thermals says the rest: it follows the lines of equal pressure, with the low on its left in the northern half of the world. A wind of 36 km/h goes with 1.2 hPa in 100 km.
+
+On the same four days, places 70 to 140 km away differed from LFNL by 1.1 to 2.0 hPa. Between the nine places, 0.6 to 0.7 of that remains. The rule for the wind would hardly have helped (1.1 to 1.8 remain): the wind was light, and mountains and warm land counted for more. So on days of one's own, the pressure differs by about as much as it should, but nobody should expect more from it.
 
 To reproduce it: `tools/skies.py around <day> <file>`, then the `elsewhere` example of `soaring-core`, with `SAME=1` for one place.
 

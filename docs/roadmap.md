@@ -72,7 +72,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 | Most days had nothing above the cumulus | At the start, 12 of the 13 ready-made days had no middle or high clouds, though two sliders can add them. In real skies, 69% of the days with cumulus have some, at all heights from 3.5 to 10 km. **This is the largest difference** |
 | Bases were too level on some days | On "The wind gets up" and "A front comes near", those of neighbouring cumulus differed by 19 to 25 m. In real skies it is 90 m, and less than 25 m in one hour of ten only |
 | On other days, they are right | 88 m on "Cumulus", and 125 m on "High summer clouds". In the usual weather from 10:30 UTC on, they rise about as fast as real ones, and four hours later they are 440 m higher over Mont Aigoual than over Montpellier |
-| The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference |
+| The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference. Solved for real days on 2026-12-28 ([question 44](open-questions.md#the-soil-of-a-real-day)) |
 | Higher clouds were two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weakened the sun equally everywhere, so no patch of shade ever came over a thermal |
 | Low clouds of a real day are left out | The weather service gives them, but they are not asked for. Low layers come from our own air only, one at most above each place |
 

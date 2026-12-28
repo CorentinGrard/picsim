@@ -51,6 +51,7 @@ fn read(path: &str) -> Vec<Place> {
             middle: n[4] / 100.0,
             high: n[5] / 100.0,
             mixed: n[6],
+            given: None,
             levels: levels.collect(),
         });
     }

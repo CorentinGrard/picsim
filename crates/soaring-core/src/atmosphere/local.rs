@@ -436,6 +436,7 @@ impl Around {
             dew_point: (dew_point(water, pressure) - 273.15).min(temperature),
             mixed_to: mixed_to.max((here.ground + LEAST) as f64),
             profile: Some(Profile(levels)),
+            soil: self.course.soil((place.lat, place.lon)),
             ..known
         };
         // The wind that carries clouds.

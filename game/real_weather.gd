@@ -26,6 +26,8 @@ const EACH: Array[String] = ["geopotential_height", "temperature", "relative_hum
 const GROUND := {
 	temperature = "temperature_2m", dew_point = "dew_point_2m", pressure = "pressure_msl",
 	middle = "cloud_cover_mid", high = "cloud_cover_high", mixed = "boundary_layer_height"}
+## What the ground gives to the air. It tells how wet the soil is. Files of versions up to 0.2 don't have them.
+const FROM_LAND := {heat = "sensible_heat_flux", vapour = "latent_heat_flux"}
 
 ## What the service said of one day.
 class Day:
@@ -62,7 +64,7 @@ func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 	var on_day := "timezone=GMT"
 	for end: String in ["start_date", "end_date"]:
 		on_day += "&%s=%04d-%02d-%02d" % ([end] + date)
-	var wanted: Array = GROUND.values()
+	var wanted: Array = GROUND.values() + FROM_LAND.values()
 	for pressure in PRESSURES:
 		wanted.append_array(EACH.map(func(what: String) -> String: return "%s_%dhPa" % [what, pressure]))
 	var address := NEAR if ahead > -SETTLED else PAST
@@ -192,7 +194,8 @@ static func read(text: String) -> Day:
 	for place: Variant in places:
 		var hours: Array[Dictionary] = []
 		if place is Dictionary:
-			hours = _hours(place.get("hourly"), said.get("sea"))
+			# The sea is exactly as high as the sea.
+			hours = _hours(place.get("hourly"), said.get("sea"), place.get("elevation", 1.0) != 0.0)
 		day.there.append({hours = hours, height = place.elevation if place is Dictionary and place.get("elevation") is float else 0.0})
 	if day.there.is_empty():
 		return day
@@ -207,7 +210,7 @@ static func read(text: String) -> Day:
 
 
 ## Turns what was said of one place into hours. Empty if something that is needed is missing.
-static func _hours(table: Variant, sea: Variant) -> Array[Dictionary]:
+static func _hours(table: Variant, sea: Variant, on_land: bool) -> Array[Dictionary]:
 	var none: Array[Dictionary] = []
 	if not table is Dictionary:
 		return none
@@ -225,6 +228,10 @@ static func _hours(table: Variant, sea: Variant) -> Array[Dictionary]:
 		# Few models tell these.
 		for key: String in ["middle", "high", "mixed"]:
 			hour[key] = 0.0 if is_nan(hour[key]) else hour[key] * (1.0 if key == "mixed" else 0.01)
+		for key: String in FROM_LAND if on_land else {}:
+			var given: float = number.call(FROM_LAND[key], i)
+			if not is_nan(given):
+				hour[key] = given
 		if is_nan(hour.temperature) or is_nan(hour.dew_point) or is_nan(hour.pressure):
 			return none
 		var levels := PackedFloat64Array()
