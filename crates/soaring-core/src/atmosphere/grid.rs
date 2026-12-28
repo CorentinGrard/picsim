@@ -7,6 +7,8 @@ use rayon::prelude::*;
 pub const FINE: usize = 4;
 /// Cells with less open volume than this are treated as ground.
 const SMALLEST: f32 = 0.05;
+/// Sides of cells that are less open than this are closed: the wind through a slit has little to do with that around it.
+const SLIT: f32 = 0.1;
 
 /// Sizes of the cells. All columns share the same levels.
 #[derive(Clone, Debug)]
@@ -84,6 +86,9 @@ pub struct Openings {
     pub volume: Vec<f32>,
     /// First cell with air in it.
     pub first: Vec<u32>,
+    /// First cells whose west and south faces are open. A crest between two columns closes them higher than the ground of
+    /// either.
+    pub sides: Vec<[u32; 2]>,
     pub clear: Vec<u32>,
     /// Mean height of the ground in each column.
     pub height: Vec<f32>,
@@ -101,6 +106,7 @@ impl Openings {
             bottom: none(),
             volume: none(),
             first: Vec::new(),
+            sides: Vec::new(),
             clear: Vec::new(),
             height: none(),
             slope: Vec::new(),
@@ -120,6 +126,7 @@ impl Openings {
             bottom: vec![0.0; n * n * nz],
             volume: vec![0.0; n * n * nz],
             first: vec![0; n * n],
+            sides: vec![[0; 2]; n * n],
             clear: vec![0; n * n],
             height: vec![0.0; n * n],
             slope: vec![[0.0; 2]; n * n],
@@ -176,14 +183,19 @@ impl Openings {
             open.volume.par_chunks_mut(nz),
             open.clear.par_iter_mut(),
             open.slope.par_iter_mut(),
+            open.sides.par_iter_mut(),
         )
             .into_par_iter()
             .enumerate()
-            .for_each(|(c, (west, south, bottom, volume, clear, slope))| {
+            .for_each(|(c, (west, south, bottom, volume, clear, slope, sides))| {
                 let near = around(c);
                 let own = first[c] as usize;
                 west[..own.max(first[near[3]] as usize)].fill(0.0);
                 south[..own.max(first[near[1]] as usize)].fill(0.0);
+                *sides = [&mut *west, south].map(|side| {
+                    side.iter_mut().filter(|part| **part < SLIT).for_each(|part| *part = 0.0);
+                    side.iter().position(|&part| part > 0.0).unwrap_or(nz) as u32
+                });
                 bottom[..(own + 1).min(nz)].fill(0.0);
                 volume[..own].fill(0.0);
                 for v in &mut volume[own..] {

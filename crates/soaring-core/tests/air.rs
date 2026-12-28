@@ -95,6 +95,50 @@ fn wind_over_a_ridge_rises_as_theory_says() {
     }
 }
 
+/// Wind over hills that were measured reaches up to about twice that far away (Askervein: 1.9 times, Taylor and Teunissen
+/// 1987). Here it comes up a cliff whose edge lies everywhere in the cells, and must not squeeze through what they leave open.
+#[test]
+fn the_edge_of_a_cliff_is_no_jet() {
+    const WIND: f32 = 12.0;
+    let (n, dx) = (64, 32.0);
+    let grid = Grid::new(n, dx, Grid::levels(0.0, 24.0, 900.0, 3000.0));
+    let nz = grid.nz;
+    let side = n * FINE;
+    let relief: Vec<f32> = (0..side * side)
+        .map(|a| {
+            let [x, y] = [a % side, a / side].map(|i| i as f32 * dx / FINE as f32);
+            let edge = 900.0 + 60.0 * (y / (n as f32 * dx) * std::f32::consts::TAU).sin();
+            // From below, 60° steep, then falling gently behind the edge.
+            let up = 400.0 + 1.7 * (x - edge);
+            let down = 400.0 - 0.35 * (x - edge);
+            up.min(down).max(150.0)
+        })
+        .collect();
+    let open = Openings::new(&grid, &relief);
+    let (background, ground) = (calm(&grid, WIND, 0.0), Ground::even(&grid, 0.0, 0.1));
+    let mut flow = Flow::new(grid, open, background, ground);
+    let mut most = (0.0f32, 0.0, 0.0);
+    while flow.time < 600.0 {
+        flow.step();
+        // It begins with the same wind everywhere, which is a shock.
+        for c in (0..n * n).filter(|_| flow.time > 200.0) {
+            for k in flow.open.first[c] as usize..nz / 2 {
+                let speed = flow.now.u[c * nz + k].hypot(flow.now.v[c * nz + k]);
+                if speed > most.0 {
+                    most = (speed, flow.grid.centres[k] - flow.open.height[c], flow.time as f32);
+                }
+            }
+        }
+    }
+    println!(
+        "up to {:.1} times the wind, {:.0} m above the ground, after {:.0} s",
+        most.0 / WIND,
+        most.1,
+        most.2
+    );
+    assert!((1.2..2.1).contains(&(most.0 / WIND)));
+}
+
 #[test]
 fn air_keeps_the_heat_and_water_it_receives() {
     let (n, dx) = (32, 100.0);

@@ -955,6 +955,7 @@ impl Flow {
         self.stage(1, dt / 2.0);
         self.stage(2, dt);
         std::mem::swap(&mut self.now, &mut self.first);
+        hold(&self.grid, &self.open, &mut self.now);
         self.project(dt, cycles);
         self.time += dt as f64;
     }
@@ -1143,11 +1144,10 @@ impl Flow {
     }
 }
 
-/// Gives cells inside the ground the values just above it, so that nearby air doesn't see zeros.
+/// Gives cells inside the ground the values just above it, so that nearby air doesn't see zeros. So do faces that the ground
+/// closes: the pressure would push on them all the same, up to three times the wind on the edge of a cliff.
 fn fill(g: &Grid, open: &Openings, fields: &mut Fields) {
-    let (n, nz) = (g.n, g.nz);
-    // A face between two columns opens at the higher of their first cells.
-    let first = |c: usize, other: usize| open.first[c].max(open.first[other]) as usize;
+    let nz = g.nz;
     (
         fields.u.par_chunks_mut(nz),
         fields.v.par_chunks_mut(nz),
@@ -1158,11 +1158,9 @@ fn fill(g: &Grid, open: &Openings, fields: &mut Fields) {
         .into_par_iter()
         .enumerate()
         .for_each(|(c, (u, v, w, t, q))| {
-            let at = Place { n, i: c % n, j: c / n };
             let own = open.first[c] as usize;
-            for (x, from) in
-                [(&mut *u, first(c, at.at(-1, 0))), (&mut *v, first(c, at.at(0, -1))), (t, own), (q, own)]
-            {
+            let [west, south] = open.sides[c].map(|k| k as usize);
+            for (x, from) in [(&mut *u, west), (&mut *v, south), (t, own), (q, own)] {
                 let lowest = x[from.min(nz - 1)];
                 x[..from].fill(lowest);
             }
@@ -1172,6 +1170,28 @@ fn fill(g: &Grid, open: &Openings, fields: &mut Fields) {
             w[..=k].fill(along.clamp(-8.0, 8.0));
             w[0] = 0.0;
         });
+}
+
+/// Sides that are less open than this follow the wind above them, where they would be faster.
+const NARROW: f32 = 0.5;
+
+/// Over a sharp edge, all the air that comes up a slope would go through the narrow openings that the grid leaves there,
+/// much faster than above, though in nature the ground slows it. In such grids, small openings are therefore joined to
+/// larger ones beside them (Ye and others 1999, J. Comput. Phys. 156). The pressure then sees to it that no air is lost.
+fn hold(g: &Grid, open: &Openings, fields: &mut Fields) {
+    let nz = g.nz;
+    (fields.u.par_chunks_mut(nz), fields.v.par_chunks_mut(nz)).into_par_iter().enumerate().for_each(
+        |(c, (u, v))| {
+            for (wind, side, from) in [(u, &open.west, open.sides[c][0]), (v, &open.south, open.sides[c][1])]
+            {
+                let k = from as usize;
+                if k + 1 < nz && side[c * nz + k] < NARROW && wind[k].abs() > wind[k + 1].abs() {
+                    let above = wind[k + 1];
+                    wind[..=k].fill(above);
+                }
+            }
+        },
+    );
 }
 
 fast! {
