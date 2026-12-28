@@ -227,6 +227,21 @@ fn clouds_start_at_the_dew_point_and_shade_the_ground() {
     println!("the ground gives {dark:.0} W/m² in the shade and {bright:.0} in the sun");
     assert!(clouds.shade[order[0]] < 0.6 && dark < 0.8 * bright);
 
+    // Nobody begins a flight inside a cloud: here, in the darkest place of the ground.
+    let (lat, lon) = {
+        let [x, y] = air.region.square().place(order[0]);
+        soaring_core::geo::from_square(x, 1.0 - y)
+    };
+    let patch = Patch::new(&air, Geodetic { lat, lon, height: 0.0 });
+    let from = |height: f64| patch.clear_height(Geodetic { lat, lon, height }, 300.0);
+    println!(
+        "a flight begins at {:.0} m instead of 1600, and at {:.0} instead of 700",
+        from(1600.0),
+        from(700.0)
+    );
+    assert!(from(700.0) == 700.0 && from(4500.0) == 4500.0);
+    assert!((800.0..expected as f64 + 100.0).contains(&from(1600.0)));
+
     // Where the air is well mixed, only eddies too small for the cells move the base, by about 30 m: what the air gains by
     // rising is not taken for more of them.
     let mut air = air;

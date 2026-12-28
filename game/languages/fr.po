@@ -493,6 +493,9 @@ msgid "You fly"
 msgstr "Vous pilotez"
 
 #: main.gd
+msgid "Clouds are in the way: you start %d m above the ground"
+msgstr "Il y a des nuages : vous partez à %d m au-dessus du sol"
+
 msgid "There is no room here for a launch"
 msgstr "Il n'y a pas la place ici pour un lancement"
 

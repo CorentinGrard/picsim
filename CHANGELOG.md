@@ -11,6 +11,8 @@ Better:
 - **Shade that moves.** Patches of higher cloud pass over the ground. Thermals below them weaken, and come back with the sun. You see the shade on the land, on lower clouds and in the cockpit.
 - **Fronts come from one side.** The sky changes there first, then the change crosses the land, on "A front comes near", "The wind gets up" and days of your own with a second column.
 - **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. Days that you asked for before keep their one place: ask again for the others.
+- **Far clouds melt into the sky** at the horizon, without the pink band that was there. Seen from above or from the side, fields of small puffs have light and dark sides, and hide the gaps between them.
+- **No flight begins inside a cloud** any more. If clouds are low, you start below them, and the game tells you how high.
 - **Clouds in the evening** get the light of their own height: high ones are still bright when the ground is not.
 - **Cloud bases are no longer all at the same height.** Where the air is drier or warmer, inland or over high ground, cumulus start higher, by about as much as in real skies. The weather page gives a range of bases, and the height of each layer above. Two days have deeper cumulus: "The wind gets up" and "A front comes near". Preparing the air of a new day takes a few seconds more, once.
 - **The underside of cumulus** is uneven and misty from close by, no longer a smooth ceiling.

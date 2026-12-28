@@ -434,6 +434,15 @@ impl GliderFlight {
         }
     }
 
+    /// The height above the sea closest to `height` where a flight can begin over a place without being in a cloud, see
+    /// `Patch::clear_height`. The same if the air is not ready yet.
+    #[func]
+    fn clear_height(&self, latitude: f64, longitude: f64, height: f64) -> f64 {
+        let place = Geodetic::from_degrees(latitude, longitude, height);
+        let patch = self.air.as_ref().and_then(|air| air.patch());
+        patch.map_or(height, |(patch, _)| patch.clear_height(place, 300.0))
+    }
+
     /// A weather for `start_air` as it is at a later hour, UTC, with what comes after.
     #[func]
     fn weather_then(weather: VarDictionary, hour: f64) -> VarDictionary {

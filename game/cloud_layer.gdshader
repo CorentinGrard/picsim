@@ -25,6 +25,10 @@ uniform float mist = 0.0;
 /// Whether there is anything in that picture.
 uniform bool clouded = true;
 
+/// From so far away on, metres, clouds melt into the sky behind them instead of getting the haze in front of them: over
+/// hundreds of kilometres of a round earth, look_through_haze is too simple to give the colour of that sky.
+const vec2 MELTS = vec2(40000.0, 160000.0);
+
 /// Sunlight on what is so far on the way of a `ray`.
 vec3 shine(vec3 ray, float far) {
 	float at = clamp(fog_height(far, dot(ray, haze_up.xyz)) / SHINE_STEP, 0.0, 4.999);
@@ -84,7 +88,19 @@ void fragment() {
 		float share = seen < far ? min((1.0 - exp(-mist * seen)) / hidden, 1.0) : 1.0;
 		vec3 colour = shine(straight, far) * c.r + skylight * c.g;
 		Veil veil = look_through_haze(straight * far);
-		colour = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
+		vec3 hazy = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
+		float melts = smoothstep(MELTS.x, MELTS.y, far);
+		if (melts > 0.0) {
+			float shows = max(dot(veil.left, vec3(0.2, 0.6, 0.2)), 0.001);
+			// The air stops blue light sooner than red, but all colours of the sky behind are let through alike: the rest
+			// is made up for by light of the air.
+			vec3 air = veil.added / max(vec3(1.0) - veil.left, vec3(0.001));
+			vec3 melted = max(colour * veil.left + (vec3(shows) - veil.left) * air * hidden, vec3(0.0));
+			melted = softened(melted / (hidden * shows)) * hidden * shows;
+			hazy = mix(hazy, melted, melts);
+			hidden *= mix(1.0, shows, melts);
+		}
+		colour = hazy;
 		// Fog behind the clouds, them, and fog in front of them.
 		vec4 all = vec4(0.0, 0.0, 0.0, 1.0);
 		if (seen > far) {

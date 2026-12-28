@@ -1192,6 +1192,16 @@ Not solved: the pressure at sea level is that of the airfield everywhere, so an 
 
 To reproduce it: `tools/skies.py around <day> <file>`, then the `elsewhere` example of `soaring-core`, with `SAME=1` for one place.
 
+### Layers seen from their own height
+
+**Proposed, 2026-12-28,** after pictures of a real day from 1,200 to 9,000 m. Layers are drawn flat, which showed in three ways:
+
+- **Puffs seen from the side** left white dashes at the horizon. Real ones hide the gaps between them. Far away, where a pixel covers more than one puff, their average is now drawn, denser the more it is seen from the side. A layer at the very height of the eye fades.
+- **Puffs seen from above** were white all over. Each is now shaded by the next one towards the sun.
+- **A pink band at the horizon** came from the haze in front of clouds hundreds of kilometres away, worked out as if the sun shone on all of that way alike. From 40 km on, clouds now melt into the sky that is behind them, which takes the round earth into account.
+
+It costs nothing that could be measured. How thick puffs are compared with their distance, 6%, is estimated.
+
 Still open:
 
 - **Layers lower than 2.5 km** come from the simulated air only, one at most above each place.

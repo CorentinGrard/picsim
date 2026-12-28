@@ -1090,6 +1090,31 @@ impl Patch {
         Water { rain, hail, cloud, lack: if cloud > 0.0 { 0.0 } else { (-near).max(0.0) as f64 } }
     }
 
+    /// The height closest to that of `place` where a flight can begin in clear air: below it if that leaves `least` metres
+    /// above the ground, else above it. The same height if there are clouds everywhere.
+    pub fn clear_height(&self, place: Geodetic, least: f64) -> f64 {
+        /// Clear air on all sides, metres, and below and above.
+        const SIDES: f64 = 500.0;
+        const ENDS: (f64, f64) = (100.0, 200.0);
+        const STEP: f64 = 50.0;
+        const HIGHER: f64 = 2000.0;
+        let (x, y) = geo::square(place.lat, place.lon);
+        let cells = [x, 1.0 - y].map(|a| a * self.around);
+        let clear = |z: f64| {
+            let levels = (0..).map(|i| z - ENDS.0 + i as f64 * STEP).take_while(|h| *h <= z + ENDS.1);
+            levels.into_iter().all(|h| {
+                (0..25).all(|a| {
+                    let at = [a % 5, a / 5].map(|a| (a as f64 / 2.0 - 1.0) * SIDES / self.width as f64);
+                    self.water([cells[0] + at[0], cells[1] + at[1]], h as f32, self.hour).cloud <= 0.0
+                })
+            })
+        };
+        let lowest = self.ground(cells) + least;
+        let down = (0..).map(|i| place.height - i as f64 * STEP).take_while(|z| *z >= lowest);
+        let up = (1..).map(|i| place.height + i as f64 * STEP).take_while(|z| *z <= place.height + HIGHER);
+        down.chain(up).find(|z| clear(*z)).unwrap_or(place.height)
+    }
+
     /// Height of the ground as the simulation knows it, above sea level.
     pub(super) fn ground(&self, cells: [f64; 2]) -> f64 {
         let last = self.side as f32 - 1.5;

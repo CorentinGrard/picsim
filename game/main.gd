@@ -736,7 +736,11 @@ func _put_glider() -> void:
 	else:
 		# The air follows the glider to the open country of a lesson, sooner than new air would be ready there.
 		var home := _country if begin == "fields" and not _country.is_empty() else _home()
-		flight.start(home[0], home[1], flight.ground_height(home[0], home[1]) + from.height, from.get("heading", 135.0), flight.usual_speed())
+		var ground := flight.ground_height(home[0], home[1])
+		var height := flight.clear_height(home[0], home[1], ground + from.height)
+		if absf(height - ground - from.height) > 1.0:
+			_note(Words.say("Clouds are in the way: you start %d m above the ground", roundi((height - ground) / 10.0) * 10))
+		flight.start(home[0], home[1], height, from.get("heading", 135.0), flight.usual_speed())
 	# Low down, pilots have already lowered it.
 	if not from.has("height") or from.has("before"):
 		flight.wheel_up = false

@@ -144,6 +144,15 @@ const float STRAIGHT = 0.6;
 /// How bright the ring 22° around the sun is that ice makes, compared with light sent evenly everywhere. Estimated: few
 /// clouds have the crystals for a bright one.
 const float RING = 0.5;
+/// How thick puffs are compared with how far they are from each other: seen from the side, they hide the gaps between
+/// them. Estimated.
+const float PUFFS_THICK = 0.06;
+/// Metres of a layer in one pixel from which single puffs begin to be lost, and from which only their average shows.
+const vec2 PUFFS_LOST = vec2(150.0, 900.0);
+/// A layer hardly higher or lower than the eye is seen from its edge. It has none, being flat, and would show as dashes.
+const vec2 SHEETS_EDGE = vec2(0.008, 0.04);
+/// How far towards the sun the next bump is looked for that shades a puff, metres.
+const float PUFFS_SHADED = 160.0;
 /// Closer than this, sheets fade, so that one can fly through them, metres.
 const float SHEETS_NEAR = 2500.0;
 /// The round earth hides them further than this, even seen from the height where gliders fly, metres.
@@ -439,11 +448,21 @@ vec3 strewn(vec2 at, float cover) {
 	return vec3(at + 0.6 * there.rg, cover + there.a * min(cover, 1.0 - cover));
 }
 
+/// How much there is of a field of puffs at a place of the picture, from 0 to 1.
+float puffs_field(float seen, float cover) {
+	return smoothstep(0.0, 0.5, seen - mix(0.66, -0.3, cover));
+}
+
+/// What the parts of a puff together must be more than, for a cloud to be there.
+float puffs_least(float field, float cover) {
+	return 1.0 - field * mix(0.8, 1.3, cover * cover);
+}
+
 /// How dense clouds of droplets are at a place of the picture, from 0 to 1, `cover` being that of the sky: some shows on as
 /// much of it, within 8 %. `puffs` and `fibres` in layers.rs do the same: change both.
 float puffs(vec2 at, mat2 pixels, float cover) {
 	vec4 seen = shapes(at, pixels, vec2(1.0));
-	float field = smoothstep(0.0, 0.5, seen.g - mix(0.66, -0.3, cover));
+	float field = puffs_field(seen.g, cover);
 	if (field <= 0.0) {
 		return 0.0;
 	}
@@ -452,9 +471,16 @@ float puffs(vec2 at, mat2 pixels, float cover) {
 	float round_ones = mix(shapes(there, pixels, vec2(7.0)).b, shapes(there, pixels, vec2(4.0)).b, smoothstep(0.35, 0.65, seen.r));
 	vec4 rough = shapes(there, pixels, vec2(23.0));
 	float puff = 0.44 * round_ones + 0.26 * shapes(there.yx, mat2(pixels[0].yx, pixels[1].yx), vec2(9.0)).g + 0.17 * rough.r + 0.13 * rough.g;
-	float least = 1.0 - field * mix(0.8, 1.3, cover * cover);
-	float dense = clamp((puff - least) / 0.75, 0.0, 1.0);
+	float dense = clamp((puff - puffs_least(field, cover)) / 0.75, 0.0, 1.0);
 	return dense * dense * (3.0 - 2.0 * dense);
+}
+
+/// How much of the view a field of puffs hides that is too far to tell them apart, seen so steeply. The parts of a puff are
+/// each as often low as high, so that their sum is 0.5 on average and seldom further from it than 0.32.
+float puffs_afar(vec2 at, mat2 pixels, float cover, float steep) {
+	float least = puffs_least(puffs_field(shapes(at, 3.0 * pixels, vec2(1.0)).g, cover), cover);
+	float some = smoothstep(-0.32, 0.32, 0.42 - least);
+	return 1.0 - pow(1.0 - some, 1.0 + PUFFS_THICK / steep);
 }
 
 /// How far fibres are pushed aside: they bend where the wind changes on their way down. Smoothly, and never so much that
@@ -510,13 +536,33 @@ vec4 sheet(int which, vec3 ray, float once, vec3 next_rays[2]) {
 	}
 	bool ice = which >= SHEETS_OF_ICE;
 	vec3 there = strewn(at, cover);
-	float depth = sky.y * (ice ? fibres(there.xy, pixels, there.z) : puffs(there.xy, pixels, there.z));
+	float dense = ice ? fibres(there.xy, pixels, there.z) : puffs(there.xy, pixels, there.z);
+	float depth = sky.y * dense;
 	// Much of the light that thin clouds turn aside hardly leaves its way.
-	float through = exp(-min(STRAIGHT * depth / steep, 40.0));
-	float hidden = (1.0 - through) * (1.0 - smoothstep(0.9 * SHEETS_FAR, SHEETS_FAR, t)) * smoothstep(0.0, SHEETS_NEAR, t);
+	float hidden = 1.0 - exp(-min(STRAIGHT * depth / steep, 40.0));
+	// Of puffs: how much one is shaded by the next one, compared with a flat cloud.
+	float next = dense;
+	if (!ice) {
+		float lost = smoothstep(PUFFS_LOST.x, PUFFS_LOST.y, t * max(length(next_rays[0]), length(next_rays[1])) / max(abs(slope), 0.005));
+		if (lost < 1.0 && hidden > 0.0) {
+			vec2 on = metres + sun.xy / max(length(sun.xy), 0.01) * min(1.0, 2.0 * length(sun.xy)) * PUFFS_SHADED;
+			next = puffs(there.xy + vec2(dot(axes.xy, on - metres), dot(axes.zw, on - metres)), pixels, there.z);
+		}
+		if (lost > 0.0) {
+			hidden = mix(hidden, puffs_afar(there.xy, pixels, there.z, max(abs(slope), 0.01)), lost);
+			dense = mix(dense, 0.35, lost);
+			next = mix(next, 0.4, lost);
+			depth = sky.y * dense;
+		}
+	}
+	hidden *= (1.0 - smoothstep(0.9 * SHEETS_FAR, SHEETS_FAR, t)) * smoothstep(0.0, SHEETS_NEAR, t) * smoothstep(SHEETS_EDGE.x, SHEETS_EDGE.y, abs(slope));
 	// Seen from the side of the sun or from the other one.
-	float lit = (eye.z < sky.x) == (sun.z > 0.0) ? depth / max(sun.z, 0.15) : 0.0;
+	bool lit_side = (eye.z < sky.x) != (sun.z > 0.0);
+	float lit = lit_side ? sky.y * max(next - dense, 0.0) : mix(depth, sky.y * next, 0.5) / max(sun.z, 0.15);
 	float bounced = BOUNCED * passes(lit);
+	if (lit_side) {
+		bounced *= mix(TILTED, 1.0, smoothstep(-0.3, 0.3, dense - next));
+	}
 	if (ice) {
 		// Sharp on the side of the sun, soft on the other.
 		float away = degrees(acos(clamp(dot(ray, sun), -1.0, 1.0)));
