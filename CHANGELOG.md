@@ -6,8 +6,9 @@ What changed for players, by version. Versions follow [Semantic Versioning](http
 
 Better:
 
-- **A sky above the cumulus.** Nine of the 13 ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes.
+- **A sky above the cumulus.** Nine of the ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes.
 - **Several layers of cloud,** up to four far above the thermals, each at its own height and with its own wind. They are where the air is moist: on real days, at the heights that the weather service tells.
+- **Grey skies.** On days with sheets of low cloud, the sky was blue. Now real days have them, with bright gaps and dark lumps that the wind carries, and the thermals below are weaker. Try the new day "Grey sky", or choose them for your own days. Days that you asked for before guess them from the moisture: ask for them again.
 - **Shade that moves.** Patches of higher cloud pass over the ground. Thermals below them weaken, and come back with the sun. You see the shade on the land, on lower clouds and in the cockpit.
 - **Fronts come from one side.** The sky changes there first, then the change crosses the land, on "A front comes near", "The wind gets up" and days of your own with a second column.
 - **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. The soil is as wet as it was, too: after rain, thermals are weaker. Days that you asked for before keep their one place and the usual soil: ask for them again.

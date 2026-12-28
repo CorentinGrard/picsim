@@ -8,6 +8,7 @@
 
 use super::clouds::{passes, stops};
 use super::country::Country;
+use super::layers::{LOW as SHEET, LUMPED, Layers, TURNS, lumps, stretch};
 use super::rain::liquid;
 use crate::geo;
 use rayon::prelude::*;
@@ -18,7 +19,7 @@ use std::sync::Arc;
 const WHOLE: f32 = 0.8;
 const BROKEN: f32 = 1.4;
 /// Heights above the ground below which such clouds are low, metres.
-const LOW: f32 = 2000.0;
+const LOW: f32 = 2500.0;
 /// Droplets that make a cloud, kg per kg.
 const CLOUD: f32 = 1e-6;
 /// Droplets that a metre of rising air makes, kg/m³ (usual for low clouds: 2 g/m³ in a kilometre).
@@ -31,6 +32,13 @@ const FULL: f32 = 0.99;
 const SWELLING: f32 = 0.6;
 /// Where fog lies on the ground, its lower side is so low that no valley is left out, metres.
 const UNDER: f32 = -500.0;
+/// Shapes of the gaps in a sheet that are averaged, as parts of the picture they are made from.
+const FINE: f32 = 0.004;
+/// By how much its lower side is higher and its top lower at the side of a gap, and in the thinnest of its lumps, as parts of
+/// its thickness: together, all of it. By eye, but for this: the thickness of real sheets over the sea differs mostly by their
+/// lower side (Wood 2012, section 2). `fog_torn` in fog_map.gdshaderinc does the same.
+const THINNER: [f32; 2] = [0.2, 0.4];
+const RELIEF: [f32; 2] = [0.25, 0.15];
 /// Cells that a layer is continued into the hills around, for its top to end at their sides.
 const INTO_HILLS: usize = 5;
 
@@ -40,8 +48,10 @@ pub struct Bank {
     /// Lower side and top above the sea, metres.
     pub base: f32,
     pub top: f32,
-    /// Light stopped per metre, on average.
+    /// Light stopped per metre, on average over its height.
     pub stops: f32,
+    /// How much of the sky it covers: there are gaps if that is less than 1.
+    pub cover: f32,
 }
 
 /// What fog does at one place.
@@ -72,6 +82,7 @@ impl Bank {
             base: mix(self.base, other.base),
             top: mix(self.top, other.top),
             stops: mix(self.stops, other.stops),
+            cover: mix(self.cover, other.cover),
         }
     }
 
@@ -127,6 +138,7 @@ impl Fog {
                             base: UNDER,
                             top: g.faces[k + 1],
                             stops: mist(full(first)) * whole,
+                            cover: 1.0,
                         });
                     };
                     let high = (low..nz).find(|k| drops[*k] <= CLOUD).unwrap_or(nz) - 1;
@@ -140,10 +152,16 @@ impl Fog {
                     let dense = |k: usize| stops(drops[k] * g.rho[k], liquid(flow.vapour.kelvin(k)));
                     let depth: f32 = (low..=high).map(|k| dense(k) * g.dz[k]).sum();
                     let most = (low..=high).map(dense).fold(0.0, f32::max);
+                    let stops = (depth / (top - base)).min(most);
+                    // Thermals don't break a sheet that the weather has, as they do with others.
+                    let sheet = country.sheets()[c];
+                    let its = (low..=high).any(|k| sheet.has(k));
+                    let cover = if its { sheet.left.min(LUMPED) } else { 1.0 };
                     Bank {
                         base: if on_ground { UNDER } else { base },
                         top,
-                        stops: (depth / (top - base)).min(most) * whole,
+                        stops: if its { stops / cover } else { stops * whole },
+                        cover,
                     }
                 },
             )
@@ -188,12 +206,18 @@ fn into_hills(mut banks: Vec<Bank>, ground: &[f32], n: usize) -> Vec<Bank> {
                     sum.base += b.base;
                     sum.top += b.top;
                     sum.stops += b.stops;
+                    sum.cover += b.cover;
                     many += 1.0;
                 }
                 if many == 0.0 {
                     return None;
                 }
-                let mean = Bank { base: sum.base / many, top: sum.top / many, stops: sum.stops / many };
+                let mean = Bank {
+                    base: sum.base / many,
+                    top: sum.top / many,
+                    stops: sum.stops / many,
+                    cover: sum.cover / many,
+                };
                 // Inside the hill, nobody sees it.
                 Some((c, if ground[c] > mean.top { mean } else { Bank { stops: 0.0, ..mean } }))
             })
@@ -205,18 +229,21 @@ fn into_hills(mut banks: Vec<Bank>, ground: &[f32], n: usize) -> Vec<Bank> {
     banks
 }
 
-/// Fog at two times, to know it at any time between.
+/// Fog at two times, to know it at any time between, and how far the wind has carried the gaps in it at both.
 #[derive(Clone)]
-pub struct Foggy(pub [Arc<Fog>; 2]);
+pub struct Foggy {
+    pub fogs: [Arc<Fog>; 2],
+    pub carried: [Layers; 2],
+}
 
 impl Foggy {
     pub fn is_any(&self) -> bool {
-        self.0.iter().any(|f| f.is_any())
+        self.fogs.iter().any(|f| f.is_any())
     }
 
     /// How far the second time is, from 0 to 1.
     fn part(&self, hour: f64) -> f32 {
-        let [a, b] = &self.0;
+        let [a, b] = &self.fogs;
         if b.hour > a.hour { ((hour - a.hour) / (b.hour - a.hour)).clamp(0.0, 1.0) as f32 } else { 1.0 }
     }
 
@@ -231,13 +258,48 @@ impl Foggy {
 
     /// The layer at a place (see `geo::square`).
     pub fn at(&self, place: (f64, f64), hour: f64) -> Bank {
-        let [a, b] = &self.0;
+        let [a, b] = &self.fogs;
         Self::between(a.at(place), b.at(place), self.part(hour))
+    }
+
+    /// Where a place is on the picture of the shapes, from which the gaps are made. See `Layers::at`.
+    pub fn on_picture(&self, place: (f64, f64), hour: f64) -> [f64; 2] {
+        let ([a, b], part) = (self.carried.each_ref().map(|c| c.at(SHEET, place)), self.part(hour) as f64);
+        [0, 1].map(|i| a[i] + (b[i] - a[i]) * part)
+    }
+
+    /// The layer at a place, or the gap in it.
+    pub fn torn(&self, place: (f64, f64), hour: f64) -> Bank {
+        let bank = self.at(place, hour);
+        if bank.stops <= 0.0 || bank.cover > LUMPED {
+            return bank;
+        }
+        let at = self.on_picture(place, hour).map(|a| a.rem_euclid(TURNS) as f32);
+        let ([dense, thick], whole) = (lumps(at, bank.cover, FINE), bank.top - bank.base);
+        Bank {
+            base: bank.base + (THINNER[0] * (1.0 - dense) + RELIEF[0] * (1.0 - thick)) * whole,
+            top: bank.top - (THINNER[1] * (1.0 - dense) + RELIEF[1] * (1.0 - thick)) * whole,
+            stops: bank.stops * dense,
+            ..bank
+        }
+    }
+
+    /// How many times it stops the light that would come from straight above, on the way from the sun to a place and a height
+    /// above the sea, metres. `sun` points towards it: east, north, up.
+    pub fn towards_sun(&self, place: (f64, f64), z: f32, hour: f64, sun: [f64; 3]) -> f32 {
+        let bank = self.at(place, hour);
+        if bank.stops <= 0.0 || bank.cover > LUMPED {
+            return bank.above(z);
+        }
+        // Where the light comes through its middle.
+        let over = (0.5 * (bank.base.max(z) + bank.top) - z).max(0.0) as f64;
+        let far = over / sun[2].max(0.1) * stretch(place.1) / geo::EQUATOR;
+        self.torn((place.0 + sun[0] * far, place.1 - sun[1] * far), hour).above(z)
     }
 
     /// What it does at a place and a height above the sea, metres.
     pub fn look(&self, place: (f64, f64), z: f32, hour: f64) -> Seen {
-        let bank = self.at(place, hour);
+        let bank = self.torn(place, hour);
         // As soft as clouds are.
         let inside = ((z - bank.base) / 20.0).min((bank.top - z) / 20.0).clamp(0.0, 1.0);
         Seen { stops: bank.stops * inside, light: passes(bank.above(z)) }
@@ -245,7 +307,7 @@ impl Foggy {
 
     /// All layers at an hour, in the columns of the second time, row by row from the south-west.
     pub fn all(&self, hour: f64) -> Vec<Bank> {
-        let [a, b] = &self.0;
+        let [a, b] = &self.fogs;
         let (n, part) = (b.n as i64, self.part(hour));
         let of = |fog: &Fog, at: [i64; 2]| {
             let [i, j] = [0, 1].map(|x| at[x] - fog.corner[x]);
@@ -263,7 +325,7 @@ impl Foggy {
     /// Where a place (see `geo::square`) is in what `all` gives, in cells, and the width of all of it, metres, at a
     /// latitude in radians.
     pub fn cells_at(&self, (x, y): (f64, f64), lat: f64) -> ([f64; 2], f64) {
-        let b = &self.0[1];
+        let b = &self.fogs[1];
         let cells = [x * b.around - b.corner[0] as f64, (1.0 - y) * b.around - b.corner[1] as f64];
         (cells, b.n as f64 / b.around * geo::EQUATOR * lat.cos())
     }
@@ -271,6 +333,8 @@ impl Foggy {
 
 #[cfg(test)]
 mod tests {
+    use super::super::course::Course;
+    use super::super::weather::Weather;
     use super::*;
 
     fn fog(hour: f64, corner: i64, of: impl Fn(usize, usize) -> Bank) -> Arc<Fog> {
@@ -279,11 +343,40 @@ mod tests {
         Arc::new(Fog { hour, around: 1e4, corner: [corner, 5000], n, banks })
     }
 
+    /// In a wind from the west.
+    fn foggy(fogs: [Arc<Fog>; 2]) -> Foggy {
+        let course = Course::from(Weather {
+            wind_from: 270.0,
+            wind_speed: 10.0,
+            wind_aloft: 10.0,
+            ..Weather::default()
+        });
+        let carried = fogs.each_ref().map(|f| course.layers(f.hour));
+        Foggy { fogs, carried }
+    }
+
+    #[test]
+    fn gaps_go_with_the_wind() {
+        let bank = Bank { base: 800.0, top: 1200.0, stops: 0.02, cover: 0.6 };
+        let foggy = foggy([fog(8.0, 0, |_, _| bank), fog(8.1, 0, |_, _| bank)]);
+        let place = |cells: f64| (cells / 1e4, 1.0 - 5006.5 / 1e4);
+        let light = |cells: f64, hour: f64| foggy.look(place(cells), 0.0, hour).light;
+        let all: Vec<f32> = (0..200).map(|i| light(2.0 + i as f64 * 0.04, 8.02)).collect();
+        let open = all.iter().filter(|l| **l > 0.9).count() as f32 / 200.0;
+        assert!((0.1..0.8).contains(&open) && all.iter().any(|l| *l < 0.7), "open over {open}");
+        // 1,800 m further three minutes later, on a map where a cell is as wide as 4,007 m on the equator.
+        let cells = 1800.0 / (geo::EQUATOR / 1e4 * geo::from_square(0.0, 1.0 - 5006.5 / 1e4).0.cos());
+        for i in 0..100 {
+            let from = 2.0 + i as f64 * 0.06;
+            assert!((light(from, 8.02) - light(from + cells, 8.07)).abs() < 0.05, "at {from}");
+        }
+    }
+
     #[test]
     fn it_changes_steadily_and_stays_in_place_when_the_country_moves() {
-        let bank = |i: usize| Bank { base: UNDER, top: 300.0 + 10.0 * i as f32, stops: 0.02 };
+        let bank = |i: usize| Bank { base: UNDER, top: 300.0 + 10.0 * i as f32, stops: 0.02, cover: 1.0 };
         // The same fog, in a country that has moved two cells eastwards.
-        let foggy = Foggy([fog(8.0, 3000, |i, _| bank(i)), fog(8.1, 3002, |i, _| bank(i + 2))]);
+        let foggy = foggy([fog(8.0, 3000, |i, _| bank(i)), fog(8.1, 3002, |i, _| bank(i + 2))]);
         let place = (3006.5 / 1e4, 1.0 - 5006.5 / 1e4);
         for hour in [8.0, 8.03, 8.1] {
             let there = foggy.at(place, hour);
@@ -299,8 +392,8 @@ mod tests {
 
     #[test]
     fn it_grows_in_place() {
-        let bank = Bank { base: 400.0, top: 600.0, stops: 0.02 };
-        let foggy = Foggy([fog(8.0, 0, |_, _| Bank::default()), fog(8.1, 0, |_, _| bank)]);
+        let bank = Bank { base: 400.0, top: 600.0, stops: 0.02, cover: 1.0 };
+        let foggy = foggy([fog(8.0, 0, |_, _| Bank::default()), fog(8.1, 0, |_, _| bank)]);
         let there = foggy.at((6.5 / 1e4, 1.0 - 5006.5 / 1e4), 8.05);
         assert!((there.top, there.base) == (600.0, 400.0) && (there.stops - 0.01).abs() < 1e-4, "{there:?}");
     }
@@ -310,11 +403,12 @@ mod tests {
         let n = 12;
         let mut banks = vec![Bank::default(); n * n];
         let mut ground = vec![100.0; n * n];
-        banks[5 * n + 5] = Bank { base: UNDER, top: 300.0, stops: 0.02 };
+        let bank = Bank { base: UNDER, top: 300.0, stops: 0.02, cover: 1.0 };
+        banks[5 * n + 5] = bank;
         ground[5 * n + 6] = 700.0;
         let banks = into_hills(banks, &ground, n);
-        assert_eq!(banks[5 * n + 6], Bank { base: UNDER, top: 300.0, stops: 0.02 });
-        assert_eq!(banks[5 * n + 4], Bank { base: UNDER, top: 300.0, stops: 0.0 });
+        assert_eq!(banks[5 * n + 6], bank);
+        assert_eq!(banks[5 * n + 4], Bank { stops: 0.0, ..bank });
     }
 
     #[test]

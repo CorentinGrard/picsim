@@ -33,6 +33,7 @@ pub mod pressure;
 pub mod rain;
 pub mod real_day;
 pub mod region;
+pub mod sheets;
 pub mod shelter;
 pub mod storms;
 pub mod surface;

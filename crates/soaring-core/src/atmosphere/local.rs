@@ -497,8 +497,12 @@ impl Around {
 
     /// Its fog and low cloud at an hour, UTC, if there are any.
     pub fn fog(&self, hour: f64) -> Option<Foggy> {
-        let foggy = Foggy(self.beside(hour).map(|v| v.fog.clone()));
-        foggy.is_any().then_some(foggy)
+        let views = self.beside(hour);
+        let fogs = views.map(|v| v.fog.clone());
+        if !fogs.iter().any(|f| f.is_any()) {
+            return None;
+        }
+        Some(Foggy { fogs, carried: views.map(|v| self.course.layers(v.hour)) })
     }
 
     /// Its showers and storms at an hour, UTC, if there are any.

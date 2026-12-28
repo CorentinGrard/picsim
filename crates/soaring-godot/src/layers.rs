@@ -89,6 +89,19 @@ impl LayerView {
         ImageTexture::create_from_image(&image)
     }
 
+    /// The picture that the lumps of sheets of low cloud are drawn from: see `picture_of_lumps` in layers.rs of the core.
+    #[func]
+    fn lumps() -> Option<Gd<ImageTexture>> {
+        let bytes: Vec<u8> =
+            layers::picture_of_lumps().iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+        let side = layers::LUMPS_SIDE as i32;
+        let mut image =
+            Image::create_from_data(side, side, false, Format::RGF, &PackedByteArray::from(bytes))?;
+        image.convert(Format::RGH);
+        image.generate_mipmaps();
+        ImageTexture::create_from_image(&image)
+    }
+
     /// What the shaders need to draw them as seen from `camera`. `skies` holds for each its height, how much light its
     /// thickest parts stop, 0 if there is none, and where the camera is on the picture of the shapes; `axes` what part of
     /// that picture a metre eastwards, then northwards, crosses, along and across the wind; `light` the part of the

@@ -16,6 +16,12 @@ uniform vec3 fog_north = vec3(0.0, 0.0, -1.0);
 const float FOG_FINE = 31.0;
 const float FOG_WAVES = 45.0;
 const int FOG_STEPS = 18;
+/// Parts of a step where it crosses a sheet of cloud, at most, and how long they are at least, metres.
+const int FOG_PARTS = 6;
+const float FOG_PART = 200.0;
+/// How far the sides of its lumps are frayed near the eye, as a part of its thickness, and from which distance on they are not.
+const float FOG_FRAYED = 0.16;
+const float FOG_FRAYED_TO = 12000.0;
 /// Part of the light that comes back from thick fog in sunlight. By eye, compared with cumulus.
 const float FOG_SHINES = 0.85;
 /// See `FORWARD` in clouds.rs.
@@ -52,6 +58,29 @@ vec2 fog_reaches(float over, float up) {
 float fog_wave(vec2 at, float wide) {
 	vec2 there = fog_shape.xy + (at - fog_eye.xy) * fog_shape.z;
 	return 2.0 * textureLod(fog_shapes, there, log2(max(wide / FOG_FINE, 1.0))).r - 1.0;
+}
+
+/// How far the lower side and the top of a lump are moved by its small tufts, from -1 to 1, at a height above the sea. Shapes
+/// smaller than `finest`, metres, are averaged.
+vec2 fog_frays(vec2 metres, float height, float finest) {
+	// Tufts change with the height too, or they would be ribs.
+	vec2 at = fog_gaps.xy + vec2(dot(fog_gaps_axes.xy, metres), dot(fog_gaps_axes.zw, metres));
+	float detail = log2(max(finest * length(fog_gaps_axes.xy) * 256.0, 1e-3));
+	vec4 coarse = textureLod(fog_tufts, at * 23.0 + height * vec2(0.0007, 0.0004), max(detail + 4.52, 0.0));
+	vec4 fine = textureLod(fog_tufts, at * 71.0 - height * vec2(0.0011, 0.0019), max(detail + 6.15, 0.0));
+	return 1.2 * (coarse.rg - 0.5) + 0.8 * (fine.gr - 0.5);
+}
+
+/// The part of a short way, from 0 to 1, that is in a layer, from how deep both of its ends are below the top and above the
+/// lower side: less than 0 if they are outside.
+vec2 fog_inside(vec2 one, vec2 other) {
+	if (any(lessThanEqual(max(one, other), vec2(0.0)))) {
+		return vec2(0.0);
+	}
+	vec2 crossing = one / (one - other + vec2(1e-4) * sign(one - other + 1e-9));
+	vec2 from = mix(vec2(0.0), crossing, lessThan(one, vec2(0.0)));
+	vec2 to = mix(vec2(1.0), crossing, lessThan(other, vec2(0.0)));
+	return clamp(vec2(max(from.x, from.y), min(to.x, to.y)), 0.0, 1.0);
 }
 
 /// The fog between two distances on the way of a `ray`. `sunlit` lights a surface that faces the sun, `skylit` one that
@@ -108,38 +137,62 @@ Fog through_fog(vec3 ray, float from, float to, vec3 sunlit, vec3 skylit) {
 		float next = fog_height(s, up);
 		float middle = 0.5 * (before + s);
 		vec2 at = fog_eye.xy + along * middle;
-		vec4 bank = textureLod(fog_map, at, 0.0);
-		if (bank.b > 1e-6) {
-			float wave = fog_wave(at, step_long);
+		vec4 there = textureLod(fog_map, at, 0.0);
+		// The part of this step that is as high as the layer.
+		vec2 crosses = (vec2(there.r, there.g) + vec2(-0.4, 1.0) * FOG_WAVES - z) / (abs(next - z) < 1.0 ? 1.0 : next - z);
+		crosses = clamp(vec2(min(crosses.x, crosses.y), max(crosses.x, crosses.y)), 0.0, 1.0);
+		if (abs(next - z) < 1.0) {
+			crosses = vec2(0.0, z > there.r - FOG_WAVES && z < there.g + FOG_WAVES ? 1.0 : 0.0);
+		}
+		// Sheets of cloud have lumps smaller than a step.
+		bool sheet = there.a <= FOG_LUMPED;
+		int parts = sheet ? int(clamp((crosses.y - crosses.x) * (s - before) / FOG_PART, 2.0, float(FOG_PARTS))) : 1;
+		if (there.b <= 1e-6 || crosses.y <= crosses.x) {
+			parts = 0;
+		}
+		float each = (crosses.y - crosses.x) / float(max(parts, 1));
+		float between = each * (s - before) * length(flat_way);
+		float wave = sheet || parts == 0 ? 0.0 : fog_wave(at, step_long);
+		vec4 last;
+		for (int part = 0; part <= parts && parts > 0 && fog.left >= 0.01; part++) {
+			float on_way = crosses.x + each * float(part);
+			// How far away, how high, and the layer there: its top, its lower side and how dense it is.
+			vec2 now = mix(vec2(before, z), vec2(s, next), on_way);
+			vec4 bank = fog_torn(there, fog_lumps(flat_way * now.x, there.a, between));
+			if (sheet && now.x < FOG_FRAYED_TO) {
+				float frayed = FOG_FRAYED * (1.0 - now.x / FOG_FRAYED_TO) * (there.g - there.r);
+				bank.rg += frayed * fog_frays(flat_way * now.x, now.y, max(0.003 * now.x, 0.7 * between));
+			}
 			float high = min(0.25 * (bank.g - max(bank.r, bank.g - 200.0)), FOG_WAVES);
-			float upper = bank.g + wave * high;
-			float lower = bank.r + 0.4 * wave * high;
-			// The part of this step that is in the layer, whose sides are soft.
-			float low = min(z, next);
-			float tall = max(abs(next - z), 1.0);
-			float share = clamp((min(low + tall, upper) - max(low, lower)) / tall, 0.0, 1.0);
-			// Thin fog is torn.
-			float dense = bank.b * mix(1.0, smoothstep(-0.7, 0.5, wave), 1.0 - smoothstep(0.002, 0.012, bank.b));
-			float stops = 1.0 - exp(-dense * share * (s - before));
-			if (stops > 0.0) {
-				// One's look ends early in dense fog, on average here: that is the light to show.
-				float depth_now = dense * share * (s - before);
-				float ends = depth_now < 0.02 ? 0.5 : 1.0 / depth_now - 1.0 / (exp(min(depth_now, 50.0)) - 1.0);
-				float ends_at = mix(clamp(z, lower, upper), clamp(next, lower, upper), ends);
-				float above = bank.b * (upper - ends_at);
-				float whole = bank.b * (upper - lower);
-				// Light that has bounced between droplets, as in `passes` of clouds.rs: more of it goes down than up. Then
-				// that which has not yet.
-				vec3 light = even * (1.0 + up + FOG_BACK * (whole - above)) / (2.0 + FOG_BACK * whole);
-				light += sunlit * glow * exp(-above * fog_heights.w);
-				fog.light += fog.left * stops * light;
-				fog.far += fog.left * stops * mix(before, s, ends);
-				seen += fog.left * stops;
-				fog.left *= 1.0 - stops;
-				if (fog.left < 0.01) {
-					break;
+			// How deep in it, below its top and above its lower side, and light stopped per metre. Thin fog is torn.
+			vec4 deep = vec4(bank.g + wave * high - now.y, now.y - bank.r - 0.4 * wave * high,
+					sheet ? bank.b : bank.b * mix(1.0, smoothstep(-0.7, 0.5, wave), 1.0 - smoothstep(0.002, 0.012, there.b)), now.x);
+			if (part > 0) {
+				vec2 inside = fog_inside(last.xy, deep.xy);
+				vec4 enters_at = mix(last, deep, inside.x);
+				vec4 leaves_at = mix(last, deep, inside.y);
+				float depth_now = 0.5 * (enters_at.z + leaves_at.z) * (leaves_at.w - enters_at.w);
+				if (inside.y > inside.x && depth_now > 0.0) {
+					// One's look ends early in dense fog, on average here: that is the light to show.
+					float ends = depth_now < 0.02 ? 0.5 : 1.0 / depth_now - 1.0 / (exp(min(depth_now, 50.0)) - 1.0);
+					vec4 seen_at = mix(enters_at, leaves_at, ends);
+					float stops = 1.0 - exp(-depth_now);
+					float above = seen_at.z * max(seen_at.x, 0.0);
+					float whole = above + seen_at.z * max(seen_at.y, 0.0);
+					// Light that has bounced between droplets, as in `passes` of clouds.rs: more of it goes down than up.
+					// Then that which has not yet.
+					vec3 light = even * (1.0 + up + FOG_BACK * (whole - above)) / (2.0 + FOG_BACK * whole);
+					light += sunlit * glow * exp(-above * fog_heights.w);
+					fog.light += fog.left * stops * light;
+					fog.far += fog.left * stops * seen_at.w;
+					seen += fog.left * stops;
+					fog.left *= 1.0 - stops;
 				}
 			}
+			last = deep;
+		}
+		if (fog.left < 0.01) {
+			break;
 		}
 		before = s;
 		z = next;
@@ -152,6 +205,15 @@ Fog through_fog(vec3 ray, float from, float to, vec3 sunlit, vec3 skylit) {
 		vec2 off = vec2(wide * fog_eye.z, 0.0);
 		vec2 slope = vec2(fog_wave(at + off.xy, wide) - fog_wave(at - off.xy, wide), fog_wave(at + off.yx, wide) - fog_wave(at - off.yx, wide));
 		slope *= FOG_WAVES / (2.0 * wide);
+		vec4 bank = textureLod(fog_map, at, 0.0);
+		if (bank.a <= FOG_LUMPED) {
+			// The tops of its lumps.
+			vec2 here = flat_way * fog.far;
+			vec2 step_off = vec2(max(120.0, wide), 0.0);
+			vec4 round_it = vec4(fog_torn(bank, fog_lumps(here + step_off.xy, bank.a, step_off.x)).g, fog_torn(bank, fog_lumps(here - step_off.xy, bank.a, step_off.x)).g,
+					fog_torn(bank, fog_lumps(here + step_off.yx, bank.a, step_off.x)).g, fog_torn(bank, fog_lumps(here - step_off.yx, bank.a, step_off.x)).g);
+			slope += (round_it.xz - round_it.yw) / (2.0 * step_off.x);
+		}
 		vec2 sun_flat = vec2(dot(haze_to_sun, fog_east), dot(haze_to_sun, fog_north));
 		float facing = 1.0 - dot(slope, sun_flat) / max(sun_up, 0.15);
 		fog.light *= mix(1.0, clamp(facing, 0.55, 1.6), 0.6);

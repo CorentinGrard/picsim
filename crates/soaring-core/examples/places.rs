@@ -2,7 +2,7 @@
 //!
 //!     cargo run --release -p soaring-core --example places -- [hour] [hours more]
 //!
-//! `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY`, `MIDDLE` and `HIGH` change the weather of the start. `REAL` names a file
+//! `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY`, `LOW`, `MIDDLE` and `HIGH` change the weather of the start. `REAL` names a file
 //! with a real day at Saint-Martin-de-Londres instead, like that of the tests.
 #[path = "shared/mod.rs"]
 mod shared;
@@ -41,6 +41,7 @@ fn main() {
         temperature: of("WARM", usual.temperature),
         dew_point: of("DEW", usual.dew_point),
         mixed_to: of("TOP", usual.mixed_to),
+        low: of("LOW", 0.0),
         middle: of("MIDDLE", 0.0),
         high: of("HIGH", 0.0),
         sea: climate::sea(day, home.lat, home.lon),

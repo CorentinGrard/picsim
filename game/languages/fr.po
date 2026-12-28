@@ -1228,6 +1228,10 @@ msgid "Clouds above 8 km"
 msgstr "Nuages au-dessus de 8 km"
 
 #: weather_panel.gd
+msgid "Grey sheets of low cloud"
+msgstr "Nappes grises de nuages bas"
+
+#: weather_panel.gd
 msgid "or a real one:"
 msgstr "ou un vrai jour :"
 
@@ -1361,8 +1365,16 @@ msgid "Low cloud from the sea"
 msgstr "Nuages bas venus de la mer"
 
 #: weather_panel.gd
+msgid "Grey sky"
+msgstr "Ciel gris"
+
+#: weather_panel.gd
 msgid "Fog or grey low cloud is likely, above all on plains and in valleys. The sun thins it."
 msgstr "Brouillard ou nuages bas et gris probables, surtout en plaine et dans les vallées. Le soleil les dissipe peu à peu."
+
+#: weather_panel.gd
+msgid "A grey layer of low cloud hides much of the sun: thermals are weak."
+msgstr "Une couche grise de nuages bas cache une grande partie du soleil : les thermiques sont faibles."
 
 #: weather_panel.gd
 msgid "Clouds grow into storms"

@@ -10,7 +10,7 @@ const DETAIL := 100.0
 ## Time passes so many times faster, where nobody looks closely.
 const FAST := 5.0
 ## Between them, they have all kinds of cloud, waves, storms and fog.
-const DAYS: Array[String] = ["Cumulus", "Storms", "Wave and rotor", "Fog in the valleys"]
+const DAYS: Array[String] = ["Cumulus", "Storms", "Wave and rotor", "Fog in the valleys", "Grey sky"]
 
 ## Counts what goes wrong in any script, which Godot only writes to its log.
 class Faults extends Logger:

@@ -45,6 +45,8 @@ pub struct Weather {
     /// moist as that takes. If there is a `profile`, that counts, and these two are only what somebody was told.
     pub middle: f64,
     pub high: f64,
+    /// The same for sheets of low cloud. On a real day, cumulus count too, as weather services count them. See `sheets.rs`.
+    pub low: f64,
     /// Temperature of the sea, °C, and how much water the soil holds, from 0 to 1. `climate` knows the usual ones.
     pub sea: f64,
     pub soil: f64,
@@ -79,6 +81,7 @@ impl Default for Weather {
             profile: None,
             middle: 0.0,
             high: 0.0,
+            low: 0.0,
             sea: 17.6,
             soil: 0.45,
         }
@@ -220,6 +223,7 @@ impl Weather {
             profile,
             middle: mix(self.middle, other.middle),
             high: mix(self.high, other.high),
+            low: mix(self.low, other.low),
             sea: mix(self.sea, other.sea),
             soil: mix(self.soil, other.soil),
         }
@@ -227,7 +231,8 @@ impl Weather {
 
     /// Whether mountains make the same waves in both.
     pub(super) fn waves_like(&self, other: &Self) -> bool {
-        let air = |w: &Self| Self { hour: 0.0, middle: 0.0, high: 0.0, sea: 0.0, soil: 0.0, ..w.clone() };
+        let air =
+            |w: &Self| Self { hour: 0.0, middle: 0.0, high: 0.0, low: 0.0, sea: 0.0, soil: 0.0, ..w.clone() };
         air(self) == air(other)
     }
 

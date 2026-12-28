@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_what_is_asked()
 	_another_hour()
 	_soil()
+	_low_cloud()
 	print("real days: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))
 	quit(mini(failures, 1))
 
@@ -117,6 +118,19 @@ func _soil() -> void:
 	check(range(2, 9).all(func(i: int) -> bool: return there[i].soil > there[i - 1].soil), "the soil is not wetter where more evaporates")
 	check(weather.later[3].soil == weather.soil, "the soil changes during the day")
 	check(not WeatherPanel.real_from(RealWeather.read(JSON.stringify(_nine())), DATE, 11.0, STATION).has("soil"), "nothing is known of the soil, and it has water")
+
+
+## The service says how much low cloud there is. If it doesn't, the moisture does.
+func _low_cloud() -> void:
+	var said := _said(0.0)
+	var weather := func() -> Dictionary: return WeatherPanel.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
+	check(weather.call().low < 0.1, "there is low cloud in dry air")
+	for pressure: int in [925, 900]:
+		said.hourly["relative_humidity_%dhPa" % pressure] = range(24).map(func(_hour: int) -> float: return 99.5)
+	check(weather.call().low > 0.8, "there is no low cloud in air full of water")
+	said.hourly.cloud_cover_low = range(24).map(func(hour: int) -> float: return 60.5 if hour < 12 else 20.5)
+	var day: Dictionary = weather.call()
+	check(absf(day.low - 0.605) < 1e-6 and absf(day.later[2].low - 0.205) < 1e-6, "low cloud covers %.2f, then %.2f" % [day.low, day.later[2].low])
 
 
 ## A real day for a flight that began at another hour.

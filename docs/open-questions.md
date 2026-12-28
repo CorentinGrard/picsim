@@ -1250,6 +1250,41 @@ To reproduce it: the `repeats` example of `soaring-core`.
 
 Half an hour after sunset, one can still find an airfield and land, as outside.
 
+### Sheets of low cloud
+
+**Found, 2026-12-28:** days that were grey came out blue. The game only knew the moisture at each height, in steps about as thick as a sheet of stratocumulus, and that alone did not make one. On 20 March 2025, low clouds covered 82% of the sky around LFNL, and 2% of the simulated one. That is no rare day: from March to October 2025, they covered more than half of the sky all day long on 16% of the days, and more than 80% on 7%.
+
+**Measured** in 3,600 hours at 25 places around LFNL, on six days of 2025: how much low cloud the service gives for the moisture of its moistest low level.
+
+| Humidity | below 60% | 60 to 70 | 70 to 80 | 80 to 85 | 85 to 90 | 90 to 94 | 94 to 97 | 97 to 99 | above 99 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Low cloud | 3% | 8% | 12% | 21% | 26% | 41% | 59% | 69% | 90% |
+
+In 7% of the hours when more than 80% of the sky was covered, no low level was moister than 80%. So moisture alone can't tell, and the amount is asked for.
+
+**Proposed:**
+
+- **The service says how much, the air says where.** A sheet lies in the moistest of the air below 2,500 m, or on the hills that reach it. It is 150 to 550 m thick, the more it covers the thicker. Real ones are mostly 200 to 500 m thick, and a half of them more than 420 m at our latitudes.
+- **Its droplets increase from its lower side to its top,** as in air that rises. It holds about 180 g of them above each square metre: real ones, 50 to 200.
+- **Less than 40% is left to the cumulus** on real days, because the service counts them as low clouds too. From 60% on, all of it is a sheet.
+- **It has gaps and lumps,** carried by the wind and the same in the air and in the picture. The sun comes through the gaps, thin parts are brighter from below, and thick ones are dark. Gaps that thermals have opened count too.
+- **On days of one's own,** a slider chooses it, and there is a 14th ready-made day, "Grey sky".
+- **Days that were asked for before** don't have the amount: the table above then gives it from the moisture.
+
+| Low cloud over 25 places up to 140 km from LFNL, mean of 9, 12, 15 and 18 h UTC | Service | Before | Now |
+| --- | --- | --- | --- |
+| 20 March 2025, a grey day | 82% | 2% | 53% |
+| 19 October 2025, grey and broken | 55% | 8% | 28% |
+| 12 July 2025, mostly cumulus | 29% | | 15% |
+
+Much of what is still missing lies between the nine places that the game knows. Where the service says 100% at one of them, it is mostly 85 to 98%. Knowing the air at 25 places instead would take three times as much from a free service. Simulating a finer grid of its weather in between changed nothing.
+
+**Measured:** on the day "Grey sky", the strongest twentieth of the air rises at up to 2.2 m/s, and at 3.3 m/s if the sheet is taken away. At 3440×1440, a picture of it takes the graphics card of the development computer 10 ms from the ground, 12 ms from above and 14 ms with the eye inside the sheet, instead of 5 ms for the same day without the sheet. A half to two thirds of that increase is the sheet, the rest its cumulus, which fill more of the air. Shapes from a picture made beforehand and fewer looks into each lump had already saved up to a fifth. A half of the steps would save 2 ms more, but edges would be coarser.
+
+**Found and corrected** on the way: water was first added to the air without cooling it. What condensed then heated the air, and below the grey sky there were stronger thermals than on a blue day: 3.4 m/s instead of 0.9 in the wide simulation. The test `a_grey_day_is_cool` now watches over that.
+
+Source: R. Wood, Stratocumulus clouds, Monthly Weather Review 140, 2012. To reproduce it: the `elsewhere` example of `soaring-core`, with `MAP=1`; the `bases` example with `DAY=76 HOUR=12.5 FROM=300 WIND=5.56 ALOFT=8.33 WARM=13 DEW=6 TOP=1500 LOW=0.8`; and `cargo test --release -p soaring-core sheets`.
+
 ### How long the air takes to prepare
 
 **Measured, 2026-12-28,** on a laptop with a processor of 6 cores, with the usual cells of 32 m. Stirring the air for two hours before a flight had made players wait almost twice as long, which nobody had noticed:
@@ -1276,6 +1311,6 @@ To reproduce it: the `prepare` example of `soaring-core`.
 
 Still open:
 
-- **Layers lower than 2.5 km** come from the simulated air only, one at most above each place.
+- **Low cloud between the nine places** of a real day is a guess, and only one low layer is drawn above each place.
 
 Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how large is large enough?, Journal of the Atmospheric Sciences 61, 2004; H. von Storch, H. Langenberg and F. Feser, A spectral nudging technique for dynamical downscaling purposes, Monthly Weather Review 128, 2000; Cloudnet, of the European research infrastructure ACTRIS, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): stations of Granada, Jülich, L'Aquila, Lindenberg, Munich and Palaiseau, products "classification" and "weather station"; [Open-Meteo](https://open-meteo.com), CC BY 4.0, for the air above them. To reproduce it: `tools/skies.py`, with the `bases` example of `soaring-core` for the simulated days, and `places` for how bases rise.

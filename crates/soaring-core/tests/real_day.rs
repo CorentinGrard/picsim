@@ -43,6 +43,7 @@ fn read(text: &str) -> RealDay {
                     middle: n[4] / 100.0,
                     high: n[5] / 100.0,
                     mixed: n[6],
+                    low: None,
                     given: None,
                     levels: levels.collect(),
                 }

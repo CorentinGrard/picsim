@@ -6,7 +6,7 @@
 //! It may also tell how the weather differs from place to place: because a weather service says so, or because a change
 //! comes from one side, like a front.
 
-use super::layers::{self, Layer, Layers, SLOTS};
+use super::layers::{self, CARRIED, Layer, Layers, SLOTS};
 use super::weather::{Sounding, Weather};
 use crate::geo::Geodetic;
 use std::f64::consts::{PI, TAU};
@@ -60,12 +60,13 @@ fn shorter(angle: f64) -> f64 {
     (angle + PI).rem_euclid(TAU) - PI
 }
 
-/// The layers of cloud at an hour, and the wind that carries each of them, towards the east and the north, m/s.
+/// The layers of cloud at an hour, and the wind that carries each of them and the sheets of low cloud, towards the east and
+/// the north, m/s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Above {
     hour: f64,
     layers: [Layer; SLOTS],
-    wind: [[f64; 2]; SLOTS],
+    wind: [[f64; 2]; CARRIED],
 }
 
 impl Above {
@@ -358,7 +359,7 @@ impl Course {
         let (a, b, part) = around(above, |a| a.hour, hour);
         // As if the first wind that is known had blown since midnight.
         let mut gone = first.wind.map(|w| w.map(|w| w * hour.min(first.hour) * HOUR));
-        let mut blow = |from: &[[f64; 2]; SLOTS], to: &[[f64; 2]; SLOTS], hours: f64| {
+        let mut blow = |from: &[[f64; 2]; CARRIED], to: &[[f64; 2]; CARRIED], hours: f64| {
             for (gone, (from, to)) in gone.iter_mut().zip(from.iter().zip(to)) {
                 (0..2).for_each(|i| gone[i] += (from[i] + to[i]) / 2.0 * hours.max(0.0) * HOUR);
             }

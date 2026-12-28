@@ -84,6 +84,8 @@ func _ready() -> void:
 	var shapes := LayerView.shapes()
 	_march.set_shader_parameter("sheet_picture", shapes)
 	_layer.set_shader_parameter("fog_shapes", shapes)
+	RenderingServer.global_shader_parameter_set("fog_tufts", shapes)
+	RenderingServer.global_shader_parameter_set("fog_picture", LayerView.lumps())
 	var sheet := ColorRect.new()
 	sheet.material = _march
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -258,14 +260,17 @@ func _show_fog(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vec
 	set_global.call("fog_eastwards", Vector4(east.x, east.y, east.z, fog.place.x - eye.dot(east)))
 	set_global.call("fog_northwards", Vector4(north.x, north.y, north.z, fog.place.y - eye.dot(north)))
 	set_global.call("fog_upwards", Vector4(up.x, up.y, up.z, fog.height - eye.dot(up)))
+	set_global.call("fog_gaps", fog.gaps)
+	set_global.call("fog_gaps_axes", fog.gaps_axes)
 	_layer.set_shader_parameter("fog_shape", Vector3(fog.shape.x, fog.shape.y, fog.repeats))
 	_layer.set_shader_parameter("fog_ways", fog.ways)
 	_layer.set_shader_parameter("fog_east", fog.east)
 	_layer.set_shader_parameter("fog_north", fog.north)
 	# The sun itself does not come through, but its light does, from all sides.
 	_glider_sun.light_energy *= exp(-_fog_view.over(flight, terrain, glider) * longer)
-	var straight: float = exp(-fog.over * longer)
-	var passes: float = 2.0 / (2.0 + 0.15 * fog.over)
+	# Through the gaps too: this light comes from all of the sky.
+	var straight := lerpf(1.0, exp(-fog.over * longer), fog.cover)
+	var passes := lerpf(1.0, 2.0 / (2.0 + 0.15 * fog.over), fog.cover)
 	var left := passes + (passes - straight) * NOON * maxf(sun_up, 0.0) / SHADE.g
 	# Eyes adapt, as to the height of the sun.
 	var adapts := pow(clampf(left, 0.04, 1.0), -0.5)

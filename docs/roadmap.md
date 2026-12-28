@@ -74,7 +74,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 | On other days, they are right | 88 m on "Cumulus", and 125 m on "High summer clouds". In the usual weather from 10:30 UTC on, they rise about as fast as real ones, and four hours later they are 440 m higher over Mont Aigoual than over Montpellier |
 | The soil is equally moist everywhere | One number for the whole country, except where simulated rain has fallen. Only the land cover, the relief and the sea make a difference. Solved for real days on 2026-12-28 ([question 44](open-questions.md#the-soil-of-a-real-day)) |
 | Higher clouds were two flat sheets | One between 3 and 8 km and one above, with made-up shapes. They weakened the sun equally everywhere, so no patch of shade ever came over a thermal |
-| Low clouds of a real day are left out | The weather service gives them, but they are not asked for. Low layers come from our own air only, one at most above each place |
+| Low clouds of a real day were left out | Days that were grey came out blue: low clouds covered 2% of the sky instead of 82% on 20 March 2025. Solved in part on 2026-12-28 ([question 44](open-questions.md#sheets-of-low-cloud)) |
 
 **Proposed,** in this order:
 
@@ -83,6 +83,7 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 - **Bases that differ, for real reasons.** Done on 2026-12-27: thermals stir the air for two hours before the flight, and it is drier, moister, warmer or cooler from place to place as in the wide simulation.
 - **Less perfect cumulus.** Done on 2026-12-28: shreds, ragged old clouds and spreading come by themselves since the air is stirred before the flight. Undersides are uneven too, instead of flat to within 2 m.
 - **Several layers at once, from the air.** Done on 2026-12-28: up to four between 2.5 and 12.5 km, where the air is moist, each with its own height, thickness, holes and wind. How much cloud there is in moist air was measured. Only what is finer than the cells of 2 km of the wide simulation is made up.
+- **Grey skies.** Done on 2026-12-28: the weather service says how much low cloud there is, and the air at which height. Such a sheet has gaps and lumps, and weakens the thermals. Between the nine places that are asked for, much of it is still missing.
 - **Shade that moves.** Done on 2026-12-28: patches of higher cloud pass over, the ground below cools, and the thermals come back with the sun. The simulation and the picture have the same patches.
 - **Real days, layer by layer.** Done on 2026-12-28: the layers come from the moisture at each height, which agrees better with real skies than the amounts of cloud that [Open-Meteo](https://open-meteo.com/en/docs) gives. The air is asked for at nine places, so clouds and storms are nearer to where they were, and fronts come from one side ([question 44](open-questions.md#weather-from-several-places)).
 - **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once. Done on 2026-12-28.

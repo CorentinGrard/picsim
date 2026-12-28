@@ -5,6 +5,7 @@
 //! then simulated like on any other day: weather services know nothing of anything smaller than a few kilometres.
 
 use super::flow::REFERENCE;
+use super::sheets;
 use super::surface::soil_that_evaporates;
 use super::vapour::{condensation_height, from_dew_point, saturation};
 use super::weather::{STRATOSPHERE, Weather};
@@ -94,6 +95,8 @@ pub struct Hour {
     /// How much of the sky is covered by clouds of middle height and by high ones, from 0 to 1.
     pub middle: f64,
     pub high: f64,
+    /// The same for low ones, if it is known.
+    pub low: Option<f64>,
     /// Thickness of the air that thermals mix, metres.
     pub mixed: f64,
     /// What the ground gives to the air: heat, and the heat in the water that evaporates, W/m², both upwards or both
@@ -150,6 +153,7 @@ impl RealDay {
             pressure: mix(a.pressure, b.pressure),
             middle: mix(a.middle, b.middle),
             high: mix(a.high, b.high),
+            low: a.low.zip(b.low).map(|(a, b)| mix(a, b)),
             mixed: mix(a.mixed, b.mixed),
             given: None,
             levels,
@@ -206,6 +210,10 @@ impl RealDay {
         let lowest = on_ground(now.temperature).min(potential(&said[0]));
         let kelvin = lowest * (below / 1e5).powf(LAPSE);
         let water = from_dew_point(weather.dew_point + KELVIN, below);
+        // The amount of low cloud counts for more than the moisture. They come from different models: in 7% of the hours
+        // when more than 80% of the sky was covered, no low level was moister than 80% (six days of 2025, 25 places).
+        let moistest = said.iter().filter(|l| sheets::is_low(l.height)).map(|l| l.humidity / 100.0);
+        weather.low = now.low.unwrap_or_else(|| sheets::usual_cover(moistest.fold(0.0, f64::max)));
         let mut levels = vec![Level {
             height: station,
             wind: towards(said[0].wind_from, said[0].wind_speed),

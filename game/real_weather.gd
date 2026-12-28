@@ -26,6 +26,8 @@ const EACH: Array[String] = ["geopotential_height", "temperature", "relative_hum
 const GROUND := {
 	temperature = "temperature_2m", dew_point = "dew_point_2m", pressure = "pressure_msl",
 	middle = "cloud_cover_mid", high = "cloud_cover_high", mixed = "boundary_layer_height"}
+## How much of the sky low clouds cover, percent. Without it, as in files of versions up to 0.2, the moisture tells.
+const LOW := "cloud_cover_low"
 ## What the ground gives to the air. It tells how wet the soil is. Files of versions up to 0.2 don't have them.
 const FROM_LAND := {heat = "sensible_heat_flux", vapour = "latent_heat_flux"}
 
@@ -64,7 +66,7 @@ func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 	var on_day := "timezone=GMT"
 	for end: String in ["start_date", "end_date"]:
 		on_day += "&%s=%04d-%02d-%02d" % ([end] + date)
-	var wanted: Array = GROUND.values() + FROM_LAND.values()
+	var wanted: Array = GROUND.values() + FROM_LAND.values() + [LOW]
 	for pressure in PRESSURES:
 		wanted.append_array(EACH.map(func(what: String) -> String: return "%s_%dhPa" % [what, pressure]))
 	var address := NEAR if ahead > -SETTLED else PAST
@@ -228,6 +230,9 @@ static func _hours(table: Variant, sea: Variant, on_land: bool) -> Array[Diction
 		# Few models tell these.
 		for key: String in ["middle", "high", "mixed"]:
 			hour[key] = 0.0 if is_nan(hour[key]) else hour[key] * (1.0 if key == "mixed" else 0.01)
+		var low: float = number.call(LOW, i)
+		if not is_nan(low):
+			hour.low = 0.01 * low
 		for key: String in FROM_LAND if on_land else {}:
 			var given: float = number.call(FROM_LAND[key], i)
 			if not is_nan(given):

@@ -170,6 +170,11 @@ impl Vapour {
         self.exner[k] * (REFERENCE + self.usual[k])
     }
 
+    /// Potential temperature gained when a kg per kg condenses at level `k`, K.
+    pub fn warms(&self, k: usize) -> f32 {
+        self.warming[k]
+    }
+
     /// Temperature gained when a kg per kg condenses at level `k`, K.
     pub fn heat(&self, k: usize) -> f32 {
         self.warming[k] * self.exner[k]

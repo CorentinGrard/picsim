@@ -18,6 +18,7 @@ use super::layers::{self, Moist, SLOTS};
 use super::mixing::Mixing;
 use super::rain::{Rain, liquid};
 use super::region::{Region, Square, sunlight};
+use super::sheets::{self, Sheet};
 use super::surface::{Cover, clear_sky, sun};
 use super::weather::Weather;
 use crate::geo::{self, Geodetic};
@@ -54,6 +55,9 @@ const FINE_HOURS: f64 = 2.0;
 const LONGEST: f64 = 14.0;
 /// Cells that the glider may stray from the middle before the country moves with it.
 const STRAYED: i64 = 12;
+/// Seconds in which the air of a sheet of low cloud gets most of the water that it lacks. Estimated: fast enough to stand
+/// against thermals, which bring drier air, and against the averages that `Elsewhere` holds.
+const SPREADS: f32 = 900.0;
 /// Coldest that nights make the lowest air, compared with that of the flight, K.
 const COLDEST: f64 = 12.0;
 
@@ -101,6 +105,9 @@ pub struct Country {
     /// How the weather differs from place to place, if it does, and when that was looked at, seconds.
     elsewhere: Option<Elsewhere>,
     looked: f64,
+    /// The sheet of low cloud that the weather has above each column, and when that was looked at, seconds.
+    sheets: Vec<Sheet>,
+    spread: f64,
     /// Whether the simulation has failed: its winds make no sense any more.
     lost: bool,
 }
@@ -182,7 +189,7 @@ impl Country {
             flow.settle();
             flow.time = 0.0;
         }
-        Self {
+        let mut country = Self {
             flow,
             mixing,
             rain,
@@ -202,8 +209,12 @@ impl Country {
             around,
             elsewhere,
             looked: 0.0,
+            sheets: vec![Sheet::default(); n * n],
+            spread: 0.0,
             lost: false,
-        }
+        };
+        country.spread_sheets(f32::INFINITY);
+        country
     }
 
     /// The country around a place, with its air at an hour, and its ground. It first runs on cells twice as wide, to save
@@ -309,6 +320,7 @@ impl Country {
         air.flow.time = f64::from_le_bytes(word(0));
         air.around = air.day.at(air.hour()).background(&air.flow.grid, air.square.middle().0);
         air.look_around();
+        air.spread_sheets(0.0);
         air.flow.settle();
         Some((air, region))
     }
@@ -335,6 +347,7 @@ impl Country {
         self.look_around();
         self.hold(1.0);
         self.held = holds(&square);
+        self.spread_sheets(0.0);
         self.soils = soils(&self.course, &square);
         for (roughness, cover) in self.flow.ground.roughness.iter_mut().zip(&self.covers) {
             *roughness = cover.roughness;
@@ -358,6 +371,7 @@ impl Country {
         fine.flow.widen();
         (fine.around, fine.warmed) = (self.around, self.warmed);
         fine.look_around();
+        fine.spread_sheets(0.0);
         fine
     }
 
@@ -406,6 +420,54 @@ impl Country {
         &self.covers
     }
 
+    /// The sheet of low cloud that the weather has above each column.
+    pub fn sheets(&self) -> &[Sheet] {
+        &self.sheets
+    }
+
+    /// Looks where the weather has sheets of low cloud now, `dt` seconds after the last time, and gives their air the water
+    /// that it lacks. Left alone, the sun would soon find a thin place, warm the ground, and thermals would open the rest.
+    fn spread_sheets(&mut self, dt: f32) {
+        self.spread = self.flow.time;
+        let weather = self.day.at(self.hour());
+        let Self { flow, around, elsewhere, sheets: all, .. } = self;
+        let Flow { now, vapour, open, grid, .. } = flow;
+        let nz = grid.nz;
+        let (usual, station) = (weather.low as f32, weather.station as f32);
+        let (part, real) = ((dt / SPREADS).min(1.0), weather.profile.is_some());
+        let columns =
+            (now.q.par_chunks_mut(nz), now.t.par_chunks_mut(nz), &mut *all).into_par_iter().enumerate();
+        let broken = columns.map_init(
+            || (vec![[0.0; 4]; nz], vec![0.0; nz]),
+            |(more, drops), (c, (q, t, sheet))| {
+                let cover = elsewhere.as_ref().map_or(usual, |elsewhere| elsewhere.low(c));
+                let cover = if real { sheets::without_cumulus(cover) } else { cover };
+                if let Some(elsewhere) = &*elsewhere {
+                    elsewhere.above(c, more);
+                }
+                let full = |k: usize| (around.q[k] + more[k][3]) / vapour.holds(k, around.t[k] + more[k][2]);
+                *sheet = Sheet::new(cover, grid, [station, open.height[c]], full);
+                if !sheet.is_any() {
+                    return true;
+                }
+                vapour.cloud(t, q, drops);
+                let mut broken = true;
+                for k in (open.first[c] as usize..nz).filter(|k| sheet.has(*k)) {
+                    let warm = t[k] + vapour.warms(k) * drops[k];
+                    let wanted = sheet.air(vapour, k, grid.centres[k], warm);
+                    if q[k] < wanted[1] {
+                        t[k] += (wanted[0] - t[k]) * part;
+                        q[k] += (wanted[1] - q[k]) * part;
+                    }
+                    broken &= q[k] <= vapour.holds(k, t[k]);
+                }
+                broken
+            },
+        );
+        let broken: Vec<bool> = broken.collect();
+        sheets::count_gaps(all, &broken, self.square.n);
+    }
+
     /// Advances by one time step and returns its length in seconds.
     pub fn step(&mut self) -> f32 {
         self.shine();
@@ -423,6 +485,10 @@ impl Country {
         }
         self.change();
         self.hold(dt);
+        let since = self.flow.time - self.spread;
+        if since >= elsewhere::EVERY {
+            self.spread_sheets(since as f32);
+        }
         self.lost |= dt.is_nan() || dt < SHORTEST;
         dt
     }
@@ -458,7 +524,8 @@ impl Country {
             };
             (0..EACH * EACH).map(light).sum::<f32>() / (EACH * EACH) as f32
         };
-        let (flow, covers, soils, wet) = (&self.flow, &self.covers, &self.soils, &self.wet);
+        let (flow, covers, soils, wet, sheets) =
+            (&self.flow, &self.covers, &self.soils, &self.wet, &self.sheets);
         let nz = flow.grid.nz;
         let given: Vec<[f32; 2]> = self
             .cools
@@ -478,7 +545,7 @@ impl Country {
                         .sum();
                     // Partly the same clouds, if whole cells of this air are full of them: they count once.
                     let bright = bright(c, flow.open.height[c]);
-                    let light = (direct[c] + sky) * passes(depth).min(bright);
+                    let light = (direct[c] + sky) * sheets[c].light(depth, passes).min(bright);
                     // What the sky takes from a cloud: most from its top.
                     let (mut above, mut left) = (0.0, 1.0);
                     for k in (0..nz).rev() {
@@ -488,7 +555,8 @@ impl Country {
                         left = passes;
                     }
                     let soil = soils[c] + (1.0 - soils[c]) * (wet[c] / WET).min(1.0);
-                    flow.given(c, &covers[c], [light, opens(depth)], soil, weather.sea as f32)
+                    let open = sheets[c].light(depth, opens);
+                    flow.given(c, &covers[c], [light, open], soil, weather.sea as f32)
                 },
             )
             .collect();
@@ -596,13 +664,13 @@ impl Country {
 
     /// Holds the air near the sides to that of the weather: warmed by the day over land, and not over the sea.
     fn hold(&mut self, dt: f32) {
-        let Self { flow, around, held, covers, morning, warmed, elsewhere, .. } = self;
+        let Self { flow, around, held, covers, morning, warmed, elsewhere, sheets, .. } = self;
         let nz = flow.grid.nz;
         let lacks = |warmed: f64| -> Vec<[f32; 2]> {
             flow.grid.centres.iter().map(|z| morning.lacks(*z as f64, warmed).map(|v| v as f32)).collect()
         };
         let (land, sea) = (lacks(*warmed), lacks(0.0));
-        let now = &mut flow.now;
+        let Flow { now, vapour, grid, .. } = flow;
         (
             now.u.par_chunks_mut(nz),
             now.v.par_chunks_mut(nz),
@@ -632,8 +700,13 @@ impl Country {
                         u[k] += (wanted[0] - u[k]) * r;
                         v[k] += (wanted[1] - v[k]) * r;
                         w[k] -= w[k] * r;
-                        t[k] += (wanted[2] - lack[0] - t[k]) * r;
-                        q[k] += ((wanted[3] - lack[1]).max(0.2 * wanted[3]) - q[k]) * r;
+                        let mut air = [wanted[2] - lack[0], (wanted[3] - lack[1]).max(0.2 * wanted[3])];
+                        if sheets[c].has(k) {
+                            let sheet = sheets[c].air(vapour, k, grid.centres[k], air[0]);
+                            air = if sheet[1] > air[1] { sheet } else { air };
+                        }
+                        t[k] += (air[0] - t[k]) * r;
+                        q[k] += (air[1] - q[k]) * r;
                     }
                 },
             );
@@ -682,7 +755,7 @@ impl Morning {
     fn given(&self, start: &Weather, covers: &[Cover], middle: (f64, f64), until: f64) -> [f64; 2] {
         const EVERY: f64 = 0.25;
         let land = Cover::mean(covers);
-        let bright = 1.0 - start.dims();
+        let bright = (1.0 - start.dims()) * sheets::usual_light(start);
         let mut sum = [0.0; 2];
         let mut hour = self.from + EVERY / 2.0;
         while hour < until {
@@ -764,6 +837,55 @@ mod tests {
         assert!(off(&again.flow.now.t, &air.flow.now.t) < 0.05);
         assert!(off(&again.flow.now.q, &air.flow.now.q) < 5e-5);
         assert!(again.wet == air.wet && again.rain.falls == air.rain.falls);
+    }
+
+    /// A sheet of low cloud holds as much water as real ones, takes most of the heat of the sun, and stays.
+    #[test]
+    fn a_grey_day_is_cool() {
+        let place = Geodetic::from_degrees(47.0, 3.0, 0.0);
+        let day = |low: f64| {
+            let start = Weather {
+                hour: 10.0,
+                temperature: 13.0,
+                dew_point: 6.0,
+                mixed_to: 1500.0,
+                low,
+                ..Weather::default()
+            };
+            let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+            let mut region = Region::new(nowhere, place, 32, WIDTH);
+            let mut country = Country::new(Land::of(&mut region), Course::from(start));
+            while country.hour() < 13.0 {
+                country.step();
+            }
+            assert!(!country.is_lost());
+            country
+        };
+        let [blue, grey] = [0.0, 0.9].map(day);
+        // Away from the sides.
+        let inside: Vec<usize> =
+            (0..32 * 32).filter(|c| [c % 32, c / 32].iter().all(|i| (8..24).contains(i))).collect();
+        let mean =
+            |of: &dyn Fn(usize) -> f32| inside.iter().map(|c| of(*c)).sum::<f32>() / inside.len() as f32;
+        let heat = |of: &Country| mean(&|c| of.flow.ground.heat[c]);
+        let nz = grey.flow.grid.nz;
+        let water = |c: usize| {
+            let mut drops = vec![0.0; nz];
+            let of = |field: &Vec<f32>| field[c * nz..(c + 1) * nz].to_vec();
+            grey.flow.vapour.cloud(&of(&grey.flow.now.t), &of(&grey.flow.now.q), &mut drops);
+            let low = (0..nz).filter(|k| sheets::is_low(grey.flow.grid.centres[*k] as f64));
+            low.map(|k| 1000.0 * drops[k].max(0.0) * grey.flow.grid.rho[k] * grey.flow.grid.dz[k])
+                .sum::<f32>()
+        };
+        let water = mean(&water);
+        println!(
+            "{:.0} W/m² below blue sky, {:.0} below {water:.0} g/m² of droplets",
+            heat(&blue),
+            heat(&grey)
+        );
+        assert!(blue.sheets().iter().all(|s| !s.is_any()) && grey.sheets().iter().all(|s| s.cover == 0.9));
+        assert!((50.0..250.0).contains(&water));
+        assert!((0.2..0.7).contains(&(heat(&grey) / heat(&blue))));
     }
 
     /// The wind freshens and turns from the west: first there, later in the east.

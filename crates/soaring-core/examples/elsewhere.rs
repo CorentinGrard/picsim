@@ -1,12 +1,15 @@
 //! Compares the air of the wide simulation with what a weather service says of the same day at 25 places, 50 km apart.
-//! The simulation only hears of nine of them, 100 km apart. The others show how right it is in between.
+//! The simulation only hears of nine of them, 100 km apart. The others show how right it is in between. It also compares
+//! how much of the sky low clouds cover. With `LOW=1`, the simulation does not hear of that.
 //!
 //!     cargo run --release -p soaring-core --example elsewhere -- <file> <day of the year>
 //!
-//! `tools/skies.py around <date> <file>` fetches such a file. With `SAME=1`, the simulation only hears of the middle.
+//! `tools/skies.py around <date> <file>` fetches such a file. With `SAME=1`, the simulation only hears of the middle. With
+//! `MAP=1`, it prints the low clouds of each place, north above: what the service says, then what is simulated.
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::country::Country;
 use soaring_core::atmosphere::course::Course;
+use soaring_core::atmosphere::fog::Fog;
 use soaring_core::atmosphere::real_day::{Hour, RealDay, Said};
 use soaring_core::atmosphere::weather::Weather;
 use soaring_core::geo::{self, Geodetic};
@@ -19,9 +22,16 @@ const SIDE: usize = 5;
 /// Those that the comparison is made for, hPa.
 const COMPARED: [f64; 5] = [900.0, 850.0, 700.0, 500.0, 300.0];
 
+/// Cells of the country around a place where it looks at the sky, each way, and light that a layer stops, straight up,
+/// from which it counts as cloud.
+const AROUND: i64 = 6;
+const SEEN: f32 = 1.0;
+
 struct Place {
     at: Geodetic,
     day: RealDay,
+    /// How much of the sky low clouds cover at each hour.
+    low: Vec<f64>,
 }
 
 fn read(path: &str) -> Vec<Place> {
@@ -32,7 +42,11 @@ fn read(path: &str) -> Vec<Place> {
             |line: &str| -> Vec<f64> { line.split(' ').map(|w| w.parse().expect("a number")).collect() };
         if let Some(place) = line.strip_prefix("# ") {
             let n = numbers(place);
-            places.push(Place { at: Geodetic::from_degrees(n[0], n[1], n[2]), day: RealDay(Vec::new()) });
+            places.push(Place {
+                at: Geodetic::from_degrees(n[0], n[1], n[2]),
+                day: RealDay(Vec::new()),
+                low: vec![],
+            });
             continue;
         }
         let n = numbers(line);
@@ -44,12 +58,15 @@ fn read(path: &str) -> Vec<Place> {
             wind_speed: l[3],
             wind_from: l[4],
         });
-        places.last_mut().expect("a place comes first").day.0.push(Hour {
+        let place = places.last_mut().expect("a place comes first");
+        place.low.push(n[7] / 100.0);
+        place.day.0.push(Hour {
             temperature: n[1],
             dew_point: n[2],
             pressure: n[3],
             middle: n[4] / 100.0,
             high: n[5] / 100.0,
+            low: std::env::var("LOW").is_err().then_some(n[7] / 100.0),
             mixed: n[6],
             given: None,
             levels: levels.collect(),
@@ -127,6 +144,36 @@ fn main() {
                 for (sum, off) in wrong[told as usize][level].iter_mut().zip(off) {
                     *sum += off * off / if told { 8.0 } else { 16.0 };
                 }
+            }
+        }
+        let fog = Fog::of(&country);
+        let mut low = Vec::new();
+        for place in &places {
+            let (x, y) = geo::square(place.at.lat, place.at.lon);
+            let [i, j] = [(x, 0), (1.0 - y, 1)]
+                .map(|(a, axis)| (a * country.square().around as f64).floor() as i64 - fog.corner[axis]);
+            let near = (-AROUND..=AROUND).flat_map(|b| (-AROUND..=AROUND).map(move |a| [i + a, j + b]));
+            let near = near.filter(|at| at.iter().all(|a| (1..fog.n as i64 - 1).contains(a)));
+            let covered = near.map(|[i, j]| {
+                let bank = fog.banks.get(j as usize * fog.n + i as usize);
+                bank.filter(|b| b.stops * (b.top - b.base) > SEEN).map_or(0.0, |b| b.cover as f64)
+            });
+            let (n, sum) = covered.fold((0.0, 0.0), |(n, sum), c| (n + 1.0, sum + c));
+            low.push((place.low[hour as usize], if n > 0.0 { sum / n } else { 0.0 }));
+        }
+        let mean = |of: &dyn Fn(&(f64, f64)) -> f64| low.iter().map(of).sum::<f64>() / low.len() as f64;
+        println!(
+            "{hour:2.0} h low cloud over {:.0}% of the sky, simulated {:.0}%, {:.0}% apart",
+            100.0 * mean(&|l| l.0),
+            100.0 * mean(&|l| l.1),
+            100.0 * mean(&|l| (l.0 - l.1).abs()),
+        );
+        if std::env::var("MAP").is_ok() {
+            for row in low.chunks(SIDE).rev() {
+                let of = |pick: &dyn Fn(&(f64, f64)) -> f64| -> String {
+                    row.iter().map(|l| format!("{:4.0}", 100.0 * pick(l))).collect()
+                };
+                println!("    {}    {}", of(&|l| l.0), of(&|l| l.1));
             }
         }
         for (level, pressure) in COMPARED.iter().enumerate() {

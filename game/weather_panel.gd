@@ -11,12 +11,12 @@ const COMPASS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const USUAL := {
 	wind_from = 340, wind_speed = 25, wind_aloft = 30, month = 6, hour = 12.5, temperature = 25, dew_point = 15,
-	mixed_to = 1900, storms = 0, moist_at = 0, middle = 0, high = 0, visibility = 50, pressure = 1018, sea = SEA_USUAL, soil = SOIL_USUAL}
+	mixed_to = 1900, storms = 0, moist_at = 0, low = 0, middle = 0, high = 0, visibility = 50, pressure = 1018, sea = SEA_USUAL, soil = SOIL_USUAL}
 ## The sea and the soil are then as usual at that time of the year, where the flight starts.
 const SEA_USUAL := 4
 const SOIL_USUAL := -0.1
 ## What may change during the flight. The sun, the ground and the thermals see to the rest.
-const CHANGES := ["wind_from", "wind_speed", "wind_aloft", "middle", "high", "pressure"]
+const CHANGES := ["wind_from", "wind_speed", "wind_aloft", "low", "middle", "high", "pressure"]
 ## Hours after which it may have changed. None: it never does.
 const AFTER := [0, 1, 2, 3, 4]
 const AFTER_WORDS := ["The same all along", "After 1 hour", "After 2 hours", "After 3 hours", "After 4 hours"]
@@ -26,7 +26,7 @@ const USUAL_AFTER := 3
 ## simulating three such mornings.
 const DAMP := 450.0
 ## Typical days in the south of France. Whatever is not listed is as in `USUAL`, and stays as at the start unless it is
-## in `later`, which says `after` how many hours. Nine of the 13 have clouds far above the thermals, as was measured on
+## in `later`, which says `after` how many hours. Nine of the 14 have clouds far above the thermals, as was measured on
 ## days with cumulus: see question 44 of docs/open-questions.md. How much of the sky they cover is estimated.
 const DAYS := {
 	"Cumulus": {middle = 0.1, high = 0.3},
@@ -39,6 +39,7 @@ const DAYS := {
 	"Wave and rotor": {wind_from = 315, wind_speed = 45, wind_aloft = 115, month = 3, hour = 11, temperature = 12, dew_point = 6, mixed_to = 800, moist_at = 3500, high = 0.4, visibility = 90, pressure = 1012},
 	"Fog in the valleys": {wind_from = 160, wind_speed = 5, wind_aloft = 15, month = 10, hour = 8, temperature = 9, dew_point = 8, mixed_to = 600, visibility = 30, pressure = 1024},
 	"Low cloud from the sea": {wind_from = 150, wind_speed = 20, wind_aloft = 30, month = 4, hour = 10, temperature = 16, dew_point = 13, mixed_to = 900, high = 0.4, visibility = 25, pressure = 1012},
+	"Grey sky": {wind_from = 300, wind_speed = 20, wind_aloft = 30, month = 3, temperature = 13, dew_point = 6, mixed_to = 1500, low = 0.8, visibility = 30, pressure = 1022},
 	"Calm evening": {wind_speed = 5, wind_aloft = 10, hour = 18, temperature = 23, dew_point = 13, mixed_to = 1000, middle = 0.1, high = 0.4, visibility = 25, pressure = 1022},
 	"The wind gets up": {wind_from = 330, wind_speed = 15, wind_aloft = 30, month = 4, temperature = 17, dew_point = 6, mixed_to = 1800, middle = 0.2, high = 0.1, visibility = 90, pressure = 1013,
 		later = {after = 2, wind_speed = 50, wind_aloft = 80, middle = 0, high = 0}},
@@ -99,6 +100,7 @@ func build(new_settings: Settings) -> void:
 	_slider("mixed_to", "Thermals stop at", [600, 4000, 100], func(v: float) -> String: return "%d m" % v)
 	_slider("storms", "Clouds grow into storms", [0, 1, 0.1], func(v: float) -> String: return Words.say("no", [], "storms") if v < 0.05 else part.call(v))
 	_slider("moist_at", "Moist air for wave clouds", [0, 7000, 250], func(v: float) -> String: return Words.say("none", [], "moist air") if v < 1.0 else "%d m" % v)
+	_slider("low", "Grey sheets of low cloud", [0, 1, 0.1], part)
 	_slider("middle", "Clouds at 3 to 8 km", [0, 1, 0.1], part)
 	_slider("high", "Clouds above 8 km", [0, 1, 0.1], part)
 	_slider("visibility", "Visibility in the haze", [10, 150, 5], func(v: float) -> String: return "%d km" % v)
@@ -410,6 +412,8 @@ func _words(w: Dictionary) -> Array:
 		var low := roundi(base / 50.0) * 50
 		var high := maxi(roundi(lerpf(base, w.mixed_to, 0.5) / 50.0) * 50, low + 50)
 		lines.append(Words.say("Cumulus: bases between about %d and %d m, tops at %d m.", [low, high, maxi(top, high + 50)]))
+	if w.get("low", 0.0) >= 0.5:
+		lines.append(Words.say("A grey layer of low cloud hides much of the sun: thermals are weak."))
 	match flight.threat(w):
 		1:
 			lines.append(Words.say("Some clouds may grow tall and rain."))

@@ -3,9 +3,10 @@
 //!
 //!     cargo run --release -p soaring-core --example bases -- <file to write>
 //!
-//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT`, `DAY`, `MIDDLE` and `HIGH` change the weather. `LATER` waits so many
+//! `HOUR`, `WARM`, `DEW`, `TOP`, `FROM`, `WIND`, `ALOFT` (m/s), `DAY`, `LOW`, `MIDDLE` and `HIGH` change the weather. `LATER` waits so many
 //! minutes before looking, and `CELLS` makes the same square of fewer cells, to be faster. It also prints the air level by
-//! level: potential temperature and water less those of the weather, humidity, and the part of the level inside clouds.
+//! level: potential temperature and water less those of the weather, humidity, the part of the level inside clouds, and how
+//! fast the strongest twentieth of the air rises, on average.
 //!
 //! The file starts with a line of JSON. Then come the heights above the sea of the lower side of the clouds, metres, as
 //! 32-bit numbers in rows from the south-west, or NaN where there is no cloud. Those of their upper side follow.
@@ -32,6 +33,7 @@ fn main() {
         temperature: of("WARM", usual.temperature),
         dew_point: of("DEW", usual.dew_point),
         mixed_to: of("TOP", usual.mixed_to),
+        low: of("LOW", 0.0),
         middle: of("MIDDLE", 0.0),
         high: of("HIGH", 0.0),
         sea: climate::sea(day, place.lat, place.lon),
@@ -56,13 +58,17 @@ fn main() {
         let mean =
             |of: &dyn Fn(usize) -> f32| (0..now.t.len() / nz).map(|c| of(c * nz + k)).sum::<f32>() / many;
         let [warm, water] = [&now.t, &now.q].map(|field| mean(&|i| field[i]));
+        let mut rises: Vec<f32> = (0..now.w.len() / nz).map(|c| now.w[c * nz + k]).collect();
+        rises.sort_by(|a, b| b.total_cmp(a));
+        let best = &rises[..rises.len() / 20];
         println!(
-            "{:5.0} m: {:+.2} K, {:+.2} g/kg, {:3.0}% moist, {:4.1}% cloud",
+            "{:5.0} m: {:+.2} K, {:+.2} g/kg, {:3.0}% moist, {:4.1}% cloud, {:.1} m/s up",
             flow.grid.centres[k],
             warm - around.t[k],
             1000.0 * (water - around.q[k]),
             100.0 * mean(&|i| flow.vapour.full(k, now.t[i], now.q[i]).min(1.0) as f32),
             100.0 * mean(&|i| (flow.vapour.full(k, now.t[i], now.q[i]) > 1.0) as u8 as f32),
+            best.iter().sum::<f32>() / best.len() as f32,
         );
     }
 

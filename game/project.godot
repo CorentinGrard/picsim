@@ -173,6 +173,22 @@ fog_upwards={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+fog_picture={
+"type": "sampler2D",
+"value": ""
+}
+fog_tufts={
+"type": "sampler2D",
+"value": ""
+}
+fog_gaps={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fog_gaps_axes={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 shadows_to={
 "type": "float",
 "value": 0.0

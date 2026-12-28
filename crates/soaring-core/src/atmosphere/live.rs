@@ -2,7 +2,7 @@
 //!
 //! The simulated square follows the glider, or whoever looks around on their own while it hangs still.
 
-use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens};
+use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens, passes};
 use super::course::{Course, Soundings};
 use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
 use super::fog::Foggy;
@@ -395,10 +395,10 @@ impl Atmosphere {
             shade.par_iter_mut().enumerate().for_each(dims);
         }
         if let Some(fog) = self.fog() {
-            let (square, hour, open) = (self.region.square(), self.hour(), &self.flow.open);
+            let (square, hour, open, sun) = (self.region.square(), self.hour(), &self.flow.open, self.sun());
             // Partly the same clouds as those above: they count once.
             let dims = |(c, shade): (usize, &mut f32)| {
-                *shade = shade.min(fog.look(square.on_map(c), open.height[c], hour).light)
+                *shade = shade.min(passes(fog.towards_sun(square.on_map(c), open.height[c], hour, sun)))
             };
             shade.par_iter_mut().enumerate().for_each(dims);
         }
@@ -1390,7 +1390,7 @@ const WARM_UP: (f64, f64) = (20.0, 2.5);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 17;
+const SAVED_VERSION: u32 = 18;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.

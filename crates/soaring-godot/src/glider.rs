@@ -115,6 +115,7 @@ fn weather(numbers: &VarDictionary) -> Weather {
         profile: profile(numbers),
         middle: number("middle", 0.0),
         high: number("high", 0.0),
+        low: number("low", 0.0),
         sea: number("sea", f64::NAN),
         soil: number("soil", f64::NAN),
         ..usual
@@ -187,6 +188,7 @@ fn told(w: &Weather) -> VarDictionary {
         "pressure" => w.pressure,
         "middle" => w.middle,
         "high" => w.high,
+        "low" => w.low,
         "storms" => w.storms(),
     };
     for (key, value) in [("sea", w.sea), ("soil", w.soil)] {
@@ -220,8 +222,8 @@ fn profile(numbers: &VarDictionary) -> Option<Profile> {
 }
 
 /// What a weather service said, hour by hour: dictionaries with `temperature`, `dew_point`, `pressure`, `middle`, `high`,
-/// `mixed` and `levels`, six numbers for each pressure (see `Said`), and `heat` and `vapour` if it told them (see
-/// `Hour::given`).
+/// `mixed` and `levels`, six numbers for each pressure (see `Said`), and `low`, and `heat` and `vapour`, if it told them
+/// (see `Hour`).
 fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
     let hour = |h: VarDictionary| {
         let number = |key: &str| h.get(key)?.try_to::<f64>().ok();
@@ -240,6 +242,7 @@ fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
             pressure: number("pressure")?,
             middle: number("middle")?,
             high: number("high")?,
+            low: number("low"),
             mixed: number("mixed")?,
             given: number("heat").zip(number("vapour")).map(|(heat, vapour)| [heat, vapour]),
             levels: levels.as_slice().as_chunks().0.iter().map(said).collect(),

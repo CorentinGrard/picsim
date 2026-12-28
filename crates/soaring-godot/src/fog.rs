@@ -5,7 +5,8 @@ use godot::classes::image::Format;
 use godot::classes::{Image, ImageTexture};
 use godot::prelude::*;
 use soaring_core::atmosphere::fog::Foggy;
-use soaring_core::geo::{Frame, Geodetic, square};
+use soaring_core::atmosphere::layers::TURNS;
+use soaring_core::geo::{EQUATOR, Frame, Geodetic, square};
 
 /// Sends fog and low cloud to the graphics card.
 #[derive(GodotClass)]
@@ -34,8 +35,11 @@ const MOVES: f64 = 0.1;
 
 #[godot_api]
 impl FogView {
-    /// What the shaders need to draw it as seen from `camera`: the `map`, whose red, green and blue are the lower side and
-    /// the top above the sea, metres, and light stopped per metre; `place` of the camera on it and, for the shapes, `shape`;
+    /// What the shaders need to draw it as seen from `camera`: the `map`, whose red, green, blue and alpha are the lower side
+    /// and the top above the sea, metres, light stopped per metre, and how much of the sky is covered; `gaps`, where the
+    /// camera is on the picture from which gaps are made, and how far eastwards and northwards the light goes for each metre
+    /// down; `gaps_axes`, what part of that picture a metre eastwards, then northwards, crosses; `cover` where the camera is;
+    /// `place` of the camera on it and, for the shapes, `shape`;
     /// parts of the map per `metre` and how many times the shapes go across it, `repeats`; the `low` and `high` ends of
     /// all of it; the camera's `height`, `east`, `north` and `up`; and light stopped per metre where it is, `here`, and as
     /// `over` above it. `ways` holds how near and how far it is, metres over the ground, in each direction from the east
@@ -49,7 +53,7 @@ impl FogView {
         };
         let old = self
             .shown
-            .is_none_or(|(shown, corner)| (hour - shown).abs() >= EVERY || corner != foggy.0[1].corner);
+            .is_none_or(|(shown, corner)| (hour - shown).abs() >= EVERY || corner != foggy.fogs[1].corner);
         if old {
             if let Some((shown, _)) = self.shown {
                 let seconds = ((hour - shown) * 3600.0).clamp(0.0, 60.0);
@@ -68,8 +72,8 @@ impl FogView {
         };
         let place = square(eye.lat, eye.lon);
         let (cells, wide) = foggy.cells_at(place, eye.lat);
-        let n = foggy.0[1].n as f64;
-        let corner = foggy.0[1].corner;
+        let n = foggy.fogs[1].n as f64;
+        let corner = foggy.fogs[1].corner;
         if self.seen_from.is_none_or(|from| (from[0] - cells[0]).hypot(from[1] - cells[1]) > MOVES) {
             self.look_around(cells, wide / n);
         }
@@ -79,7 +83,19 @@ impl FogView {
             (far / REPEATS).rem_euclid(1.0) as f32
         });
         let bank = foggy.at(place, hour);
+        let metre = 1.0 / (EQUATOR * eye.lat.cos());
+        let [here, one_east, one_north] = [[0.0, 0.0], [1000.0, 0.0], [0.0, 1000.0]]
+            .map(|[e, n]| foggy.on_picture((place.0 + e * metre, place.1 - n * metre), hour));
+        let [x, y] = here.map(|a| a.rem_euclid(TURNS) as f32);
+        let axes =
+            [one_east[0] - here[0], one_north[0] - here[0], one_east[1] - here[1], one_north[1] - here[1]]
+                .map(|v| (v / 1000.0) as f32);
+        let sun = bound.sun_over(place, hour);
+        let lean = [0, 1].map(|i| (sun[i] / sun[2].max(0.1)) as f32);
         vdict! {
+            "gaps" => Vector4::new(x, y, lean[0], lean[1]),
+            "gaps_axes" => Vector4::new(axes[0], axes[1], axes[2], axes[3]),
+            "cover" => bank.cover as f64,
             "map" => map,
             "ways" => ways,
             "place" => Vector2::new((cells[0] / n) as f32, (cells[1] / n) as f32),
@@ -97,20 +113,22 @@ impl FogView {
         }
     }
 
-    /// Light stopped above a place.
+    /// How many times the light that would come from straight above is stopped on the way from the sun to a place.
     #[func]
     fn over(&self, flight: Gd<GliderFlight>, terrain: Gd<Terrain>, position: Vector3) -> f64 {
-        let Some((foggy, hour)) = flight.bind().fog() else { return 0.0 };
+        let flight = flight.bind();
+        let Some((foggy, hour)) = flight.fog() else { return 0.0 };
         let p = DVec3::new(position.x as f64, position.y as f64, position.z as f64);
         let place = Geodetic::from_ecef(terrain.bind().frame().to_ecef(p));
-        foggy.at(square(place.lat, place.lon), hour).above(place.height as f32) as f64
+        let at = square(place.lat, place.lon);
+        foggy.towards_sun(at, place.height as f32, hour, flight.sun_over(at, hour)) as f64
     }
 }
 
 impl FogView {
     fn draw(&mut self, foggy: &Foggy, hour: f64) {
         let banks = foggy.all(hour);
-        let n = foggy.0[1].n as i32;
+        let n = foggy.fogs[1].n as i32;
         let mut extent = (f32::MAX, f32::MIN);
         let mut bytes = Vec::with_capacity(banks.len() * 16);
         self.some.clear();
@@ -120,13 +138,14 @@ impl FogView {
                 self.some.push([c % n as usize, c / n as usize].map(|i| i as f64 + 0.5));
                 extent = (extent.0.min(bank.base), extent.1.max(bank.top));
             }
-            for value in [bank.base, bank.top, bank.stops, 0.0] {
+            for value in [bank.base, bank.top, bank.stops, bank.cover] {
                 bytes.extend(value.to_le_bytes());
             }
         }
-        self.shown = Some((hour, foggy.0[1].corner));
+        self.shown = Some((hour, foggy.fogs[1].corner));
         self.extent = extent;
-        show(&mut self.map, n, n, Format::RGBAF, bytes);
+        // Graphics cards filter numbers of 16 bits faster. They are still right to within a metre or two.
+        show(&mut self.map, n, n, Format::RGBAF, Some(Format::RGBAH), bytes);
     }
 
     /// Finds how near and how far it is in each direction from a place, for the shaders to look nowhere else.
@@ -150,14 +169,24 @@ impl FogView {
         }
         self.seen_from = Some(from);
         let bytes = ways.as_flattened().iter().flat_map(|v| v.to_le_bytes()).collect();
-        show(&mut self.ways, WAYS as i32, 1, Format::RGF, bytes);
+        show(&mut self.ways, WAYS as i32, 1, Format::RGF, None, bytes);
     }
 }
 
-/// Changes a picture, which the shaders keep, or makes it.
-fn show(picture: &mut Option<Gd<ImageTexture>>, wide: i32, high: i32, format: Format, bytes: Vec<u8>) {
+/// Changes a picture, which the shaders keep, or makes it. It is given to them in the form `kept`, if there is one.
+fn show(
+    picture: &mut Option<Gd<ImageTexture>>,
+    wide: i32,
+    high: i32,
+    format: Format,
+    kept: Option<Format>,
+    bytes: Vec<u8>,
+) {
     let bytes = PackedByteArray::from(bytes);
-    let Some(image) = Image::create_from_data(wide, high, false, format, &bytes) else { return };
+    let Some(mut image) = Image::create_from_data(wide, high, false, format, &bytes) else { return };
+    if let Some(kept) = kept {
+        image.convert(kept);
+    }
     match picture {
         Some(picture) => picture.update(&image),
         None => *picture = ImageTexture::create_from_image(&image),

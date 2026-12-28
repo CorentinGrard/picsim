@@ -12,6 +12,7 @@
 use super::clouds::passes;
 use super::weather::Weather;
 use crate::geo::EQUATOR;
+use rayon::prelude::*;
 use std::f64::consts::PI;
 use std::sync::{Arc, LazyLock};
 
@@ -19,6 +20,9 @@ use std::sync::{Arc, LazyLock};
 pub const SLOTS: usize = 4;
 const RANGES: [(f64, f64); SLOTS] =
     [(2500.0, 4500.0), (4500.0, 6500.0), (6500.0, 9000.0), (9000.0, 12_500.0)];
+/// The place of the sheets of low cloud (see `sheets.rs`) among what the wind carries: after these layers.
+pub const LOW: usize = SLOTS;
+pub(super) const CARRIED: usize = SLOTS + 1;
 /// The first range whose clouds are fibres of falling ice. Lower ones are puffs of droplets, as down to -25 °C or so.
 pub const ICE: usize = 2;
 /// Cumulus rise a little above the thermals: other clouds are only looked for so much higher, metres.
@@ -169,20 +173,21 @@ pub struct Layers {
     pub layers: [Layer; SLOTS],
     /// Along the wind of the start, for each: the shapes are drawn out that way. If they turned with the wind, everything
     /// far away would slide.
-    along: [[f64; 2]; SLOTS],
+    along: [[f64; 2]; CARRIED],
     /// How far the wind has carried them since midnight, metres towards the east and the north.
-    pub(super) gone: [[f64; 2]; SLOTS],
+    pub(super) gone: [[f64; 2]; CARRIED],
     /// How the country differs from the weather, at two times, and how far it is from the first to the second.
     moist: Option<([Arc<Moist>; 2], f32)>,
 }
 
 /// Metres that the picture covers across the wind, for each layer, and how many times more along it. All differ, so that no
 /// layer has the holes of another one.
-const WIDE: [(f64, f64); SLOTS] = [(26_000.0, 1.0), (33_000.0, 1.0), (37_000.0, 2.7), (45_000.0, 3.2)];
+const WIDE: [(f64, f64); CARRIED] =
+    [(26_000.0, 1.0), (33_000.0, 1.0), (37_000.0, 2.7), (45_000.0, 3.2), (29_000.0, 1.0)];
 
 impl Layers {
     /// Those of a course at an hour, UTC.
-    pub(super) fn new(layers: [Layer; SLOTS], along: [[f64; 2]; SLOTS], gone: [[f64; 2]; SLOTS]) -> Self {
+    pub(super) fn new(layers: [Layer; SLOTS], along: [[f64; 2]; CARRIED], gone: [[f64; 2]; CARRIED]) -> Self {
         Self { layers, along, gone, moist: None }
     }
 
@@ -258,7 +263,7 @@ impl Layers {
 }
 
 /// How much longer a metre is on the map of `geo::square` than at the equator, at a place on it.
-fn stretch(y: f64) -> f64 {
+pub(super) fn stretch(y: f64) -> f64 {
     (PI * (1.0 - 2.0 * y)).cosh()
 }
 
@@ -347,9 +352,10 @@ pub(super) fn covered(full: f64, (base, top): (f64, f64)) -> f64 {
 /// About the middle of the air where weather moves, metres.
 pub(super) const MIDDLE: f64 = 5000.0;
 
-/// Middle of the range of a slot, metres. The wind there carries its shapes.
+/// Middle of the range of a slot, metres, or of the heights where sheets of low cloud are. The wind there carries its
+/// shapes.
 pub(super) fn middle(slot: usize) -> f64 {
-    0.5 * (RANGES[slot].0 + RANGES[slot].1)
+    RANGES.get(slot).map_or(1300.0, |(from, to)| 0.5 * (from + to))
 }
 
 // The made-up shapes
@@ -484,11 +490,17 @@ pub const TURNS: f64 = 5.0;
 /// The same shapes would stand in rows, one picture after the other. So places are pushed aside, less in one picture than in
 /// the next, and there are more clouds in some than in others.
 fn strewn(at: [f32; 2], cover: f32) -> ([f32; 2], f32) {
+    let (at, more) = moved(at);
+    (at, cover + more * cover.min(1.0 - cover))
+}
+
+/// Where a place is moved to, and how much more cloud there is, from -0.5 to 0.5.
+fn moved(at: [f32; 2]) -> ([f32; 2], f32) {
     const ASIDE: f32 = 0.6;
     let whole = at.map(|a| a / TURNS as f32);
     let [a, b] = [3, 4].map(|level| SHAPES.point(level, whole));
     let [east, north, more] = [0, 1, 3].map(|k| 0.5 * (a[k] + b[k]) - 0.5);
-    ([at[0] + ASIDE * east, at[1] + ASIDE * north], cover + more * cover.min(1.0 - cover))
+    ([at[0] + ASIDE * east, at[1] + ASIDE * north], more)
 }
 
 /// How dense a layer is at a place on the picture, from 0 to 1, if it covers such a part of the sky. The same is worked out
@@ -521,6 +533,46 @@ fn puffs(at: [f32; 2], cover: f32, fine: f32) -> f32 {
     let puff = 0.44 * round + 0.26 * look([there[1], there[0]], 9.0)[1] + 0.17 * rough[0] + 0.13 * rough[1];
     let least = 1.0 - field * mix(0.8, 1.3, cover * cover);
     step(0.0, 0.75, puff - least)
+}
+
+/// How dense a sheet of low cloud is at a place on the picture, from 0 to 1, if it covers such a part of the sky: lumps one
+/// or two kilometres wide, with gaps between them, or a whole sheet with holes. Then how thick it is there, from 0 to 1: the
+/// thin places are near the gaps, or where gaps would come. The same is worked out in fog_map.gdshaderinc: change both.
+pub fn lumps(at: [f32; 2], cover: f32, fine: f32) -> [f32; 2] {
+    /// How soft the sides of lumps are.
+    const SOFT: f32 = 0.24;
+    if cover > LUMPED {
+        return [1.0; 2];
+    }
+    let [most, more] = lumpy(at, fine);
+    let field = most + 0.07 * SHAPES.look(at, [17.0; 2], fine)[0];
+    let cover = cover + more * cover.min(1.0 - cover);
+    // The sum of two numbers that are each as often low as high.
+    let least = if cover < 0.5 { 1.0 - (0.5 * cover).sqrt() } else { (0.5 * (1.0 - cover)).sqrt() };
+    let lower = least - SOFT * (0.1 + 0.9 * cover.powi(12));
+    [step(lower, lower + SOFT, field), step(0.2, 0.8, field)]
+}
+
+/// Fog that covers more than this has no lumps, and sheets of the weather never cover more: grey skies have lumps too.
+pub const LUMPED: f32 = 0.98;
+
+/// What makes such lumps, but for their smallest shapes, and how much more cloud there is: see `moved`.
+fn lumpy(at: [f32; 2], fine: f32) -> [f32; 2] {
+    let (at, more) = moved(at);
+    let seen = SHAPES.look(at, [1.0; 2], fine);
+    [0.4 * (seen[1] + seen[2]) + 0.13 * SHAPES.look(at, [5.0; 2], fine)[0], more]
+}
+
+/// Points along the side of the picture of lumps, which goes `TURNS` times as far as that of the shapes.
+pub const LUMPS_SIDE: usize = 2048;
+
+/// `lumpy` for each point, row by row, for the graphics card: working it out there would take five looks each time.
+pub fn picture_of_lumps() -> Vec<[f32; 2]> {
+    let point = |i: usize| {
+        let at = [i % LUMPS_SIDE, i / LUMPS_SIDE];
+        lumpy(at.map(|a| (a as f32 + 0.5) / LUMPS_SIDE as f32 * TURNS as f32), 0.0)
+    };
+    (0..LUMPS_SIDE * LUMPS_SIDE).into_par_iter().map(point).collect()
 }
 
 /// How far fibres are pushed aside: they bend where the wind changes on their way down.
@@ -620,6 +672,21 @@ mod tests {
                 last = mean;
             }
         }
+    }
+
+    /// The same for sheets of low cloud.
+    #[test]
+    fn lumps_cover_what_they_should() {
+        let mut ok = true;
+        for cover in [0.1, 0.3, 0.5, 0.7, 0.9, 1.0] {
+            let all = (0..400 * 400).map(|i| [i % 400, i / 400].map(|a| (a as f32 + 0.5) / 80.0));
+            let dense: Vec<f32> = all.map(|at| lumps(at, cover, 0.0)[0]).collect();
+            let shows = dense.iter().filter(|d| **d > SHOWS).count() as f32 / dense.len() as f32;
+            let mean = dense.iter().sum::<f32>() / dense.len() as f32;
+            println!("{cover} covers {shows:.2}, {mean:.2} on average");
+            ok &= (shows - cover).abs() < 0.08 && mean > 0.1 * cover;
+        }
+        assert!(ok);
     }
 
     /// The shade of a patch lasts as long as real patches take to pass: 14 minutes in the middle case, and between 5 and 40
