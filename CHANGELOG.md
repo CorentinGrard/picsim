@@ -35,7 +35,7 @@ Better:
 - **Flight files with a wrong time in them** open whole, without the line that is wrong. Before, the rest of the flight could be missing.
 - **The wind far above** no longer doubles within a kilometre on days with very high thermals.
 - Landscapes with many trees are more fluid.
-- **No more small hitch every two seconds,** each time that new clouds went to the graphics card.
+- **No more small hitches every two seconds,** each time that new clouds went to the graphics card, or that the simulated air did its next step.
 - **Much more fluid on many Linux desktops.** With a dense screen, or with a dense and an ordinary one side by side, some desktops made the game draw up to four times as many pixels as the screen has, and then shrank the picture. Now it draws exactly those of the screen: on a laptop with a wide screen beside it, 116 pictures per second instead of 25. For this, it uses Wayland where there is one. VR headsets work as before.
 
 ## 0.2.0 - 2026-12-26

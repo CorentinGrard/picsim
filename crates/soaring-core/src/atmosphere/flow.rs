@@ -6,8 +6,10 @@ use super::pressure::Pressure;
 use super::surface::{Cover, sea_gives};
 use super::vapour::Vapour;
 pub use super::vapour::{HEAT_CAPACITY, LATENT_HEAT};
+use rayon::ThreadPool;
 use rayon::prelude::*;
 use std::ops::Range;
+use std::sync::Arc;
 
 pub const GRAVITY: f32 = 9.80665;
 /// Temperatures are stored as differences from this one, to keep all digits useful, K.
@@ -128,6 +130,8 @@ pub struct Flow {
     pub wide: bool,
     /// What falls through the air and weighs on it, kg per kg. Empty if nothing does.
     pub weight: Vec<f32>,
+    /// Where `alone` works, if there is time for that.
+    pub single: Option<Arc<ThreadPool>>,
     /// Pressure divided by density, m²/s².
     p: Vec<f32>,
     pressure: Pressure,
@@ -731,6 +735,16 @@ fn gather(gain: &mut [f32], sides: [&[f32]; 4], vertical: &[f32], inverse: f32, 
     }
 }
 
+/// Does work that computes little, but reads and writes the whole air: on a single thread if there is one, or else on
+/// all. Several threads would crowd the memory, so that others get to it up to fifteen times as slowly, and pictures of
+/// the game come late.
+pub(super) fn alone(single: &Option<Arc<ThreadPool>>, work: impl FnOnce() + Send) {
+    match single {
+        Some(pool) => pool.install(work),
+        None => work(),
+    }
+}
+
 impl Flow {
     pub fn new(grid: Grid, open: Openings, background: Background, ground: Ground) -> Self {
         let (cells, nz) = (grid.cells(), grid.nz);
@@ -759,6 +773,7 @@ impl Flow {
             gusts: 0.0,
             wide: false,
             weight: Vec::new(),
+            single: None,
             p: vec![0.0; cells],
             pressure,
             grid,
@@ -956,10 +971,12 @@ impl Flow {
         self.stage(2, dt);
         std::mem::swap(&mut self.now, &mut self.first);
         // Cells of a whole country have no sharp edges.
-        if !self.wide {
-            drag(&self.grid, &self.open, &mut self.now, dt);
-        }
-        self.project(dt, cycles);
+        alone(&self.single.clone(), || {
+            if !self.wide {
+                drag(&self.grid, &self.open, &mut self.now, dt);
+            }
+            self.project(dt, cycles);
+        });
         self.time += dt as f64;
     }
 

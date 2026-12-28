@@ -5,7 +5,7 @@
 use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens, passes};
 use super::country::soaked;
 use super::course::{Course, Soundings};
-use super::flow::{Flow, GRAVITY, Ground, REFERENCE};
+use super::flow::{Flow, GRAVITY, Ground, REFERENCE, alone};
 use super::fog::Foggy;
 use super::grid::{Grid, Openings};
 use super::gusts::Gusts;
@@ -30,6 +30,7 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 /// Size of the simulated square and of its cells.
 #[derive(Clone, Debug)]
@@ -576,10 +577,12 @@ impl Atmosphere {
         }
         self.shine();
         let dt = self.flow.step();
-        self.change(dt);
-        self.guide.pull(&self.region, &mut self.flow, dt);
-        self.lead(dt);
-        self.differ(dt);
+        alone(&self.flow.single.clone(), || {
+            self.change(dt);
+            self.guide.pull(&self.region, &mut self.flow, dt);
+            self.lead(dt);
+            self.differ(dt);
+        });
         dt
     }
 
@@ -1820,6 +1823,7 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         Some(air)
     });
     let Some(mut air) = air else { return };
+    let single = Arc::new(pool(1));
     let pool = pool(detail.threads.clamp(1, all));
     let mut place = place;
     // Around the glider, unless it hangs somewhere outside the square.
@@ -1836,6 +1840,7 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
     let mut old = Old::default();
     loop {
         old.clear();
+        let began = Instant::now();
         let clouds = pool.install(|| {
             air.step(place);
             picture(&air)
@@ -1865,6 +1870,7 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         {
             old.patches.extend(state.wide.replace(wide).map(|(_, wide)| wide));
         }
+        let done = Instant::now();
         // Hand it over once the glider has used up the one before.
         while state.patches[1].as_ref().is_some_and(|b| state.wanted < b.time) && !state.stop {
             if state.needs_wide() && state.wide().is_none() {
@@ -1884,6 +1890,10 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         if state.stop {
             return;
         }
+        // One thread alone needs longer. If there is not enough time to spare, all of them help with everything.
+        let least = if air.flow.single.is_some() { 0.05 } else { 0.5 };
+        let spare = done.elapsed() > (done - began).mul_f64(least);
+        air.flow.single = spare.then(|| single.clone());
         old.patches.extend(state.patches.iter_mut().filter_map(Option::take));
         old.pictures.extend(state.pictures.iter_mut().filter_map(Option::take));
         state.patches = [Some(last.0), Some(next.0.clone())];
@@ -1963,6 +1973,29 @@ mod tests {
         let critical = weak + (1.0 - slowed) / (turned - slowed) * (strong - weak);
         println!("the wind turns back from a ratio of {critical:.0}");
         assert!((130.0..300.0).contains(&critical));
+    }
+
+    /// While flying, one thread alone does what reads the whole air, if there is time. The same must come out.
+    #[test]
+    fn one_thread_makes_the_same_air() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = Geodetic::from_degrees(44.0, 3.8, 0.0);
+        let weather = Weather { station: 0.0, wind_aloft: 20.0, ..Weather::default() };
+        let waves = Arc::new(Swell::steady(Arc::new(Waves::behind_a_ridge(&weather, place, 600.0))));
+        let make = |single| {
+            let region = Region::new(nowhere.clone(), place, 64, 100.0);
+            let mut air = Atmosphere::within(region, weather.clone(), 75.0, (12.0, 0.0), waves.clone(), None);
+            air.goes_on(weather.clone().into());
+            air.flow.single = single;
+            air
+        };
+        let (mut air, mut other) = (make(None), make(Some(Arc::new(pool(1)))));
+        for _ in 0..10 {
+            assert_eq!(air.step(place), other.step(place));
+        }
+        let (a, b) = (&air.flow.now, &other.flow.now);
+        assert!(a.w.iter().any(|w| w.abs() > 0.01));
+        assert!(a.u == b.u && a.v == b.v && a.w == b.w && a.t == b.t && a.q == b.q);
     }
 
     /// The levels were made when the air of the country was another one, so that they cannot be worked out again.
