@@ -57,6 +57,9 @@ var _sunny := Color.WHITE
 var _blue := 0.0
 var _picture := SubViewport.new()
 var _march := ShaderMaterial.new()
+## Fog and low cloud, drawn the same way.
+var _low_picture := SubViewport.new()
+var _low_march := ShaderMaterial.new()
 var _layer := ShaderMaterial.new()
 var _quad := MeshInstance3D.new()
 var _environment: Environment
@@ -86,28 +89,32 @@ func _ready() -> void:
 	_sky.shader = preload("res://sky.gdshader")
 	_environment.sky.sky_material = _sky
 	_blue = _environment.ambient_light_sky_contribution
-	_picture.use_hdr_2d = true
-	_picture.transparent_bg = true
-	_picture.disable_3d = true
-	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(_picture)
 	_march.shader = preload("res://clouds.gdshader")
+	_low_march.shader = preload("res://low_clouds.gdshader")
+	for part: Array in [[_picture, _march], [_low_picture, _low_march]]:
+		var picture: SubViewport = part[0]
+		picture.use_hdr_2d = true
+		picture.transparent_bg = true
+		picture.disable_3d = true
+		add_child(picture)
+		var sheet := ColorRect.new()
+		sheet.material = part[1]
+		sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+		picture.add_child(sheet)
 	_march.set_shader_parameter("billows", view.billows())
 	var shapes := LayerView.shapes()
 	_march.set_shader_parameter("sheet_picture", shapes)
-	_layer.set_shader_parameter("fog_shapes", shapes)
+	for material: ShaderMaterial in [_layer, _low_march]:
+		material.set_shader_parameter("fog_shapes", shapes)
 	RenderingServer.global_shader_parameter_set("fog_tufts", shapes)
 	RenderingServer.global_shader_parameter_set("fog_picture", LayerView.lumps())
-	var sheet := ColorRect.new()
-	sheet.material = _march
-	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_picture.add_child(sheet)
 
 	var shape := QuadMesh.new()
 	shape.size = Vector2(2, 2)
 	_quad.mesh = shape
 	_layer.shader = preload("res://cloud_layer.gdshader")
 	_layer.set_shader_parameter("clouds", _picture.get_texture())
+	_layer.set_shader_parameter("low_clouds", _low_picture.get_texture())
 	# Before the glass of the canopy.
 	_layer.render_priority = -100
 	_quad.material_override = _layer
@@ -147,6 +154,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var clouded := cumulus or not lenses.is_empty() or not layers.is_empty() or not storms.is_empty()
 	_quad.visible = clouded or not fog.is_empty()
 	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if clouded else SubViewport.UPDATE_DISABLED
+	_low_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS if not fog.is_empty() else SubViewport.UPDATE_DISABLED
 	_layer.set_shader_parameter("clouded", clouded)
 	RenderingServer.global_shader_parameter_set("cloud_on", 1.0 if cumulus else 0.0)
 	_show_layers(flight, terrain, camera.global_position, glider, sun.height)
@@ -167,6 +175,14 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_layer.set_shader_parameter("sunshine", shine)
 	# Sky and sunlit ground together, on a surface that sees both.
 	_layer.set_shader_parameter("skylight", Vector3(0.27, 0.32, 0.40) * bright)
+	var size := Vector2i(pixels * cloud_scale * minf(1.0, LINES / pixels.y))
+	for picture: SubViewport in [_picture, _low_picture]:
+		if picture.size != size:
+			picture.size = size
+	var axes := camera.global_basis
+	for material: ShaderMaterial in [_layer, _low_march]:
+		material.set_shader_parameter("axes", axes)
+		material.set_shader_parameter("lens", lens)
 	if not clouded:
 		return
 	_march.set_shader_parameter("cumulus", cumulus)
@@ -185,16 +201,10 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 			_march.set_shader_parameter(key, clouds[key])
 	else:
 		_march.set_shader_parameter("eye", Vector3(0, 0, axis.height))
-	var size := Vector2i(pixels * cloud_scale * minf(1.0, LINES / pixels.y))
-	if _picture.size != size:
-		_picture.size = size
-	var axes := camera.global_basis
 	var local := func(v: Vector3) -> Vector3: return Vector3(v.dot(axis.east), v.dot(axis.north), v.dot(axis.up))
 	_march.set_shader_parameter("turn", Basis(local.call(axes.x), local.call(axes.y), local.call(axes.z)))
 	_march.set_shader_parameter("sun", local.call(direction))
 	_march.set_shader_parameter("lens", lens)
-	_layer.set_shader_parameter("axes", axes)
-	_layer.set_shader_parameter("lens", lens)
 	_layer.set_shader_parameter("mist", (clouds.here if cumulus else 0.0) + storms.get("here", 0.0))
 	if not cumulus:
 		return
@@ -293,10 +303,11 @@ func _show_fog(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vec
 	set_global.call("fog_upwards", Vector4(up.x, up.y, up.z, fog.height - eye.dot(up)))
 	set_global.call("fog_gaps", fog.gaps)
 	set_global.call("fog_gaps_axes", fog.gaps_axes)
-	_layer.set_shader_parameter("fog_shape", Vector3(fog.shape.x, fog.shape.y, fog.repeats))
-	_layer.set_shader_parameter("fog_ways", fog.ways)
-	_layer.set_shader_parameter("fog_east", fog.east)
-	_layer.set_shader_parameter("fog_north", fog.north)
+	for material: ShaderMaterial in [_layer, _low_march]:
+		material.set_shader_parameter("fog_shape", Vector3(fog.shape.x, fog.shape.y, fog.repeats))
+		material.set_shader_parameter("fog_ways", fog.ways)
+		material.set_shader_parameter("fog_east", fog.east)
+		material.set_shader_parameter("fog_north", fog.north)
 	# The sun itself does not come through, but its light does, from all sides.
 	_glider_sun.light_energy *= exp(-_fog_view.over(flight, terrain, glider) * longer)
 	# Through the gaps too: this light comes from all of the sky.

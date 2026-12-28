@@ -47,7 +47,7 @@ func _run() -> void:
 		await get_tree().process_frame
 	print("%5.1f s: measuring, %d tiles still loading" % [Time.get_ticks_msec() / 1000.0, main.terrain.stats().missing])
 	parts.clear()
-	var views: Array[RID] = [get_viewport().get_viewport_rid(), main.sky._picture.get_viewport_rid()]
+	var views: Array[RID] = [get_viewport().get_viewport_rid(), main.sky._picture.get_viewport_rid(), main.sky._low_picture.get_viewport_rid()]
 	for view in views:
 		RenderingServer.viewport_set_measure_render_time(view, true)
 	var frames := PackedFloat32Array()
@@ -64,7 +64,7 @@ func _run() -> void:
 		frames.append((now - before) / 1000.0)
 		before = now
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(views[0]))
-		clouds.append(RenderingServer.viewport_get_measured_render_time_gpu(views[1]))
+		clouds.append(RenderingServer.viewport_get_measured_render_time_gpu(views[1]) + RenderingServer.viewport_get_measured_render_time_gpu(views[2]))
 		_note_steps(gpu.size() - 1)
 		drawing.append(RenderingServer.viewport_get_measured_render_time_cpu(views[0]) + RenderingServer.get_frame_setup_time_cpu())
 	# Through X11, the size may be larger than the screen really is.

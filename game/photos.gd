@@ -52,7 +52,9 @@ func _run() -> void:
 	for part in ["Info", "Help", "Controls", "Message"]:
 		main.get_node(part).visible = false
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	RenderingServer.viewport_set_measure_render_time(main.sky._picture.get_viewport_rid(), true)
+	var pictures: Array[RID] = [main.sky._picture.get_viewport_rid(), main.sky._low_picture.get_viewport_rid()]
+	for picture in pictures:
+		RenderingServer.viewport_set_measure_render_time(picture, true)
 	main.sky.cloud_scale = float(main.option("--clouds=", str(main.sky.cloud_scale)))
 	var only: String = main.option("--only=", "")
 	var views := VIEWS.duplicate()
@@ -78,7 +80,8 @@ func _run() -> void:
 			_place(v)
 			await get_tree().process_frame
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) / 30.0
-			clouds += RenderingServer.viewport_get_measured_render_time_gpu(main.sky._picture.get_viewport_rid()) / 30.0
+			for picture in pictures:
+				clouds += RenderingServer.viewport_get_measured_render_time_gpu(picture) / 30.0
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(folder.path_join(view + ".png"))
 		print("%-12s GPU %.1f ms for the scene, %.1f ms for the clouds, %s" % [view, gpu, clouds, get_viewport().size])

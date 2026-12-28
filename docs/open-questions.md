@@ -1362,6 +1362,23 @@ Much of what is still missing lies between the nine places that the game knows. 
 
 **Measured:** on the day "Grey sky", the strongest twentieth of the air rises at up to 2.2 m/s, and at 3.3 m/s if the sheet is taken away. At 3440×1440, a picture of it takes the graphics card of the development computer 10 ms from the ground, 12 ms from above and 14 ms with the eye inside the sheet, instead of 5 ms for the same day without the sheet. A half to two thirds of that increase is the sheet, the rest its cumulus, which fill more of the air. Shapes from a picture made beforehand and fewer looks into each lump had already saved up to a fifth. A half of the steps would save 2 ms more, but edges would be coarser.
 
+**Found and corrected, 2026-12-29:** compared with a picture made with very short steps, the sheet was smeared. Its lower side was smooth instead of lumpy, and its edges had streaks like combs, because neighbouring points of the screen looked at different distances. Now:
+
+- **All look at the same distances,** every 50 m near the eye and every 2% of the distance further away. Where they meet a lump, the last step is halved twice, because one sees little more than the surface of a dense cloud.
+- **Sheets and fog are drawn in a smaller picture,** like the cumulus. Only points of the screen that show something standing in the layer, such as a mountain in cloud or a valley in fog, still follow their own light.
+
+| Graphics card, "Grey sky" at 3440×1440, scene and clouds | Before | Now |
+| --- | --- | --- |
+| On the airfield | 8.8 ms | 7.9 ms |
+| At 600 m, below the sheet | 9.5 ms | 8.3 ms |
+| At 2,600 m, above it | 7.9 ms | 7.0 ms |
+| Among trees in the cloud | 12.4 ms | 12.8 ms |
+| At the height of its top, among mountains | 15.3 ms | 16.9 ms |
+
+In flight below the sheet, whole pictures take 8.3 ms instead of 9.6. In pictures taken every 5 m, points change a little less evenly than with steps five times as short, by 13%, and up to twice as many jump, almost all on edges that move. Both eyes of a headset see the same. Still wrong: at exactly the height of the top, a cumulus that stands in the sheet is cut by a few level lines.
+
+To reproduce it: `--photos=<folder> --day="Grey sky" --at=43.80,3.78,600,160,2`, with `FOG_NEAR` at 10 and `FOG_FAR` at 0.004 in `fog.gdshaderinc` for the picture to compare with, and `FOG_LOOKS` at 400.
+
 **Found and corrected** on the way: water was first added to the air without cooling it. What condensed then heated the air, and below the grey sky there were stronger thermals than on a blue day: 3.4 m/s instead of 0.9 in the wide simulation. The test `a_grey_day_is_cool` now watches over that.
 
 Source: R. Wood, Stratocumulus clouds, Monthly Weather Review 140, 2012. To reproduce it: the `elsewhere` example of `soaring-core`, with `MAP=1`; the `bases` example with `DAY=76 HOUR=12.5 FROM=300 WIND=5.56 ALOFT=8.33 WARM=13 DEW=6 TOP=1500 LOW=0.8`; and `cargo test --release -p soaring-core sheets`.
