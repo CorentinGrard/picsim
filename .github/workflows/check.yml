@@ -56,6 +56,8 @@ jobs:
         run: |
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/pages.gd | tee pages.log
           grep -q "pages: ok" pages.log
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/real_days.gd | tee real_days.log
+          grep -q "real days: ok" real_days.log
 
   windows:
     runs-on: windows-2025

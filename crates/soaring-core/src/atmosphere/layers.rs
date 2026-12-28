@@ -274,14 +274,14 @@ pub struct Moist {
 }
 
 impl Moist {
-    /// At a place (see `geo::square`), between the cells around it. Outside, there is no difference.
+    /// At a place (see `geo::square`), between the cells around it. Outside, it is as at the nearest side.
     pub fn look(&self, (x, y): (f64, f64)) -> [f32; SLOTS] {
         let at = [x * self.around - self.corner[0] as f64, (1.0 - y) * self.around - self.corner[1] as f64];
         let [x, y] = at.map(|a| a - 0.5);
-        let inside = 0.0..self.n as f64 - 1.0;
-        if self.cells.is_empty() || !inside.contains(&x) || !inside.contains(&y) {
+        if self.cells.is_empty() {
             return [0.0; SLOTS];
         }
+        let [x, y] = [x, y].map(|a| a.clamp(0.0, self.n as f64 - 1.001));
         let (i, j, fx, fy) = (x as usize, y as usize, x.fract() as f32, y.fract() as f32);
         let of = |i: usize, j: usize| self.cells[j * self.n + i];
         let (a, b, c, d) = (of(i, j), of(i + 1, j), of(i, j + 1), of(i + 1, j + 1));
@@ -304,7 +304,26 @@ impl Moist {
             let inside = side[0].min(side[1]).min(1.0);
             std::array::from_fn(|s| (own[s] - usual[s]) * inside)
         });
-        let cells: Vec<[f32; SLOTS]> = cells.collect();
+        Self::of(around, corner, n, cells.collect())
+    }
+
+    /// From the same, what each column has more than the `usual` weather, also at the sides: it is another one there.
+    pub(super) fn besides(
+        around: f64,
+        corner: [i64; 2],
+        n: usize,
+        own: &[[f32; SLOTS]],
+        usual: [f32; SLOTS],
+    ) -> Self {
+        Self::of(
+            around,
+            corner,
+            n,
+            own.iter().map(|own| std::array::from_fn(|s| own[s] - usual[s])).collect(),
+        )
+    }
+
+    fn of(around: f64, corner: [i64; 2], n: usize, cells: Vec<[f32; SLOTS]>) -> Self {
         let any = cells.as_flattened().iter().any(|c| c.abs() > 0.005);
         Self { around, corner, n, cells: if any { cells } else { Vec::new() } }
     }
@@ -324,6 +343,9 @@ pub(super) fn covered(full: f64, (base, top): (f64, f64)) -> f64 {
     let each = cover(full);
     altogether(each, adds(each, top - base))
 }
+
+/// About the middle of the air where weather moves, metres.
+pub(super) const MIDDLE: f64 = 5000.0;
 
 /// Middle of the range of a slot, metres. The wind there carries its shapes.
 pub(super) fn middle(slot: usize) -> f64 {

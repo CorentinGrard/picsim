@@ -807,7 +807,7 @@ impl Atmosphere {
             return;
         }
         if let Some((course, _)) = &self.course {
-            self.far = course.at(hour);
+            self.far = course.over((middle.lat, middle.lon), hour);
         }
         let weather = match &mut self.around {
             Some(around) => {
@@ -1341,7 +1341,7 @@ const WARM_UP: (f64, f64) = (40.0, 4.0);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 10;
+const SAVED_VERSION: u32 = 11;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.

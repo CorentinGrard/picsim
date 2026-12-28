@@ -22,6 +22,10 @@ const LONGEST_STEP: f32 = 8.0;
 /// The same with cells a few kilometres wide. Air of the stratosphere bobs up and down at up to 0.024 rad/s, and the
 /// scheme can follow that for steps shorter than 70 s.
 const LONGEST_WIDE_STEP: f32 = 40.0;
+/// Cold air pushed up into warm air swings back like a spring. A step may be this part of the time in which it turns by one
+/// radian, at most: from 1.73 on, each swing would be wider than the last (three stages of Runge and Kutta). The pressure,
+/// which slows these swings down, is only worked out between steps.
+const SWINGS: f32 = 1.4;
 /// Smagorinsky's constant for the sideways mixing of such cells: between those of weather services (0.15 to 0.25).
 const WIDE_MIXING: f32 = 0.18;
 /// How much more air that rises beside air that sinks mixes. Estimated: updraughts of storms then reach a little more than
@@ -1073,7 +1077,23 @@ impl Flow {
                     free.fill(1.0);
                 }
             });
-        (COURANT / rate).min(if self.wide { LONGEST_WIDE_STEP } else { LONGEST_STEP })
+        if !self.wide {
+            return (COURANT / rate).min(LONGEST_STEP);
+        }
+        (COURANT / rate).min(LONGEST_WIDE_STEP).min(SWINGS / self.swings())
+    }
+
+    /// The fastest that air pushed up or down anywhere swings back, radians for each second.
+    fn swings(&self) -> f32 {
+        let (now, across, nz) = (&self.now, &self.grid.across, self.grid.nz);
+        let steepest = (now.t.par_chunks(nz), now.q.par_chunks(nz))
+            .into_par_iter()
+            .map(|(t, q)| {
+                let step = |k: usize| t[k] - t[k - 1] + 0.608 * REFERENCE * (q[k] - q[k - 1]);
+                (1..nz).map(|k| step(k) * across[k]).fold(0.0, f32::max)
+            })
+            .reduce(|| 0.0, f32::max);
+        (GRAVITY / REFERENCE * steepest).sqrt().max(1e-3)
     }
 
     /// Size of the eddies the model accounts for, by the stirring length at level `k`.

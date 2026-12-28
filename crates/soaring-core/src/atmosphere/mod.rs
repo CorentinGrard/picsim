@@ -19,6 +19,7 @@ pub mod climate;
 pub mod clouds;
 pub mod country;
 pub mod course;
+mod elsewhere;
 mod fast;
 pub mod flow;
 pub mod fog;

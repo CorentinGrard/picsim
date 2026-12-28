@@ -6,10 +6,12 @@
 //! starts at sunrise with air that is the same everywhere, and the sun, the relief and the sea do the rest. The detailed
 //! simulation then follows what this one says of the place where it is.
 //!
-//! Thermals don't fit in such cells: `Mixing` stands for them. Around the sides, the air is held to that of the weather.
+//! Thermals don't fit in such cells: `Mixing` stands for them. Around the sides, the air is held to that of the weather,
+//! which may be another one on each side: see `elsewhere.rs`.
 
 use super::clouds::{ABSORBS, opens, passes, stops};
 use super::course::Course;
+use super::elsewhere::{self, Elsewhere};
 use super::flow::{Background, Flow, Ground, HEAT_CAPACITY, REFERENCE};
 use super::grid::{FINE, Grid, Openings};
 use super::layers::{self, Moist, SLOTS};
@@ -94,6 +96,9 @@ pub struct Country {
     held: Vec<(f32, [f32; 2])>,
     /// The air of the weather, for the present time.
     around: Background,
+    /// How the weather differs from place to place, if it does, and when that was looked at, seconds.
+    elsewhere: Option<Elsewhere>,
+    looked: f64,
     /// Whether the simulation has failed: its winds make no sense any more.
     lost: bool,
 }
@@ -159,6 +164,13 @@ impl Country {
         let (mixing, rain) = (Mixing::new(n * n, flow.grid.nz), Rain::new(&flow));
         let began = morning.from;
         let held = holds(&square);
+        let elsewhere =
+            Elsewhere::new(&day, morning.from, &square, &flow.grid, &day.at(morning.from), &around);
+        if let Some(elsewhere) = &elsewhere {
+            elsewhere.add(&mut flow.now, flow.grid.nz);
+            flow.settle();
+            flow.time = 0.0;
+        }
         Self {
             flow,
             mixing,
@@ -176,6 +188,8 @@ impl Country {
             warmed,
             held,
             around,
+            elsewhere,
+            looked: 0.0,
             lost: false,
         }
     }
@@ -282,6 +296,7 @@ impl Country {
         air.rain.read();
         air.flow.time = f64::from_le_bytes(word(0));
         air.around = air.day.at(air.hour()).background(&air.flow.grid, air.square.middle().0);
+        air.look_around();
         air.flow.settle();
         Some((air, region))
     }
@@ -305,6 +320,7 @@ impl Country {
                 self.wet[c] = 0.0;
             }
         }
+        self.look_around();
         self.hold(1.0);
         self.held = holds(&square);
         for (roughness, cover) in self.flow.ground.roughness.iter_mut().zip(&self.covers) {
@@ -328,7 +344,16 @@ impl Country {
         fine.flow = self.flow.refined(grid, open, background, ground);
         fine.flow.widen();
         (fine.around, fine.warmed) = (self.around, self.warmed);
+        fine.look_around();
         fine
+    }
+
+    /// Sees how the weather differs from place to place now.
+    fn look_around(&mut self) {
+        let hour = self.hour();
+        let home = self.day.at(hour);
+        self.elsewhere = Elsewhere::new(&self.day, hour, &self.square, &self.flow.grid, &home, &self.around);
+        self.looked = self.flow.time;
     }
 
     /// Hour of the day, UTC.
@@ -372,6 +397,9 @@ impl Country {
     pub fn step(&mut self) -> f32 {
         self.shine();
         let dt = self.flow.step();
+        if let Some(elsewhere) = &self.elsewhere {
+            elsewhere.turn(&mut self.flow.now, self.flow.grid.nz, self.flow.background.coriolis, dt);
+        }
         self.flow.now.t.par_iter_mut().zip(&self.cools).for_each(|(t, cools)| *t -= dt * cools);
         self.mixing.mix(&mut self.flow, dt);
         self.rain.step(&mut self.flow, dt);
@@ -489,7 +517,16 @@ impl Country {
                 })
             })
             .collect();
-        Moist::from(square.around as f64, square.corner, n, &own)
+        if self.elsewhere.is_none() {
+            return Moist::from(square.around as f64, square.corner, n, &own);
+        }
+        // What the air of the flight's own weather would make in the same way.
+        let usual: [f32; SLOTS] = std::array::from_fn(|s| {
+            let full = |k: usize| flow.vapour.full(k, self.around.t[k], self.around.q[k]);
+            let mean = levels[s].clone().map(full).sum::<f64>() / levels[s].len() as f64;
+            layers::covered(mean, layers::extent(s, &above.layers[s])) as f32
+        });
+        Moist::besides(square.around as f64, square.corner, n, &own, usual)
     }
 
     /// How much more of the sky the layers of cloud far above cover in each column than in the weather around.
@@ -499,7 +536,8 @@ impl Country {
 
     /// The weather goes on far around, and the pressure that drives the wind with it.
     fn change(&mut self) {
-        if self.day.later().is_empty() {
+        // After the last hour that is known, a front may still be on its way over the country.
+        if self.day.later().is_empty() && !self.day.differs() {
             return;
         }
         let weather = self.day.at(self.hour());
@@ -531,11 +569,22 @@ impl Country {
             }
         }
         (self.around.u, self.around.v, self.around.t, self.around.q) = (next.u, next.v, next.t, next.q);
+        let since = self.flow.time - self.looked;
+        if since < elsewhere::EVERY {
+            return;
+        }
+        if let Some(before) = self.elsewhere.take() {
+            self.look_around();
+            if let Some(elsewhere) = &self.elsewhere {
+                let first = &self.flow.open.first;
+                elsewhere.goes_on(&before, &mut self.flow.now, &self.around, &above, first, since as f32);
+            }
+        }
     }
 
     /// Holds the air near the sides to that of the weather: warmed by the day over land, and not over the sea.
     fn hold(&mut self, dt: f32) {
-        let Self { flow, around, held, covers, morning, warmed, .. } = self;
+        let Self { flow, around, held, covers, morning, warmed, elsewhere, .. } = self;
         let nz = flow.grid.nz;
         let lacks = |warmed: f64| -> Vec<[f32; 2]> {
             flow.grid.centres.iter().map(|z| morning.lacks(*z as f64, warmed).map(|v| v as f32)).collect()
@@ -552,21 +601,30 @@ impl Country {
             .into_par_iter()
             .enumerate()
             .filter(|(c, _)| held[*c].0 > 0.0)
-            .for_each(|(c, (u, v, w, t, q))| {
-                let (rate, inwards) = held[c];
-                let wet = covers[c].water;
-                for k in 0..nz {
-                    let comes = (around.u[k] * inwards[0] + around.v[k] * inwards[1]) / LEAVING.1;
-                    let r = dt * rate * (0.5 + 0.5 * comes).clamp(LEAVING.0, 1.0);
-                    let r = if r.is_finite() { r / (1.0 + r) } else { 1.0 };
-                    let lack = [0, 1].map(|i| land[k][i] + (sea[k][i] - land[k][i]) * wet);
-                    u[k] += (around.u[k] - u[k]) * r;
-                    v[k] += (around.v[k] - v[k]) * r;
-                    w[k] -= w[k] * r;
-                    t[k] += (around.t[k] - lack[0] - t[k]) * r;
-                    q[k] += ((around.q[k] - lack[1]).max(0.2 * around.q[k]) - q[k]) * r;
-                }
-            });
+            .for_each_init(
+                || vec![[0.0; 4]; nz],
+                |more, (c, (u, v, w, t, q))| {
+                    let (rate, inwards) = held[c];
+                    let wet = covers[c].water;
+                    if let Some(elsewhere) = &*elsewhere {
+                        elsewhere.above(c, more);
+                    }
+                    for k in 0..nz {
+                        let more = more[k];
+                        let wanted = [&around.u, &around.v, &around.t, &around.q];
+                        let wanted: [f32; 4] = std::array::from_fn(|i| wanted[i][k] + more[i]);
+                        let comes = (wanted[0] * inwards[0] + wanted[1] * inwards[1]) / LEAVING.1;
+                        let r = dt * rate * (0.5 + 0.5 * comes).clamp(LEAVING.0, 1.0);
+                        let r = if r.is_finite() { r / (1.0 + r) } else { 1.0 };
+                        let lack = [0, 1].map(|i| land[k][i] + (sea[k][i] - land[k][i]) * wet);
+                        u[k] += (wanted[0] - u[k]) * r;
+                        v[k] += (wanted[1] - v[k]) * r;
+                        w[k] -= w[k] * r;
+                        t[k] += (wanted[2] - lack[0] - t[k]) * r;
+                        q[k] += ((wanted[3] - lack[1]).max(0.2 * wanted[3]) - q[k]) * r;
+                    }
+                },
+            );
     }
 }
 
@@ -694,5 +752,48 @@ mod tests {
         assert!(off(&again.flow.now.t, &air.flow.now.t) < 0.05);
         assert!(off(&again.flow.now.q, &air.flow.now.q) < 5e-5);
         assert!(again.wet == air.wet && again.rain.falls == air.rain.falls);
+    }
+
+    /// The wind freshens and turns from the west: first there, later in the east.
+    #[test]
+    fn a_front_crosses_the_country() {
+        let place = Geodetic::from_degrees(47.0, 3.0, 0.0);
+        let start = Weather {
+            hour: 7.0,
+            wind_from: 200.0,
+            wind_speed: 5.0,
+            wind_aloft: 12.0,
+            temperature: 22.0,
+            ..Weather::default()
+        };
+        let later =
+            Weather { hour: 10.0, wind_from: 290.0, wind_speed: 12.0, wind_aloft: 20.0, ..start.clone() };
+        let course = Course::new(start, [later]).coming_to(place);
+        let nowhere = Arc::new(Tileset::from_index(std::path::PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let mut country = Country::new(Land::of(&mut Region::new(nowhere, place, 64, WIDTH)), course.clone());
+        let (mut off, mut apart, mut count) = (0.0, 0.0, 0.0);
+        while country.hour() < 11.0 {
+            country.step();
+            assert!(!country.is_lost());
+            if country.hour() < 8.0 {
+                continue;
+            }
+            // 40 km west and east of the middle.
+            let [west, east] = [12, 52].map(|i| {
+                let c = country.square().index([i, 32]);
+                let (x, y) = country.square().on_map(c);
+                let [u, v, ..] = country.look(c, 4000.0);
+                (
+                    [u, v].map(|w| w as f64),
+                    course.over(crate::geo::from_square(x, y), country.hour()).wind(4000.0),
+                )
+            });
+            let far = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+            off += far(west.0, west.1) + far(east.0, east.1);
+            apart += far(west.1, east.1) * 2.0;
+            count += 2.0;
+        }
+        println!("off by {:.2} m/s, with {:.2} m/s between the sides", off / count, apart / count);
+        assert!(apart / count > 3.0 && off < 0.4 * apart);
     }
 }

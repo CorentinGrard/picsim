@@ -701,7 +701,7 @@ Only the air far around is told to change. What becomes of the thermals, cumulus
 - **Mountain waves** are solved again for every ten minutes to come, on one processor core, and the air goes slowly from one solution to the next. So do the lens clouds.
 - **The pressure** falls or rises, so the altimeter drifts away from the true height, as in a real flight.
 
-The air prepared before the flight is the same whatever comes later, so it is prepared only once.
+The air prepared before the flight was the same whatever comes later. Since fronts [come from one side](#weather-from-several-places), what comes later at the airfield has already come elsewhere, so the air is prepared again if that changes.
 
 | Check | Result |
 | --- | --- |
@@ -816,7 +816,7 @@ Each column of 2 km has one layer, with a lower side, a top and the light that i
 
 What it does not do, or not well:
 
-- **A real day is known at one place.** Its fog elsewhere comes from the relief and the sea alone, as 7 December shows. Asking for the air at several places would help most.
+- **A real day is known at one place.** Its fog elsewhere comes from the relief and the sea alone, as 7 December shows. Asking for the air at several places would help most. Done [since](#weather-from-several-places), but its fog was not compared again.
 - **Narrow valleys** are lost in cells of 2 km, and so is fog less than about 80 m thick.
 - **Two layers above each other** are drawn as one.
 - **Estimated values:** how many droplets there are, how much warmth thick cloud lets through (20 %), how mist thickens in the last part before fog, and how bright fog looks.
@@ -1164,6 +1164,33 @@ To reproduce it: `tools/skies.py fetch`, then `layers`, and the tests of `layers
 **Measured, 2026-12-28:** pictures of "Cumulus" from a dozen places show what was missed: shreds, ragged sides, old clouds that spread out, bases at several heights. Since the air is stirred before the flight, they come by themselves. One thing was still too perfect: seen from less than 100 m below, wide clouds had a smooth ceiling.
 
 The cause is what is too small for the simulation. Just above the bases, the droplets of places 40 m apart differ by 1.1 × 10⁻⁴ kg/m³ on average, about what turbulence gives from those 160 m apart. But the calmest cells had much less, and there the underside was drawn flat. Each cell now has at least that average difference inside it, which moves the underside by 30 m or so. It costs nothing.
+
+### Weather from several places
+
+**Measured, 2026-12-28:** how much the weather of one place says of those around. Between April and September 2025, by day, places 100 to 140 km from LFNL differ from it by 0.9 to 2.2 °C, by 15 to 22 points of humidity and by winds of 4.4 to 7.2 m/s, at the heights where gliders fly. When the sky is grey at LFNL, one of the places around has an open sky in 78% of the hours.
+
+**Proposed, 2026-12-28:**
+
+- **A real day is asked for at nine places,** 100 km apart, with the airfield in the middle, all in one question. The wide simulation begins with what they say, its sides follow them, and so does the average of each 32 km inside, over 2 hours. Everything finer comes from the simulation: thermals, breezes, clouds, storms.
+- **Fronts come from one side.** On a real day, because the places say so. On a day of one's own with a second column, changes move over the land with half of the wind at 5,000 m, and at 4 m/s at least. "Some hours later" is the time when they reach the airfield. Forecasters use such a rule for lows and their fronts; the half is estimated.
+- **Below 300 m above the ground,** places only differ as they do at 300 m. The lowest air tells more of hills and of the hour than of the weather.
+- **Files that were asked for before** still work, with one place.
+
+The simulation was compared with what the service says at 24 places, on four days of 2025 (27 May, 25 June, 12 July, 6 September), at 9, 12, 15 and 18 h UTC. Eight of these places were told to it, and 16 lie in between. How wrong it is, before and now:
+
+| Pressure, and height | Places that were told | In between |
+| --- | --- | --- |
+| 850 hPa, 1,500 m | 2.0 → 1.4 °C, 19 → 12 points, 5.4 → 2.8 m/s | 1.6 → 1.2 °C, 16 → 13 points, 4.7 → 3.3 m/s |
+| 700 hPa, 3,000 m | 0.8 → 0.6 °C, 14 → 6 points, 4.3 → 2.4 m/s | 0.7 → 0.7 °C, 15 → 12 points, 3.7 → 3.0 m/s |
+| 500 hPa, 5,600 m | 0.7 → 0.5 °C, 25 → 8 points, 4.4 → 2.7 m/s | 0.6 → 0.6 °C, 19 → 13 points, 4.2 → 3.3 m/s |
+
+- **A mistake found on the way.** On 25 June, the simulation failed: over the sea, cold air lay under much hotter air, and swung faster than a time step of 40 s can follow. Steps are now shorter wherever that happens. This could have happened on other days before.
+- **Tried and left out:** the weight of the air of such places, which pushes the wind. The square of the simulation has no real ends, so the push went on for ever.
+- **What it costs.** The answer of the service is 150 kB, and comes in 1.5 s. A kept flight of a real day is 170 kB larger. Preparing the air takes as long as before.
+
+Not solved: the pressure at sea level is that of the airfield everywhere, so an altimeter doesn't drift on the way as it would.
+
+To reproduce it: `tools/skies.py around <day> <file>`, then the `elsewhere` example of `soaring-core`, with `SAME=1` for one place.
 
 Still open:
 

@@ -140,8 +140,29 @@ fn usual_ground(day: f64, place: Geodetic) -> [f64; 2] {
     [climate::sea(day, place.lat, place.lon), climate::soil(day, place.lat, place.lon)]
 }
 
-/// The same with what comes `later`, and what was `earlier` on that day: lists of such weathers, each with its `hour`.
-fn course(numbers: &VarDictionary) -> Course {
+/// The weather around a place, with what comes `later`, and what was `earlier` on that day: lists of such weathers, each
+/// with its `hour`. `around` may hold the same for other places: at the crossings of its `latitudes` and `longitudes`,
+/// degrees, both from the lowest, the list `there` has a weather for each, in rows from the south-west. Without it, changes
+/// come from one side.
+fn course(numbers: &VarDictionary, place: Geodetic) -> Course {
+    let own = hours_of(numbers).map(|w| ground_of(w, place));
+    let around = numbers.get("around").and_then(|a| a.try_to::<VarDictionary>().ok());
+    let Some(around) = around else {
+        // What a weather service says of one place tells nothing of the others, and its evening does not come from the west.
+        return if own.start().profile.is_some() { own } else { own.coming_to(place) };
+    };
+    let list = |key: &str| around.get(key).and_then(|l| l.try_to::<VarArray>().ok()).unwrap_or_default();
+    let degrees = |key: &str| -> Vec<f64> {
+        list(key).iter_shared().filter_map(|d| d.try_to::<f64>().ok()).map(f64::to_radians).collect()
+    };
+    let there: Vec<_> =
+        list("there").iter_shared().filter_map(|w| w.try_to::<VarDictionary>().ok()).collect();
+    let there = there.iter().map(|w| hours_of(w).map(|w| ground_of(w, place))).collect();
+    own.among(degrees("latitudes"), degrees("longitudes"), there)
+}
+
+/// The same for one place alone.
+fn hours_of(numbers: &VarDictionary) -> Course {
     let others = ["earlier", "later"].into_iter().flat_map(|key| {
         let list = numbers.get(key).and_then(|l| l.try_to::<VarArray>().ok()).unwrap_or_default();
         let list = list.iter_shared().filter_map(|w| w.try_to::<VarDictionary>().ok());
@@ -392,7 +413,7 @@ impl GliderFlight {
     ) {
         self.air = None;
         let place = Geodetic::from_degrees(latitude, longitude, 0.0);
-        self.course = course(&weather).map(|w| ground_of(w, place));
+        self.course = course(&weather, place);
         let course = self.course.clone();
         // Keep the simulated square about as wide whatever the cells, except the finest: there would be more of
         // them than a computer can follow in a flight.
@@ -416,7 +437,7 @@ impl GliderFlight {
     /// A weather for `start_air` as it is at a later hour, UTC, with what comes after.
     #[func]
     fn weather_then(weather: VarDictionary, hour: f64) -> VarDictionary {
-        let course = course(&weather).starting_at(hour);
+        let course = hours_of(&weather).starting_at(hour);
         let mut then = told(course.start());
         for (key, others) in [("earlier", course.earlier()), ("later", course.later())] {
             let others: Array<VarDictionary> = others.iter().map(told).collect();
@@ -441,7 +462,18 @@ impl GliderFlight {
             return VarDictionary::new();
         };
         // It says nothing of the ground.
-        told(&Weather { sea: f64::NAN, soil: f64::NAN, ..w })
+        let mut weather = Weather { sea: f64::NAN, soil: f64::NAN, ..w };
+        // With a day for each of several places, needless digits would fill the files of flights.
+        let short = |x: f64, digits: i32| (x * 10f64.powi(digits)).round() / 10f64.powi(digits);
+        for level in weather.profile.iter_mut().flat_map(|p| &mut p.0) {
+            *level = Level {
+                height: short(level.height, 0),
+                wind: level.wind.map(|w| short(w, 2)),
+                potential: short(level.potential, 2),
+                humidity: short(level.humidity, 3),
+            };
+        }
+        told(&weather)
     }
 
     /// Part of the sunlight that clouds far above the thermals keep from the ground in such weather, on average, 0 to 1.

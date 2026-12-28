@@ -24,7 +24,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 - **Real instruments**, with the delays and errors of real ones.
 - **Real terrain** from French open data, with each tree, building and power line where it stands.
 - **At home or in a real cockpit:** keyboard and mouse, sticks, pedals and levers, a television in front of a cockpit, or a VR headset (new, not yet tried on a real one).
-- **Linux and Windows**, in English and French. No account, no tracking. The only thing it ever asks the internet is the weather of a real day, when you want it: [Open-Meteo.com](https://open-meteo.com) then learns a place, to the nearest kilometre, points around it to find the sea, and a date.
+- **Linux and Windows**, in English and French. No account, no tracking. The only thing it ever asks the internet is the weather of a real day, when you want it: [Open-Meteo.com](https://open-meteo.com) then learns a place, to the nearest kilometre, points around it to know the weather there and to find the sea, and a date.
 
 | | |
 | --- | --- |
@@ -81,7 +81,7 @@ godot --path game
 | `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
-| `game/tests` | Tests the controls with a simulated cockpit, and opens every page of the menu: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd` |
+| `game/tests` | Tests the controls with a simulated cockpit, opens every page of the menu, and reads real days: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd` and `tests/real_days.gd` |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 | `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
 | `tools/package.py` | Makes the versions for Windows and Linux |

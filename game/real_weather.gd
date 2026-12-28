@@ -3,7 +3,7 @@ extends Node
 ## Asks Open-Meteo.com what the air was, or will be, like on a day, and keeps the answers for days without internet.
 ##
 ## It is asked only when the player presses a button, and told a place, rounded to a kilometre, a date, and points
-## around that place, to find the sea.
+## around that place, to know the weather that comes from there and to find the sea.
 ## Their data is free for uses that earn nothing, under the CC BY 4.0 licence, if they are named.
 
 const PAST := "https://historical-forecast-api.open-meteo.com/v1/forecast"
@@ -11,6 +11,8 @@ const NEAR := "https://api.open-meteo.com/v1/forecast"
 const SEA := "https://marine-api.open-meteo.com/v1/marine"
 ## The sea is looked for so far away, km, in eight directions.
 const SEA_WITHIN: Array[int] = [20, 45, 80]
+## The weather is asked for in a square of places so far apart, km, with the player's in the middle.
+const APART := 100.0
 ## First year with the air at all heights.
 const FIRST := 2022
 ## Days ahead that are forecast.
@@ -25,6 +27,17 @@ const GROUND := {
 	temperature = "temperature_2m", dew_point = "dew_point_2m", pressure = "pressure_msl",
 	middle = "cloud_cover_mid", high = "cloud_cover_high", mixed = "boundary_layer_height"}
 
+## What the service said of one day.
+class Day:
+	## Each hour at the place itself, for `GliderFlight.weather_of`. Empty if the service doesn't know enough.
+	var hours: Array[Dictionary] = []
+	## The places around, at the crossings of these, degrees, both from the lowest. Empty if only the place itself is known.
+	var latitudes := []
+	var longitudes := []
+	## Their `height` above the sea, metres, and their `hours`, in rows from the south-west. The place itself is among them.
+	var there: Array[Dictionary] = []
+
+
 var folder: String
 
 
@@ -32,7 +45,7 @@ func _init(new_folder: String) -> void:
 	folder = new_folder
 
 
-## Each hour of the day at a place, for `GliderFlight.weather_of`, or words that say what went wrong.
+## The `Day` at a place, or words that say what went wrong.
 func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 	var path := _path(latitude, longitude, date)
 	var ahead := days_ahead(date)
@@ -40,7 +53,7 @@ func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 		var age := Time.get_unix_time_from_system() - FileAccess.get_modified_time(path)
 		if age < FRESH * 3600.0 or age > (SETTLED - ahead) * 86400.0:
 			var kept := of_day(latitude, longitude, date)
-			if not kept.is_empty():
+			if not kept.hours.is_empty():
 				return kept
 	if date[0] < FIRST:
 		return Words.say("The air at all heights is known since %d only.", FIRST)
@@ -53,23 +66,23 @@ func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 	for pressure in PRESSURES:
 		wanted.append_array(EACH.map(func(what: String) -> String: return "%s_%dhPa" % [what, pressure]))
 	var address := NEAR if ahead > -SETTLED else PAST
-	var text := await _ask(address, "latitude=%.2f&longitude=%.2f&wind_speed_unit=ms&%s&hourly=%s" % [latitude, longitude, on_day, ",".join(wanted)], 25.0)
+	var square := _square(latitude, longitude)
+	var text := await _ask(address, "hourly=%s&wind_speed_unit=ms&%s&%s" % [",".join(wanted), _named(square), on_day], 40.0)
 	if text == "":
 		# What was said before is better than nothing.
 		var kept := of_day(latitude, longitude, date)
-		return Words.say("Open-Meteo.com, which knows the weather, could not be reached.") if kept.is_empty() else kept
-	if read(text).is_empty():
+		return Words.say("Open-Meteo.com, which knows the weather, could not be reached.") if kept.hours.is_empty() else kept
+	var said := {places = JSON.parse_string(text), latitudes = square[0], longitudes = square[1]}
+	if read(JSON.stringify(said)).hours.is_empty():
 		return Words.say("Open-Meteo.com does not know the air of that day.")
-	var said: Dictionary = JSON.parse_string(text)
-	said.sea = nearest_sea(await _ask(SEA, "hourly=sea_surface_temperature&%s&%s" % [_around(latitude, longitude), on_day], 10.0))
+	said.sea = nearest_sea(await _ask(SEA, "hourly=sea_surface_temperature&%s&%s" % [_named(_around(latitude, longitude)), on_day], 10.0))
 	text = JSON.stringify(said)
-	var hours := read(text)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file:
 		file.store_string(text)
 		file.close()
-	return hours
+	return read(text)
 
 
 ## The answer to a question at an address, empty if there is none.
@@ -86,15 +99,39 @@ func _ask(address: String, question: String, seconds: float) -> String:
 	return answer[3].get_string_from_utf8()
 
 
-## Points around a place, from the nearest to the farthest, as the service wants them.
-static func _around(latitude: float, longitude: float) -> String:
+## The latitudes and longitudes, degrees, whose crossings are the places to ask for. Near the poles, only the place itself.
+static func _square(latitude: float, longitude: float) -> Array:
+	if absf(latitude) > 80.0:
+		return [[latitude], [longitude]]
+	var north := APART / 111.2
+	var east := north / cos(deg_to_rad(latitude))
+	return [[latitude - north, latitude, latitude + north], [longitude - east, longitude, longitude + east]]
+
+
+## Points as the service wants them, given by the latitudes and longitudes of their rows or, if there are as many of both,
+## of each.
+static func _named(points: Array) -> String:
+	var lists := [[], []]
+	if points[0].size() > 3:
+		lists = points
+	else:
+		for latitude: float in points[0]:
+			for longitude: float in points[1]:
+				lists[0].append(latitude)
+				lists[1].append(longitude)
+	var words := func(list: Array) -> String: return ",".join(list.map(func(at: float) -> String: return "%.2f" % at))
+	return "latitude=%s&longitude=%s" % [words.call(lists[0]), words.call(lists[1].map(func(at: float) -> float: return wrapf(at, -180.0, 180.0)))]
+
+
+## Points around a place, from the nearest to the farthest: their latitudes and their longitudes.
+static func _around(latitude: float, longitude: float) -> Array:
 	var lists := [[], []]
 	for far in SEA_WITHIN:
 		for direction in 8:
 			var degrees := Vector2.from_angle(direction * PI / 4.0) * far / 111.2
-			lists[0].append("%.2f" % clampf(latitude + degrees.x, -89.0, 89.0))
-			lists[1].append("%.2f" % wrapf(longitude + degrees.y / maxf(cos(deg_to_rad(latitude)), 0.02), -180.0, 180.0))
-	return "latitude=%s&longitude=%s" % [",".join(lists[0]), ",".join(lists[1])]
+			lists[0].append(clampf(latitude + degrees.x, -89.0, 89.0))
+			lists[1].append(longitude + degrees.y / maxf(cos(deg_to_rad(latitude)), 0.02))
+	return lists
 
 
 ## The temperature of the sea, °C, for each hour: that of the nearest points that lie on it. Empty if there is none.
@@ -116,10 +153,10 @@ static func nearest_sea(text: String) -> Array:
 	return []
 
 
-## What was asked before, without the internet. Empty if there is nothing.
-func of_day(latitude: float, longitude: float, date: Array) -> Array[Dictionary]:
+## What was asked before, without the internet. Without hours if there is nothing.
+func of_day(latitude: float, longitude: float, date: Array) -> Day:
 	var path := _path(latitude, longitude, date)
-	return read(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else ([] as Array[Dictionary])
+	return read(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else Day.new()
 
 
 func _path(latitude: float, longitude: float, date: Array) -> String:
@@ -142,19 +179,43 @@ static func exists(date: Array) -> bool:
 	return back.month == date[1] and back.day == date[2]
 
 
-## Turns the answer into hours. Empty if something that is needed is missing.
-static func read(text: String) -> Array[Dictionary]:
-	var none: Array[Dictionary] = []
+## Reads a kept answer: `places` with the `latitudes` and `longitudes` of their rows, and the temperature of the `sea`. Files
+## of versions up to 0.2 hold what was said of one place. The day has no hours if something that is needed is missing.
+static func read(text: String) -> Day:
+	var day := Day.new()
 	var said: Variant = JSON.parse_string(text)
-	if not said is Dictionary or not said.get("hourly") is Dictionary:
+	if not said is Dictionary:
+		return day
+	var places: Variant = said.get("places", said)
+	if not places is Array:
+		places = [places]
+	for place: Variant in places:
+		var hours: Array[Dictionary] = []
+		if place is Dictionary:
+			hours = _hours(place.get("hourly"), said.get("sea"))
+		day.there.append({hours = hours, height = place.elevation if place is Dictionary and place.get("elevation") is float else 0.0})
+	if day.there.is_empty():
+		return day
+	day.hours = day.there[day.there.size() / 2].hours
+	var whole := day.there.size() == 9 and day.there.all(func(place: Dictionary) -> bool: return place.hours.size() == day.hours.size())
+	if whole and said.get("latitudes") is Array and said.get("longitudes") is Array:
+		day.latitudes = said.latitudes
+		day.longitudes = said.longitudes
+	else:
+		day.there.clear()
+	return day
+
+
+## Turns what was said of one place into hours. Empty if something that is needed is missing.
+static func _hours(table: Variant, sea: Variant) -> Array[Dictionary]:
+	var none: Array[Dictionary] = []
+	if not table is Dictionary:
 		return none
-	var table: Dictionary = said.hourly
 	var count: int = table.get("time", []).size()
 	var number := func(key: String, i: int) -> float:
 		var column: Variant = table.get(key)
 		return column[i] if column is Array and i < column.size() and column[i] is float else NAN
 	var hours: Array[Dictionary] = []
-	var sea: Variant = said.get("sea")
 	for i in count:
 		var hour := {}
 		if sea is Array and i < sea.size() and sea[i] is float:

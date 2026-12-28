@@ -113,7 +113,7 @@ impl Forecast {
     }
 
     fn weather(&self, time: f64) -> super::weather::Weather {
-        self.course.at(self.began + time / 3600.0)
+        self.course.over((self.place.lat, self.place.lon), self.began + time / 3600.0)
     }
 
     /// The waves that follow those of `time` by one span, worked out at once.

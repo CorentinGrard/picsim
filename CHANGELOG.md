@@ -9,6 +9,8 @@ Better:
 - **A sky above the cumulus.** Nine of the 13 ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes.
 - **Several layers of cloud,** up to four far above the thermals, each at its own height and with its own wind. They are where the air is moist: on real days, at the heights that the weather service tells.
 - **Shade that moves.** Patches of higher cloud pass over the ground. Thermals below them weaken, and come back with the sun. You see the shade on the land, on lower clouds and in the cockpit.
+- **Fronts come from one side.** The sky changes there first, then the change crosses the land, on "A front comes near", "The wind gets up" and days of your own with a second column.
+- **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. Days that you asked for before keep their one place: ask again for the others.
 - **Clouds in the evening** get the light of their own height: high ones are still bright when the ground is not.
 - **Cloud bases are no longer all at the same height.** Where the air is drier or warmer, inland or over high ground, cumulus start higher, by about as much as in real skies. The weather page gives a range of bases, and the height of each layer above. Two days have deeper cumulus: "The wind gets up" and "A front comes near". Preparing the air of a new day takes a few seconds more, once.
 - **The underside of cumulus** is uneven and misty from close by, no longer a smooth ceiling.

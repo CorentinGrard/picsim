@@ -544,15 +544,15 @@ func _weather_then(about: Dictionary) -> Dictionary:
 	asking = true
 	$Message.text = Words.say("Asking Open-Meteo.com for the weather of that day")
 	var date: Array = Array(about.date)
-	var hours: Variant = await real_weather.fetch(about.at[0], about.at[1], date)
+	var said: Variant = await real_weather.fetch(about.at[0], about.at[1], date)
 	asking = false
-	if hours is Array:
-		about.hours = hours
-		var day := WeatherPanel.real_from(hours, date, about.hour, flight.ground_height(about.at[0], about.at[1]))
+	if said is RealWeather.Day:
+		about.said = said
+		var day := WeatherPanel.real_from(said, date, about.hour, flight.ground_height(about.at[0], about.at[1]))
 		if not day.is_empty():
 			return day.merged({visibility = about.weather.get("visibility", 50.0)})
-		hours = Words.say("Open-Meteo.com does not know the air of that day.")
-	menu.tell(Words.say("The weather of that day"), "%s\n%s" % [hours, Words.say("The flight is shown in the weather that you chose.")])
+		said = Words.say("Open-Meteo.com does not know the air of that day.")
+	menu.tell(Words.say("The weather of that day"), "%s\n%s" % [said, Words.say("The flight is shown in the weather that you chose.")])
 	return about.weather
 
 
@@ -560,8 +560,8 @@ func _weather_then(about: Dictionary) -> Dictionary:
 func _air_of_now() -> void:
 	var hour := flight.readings().hour as float
 	var then := {}
-	if replayed.has("hours"):
-		then = WeatherPanel.real_from(replayed.hours, Array(replayed.date), hour, weather.station)
+	if replayed.has("said"):
+		then = WeatherPanel.real_from(replayed.said, Array(replayed.date), hour, weather.station)
 	elif weather.has("later"):
 		then = GliderFlight.weather_then(weather, hour)
 	replayed.from = flight.replay_time()

@@ -2,9 +2,14 @@
 //!
 //! It only tells the air far around: the wind, temperature and moisture at each height, and the clouds far above the
 //! thermals. What the simulated air makes of it is up to that air (see `Atmosphere::goes_on`).
+//!
+//! It may also tell how the weather differs from place to place: because a weather service says so, or because a change
+//! comes from one side, like a front.
 
 use super::layers::{self, Layer, Layers, SLOTS};
 use super::weather::{Sounding, Weather};
+use crate::geo::Geodetic;
+use std::f64::consts::{PI, TAU};
 
 /// Seconds in an hour.
 const HOUR: f64 = 3600.0;
@@ -18,6 +23,36 @@ pub struct Course {
     earlier: Vec<Weather>,
     /// These clouds at all hours that are known, before the start too.
     above: Vec<Above>,
+    elsewhere: Elsewhere,
+}
+
+/// The weather away from the place that a course tells of.
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Elsewhere {
+    /// The same everywhere.
+    #[default]
+    Same,
+    /// Changes move over the land, towards the east and the north, m/s: they reach `place` when the course says so.
+    Moves { place: Geodetic, speed: [f64; 2] },
+    /// What is known at the crossings of some latitudes and longitudes, radians, each time from the lowest, in rows from the
+    /// south-west.
+    Known { lats: Vec<f64>, lons: Vec<f64>, courses: Vec<Course> },
+}
+
+/// Changes move at this part of the wind 5,000 m high, a rule that forecasters use for lows and their fronts, and at so
+/// many m/s at least. Estimated.
+const STEERED: f64 = 0.5;
+const SLOWEST: f64 = 4.0;
+/// Hours between two looks at the layers of cloud if they differ from place to place, and how far away they are looked for,
+/// metres: as far as the country goes.
+const LAYERS_EVERY: f64 = 0.5;
+const LAYERS_WITHIN: f64 = 110_000.0;
+/// Metres for a radian of latitude.
+const RADIAN: f64 = 6_371_000.0;
+
+/// The same angle between -π and π: the shorter way around the earth.
+fn shorter(angle: f64) -> f64 {
+    (angle + PI).rem_euclid(TAU) - PI
 }
 
 /// The layers of cloud at an hour, and the wind that carries each of them, towards the east and the north, m/s.
@@ -55,20 +90,114 @@ impl Course {
         states.sort_by(|a, b| a.hour.total_cmp(&b.hour));
         states.dedup_by(|b, a| b.hour - a.hour < 1e-3);
         let above = earlier.iter().chain(&states).map(Above::of).collect();
-        Self { states, earlier, above }
+        Self { states, earlier, above, elsewhere: Elsewhere::Same }
+    }
+
+    /// The same course around `place`, with changes that come from the side where the wind far above comes from, instead of
+    /// everywhere at once.
+    pub fn coming_to(self, place: Geodetic) -> Self {
+        // Whoever starts later finds the same wind.
+        let (first, last) = (self.earlier.first().unwrap_or(self.start()), self.states.last());
+        let last = last.expect("there is always a start");
+        if last.hour <= first.hour {
+            return self;
+        }
+        let (a, b) = (first.wind(layers::MIDDLE), last.wind(layers::MIDDLE));
+        let [east, north] = [0, 1].map(|i| 0.5 * (a[i] + b[i]));
+        let wind = east.hypot(north);
+        if wind < 0.1 {
+            return self;
+        }
+        let speed = [east, north].map(|w| w / wind * (STEERED * wind).max(SLOWEST));
+        self.placed(Elsewhere::Moves { place, speed })
+    }
+
+    /// The same course with those of other places, which stand at the crossings of these latitudes and longitudes, radians,
+    /// both from the lowest, in rows from the south-west. Its own place must be among them.
+    pub fn among(self, lats: Vec<f64>, lons: Vec<f64>, courses: Vec<Course>) -> Self {
+        let rising = |of: &[f64]| of.len() > 1 && of.windows(2).all(|two| two[1] > two[0]);
+        if !rising(&lats) || !rising(&lons) || courses.len() != lats.len() * lons.len() {
+            return self;
+        }
+        self.placed(Elsewhere::Known { lats, lons, courses })
+    }
+
+    fn placed(self, elsewhere: Elsewhere) -> Self {
+        let mut all = Self { elsewhere, ..self };
+        if all.elsewhere != Elsewhere::Same {
+            // Where layers are at some height somewhere, that is where they are looked for everywhere.
+            let (first, last) = (all.above[0].hour, all.above[all.above.len() - 1].hour);
+            let many = ((last - first) / LAYERS_EVERY).ceil() as usize;
+            all.above = (0..=many)
+                .map(|i| {
+                    let hour = (first + i as f64 * LAYERS_EVERY).min(last);
+                    let own = Above::of(&all.known_at(hour));
+                    Above { layers: all.everywhere(hour, own.layers), ..own }
+                })
+                .collect();
+        }
+        all
+    }
+
+    /// Layers of cloud that cover as much as `own`, at the heights where they are somewhere around.
+    fn everywhere(&self, hour: f64, own: [Layer; SLOTS]) -> [Layer; SLOTS] {
+        let around: Vec<[Layer; SLOTS]> = match &self.elsewhere {
+            Elsewhere::Same => return own,
+            Elsewhere::Known { courses, .. } => courses.iter().map(|c| c.known_at(hour).layers()).collect(),
+            Elsewhere::Moves { speed, .. } => {
+                let far = LAYERS_WITHIN / speed[0].hypot(speed[1]) / HOUR;
+                (-2..=2).map(|i| self.known_at(hour + far * i as f64 / 2.0).layers()).collect()
+            }
+        };
+        std::array::from_fn(|s| {
+            let all = || around.iter().chain([&own]).map(|layers| layers[s]);
+            let sum: f64 = all().map(|l| l.cover).sum();
+            if sum <= 0.0 {
+                return own[s];
+            }
+            let mean = |of: fn(&Layer) -> f64| all().map(|l| of(&l) * l.cover).sum::<f64>() / sum;
+            // Too little to be seen, but not nothing: there is some elsewhere.
+            const HARDLY: f64 = 1e-4;
+            Layer { base: mean(|l| l.base), top: mean(|l| l.top), cover: own[s].cover.max(HARDLY) }
+        })
     }
 
     /// The same day from the first hour that is known.
     pub(super) fn since_morning(&self) -> Self {
         let mut all = self.earlier.iter().chain(&self.states).cloned();
         let first = all.next().expect("there is always a start");
-        Self::new(first, all)
+        let elsewhere = match &self.elsewhere {
+            Elsewhere::Known { lats, lons, courses } => Elsewhere::Known {
+                lats: lats.clone(),
+                lons: lons.clone(),
+                courses: courses.iter().map(Self::since_morning).collect(),
+            },
+            other => other.clone(),
+        };
+        Self::new(first, all).placed(elsewhere)
     }
 
     /// What the air at the start is made from (see `Weather::signature`).
     pub(super) fn signature(&self) -> String {
         let of = |w: &Weather| format!("{} {}", w.hour, w.signature());
-        self.earlier.iter().map(of).chain([self.start().signature()]).collect::<Vec<_>>().join(" ")
+        let own = self.earlier.iter().map(of).chain([self.start().signature()]).collect::<Vec<_>>().join(" ");
+        match &self.elsewhere {
+            Elsewhere::Same => own,
+            // What comes later here has already come somewhere else.
+            Elsewhere::Moves { place, speed } => {
+                let later: Vec<_> = self.later().iter().map(of).collect();
+                format!("{own} {place:?} {speed:?} {}", later.join(" "))
+            }
+            Elsewhere::Known { lats, lons, courses } => {
+                let all: Vec<_> = courses.iter().map(Self::signature).collect();
+                format!("{own} {lats:?} {lons:?} {}", all.join(" "))
+            }
+        }
+    }
+
+    /// Whether the weather differs from place to place.
+    pub fn differs(&self) -> bool {
+        self.elsewhere != Elsewhere::Same
     }
 
     pub fn start(&self) -> &Weather {
@@ -87,8 +216,20 @@ impl Course {
 
     /// The same course with each weather changed.
     pub fn map(&self, change: impl Fn(Weather) -> Weather) -> Self {
-        let others = self.earlier.iter().chain(self.later()).cloned().map(&change);
-        Self::new(change(self.start().clone()), others)
+        self.changed(&change)
+    }
+
+    fn changed(&self, change: &dyn Fn(Weather) -> Weather) -> Self {
+        let others = self.earlier.iter().chain(self.later()).cloned().map(change);
+        let elsewhere = match &self.elsewhere {
+            Elsewhere::Known { lats, lons, courses } => Elsewhere::Known {
+                lats: lats.clone(),
+                lons: lons.clone(),
+                courses: courses.iter().map(|c| c.changed(change)).collect(),
+            },
+            other => other.clone(),
+        };
+        Self::new(change(self.start().clone()), others).placed(elsewhere)
     }
 
     /// The weather at an hour, UTC. Before the start and after the last hour that is known, nothing changes.
@@ -97,9 +238,59 @@ impl Course {
         Weather { hour, ..self.states[a].towards(&self.states[b], part) }
     }
 
+    /// The same, but for the hours before the start, which `at` leaves out.
+    fn known_at(&self, hour: f64) -> Weather {
+        if hour >= self.start().hour || self.earlier.is_empty() {
+            return self.at(hour);
+        }
+        let of = |i: usize| self.earlier.get(i).unwrap_or(&self.states[0]);
+        let next = self.earlier.partition_point(|w| w.hour <= hour);
+        let (a, b) = (of(next.max(1) - 1), of(next));
+        let part = if b.hour > a.hour { ((hour - a.hour) / (b.hour - a.hour)).clamp(0.0, 1.0) } else { 0.0 };
+        Weather { hour, ..a.towards(b, part) }
+    }
+
+    /// The weather at an hour, UTC, at a place that may be far away: latitude and longitude, radians.
+    pub fn over(&self, (lat, lon): (f64, f64), hour: f64) -> Weather {
+        match &self.elsewhere {
+            Elsewhere::Same => self.known_at(hour),
+            Elsewhere::Moves { place, speed } => {
+                let [east, north] =
+                    [shorter(lon - place.lon) * place.lat.cos(), lat - place.lat].map(|a| a * RADIAN);
+                let late = (east * speed[0] + north * speed[1]) / (speed[0].powi(2) + speed[1].powi(2));
+                Weather { hour, ..self.known_at(hour - late / HOUR) }
+            }
+            Elsewhere::Known { lats, lons, courses } => {
+                let near = |of: &[f64], at: f64| {
+                    let next = of.partition_point(|a| *a <= at).clamp(1, of.len() - 1);
+                    (next - 1, ((at - of[next - 1]) / (of[next] - of[next - 1])).clamp(0.0, 1.0))
+                };
+                let middle = lons[lons.len() / 2];
+                let ((i, x), (j, y)) = (near(lons, middle + shorter(lon - middle)), near(lats, lat));
+                let at = |i: usize, j: usize| courses[j * lons.len() + i].known_at(hour);
+                let row = |j: usize| at(i, j).towards(&at(i + 1, j), x);
+                let (south, north) = (row(j), row(j + 1));
+                // The air of a high place begins higher up.
+                let counts =
+                    [(i, j, true), (i + 1, j, x > 0.0), (i, j + 1, y > 0.0), (i + 1, j + 1, x * y > 0.0)];
+                let stations = counts.iter().filter(|c| c.2).map(|c| at(c.0, c.1).station);
+                let station = stations.fold(f64::MIN, f64::max);
+                Weather { station, ..south.towards(&north, y) }
+            }
+        }
+    }
+
     /// The same weather for whoever starts at a later hour.
     pub fn starting_at(&self, hour: f64) -> Self {
-        Self::new(self.at(hour), self.earlier.iter().chain(&self.states).cloned())
+        let elsewhere = match &self.elsewhere {
+            Elsewhere::Known { lats, lons, courses } => Elsewhere::Known {
+                lats: lats.clone(),
+                lons: lons.clone(),
+                courses: courses.iter().map(|c| c.starting_at(hour)).collect(),
+            },
+            other => other.clone(),
+        };
+        Self::new(self.at(hour), self.earlier.iter().chain(&self.states).cloned()).placed(elsewhere)
     }
 
     /// The clouds far above the thermals at an hour, UTC.
@@ -203,6 +394,85 @@ mod tests {
             assert!((a.wind_from - b.wind_from).abs() < 1e-9 && (a.wind_speed - b.wind_speed).abs() < 1e-9);
         }
         assert!(turning().starting_at(13.0).later().is_empty());
+    }
+
+    /// So many metres towards the east and the north of a place.
+    fn beside(place: Geodetic, east: f64, north: f64) -> (f64, f64) {
+        (place.lat + north / RADIAN, place.lon + east / RADIAN / place.lat.cos())
+    }
+
+    #[test]
+    fn changes_come_from_where_the_wind_comes_from() {
+        // At this place, the date changes a few kilometres further east.
+        let place = Geodetic::from_degrees(-20.0, 179.95, 0.0);
+        let start = Weather { hour: 10.0, wind_from: 270.0, wind_aloft: 20.0, ..Weather::default() };
+        let later = Weather { hour: 13.0, pressure: 1004.0, ..start.clone() };
+        let course = Course::new(start, [later]).coming_to(place);
+        assert!(
+            course.differs()
+                && course.over((place.lat, place.lon), 11.5).pressure == course.at(11.5).pressure
+        );
+        // 36 km each hour: what the west has now comes here later, and the east had it from here.
+        for (km, hours) in [(-72.0, 2.0), (-18.0, 0.5), (36.0, -1.0)] {
+            for hour in [10.0, 11.5, 13.5] {
+                let (lat, lon) = beside(place, km * 1000.0, 50_000.0);
+                let there = course.over((lat, (lon + PI).rem_euclid(TAU) - PI), hour).pressure;
+                assert!((there - course.at(hour + hours).pressure).abs() < 1e-6, "{km} km, {hour} h");
+            }
+        }
+        // Whoever starts later finds the same front, even when nothing changes any more at the place itself.
+        for (hour, late) in [(12.0, course.starting_at(12.0)), (13.5, course.starting_at(13.5))] {
+            let east = beside(place, 60_000.0, 0.0);
+            assert!((course.over(east, hour).pressure - late.over(east, hour).pressure).abs() < 1e-6);
+            assert!(late.differs());
+        }
+        // Where the wind only turns round, nobody knows from where, and without changes there is nothing to come.
+        let back = Weather { hour: 12.0, wind_from: 90.0, ..course.start().clone() };
+        assert!(!Course::new(course.start().clone(), [back]).coming_to(place).differs());
+        assert!(!Course::from(course.start().clone()).coming_to(place).differs());
+    }
+
+    #[test]
+    fn the_weather_lies_between_that_of_the_places_around() {
+        let degrees = |d: [f64; 3]| d.map(f64::to_radians).to_vec();
+        let place = Geodetic::from_degrees(45.0, 5.0, 0.0);
+        let at = |i: usize, j: usize| {
+            let there = Weather {
+                hour: 9.0,
+                pressure: 1000.0 + i as f64,
+                station: 100.0 * j as f64,
+                ..Weather::default()
+            };
+            let later = Weather { hour: 12.0, pressure: there.pressure + 3.0 * j as f64, ..there.clone() };
+            Course::new(there, [later])
+        };
+        let all: Vec<Course> = (0..9).map(|p| at(p % 3, p / 3)).collect();
+        let own = all[4].clone();
+        let course = own.clone().among(degrees([44.0, 45.0, 46.0]), degrees([4.0, 5.0, 6.0]), all.clone());
+        assert!(course.differs());
+        for hour in [9.0, 10.5, 12.0] {
+            assert!(
+                (course.over((place.lat, place.lon), hour).pressure - own.at(hour).pressure).abs() < 1e-9
+            );
+            let north_east = course.over((45.5_f64.to_radians(), 5.25_f64.to_radians()), hour);
+            assert!((north_east.pressure - 1001.25 - 1.5 * (hour - 9.0)).abs() < 1e-9);
+            // Beyond the last places, it is as there.
+            let far = course.over((50.0_f64.to_radians(), -3.0_f64.to_radians()), hour);
+            assert!((far.pressure - all[6].at(hour).pressure).abs() < 1e-9 && far.station == 200.0);
+            // For whoever starts later, too.
+            let late = course.starting_at(10.0);
+            assert!(
+                (late.over((50.0_f64.to_radians(), -3.0_f64.to_radians()), 12.0).pressure - 1006.0).abs()
+                    < 1e-9
+            );
+        }
+        // Too few of them, or in the wrong order: only the own place counts.
+        assert!(
+            !own.clone()
+                .among(degrees([44.0, 45.0, 46.0]), degrees([4.0, 5.0, 6.0]), all[..6].to_vec())
+                .differs()
+        );
+        assert!(!own.among(degrees([46.0, 45.0, 44.0]), degrees([4.0, 5.0, 6.0]), all).differs());
     }
 
     #[test]

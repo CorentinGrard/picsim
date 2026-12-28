@@ -58,7 +58,7 @@ var settings: Settings
 ## Knows real days, and the place they are asked for: latitude and longitude.
 var service: RealWeather
 var place := [0.0, 0.0]
-## The real day that is shown: `date` and its `hours`. Empty as soon as a slider changes it.
+## The real day that is shown: its `date` and what the service `said`. Empty as soon as a slider changes it.
 var _real := {}
 ## Day, month and year to ask for.
 var _date: Array[OptionButton] = []
@@ -119,9 +119,9 @@ func build(new_settings: Settings) -> void:
 	row.add_child(_detail)
 	var last: Dictionary = settings.value("weather")
 	if last.has("date"):
-		var hours := service.of_day(place[0], place[1], last.date)
-		if not hours.is_empty():
-			_show_real(last.date, hours)
+		var said := service.of_day(place[0], place[1], last.date)
+		if not said.hours.is_empty():
+			_show_real(last.date, said)
 	_show_after()
 	_forecast()
 
@@ -201,15 +201,15 @@ func _ask_for_day() -> void:
 		return
 	_ask.disabled = true
 	_said.text = Words.say("Asking Open-Meteo.com…")
-	var hours: Variant = await service.fetch(place[0], place[1], date)
+	var said: Variant = await service.fetch(place[0], place[1], date)
 	_ask.disabled = false
 	_said.text = ""
-	if hours is String:
-		told.emit(Words.say("A real day"), hours)
-	elif real(hours, date, _sliders.hour.value, station).is_empty():
+	if said is String:
+		told.emit(Words.say("A real day"), said)
+	elif real(said.hours, date, _sliders.hour.value, station).is_empty():
 		told.emit(Words.say("A real day"), Words.say("Open-Meteo.com does not know the air of that day."))
 	else:
-		_show_real(date, hours)
+		_show_real(date, said)
 		_forecast()
 
 
@@ -224,8 +224,18 @@ static func real(hours: Array[Dictionary], date: Array, hour: float, height: flo
 	return day
 
 
-## The same with every other hour of that day.
-static func real_from(hours: Array[Dictionary], date: Array, hour: float, height: float) -> Dictionary:
+## The same with every other hour of that day, and with the places around.
+static func real_from(said: RealWeather.Day, date: Array, hour: float, height: float) -> Dictionary:
+	var day := _whole_day(said.hours, date, hour, height)
+	if not day.is_empty() and not said.there.is_empty():
+		var there := said.there.map(func(place: Dictionary) -> Dictionary: return _whole_day(place.hours, date, hour, place.height))
+		if not there.any(func(place: Dictionary) -> bool: return place.is_empty()):
+			day.around = {latitudes = said.latitudes, longitudes = said.longitudes, there = there}
+	return day
+
+
+## A place at one hour with every other hour of that day.
+static func _whole_day(hours: Array[Dictionary], date: Array, hour: float, height: float) -> Dictionary:
 	var day := real(hours, date, hour, height)
 	if not day.is_empty():
 		var at := func(h: int) -> Dictionary: return real(hours, date, h, height)
@@ -235,21 +245,22 @@ static func real_from(hours: Array[Dictionary], date: Array, hour: float, height
 	return day
 
 
-func _show_real(date: Array, hours: Array[Dictionary]) -> void:
+func _show_real(date: Array, said: RealWeather.Day) -> void:
 	if AFTER[_after.selected] == 0:
 		_after.select(AFTER.find(USUAL_AFTER))
-	_real = {date = date, hours = hours}
+	_real = {date = date, said = said}
 	_choose_date(date)
 	_follow_real()
 
 
 ## Sets the sliders as the real day is at that hour.
 func _follow_real() -> void:
-	var day := real(_real.hours, _real.date, _sliders.hour.value, station)
+	var hours: Array[Dictionary] = _real.said.hours
+	var day := real(hours, _real.date, _sliders.hour.value, station)
 	if day.is_empty():
 		_real = {}
 		return
-	var then := real(_real.hours, _real.date, minf(_sliders.hour.value + AFTER[_after.selected], _real.hours.size() - 1), station)
+	var then := real(hours, _real.date, minf(_sliders.hour.value + AFTER[_after.selected], hours.size() - 1), station)
 	_following = true
 	for key: String in USUAL:
 		if day.has(key) and key != "hour":
@@ -285,7 +296,7 @@ func detail() -> float:
 
 func weather() -> Dictionary:
 	if not _real.is_empty():
-		return real_from(_real.hours, _real.date, _sliders.hour.value, station).merged({visibility = _sliders.visibility.value})
+		return real_from(_real.said, _real.date, _sliders.hour.value, station).merged({visibility = _sliders.visibility.value})
 	var day := {station = station}
 	for key: String in USUAL:
 		day[key] = _sliders[key].value
@@ -316,10 +327,17 @@ static func of(name_of_day: String, other := {}) -> Dictionary:
 ## The same weather, beginning at another hour of the day.
 static func beginning(day: Dictionary, hour: float) -> Dictionary:
 	var other := day.duplicate(true)
-	for then: Dictionary in other.get("later", []):
-		then.hour += hour - day.hour
-	other.hour = hour
+	_move(other, hour - day.hour)
 	return other
+
+
+## Moves all that is known of a day by so many hours.
+static func _move(day: Dictionary, hours: float) -> void:
+	day.hour += hours
+	for then: Dictionary in day.get("earlier", []) + day.get("later", []):
+		then.hour += hours
+	for there: Dictionary in day.get("around", {}).get("there", []):
+		_move(there, hours)
 
 
 func remember() -> void:
@@ -329,6 +347,7 @@ func remember() -> void:
 		# It is read again from what the service said.
 		day.erase("later")
 		day.erase("earlier")
+		day.erase("around")
 	settings.store("weather", day)
 	settings.store("detail", detail())
 
@@ -366,7 +385,8 @@ func _forecast() -> void:
 func _shown(second: bool) -> Dictionary:
 	var hours: int = AFTER[_after.selected] if second else 0
 	if not _real.is_empty():
-		var day := real(_real.hours, _real.date, minf(_sliders.hour.value + hours, _real.hours.size() - 1), station)
+		var said: Array[Dictionary] = _real.said.hours
+		var day := real(said, _real.date, minf(_sliders.hour.value + hours, said.size() - 1), station)
 		if not day.is_empty():
 			return day
 	var day := {station = station}

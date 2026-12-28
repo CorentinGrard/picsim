@@ -5,6 +5,7 @@
     python3 tools/skies.py real <folder>
     python3 tools/skies.py layers <folder>
     python3 tools/skies.py ours <file> ...
+    python3 tools/skies.py around <day> <file>
 
 `fetch` takes the summer of 2025 unless it is told other days, like 2025-05-01: about 250 MB. The files of `ours` come
 from the `bases` example of soaring-core. It needs numpy and h5py.
@@ -19,6 +20,9 @@ height between the lowest and the highest quarter of the bases of that hour.
 
 `layers` compares the clouds above the same stations with the moisture of the air that Open-Meteo gives there, to know how
 much cloud there is in air of a certain moisture. Its data is under the CC BY 4.0 licence (https://open-meteo.com).
+
+`around` writes what Open-Meteo says of the air on a day like 2025-05-27 at 25 places around LFNL, 50 km apart, for the
+`elsewhere` example of soaring-core.
 """
 
 import json
@@ -83,7 +87,7 @@ def told(values, parts=(10, 25, 50, 75, 90)):
 # Real skies
 
 def ask(address):
-    request = urllib.request.Request(address, headers={"User-Agent": "PicSim tools/skies.py"})
+    request = urllib.request.Request(address, headers={"User-Agent": "python"})
     for wait in (0, 2, 6):
         time.sleep(wait)
         try:
@@ -225,6 +229,8 @@ OVER_ICE = ["juelich"]
 SERVICE = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 PRESSURES = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150]
 FIRST, LAST = "2025-05-01", "2025-08-31"
+# All that `around` asks for.
+EVERY_PRESSURE = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150]
 # Heights above the sea at which both are compared, metres.
 STEP = 250.0
 LEVELS = np.arange(3625.0, 12000.0, STEP)
@@ -324,6 +330,31 @@ def layers(folder):
                   f"correlation {np.corrcoef(says, seen)[0, 1]:.2f}, seen when it says over 80 %: {100 * seen[says > 0.8].mean():.0f} %")
 
 
+# The weather around a place
+
+def around(day, path, lat=43.80, lon=3.78):
+    """First the place, `# latitude longitude elevation`, then a line for each hour: the hour, what is said of the ground
+    and of clouds, and five numbers for each pressure."""
+    single = ["temperature_2m", "dew_point_2m", "pressure_msl", "cloud_cover_mid", "cloud_cover_high",
+              "boundary_layer_height", "cloud_cover_low", "precipitation"]
+    each = ["geopotential_height", "temperature", "relative_humidity", "wind_speed", "wind_direction"]
+    kinds = single + [f"{kind}_{p}hPa" for p in EVERY_PRESSURE for kind in each]
+    step = 50 / 111.2
+    places = [(lat + j * step, lon + i * step / math.cos(math.radians(lat))) for j in range(-2, 3) for i in range(-2, 3)]
+    lats, lons = (",".join(f"{place[axis]:.3f}" for place in places) for axis in (0, 1))
+    said = json.loads(ask(f"{SERVICE}?latitude={lats}&longitude={lons}&start_date={day}&end_date={day}&timezone=GMT"
+                          f"&wind_speed_unit=ms&hourly={','.join(kinds)}"))
+    lines, missing = [], 0
+    for (north, east), there in zip(places, said):
+        lines.append(f"# {north:.3f} {east:.3f} {there['elevation']:.0f}")
+        for hour in range(24):
+            numbers = [there["hourly"][kind][hour] for kind in kinds]
+            missing += numbers.count(None)
+            lines.append(" ".join([str(hour)] + [f"{number or 0:g}" for number in numbers]))
+    path.write_text("\n".join(lines) + "\n")
+    print(f"{path}: {len(places)} places, {missing} numbers missing")
+
+
 # The simulated air
 
 def ours(path):
@@ -362,6 +393,8 @@ def main():
     elif what == "ours" and rest:
         for path in rest:
             ours(pathlib.Path(path))
+    elif what == "around" and len(rest) == 2:
+        around(rest[0], pathlib.Path(rest[1]))
     else:
         sys.exit(__doc__)
 

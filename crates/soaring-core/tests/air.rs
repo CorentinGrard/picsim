@@ -227,7 +227,8 @@ fn clouds_start_at_the_dew_point_and_shade_the_ground() {
     println!("the ground gives {dark:.0} W/m² in the shade and {bright:.0} in the sun");
     assert!(clouds.shade[order[0]] < 0.6 && dark < 0.8 * bright);
 
-    // Where the air is well mixed, bases are drawn flat: what it gains by rising is not taken for eddies.
+    // Where the air is well mixed, only eddies too small for the cells move the base, by about 30 m: what the air gains by
+    // rising is not taken for more of them.
     let mut air = air;
     let base = air.flow.grid.faces.partition_point(|&z| z < expected);
     let t = air.flow.now.t[base];
@@ -241,7 +242,7 @@ fn clouds_start_at_the_dew_point_and_shade_the_ground() {
     let gain = (water(first + 2) - water(first)) / (2.0 * picture.thickness);
     let moves = level(first)[1] * SPREAD / gain;
     println!("droplets gain {:.1} mg/m³ per metre, the base moves by {moves:.0} m", gain * 1e6);
-    assert!((1.5e-6..2.5e-6).contains(&gain) && moves < 0.1 * picture.thickness);
+    assert!((1.5e-6..2.5e-6).contains(&gain) && (15.0..35.0).contains(&moves));
 }
 
 #[test]
