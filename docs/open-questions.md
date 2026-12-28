@@ -545,7 +545,21 @@ Left out, and why:
 - **Wings don't twist.** No measurement of their stiffness was found for these gliders.
 - **The wind doesn't feel an obstacle before it reaches it,** and doesn't turn back right behind a wall. That needs the pressure, which costs much more.
 - **The threads don't show the wind behind trees.** Their air has cells of 64 m. Windsocks close to the glider do feel it.
-- **Haze has no shadows of clouds or mountains.**
+- **Haze has no shadows of single clouds or mountains.** Since 2026-12-28, it gets less light under a closed sky ([question 44](#light-under-a-closed-sky)).
+
+**Found and corrected, 2026-12-28:** single pictures came late, about every two seconds, on a day like any other. The time that the longest calls took, in flights of a minute at 3076 × 1283 on a laptop with an RTX 3060:
+
+| | Before | After |
+| --- | --- | --- |
+| The flight, usually 0.12 ms | 7 to 9 ms | 0.6 to 0.9 ms |
+| The sky, usually 0.3 ms | 10 to 18 ms | 3 to 4.5 ms |
+| Calls for the clouds of more than 1.5 ms in a minute | 36 | 1 or 2, one of them at the start |
+
+- **A new picture of the cumulus is a block of 16 MB,** which the engine only takes as a whole: 3 ms, or 10 and more when it needs new memory. Now a slice goes to the graphics card at each picture, into blocks that are used again. This goes through a lower interface of the engine. At the start, the game tries it with a tiny block, and works as before if that does not come back right.
+- **The simulated air gave memory back while the game waited for it.** Now it does so afterwards.
+- **The average light below each layer of cloud,** 2.5 to 5 ms, was worked out between two pictures. Now that is done in the background, with their shade.
+
+One picture in a hundred still takes 11 ms instead of 7. About 2 ms of that are the graphics card, which has more to draw then. Why is not known yet. To reproduce it: `godot --path game -- --fly --start=high --measure=60`.
 
 Sources: [Brandle and Finch, How Windbreaks Work](https://www.env.nm.gov/wp-content/uploads/sites/2/2017/02/How_windbreaks_work.pdf) for the wind behind trees; [Rossouw 2007](https://repository.nwu.ac.za/bitstreams/894347df-f4b2-4f89-ad39-7cfa34fe0760/download) for the wings of the JS1, [van Zyl](https://researchspace.csir.co.za/bitstreams/704bd8ea-4a68-4fd6-aaee-b3ab12f849ba/download) for their damping and [Schwochow 2025](https://www.dlr.de/en/ae/latest/technical-articles/the-flutter-problem-with-swept-back-flying-wings-investigations-on-two-extravagant-aircraft-designs-from-today-and-80-years-ago) for gliders of 15 m; CIE S 011 for the clear sky. To reproduce it: `cargo test --release -p soaring-core --lib`, with `sky`, `shelter`, `bending` or `yarn` after it, and the options `--fly --measure=12` of the game for the speed.
 

@@ -19,6 +19,8 @@ uniform sampler3D billows : filter_linear_mipmap, repeat_enable;
 uniform float part;
 uniform vec4 moved;
 uniform vec4 blocks;
+/// How many levels of both textures are in use.
+uniform vec2 filled = vec2(1.0);
 uniform float cells = 256.0;
 uniform float width = 40.0;
 uniform vec3 eye;
@@ -182,17 +184,17 @@ vec2 crossings(float climb, float height) {
 	return vec2(min(one, two), max(one, two));
 }
 
-vec4 state(sampler3D from, vec3 at, vec2 shift, vec2 block) {
+vec4 state(sampler3D from, vec3 at, vec2 shift, vec2 block, float levels) {
 	float level = (at.z - block.x) / block.y;
 	if (level <= 0.0 || level >= 1.0) {
 		return vec4(0.0, 0.0, 1.0, 1.0);
 	}
-	float edge = 0.5 / float(textureSize(from, 0).z);
-	return textureLod(from, vec3((at.xy + shift) / cells, clamp(level, edge, 1.0 - edge)), 0.0);
+	float edge = 0.5 / levels;
+	return textureLod(from, vec3((at.xy + shift) / cells, clamp(level, edge, 1.0 - edge) * levels / float(textureSize(from, 0).z)), 0.0);
 }
 
 vec4 cloud(vec3 at) {
-	return mix(state(before, at, moved.xy, blocks.xy), state(after, at, moved.zw, blocks.zw), part);
+	return mix(state(before, at, moved.xy, blocks.xy, filled.x), state(after, at, moved.zw, blocks.zw, filled.y), part);
 }
 
 /// Mean and variation of the droplets in a cell, kg/m³, where so many are lacking.
@@ -677,7 +679,7 @@ void fragment() {
 			continue;
 		}
 		float fine = stride * max(12.0, t * 0.004);
-		vec4 c = state(after, at, moved.zw, blocks.zw);
+		vec4 c = state(after, at, moved.zw, blocks.zw, filled.y);
 		vec2 m = mixture(c, lacking);
 		if (m.x + m.y <= CLEAR) {
 			// The two moments are a few seconds apart: one is enough to know that no cloud is near.
@@ -686,7 +688,7 @@ void fragment() {
 			t += last;
 			continue;
 		}
-		c = mix(state(before, at, moved.xy, blocks.xy), c, part);
+		c = mix(state(before, at, moved.xy, blocks.xy, filled.x), c, part);
 		m = mixture(c, lacking);
 		float lod = log2(max(t * pixel / (eddy_width / 128.0), 1.0));
 		bool finest = t * pixel < 4.0;

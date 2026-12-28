@@ -181,7 +181,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	var axis: Dictionary = clouds if cumulus else lenses if not lenses.is_empty() else layers if not layers.is_empty() else storms
 	if cumulus:
 		_glider_sun.light_energy *= view.sunlight(terrain, glider)
-		for key in ["before", "after", "map", "part", "moved", "blocks", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward", "country_eye", "country_heights"]:
+		for key in ["before", "after", "map", "part", "moved", "blocks", "filled", "cells", "width", "eye", "square", "eddies", "eddy_width", "range", "extinction", "forward", "country_eye", "country_heights"]:
 			_march.set_shader_parameter(key, clouds[key])
 	else:
 		_march.set_shader_parameter("eye", Vector3(0, 0, axis.height))

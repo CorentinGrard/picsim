@@ -1,8 +1,9 @@
+use crate::blocks::{Block, Blocks, Coming};
 use crate::glider::GliderFlight;
 use crate::terrain::Terrain;
 use glam::DVec3;
 use godot::classes::image::Format;
-use godot::classes::{Image, ImageTexture, ImageTexture3D};
+use godot::classes::{Image, ImageTexture};
 use godot::prelude::*;
 use soaring_core::atmosphere::storms::{LEVELS, Lightning, Storms, THICK, rain_for};
 use soaring_core::geo::{EQUATOR, Frame, Geodetic, square};
@@ -14,14 +15,15 @@ use std::sync::Arc;
 struct StormView {
     /// Those on show, and those on their way.
     shown: Vec<Shown>,
-    coming: Option<(Arc<Storms>, Array<Gd<Image>>)>,
+    coming: Option<(Arc<Storms>, Coming)>,
+    blocks: Blocks,
     lightning: Lightning,
 }
 
 #[derive(Clone)]
 struct Shown {
     storms: Arc<Storms>,
-    block: Gd<ImageTexture3D>,
+    block: Block,
     map: Gd<ImageTexture>,
 }
 
@@ -89,8 +91,8 @@ impl StormView {
             before.storms.extent.1.max(after.storms.extent.1),
         );
         vdict! {
-            "before" => &before.block,
-            "after" => &after.block,
+            "before" => &before.block.texture,
+            "after" => &after.block.texture,
             "map_before" => &before.map,
             "map_after" => &after.map,
             "part" => part,
@@ -186,23 +188,17 @@ impl StormView {
 
     /// Copies some levels to the graphics card, and shows them once all are there.
     fn copy(&mut self, storms: &Arc<Storms>, some: usize) {
-        let (_, mut levels) = self
-            .coming
-            .take()
-            .filter(|(coming, _)| Arc::ptr_eq(coming, storms))
-            .unwrap_or_else(|| (storms.clone(), Array::new()));
+        let coming = self.coming.take().filter(|(coming, _)| Arc::ptr_eq(coming, storms));
+        let coming = coming.map_or_else(|| self.blocks.begin(storms.n, LEVELS), |(_, coming)| coming);
+        let block = match self.blocks.send(coming, &storms.cells, some) {
+            Ok(block) => block,
+            Err(_) if some == usize::MAX => self.blocks.whole(storms.n, LEVELS, &storms.cells),
+            Err(coming) => {
+                self.coming = Some((storms.clone(), coming));
+                return;
+            }
+        };
         let n = storms.n as i32;
-        for level in storms.cells.chunks_exact(storms.n * storms.n).skip(levels.len()).take(some) {
-            let bytes = PackedByteArray::from(level.as_flattened());
-            let Some(image) = Image::create_from_data(n, n, false, Format::RGBA8, &bytes) else { return };
-            levels.push(&image);
-        }
-        if levels.len() < LEVELS {
-            self.coming = Some((storms.clone(), levels));
-            return;
-        }
-        let mut block = ImageTexture3D::new_gd();
-        let done = block.create(Format::RGBA8, n, n, LEVELS as i32, false, &levels);
         // Sunlight on the ground, columns to the nearest cloud, and rain on the ground, up to 100 mm/h.
         let bytes: Vec<u8> = (0..storms.shade.len())
             .flat_map(|c| {
@@ -213,7 +209,7 @@ impl StormView {
             .collect();
         let map = Image::create_from_data(n, n, false, Format::RGBA8, &PackedByteArray::from(bytes))
             .and_then(|image| ImageTexture::create_from_image(&image));
-        if let (godot::global::Error::OK, Some(map)) = (done, map) {
+        if let Some(map) = map {
             self.shown.push(Shown { storms: storms.clone(), block, map });
         }
     }

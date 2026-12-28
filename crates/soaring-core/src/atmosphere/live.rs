@@ -1763,6 +1763,23 @@ fn tidy(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Air that has been replaced.
+#[derive(Default)]
+struct Old {
+    patches: Vec<Arc<Patch>>,
+    pictures: Vec<Arc<Picture>>,
+    skies: Vec<Arc<Sky>>,
+}
+
+impl Old {
+    /// Gives back what nobody else uses any more.
+    fn clear(&mut self) {
+        self.patches.retain(|p| Arc::strong_count(p) > 1);
+        self.pictures.retain(|p| Arc::strong_count(p) > 1);
+        self.skies.retain(|s| Arc::strong_count(s) > 1);
+    }
+}
+
 fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: Geodetic) {
     let all = std::thread::available_parallelism().map_or(4, |n| n.get());
     let tell = |done: f32| {
@@ -1787,7 +1804,11 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
     let mut last = (Arc::new(Patch::new(&air, place)), pool.install(|| picture(&air)));
     shared.state.lock().unwrap().wanted = last.0.time;
     let mut seen = f64::MIN;
+    // What is no longer in use. To give megabytes back takes milliseconds: nobody must wait for that, neither because the
+    // state is locked nor because they are the last to use them.
+    let mut old = Old::default();
     loop {
+        old.clear();
         let clouds = pool.install(|| {
             air.step(place);
             picture(&air)
@@ -1809,10 +1830,13 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         let mut state = shared.state.lock().unwrap();
         state.coming = next.1.clone();
         if let Some(sky) = sky {
-            (state.sky, seen) = (sky, air.flow.time);
+            old.skies.extend(std::mem::replace(&mut state.sky, sky));
+            seen = air.flow.time;
         }
-        if state.needs_wide() {
-            state.wide = wide.or(state.wide.take());
+        if state.needs_wide()
+            && let Some(wide) = wide
+        {
+            old.patches.extend(state.wide.replace(wide).map(|(_, wide)| wide));
         }
         // Hand it over once the glider has used up the one before.
         while state.patches[1].as_ref().is_some_and(|b| state.wanted < b.time) && !state.stop {
@@ -1833,6 +1857,8 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         if state.stop {
             return;
         }
+        old.patches.extend(state.patches.iter_mut().filter_map(Option::take));
+        old.pictures.extend(state.pictures.iter_mut().filter_map(Option::take));
         state.patches = [Some(last.0), Some(next.0.clone())];
         state.pictures = [last.1, next.1.clone()];
         state.progress = 1.0;

@@ -12,18 +12,16 @@ use std::sync::mpsc::{Receiver, channel};
 #[derive(GodotClass)]
 #[class(init, base=RefCounted)]
 struct LayerView {
-    /// How much of the sky each layer covers over the country, and the hour, UTC, when that was drawn.
+    /// The two maps of what is `shown`.
     covers: Option<Gd<ImageTexture>>,
-    covered: Option<f64>,
-    /// Part of the sunlight that each lets through on average, then: all of it, and what comes straight from the sun.
-    usual: [[f32; 2]; SLOTS],
     shade: Option<Gd<ImageTexture>>,
     shown: Option<Shade>,
     /// The next shade, on its way.
     coming: Option<Receiver<Shade>>,
 }
 
-/// The light that all layers let through to the ground, at two times.
+/// The light that all layers let through to the ground, at two times, and what takes too long to be worked out between two
+/// frames.
 struct Shade {
     /// Hour, UTC, of the first.
     hour: f64,
@@ -32,11 +30,16 @@ struct Shade {
     corner: [i64; 2],
     /// For each cell: all light, and what comes straight from the sun, at the first time, then at the second.
     cells: Vec<[u8; 4]>,
+    /// At the first time, how much of the sky each layer covers over the country, on a map with `COLUMNS` along each side.
+    /// Then cells of the country around the earth, its south-west one, and how many it has along each side.
+    covers: Vec<[u8; 4]>,
+    country: (f64, [i64; 2], usize),
+    /// Part of the sunlight that each lets through on average: all of it, and what comes straight from the sun.
+    usual: [[f32; 2]; SLOTS],
 }
 
-/// Columns of the map of the covers along each side, and hours after which it is drawn again.
+/// Columns of the map of the covers along each side.
 const COLUMNS: usize = 128;
-const COVERS_EVERY: f64 = 20.0 / 3600.0;
 /// Cells of the map of the shade along each side, their width, metres, and hours between its two times.
 const CELLS: usize = 256;
 const WIDTH: f64 = 500.0;
@@ -55,7 +58,16 @@ impl Shade {
                 .map(|(layers, sun)| layers.sunlight((place[0], 1.0 - place[1]), GROUND, *sun, WIDTH));
             [a[0], a[1], b[0], b[1]].map(byte)
         });
-        Self { hour, around, corner, cells: cells.collect() }
+        let (now, sun) = &times[0];
+        let country = now.map().map_or((1.0, [0, 0], 1), |m| (m.around, m.corner, m.n));
+        let step = country.2 as f64 / COLUMNS as f64;
+        let covers = (0..COLUMNS * COLUMNS).map(|c| {
+            let [x, y] = [c % COLUMNS, c / COLUMNS].map(|a| (a as f64 + 0.5) * step);
+            let at = [x + country.1[0] as f64, y + country.1[1] as f64].map(|a| a / country.0);
+            std::array::from_fn(|slot| byte(now.cover(slot, (at[0], 1.0 - at[1])) as f32))
+        });
+        let usual = std::array::from_fn(|slot| now.usual_light(slot, sun[2]));
+        Self { hour, around, corner, cells: cells.collect(), covers: covers.collect(), country, usual }
     }
 
     /// Where a place is on the map, from 0 to 1, and the part of it that a metre takes there.
@@ -119,7 +131,7 @@ impl LayerView {
         let hour = flight.hour();
         let now = flight.layers(hour);
         if !now.is_any() {
-            (self.covered, self.shown, self.coming) = (None, None, None);
+            (self.shown, self.coming) = (None, None);
             return VarDictionary::new();
         }
         let eye = place_of(&terrain, camera);
@@ -132,21 +144,10 @@ impl LayerView {
         // Parts of the map of the earth that a metre takes.
         let metre = 1.0 / (EQUATOR * eye.lat.cos());
 
-        let map = now.map().map_or((1.0, [0, 0], 1), |m| (m.around, m.corner, m.n));
-        if self.covered.is_none_or(|drawn| (hour - drawn).abs() > COVERS_EVERY) || self.covers.is_none() {
-            self.covered = Some(hour);
-            let up = flight.sun_over(place, hour)[2];
-            self.usual = std::array::from_fn(|slot| now.usual_light(slot, up));
-            let (around, corner, n) = map;
-            let step = n as f64 / COLUMNS as f64;
-            let cells = (0..COLUMNS * COLUMNS).map(|c| {
-                let [x, y] = [c % COLUMNS, c / COLUMNS].map(|a| (a as f64 + 0.5) * step);
-                let at = [x + corner[0] as f64, y + corner[1] as f64].map(|a| a / around);
-                let cover = |slot| (now.cover(slot, (at[0], 1.0 - at[1])) * 255.0).round() as u8;
-                std::array::from_fn::<u8, SLOTS, _>(cover)
-            });
-            show(&mut self.covers, COLUMNS as i32, &cells.collect::<Vec<_>>());
-        }
+        self.cast(&flight, hour, place, eye.lat);
+        let (Some(shade), Some(shown), Some(covers)) = (&self.shade, &self.shown, &self.covers) else {
+            return VarDictionary::new();
+        };
         let (mut skies, mut axes) = (PackedVector4Array::new(), PackedVector4Array::new());
         let (mut parts, mut mist) = (PackedVector4Array::new(), [0.0f32; SLOTS]);
         let mut light = [1.0f32; SLOTS];
@@ -162,17 +163,13 @@ impl LayerView {
             let [above, under] = layer.around(eye.height);
             parts.push(Vector4::new(above.0 as f32, under.0 as f32, above.1 as f32, under.1 as f32));
             mist[slot] = now.stops(slot, place, eye.height) as f32;
-            light[..slot].iter_mut().for_each(|l| *l *= self.usual[slot][0]);
+            light[..slot].iter_mut().for_each(|l| *l *= shown.usual[slot][0]);
         }
 
-        let (around, corner, n) = map;
+        let (around, corner, n) = shown.country;
         let on_covers = [place.0 * around - corner[0] as f64, (1.0 - place.1) * around - corner[1] as f64];
         let on_covers = on_covers.map(|a| (a / n as f64) as f32);
 
-        self.cast(&flight, hour, place, eye.lat);
-        let (Some(shade), Some(shown), Some(covers)) = (&self.shade, &self.shown, &self.covers) else {
-            return VarDictionary::new();
-        };
         let ([x, y], shade_metre) = shown.at(place, eye.lat);
         let sun = flight.sun_over(place, hour);
         let [all, straight] = now.sunlight(place, eye.height, sun, 100.0);
@@ -189,7 +186,7 @@ impl LayerView {
         // What the lowest of them hides from the sun is below it only.
         let lowest = now.layers.iter().filter(|l| l.cover > 0.0).map(|l| l.height()).fold(f64::MAX, f64::min);
         let over = |what: usize| -> f32 {
-            let left = now.layers.iter().zip(&self.usual).map(|(layer, usual)| {
+            let left = now.layers.iter().zip(&shown.usual).map(|(layer, usual)| {
                 let above = (layer.top - eye.height) / (layer.top - layer.base).max(1.0);
                 1.0 + (usual[what] - 1.0) * above.clamp(0.0, 1.0) as f32
             });
@@ -208,7 +205,7 @@ impl LayerView {
             "shade_lean" => Vector3::new(lean[0] as f32, lean[1] as f32, lowest as f32),
             "shade_east" => along(0),
             "shade_north" => along(1),
-            "usual" => self.usual.iter().map(|usual| usual[0]).product::<f32>() as f64,
+            "usual" => shown.usual.iter().map(|usual| usual[0]).product::<f32>() as f64,
             "over" => Vector2::new(over(0), over(1)),
             "shade_part" => ((hour - shown.hour) / SHADE_EVERY).clamp(0.0, 1.0),
             "here" => Vector2::new(all, straight),
@@ -245,10 +242,11 @@ impl LayerView {
             let times = [hour, hour + SHADE_EVERY].map(|h| (flight.layers(h), flight.sun_over(place, h)));
             move || Shade::of(times, hour, around, corner)
         };
-        // At the start, and after a jump in time or space, nothing else can be shown: it has to be there at once.
         let next = match &self.shown {
-            Some(s) if !s.is_lost(hour, place, lat) => {
-                let ends = s.hour + SHADE_EVERY;
+            Some(s) => {
+                // After a jump in time or space, the old one stays until there is another: that takes 0.1 s.
+                let lost = s.is_lost(hour, place, lat);
+                let ends = if lost { hour } else { s.hour + SHADE_EVERY };
                 if self.coming.is_none() {
                     let (send, receive) = channel();
                     let work = work(ends.max(hour));
@@ -259,11 +257,13 @@ impl LayerView {
                 }
                 if hour < ends { None } else { self.coming.as_ref().and_then(|c| c.try_recv().ok()) }
             }
-            _ => Some(work(hour)()),
+            // At the start, it has to be there at once.
+            None => Some(work(hour)()),
         };
         if let Some(next) = next {
             self.coming = None;
             show(&mut self.shade, CELLS as i32, &next.cells);
+            show(&mut self.covers, COLUMNS as i32, &next.covers);
             self.shown = Some(next);
         }
     }

@@ -1,3 +1,4 @@
+use crate::blocks::{Block, Blocks, Coming};
 use crate::glider::GliderFlight;
 use crate::terrain::Terrain;
 use glam::DVec3;
@@ -22,7 +23,7 @@ struct CloudView {
     /// The clouds just before now and just after.
     states: [Option<State>; 2],
     /// Those that come next, copied a little at each frame, because all at once would delay one.
-    coming: Option<Copying>,
+    coming: Option<(Arc<Picture>, Coming)>,
     ready: Option<State>,
     /// For each column: sunlight on the ground before and after, and columns to the nearest cloud.
     map: Option<Gd<ImageTexture>>,
@@ -30,45 +31,13 @@ struct CloudView {
     country: Option<(Arc<Sky>, Gd<ImageTexture>)>,
     /// The wave clouds in use, now and next, and their maps on the graphics card.
     waves: Vec<(Arc<WaveClouds>, Gd<ImageTexture>)>,
+    blocks: Blocks,
 }
 
 #[derive(Clone)]
 struct State {
     picture: Arc<Picture>,
-    texture: Gd<ImageTexture3D>,
-}
-
-/// A picture on its way to the graphics card, level by level.
-struct Copying {
-    picture: Arc<Picture>,
-    levels: Array<Gd<Image>>,
-}
-
-impl Copying {
-    fn new(picture: Arc<Picture>) -> Self {
-        Self { picture, levels: Array::new() }
-    }
-
-    /// Copies some levels. Returns false once there is nothing left to do.
-    fn copy(&mut self, some: usize) -> bool {
-        let (p, done) = (&self.picture, self.levels.len());
-        let n = p.n as i32;
-        for level in p.cells.chunks_exact(p.n * p.n).skip(done).take(some) {
-            let bytes = PackedByteArray::from(level.as_flattened());
-            if let Some(image) = Image::create_from_data(n, n, false, Format::RGBA8, &bytes) {
-                self.levels.push(&image);
-            }
-        }
-        done < p.levels
-    }
-
-    fn finish(mut self) -> Option<State> {
-        self.copy(usize::MAX);
-        let (n, levels) = (self.picture.n as i32, self.picture.levels as i32);
-        let mut texture = ImageTexture3D::new_gd();
-        let done = texture.create(Format::RGBA8, n, n, levels, false, &self.levels);
-        (done == godot::global::Error::OK).then_some(State { picture: self.picture, texture })
-    }
+    block: Block,
 }
 
 #[godot_api]
@@ -109,6 +78,7 @@ impl CloudView {
             *self = Self {
                 waves: std::mem::take(&mut self.waves),
                 country: self.country.take(),
+                blocks: std::mem::take(&mut self.blocks),
                 ..Self::default_view()
             };
             return VarDictionary::new();
@@ -123,14 +93,27 @@ impl CloudView {
             *self = Self {
                 waves: std::mem::take(&mut self.waves),
                 country: self.country.take(),
+                blocks: std::mem::take(&mut self.blocks),
                 ..Self::default_view()
             };
             return VarDictionary::new();
         };
-        if !self.show([before, after]) {
-            return VarDictionary::new();
+        let known =
+            |s: &Option<State>, p: &Arc<Picture>| s.as_ref().is_some_and(|s| Arc::ptr_eq(&s.picture, p));
+        // If the simulated air is late, the next clouds are wanted at once. Those on show then stay a few frames longer,
+        // and drift on, until the next ones have been copied.
+        let late = known(&self.states[1], &before)
+            && !Arc::ptr_eq(&before, &after)
+            && !self.states.iter().chain([&self.ready]).any(|s| known(s, &after));
+        if late {
+            self.prepare(Some(after.clone()));
         }
-        self.prepare(flight.coming_clouds());
+        if !(late && self.ready.is_none()) {
+            if !self.show([before, after]) {
+                return VarDictionary::new();
+            }
+            self.prepare(flight.coming_clouds());
+        }
         let sky = flight.sky();
         if let Some((sky, _)) = &sky {
             self.see(sky);
@@ -170,8 +153,8 @@ impl CloudView {
         let ((wet, _), (wet_after, _)) = (a.at([x, y], eye.height as f32), b.at([x, y], eye.height as f32));
         let wet = wet + (wet_after - wet) * part as f32;
         vdict! {
-            "before" => &before.texture.clone(),
-            "after" => &after.texture.clone(),
+            "before" => &before.block.texture,
+            "after" => &after.block.texture,
             "map" => &self.map.clone().unwrap(),
             "part" => part,
             "moved" => Vector4::new(moved(a).x, moved(a).y, moved(b).x, moved(b).y),
@@ -179,6 +162,8 @@ impl CloudView {
             "blocks" => Vector4::new(
                 a.base, a.levels as f32 * a.thickness, b.base, b.levels as f32 * b.thickness,
             ),
+            // How many levels of both textures are in use.
+            "filled" => Vector2::new(a.levels as f32, b.levels as f32),
             "cells" => b.n as f64,
             "width" => b.width as f64,
             "eye" => Vector3::new(x as f32, y as f32, eye.height as f32),
@@ -296,7 +281,15 @@ impl CloudView {
     }
 
     fn default_view() -> Self {
-        Self { states: [None, None], coming: None, ready: None, map: None, country: None, waves: Vec::new() }
+        Self {
+            states: [None, None],
+            coming: None,
+            ready: None,
+            map: None,
+            country: None,
+            waves: Vec::new(),
+            blocks: Blocks::default(),
+        }
     }
 
     /// Does a small part of the work needed to show the next clouds.
@@ -308,15 +301,14 @@ impl CloudView {
         if self.states.iter().chain([&self.ready]).any(known) {
             return;
         }
-        let mut coming = self
-            .coming
-            .take()
-            .filter(|c| Arc::ptr_eq(&c.picture, &next))
-            .unwrap_or_else(|| Copying::new(next));
-        if coming.copy(SOME) {
-            self.coming = Some(coming);
-        } else {
-            self.ready = coming.finish();
+        let coming = self.coming.take().filter(|(picture, _)| Arc::ptr_eq(picture, &next));
+        let (picture, coming) = coming.unwrap_or_else(|| {
+            let coming = self.blocks.begin(next.n, next.levels);
+            (next, coming)
+        });
+        match self.blocks.send(coming, &picture.cells, SOME) {
+            Ok(block) => self.ready = Some(State { picture, block }),
+            Err(coming) => self.coming = Some((picture, coming)),
         }
     }
 
@@ -333,7 +325,10 @@ impl CloudView {
         self.states = [None, None];
         for (i, picture) in pictures.iter().enumerate() {
             let known = old.iter().chain(&self.states).find(|s| same(s, picture)).cloned().flatten();
-            self.states[i] = known.or_else(|| Copying::new(picture.clone()).finish());
+            self.states[i] = known.or_else(|| {
+                let block = self.blocks.whole(picture.n, picture.levels, &picture.cells);
+                Some(State { picture: picture.clone(), block })
+            });
         }
         let [a, b] = &pictures;
         let bytes: Vec<u8> = (0..b.shade.len())

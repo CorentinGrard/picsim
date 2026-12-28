@@ -31,6 +31,7 @@ Better:
 - **Buildings have the roofs of the real ones,** with their slopes, ridges and heights as surveyed, and each roof as the aerial images show it: its tiles, its skylights, its solar panels. Houses of a village join without gaps, walls between them have no windows, and courtyards are open. Churches, castles, halls, greenhouses and sheds each look their own way. Walls, windows and shutters are still made up. This needs the new terrain too.
 - **Crashes that look like crashes.** A wreck could bounce 25 m high, a glider that stood on its wing tip could be flung away, and lowering the wheel after a landing on the belly threw it 3 m up. The hull now gives way, and the wheel stays in until there is room for it.
 - Landscapes with many trees are more fluid.
+- **No more small hitch every two seconds,** each time that new clouds went to the graphics card.
 - **Much more fluid on many Linux desktops.** With a dense screen, or with a dense and an ordinary one side by side, some desktops made the game draw up to four times as many pixels as the screen has, and then shrank the picture. Now it draws exactly those of the screen: on a laptop with a wide screen beside it, 116 pictures per second instead of 25. For this, it uses Wayland where there is one. VR headsets work as before.
 
 ## 0.2.0 - 2026-12-26
