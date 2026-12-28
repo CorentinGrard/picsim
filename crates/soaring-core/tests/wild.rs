@@ -7,7 +7,8 @@ use soaring_core::air::StillAir;
 use soaring_core::flight::{Flight, GRAVITY};
 use soaring_core::geo::Geodetic;
 use soaring_core::gliders::{all, glider};
-use soaring_core::ground::{Plain, SHORT_GRASS};
+use soaring_core::ground::{Ground, Plain, SHORT_GRASS};
+use soaring_core::launch::Launch;
 
 /// Numbers from 0 to 1 that seem to be chance (Marsaglia 2003, xorshift).
 struct Dice(u64);
@@ -172,6 +173,79 @@ fn the_ground_flings_nobody_up() {
             println!("{id}, seed {seed}: {:+.2} {what}, at most {most}", worst[i]);
         }
         all_right &= found[0].0[i] < most;
+    }
+    assert!(all_right);
+}
+
+/// Behind a winch or a tug. The fastest while the cable holds, m/s, the most energy that it brings, metres, how tightly the
+/// cable is pulled, by the glider's weight, and the most energy won in the air after it has let go.
+fn thrown_into_the_air(id: &str, winch: bool, seed: u64) -> [f64; 4] {
+    let mut hands = Throwing::new(seed);
+    let field = || -> Box<dyn Ground> { Box::new(Plain { height: 0.0, surface: SHORT_GRASS }) };
+    let start = Geodetic::from_degrees(43.8, 3.78, 0.0);
+    let mut f = Flight::new(glider(id).unwrap(), Geodetic { height: 500.0, ..start }, 0.0, 30.0, &StillAir);
+    f.controls = Default::default();
+    f.stand(start.lat, start.lon, 0.0, field());
+    let g = &f.airframe.glider;
+    let weight = g.mass * GRAVITY;
+    let mut launch = if winch {
+        Launch::winch(g, start, 0.0, 1000.0, &f.state, field().as_ref())
+    } else {
+        Launch::tow(g, start, 0.0, 500.0, &f.state, field().as_ref())
+    };
+    launch.ready();
+    f.launch = Some(launch);
+    // The first seconds are flown well, or nobody would leave the ground.
+    let calm = 4.0 + 25.0 * hands.dice.next();
+    let mut free = f64::NAN;
+    let mut worst = [0.0, 0.0, 0.0, f64::MIN];
+    while f.time < 100.0 {
+        if f.time > calm {
+            hands.move_controls(&mut f);
+        }
+        f.step(&StillAir);
+        let now = energy(&f);
+        assert!(
+            now.is_finite() && f.state.rotation.is_finite(),
+            "{id}, seed {seed}: lost at {:.1} s",
+            f.time
+        );
+        worst[1] = worst[1].max(now);
+        let held = f.launch.as_ref().is_some_and(|l| l.holds());
+        if held {
+            worst[0] = worst[0].max(f.readings.true_airspeed);
+            worst[2] = worst[2].max(f.launch.as_ref().unwrap().pull() / weight);
+        }
+        if held || f.contacts.touching() {
+            free = f64::NAN;
+        } else {
+            if free.is_finite() {
+                worst[3] = worst[3].max(now - free);
+            }
+            free = now;
+        }
+    }
+    worst
+}
+
+#[test]
+fn no_cable_flings_anybody() {
+    let all: Vec<_> = all().collect();
+    let limits = [
+        ("m/s on the cable", 75.0),
+        ("m of energy", 400.0),
+        ("times its weight on the cable", 3.5),
+        ("m won once free", 0.05),
+    ];
+    let mut all_right = true;
+    for winch in [true, false] {
+        let mut found: Vec<_> =
+            all.par_iter().map(|(id, _)| (thrown_into_the_air(id, winch, id.len() as u64), *id)).collect();
+        for (i, (what, most)) in limits.into_iter().enumerate() {
+            found.sort_by(|a, b| b.0[i].total_cmp(&a.0[i]));
+            println!("{}, winch {winch}: {:+.2} {what}, at most {most}", found[0].1, found[0].0[i]);
+            all_right &= found[0].0[i] < most;
+        }
     }
     assert!(all_right);
 }
