@@ -107,7 +107,7 @@ pub struct Whirls {
 }
 
 /// Distance between the whirls, and size of their core, by the span: an elliptic wing.
-const WHIRLS: (f64, f64) = (0.785, 0.05);
+const WHIRLS: (f64, f64) = (0.785, crate::aero::CORE);
 
 impl Whirls {
     /// How the air moves at a place, m/s.

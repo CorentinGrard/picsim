@@ -61,6 +61,8 @@ pub struct Mirror {
 
 /// Above this many spans, the ground changes induced drag by less than 2%.
 const MIRROR_REACH: f64 = 1.5;
+/// Size of the core of a wing's whirls, by its span.
+pub(crate) const CORE: f64 = 0.05;
 
 #[derive(Clone, Debug)]
 struct Slice {
@@ -152,7 +154,7 @@ impl Airframe {
                     ((b.min(to) - a.max(from)) / (b - a)).clamp(0.0, 1.0)
                 };
                 let wash_at_tail =
-                    horseshoe(DVec3::new(left, at.y, at.z), DVec3::new(right, at.y, at.z), tail).y;
+                    horseshoe(DVec3::new(left, at.y, at.z), DVec3::new(right, at.y, at.z), tail, 0.0).y;
                 // A short, wide slice changes its own flow so much that larger steps would overshoot.
                 let own = 0.5 * s.chord * glider.section.lift_slope / (PI * (right - left));
                 Slice {
@@ -212,6 +214,7 @@ impl Airframe {
         // Rather than build the glider below the ground, look at the real one from below the ground.
         let across = |v: DVec3| v - ground.up * (2.0 * v.dot(ground.up));
         let points: Vec<DVec3> = self.sample_points().collect();
+        let core = CORE * self.span();
         for (flow, point) in flow.iter_mut().zip(points) {
             let height = ground.height + point.dot(ground.up);
             let below = point - ground.up * (2.0 * height.max(0.3));
@@ -219,7 +222,7 @@ impl Airframe {
                 .slices
                 .iter()
                 .zip(&wake.circulation)
-                .fold(DVec3::ZERO, |sum, (s, c)| sum + horseshoe(s.ends[0], s.ends[1], below) * *c);
+                .fold(DVec3::ZERO, |sum, (s, c)| sum + horseshoe(s.ends[0], s.ends[1], below, core) * *c);
             *flow += across(sum);
         }
         true
@@ -506,18 +509,22 @@ fn station(wing: &[Station], span: f64) -> Station {
 }
 
 /// Flow at `p` caused by a unit vortex that arrives from the rear at `left`, crosses to `right`
-/// and leaves towards the rear.
-fn horseshoe(left: DVec3, right: DVec3, p: DVec3) -> DVec3 {
+/// and leaves towards the rear. Closer to it than its `core`, metres, the flow gets slower again:
+/// without one, it would be endlessly fast on the line itself.
+fn horseshoe(left: DVec3, right: DVec3, p: DVec3, core: f64) -> DVec3 {
+    let core = core * core;
     let trailing = |from: DVec3| {
         let r = p - from;
-        DVec3::Z.cross(r) / (r.length() * (r.length() - r.z))
+        let (far, beside) = (r.length().max(1e-6), r.x * r.x + r.y * r.y);
+        DVec3::Z.cross(r) * ((far + r.z) / (far * (beside + core)))
     };
     let (a, b) = (p - left, p - right);
     let cross = a.cross(b);
-    let bound = if cross.length_squared() < 1e-9 {
+    let around = cross.length_squared() + core * (right - left).length_squared();
+    let bound = if around < 1e-9 {
         DVec3::ZERO
     } else {
-        cross / cross.length_squared() * (right - left).dot(a.normalize() - b.normalize())
+        cross / around * (right - left).dot(a.normalize_or_zero() - b.normalize_or_zero())
     };
     (trailing(right) - trailing(left) + bound) / (4.0 * PI)
 }

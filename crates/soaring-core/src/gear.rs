@@ -46,6 +46,9 @@ const RELAXATION: f64 = 0.35;
 const HULL: (f64, f64) = (25_000.0, 900.0);
 /// Friction of the hull, compared with that of a tyre.
 const SCRAPES: f64 = 0.9;
+/// Part of its force that a crushed hull still has when it springs back, faster than so many m/s. Estimated: wrecks
+/// hardly bounce.
+const CRUSHED: (f64, f64) = (0.1, 0.3);
 
 /// How one contact stands.
 #[derive(Clone, Copy, Debug, Default)]
@@ -54,6 +57,37 @@ struct Touch {
     stretch: [f64; 2],
     /// Force square to the ground, N.
     load: f64,
+    /// It was pressed harder than it can bear, now or before, or went too fast over something.
+    crushed: bool,
+}
+
+impl Touch {
+    /// Force of the ground on a part of the hull, if it touches it there.
+    fn scrape(&mut self, at: DVec3, strength: f64, m: &Motion, dt: f64) -> Option<DVec3> {
+        let (clearance, up) = m.above(at);
+        if clearance >= 0.0 {
+            *self = Self { crushed: self.crushed, ..Self::default() };
+            return None;
+        }
+        let v = m.velocity_at(at);
+        let leaving = v.dot(up);
+        let mut load = (-HULL.0 * clearance - HULL.1 * leaving).max(0.0);
+        self.crushed |= load > strength;
+        if self.crushed && leaving > 0.0 {
+            load *= CRUSHED.0 + (1.0 - CRUSHED.0) * (-leaving / CRUSHED.1).exp();
+        }
+        let surface = (m.surface)(at.x, at.z);
+        // Sticks until the friction gives way, in any direction. Axes: east and south enough here.
+        let most = load * (SCRAPES * surface.grip) / HULL.0;
+        let stretch = DVec3::new(self.stretch[0] + v.x * dt, 0.0, self.stretch[1] + v.z * dt);
+        let slides = stretch.length() > most;
+        let stretch = stretch.clamp_length_max(most);
+        self.stretch = [stretch.x, stretch.z];
+        self.load = load;
+        let along = v - up * leaving;
+        let damped = if slides { DVec3::ZERO } else { along * (0.5 * HULL.1) };
+        Some(up * load - stretch * HULL.0 - damped)
+    }
 }
 
 /// What broke, and against what.
@@ -67,6 +101,8 @@ pub struct Damage {
 #[derive(Clone, Debug, Default)]
 pub struct Contacts {
     touches: Vec<Touch>,
+    /// The first wheel is in, whatever the lever says.
+    inside: bool,
     pub damage: Option<Damage>,
 }
 
@@ -143,15 +179,24 @@ impl Contacts {
             let back = m.attitude.transpose();
             load.add(back * at, back * force);
         };
-        // Once broken, a wheel folds away and the hull slides.
-        let broken = self.damage.map(|d| d.part);
+        // Once it is broken, the hull slides where the wheel was.
         for (i, wheel) in wheels.iter().enumerate() {
             let touch = &mut self.touches[i];
             let middle = m.attitude * (datum + DVec3::new(0.0, wheel.height, wheel.aft));
             let (clearance, up) = m.above(middle);
             let pressed = wheel.radius - clearance;
-            if pressed <= 0.0 || broken == Some(wheel.name) || (folded && i == 0) {
-                *touch = Touch::default();
+            if i == 0 {
+                // Nobody can lift the glider with that lever: the wheel comes out once there is room for it.
+                self.inside = folded || (self.inside && pressed > 0.0);
+            }
+            if touch.crushed {
+                if let Some(force) = touch.scrape(middle, wheel.strength, m, dt) {
+                    add(middle, force);
+                }
+                continue;
+            }
+            if pressed <= 0.0 || (self.inside && i == 0) {
+                *touch = Touch { crushed: touch.crushed, ..Default::default() };
                 continue;
             }
             let at = middle - up * clearance;
@@ -188,34 +233,20 @@ impl Contacts {
             }
             touch.load = load;
             add(at, up * load + right * side + forwards * drag);
-            let fast = v.length() > surface.safe_speed;
-            if self.damage.is_none() && (load > wheel.strength || fast) {
+            touch.crushed = load > wheel.strength || v.length() > surface.safe_speed;
+            if self.damage.is_none() && touch.crushed {
                 self.damage = Some(Damage { part: wheel.name, on: surface.name });
             }
         }
         for (i, skid) in skids.iter().enumerate() {
-            let touch = &mut self.touches[wheels.len() + i];
             let at = m.attitude * (datum + DVec3::from(skid.at));
-            let (clearance, up) = m.above(at);
-            if clearance >= 0.0 {
-                *touch = Touch::default();
+            let Some(force) = self.touches[wheels.len() + i].scrape(at, skid.strength, m, dt) else {
                 continue;
-            }
-            let v = m.velocity_at(at);
-            let load = (-HULL.0 * clearance - HULL.1 * v.dot(up)).max(0.0);
+            };
+            add(at, force);
             let surface = (m.surface)(at.x, at.z);
-            // Sticks until the friction gives way, in any direction. Axes: east and south enough here.
-            let most = load * (SCRAPES * surface.grip) / HULL.0;
-            let stretch = DVec3::new(touch.stretch[0] + v.x * dt, 0.0, touch.stretch[1] + v.z * dt);
-            let slides = stretch.length() > most;
-            let stretch = stretch.clamp_length_max(most);
-            touch.stretch = [stretch.x, stretch.z];
-            touch.load = load;
-            let along = v - up * v.dot(up);
-            let damped = if slides { DVec3::ZERO } else { along * (0.5 * HULL.1) };
-            add(at, up * load - stretch * HULL.0 - damped);
-            let fast = v.length() > surface.safe_speed;
-            if self.damage.is_none() && (load > skid.strength || fast) {
+            let hard = self.touches[wheels.len() + i].load > skid.strength;
+            if self.damage.is_none() && (hard || m.velocity_at(at).length() > surface.safe_speed) {
                 self.damage = Some(Damage { part: skid.name, on: surface.name });
             }
         }

@@ -191,14 +191,14 @@ fn the_gear_takes_what_the_rules_ask_and_breaks_beyond() {
     let (hard, damage, mut f) = drop(4.0);
     println!("{:.2} m/s: {:.1} g, {damage:?}", hard.sink, hard.hardest);
     assert_eq!(damage.map(|d| d.part), Some("main wheel"));
-    // Then it slides on its belly, with the tail still on its wheel.
+    // Then it slides on its belly and on what is left of the wheel, with the tail still on its own.
     f.advance(60.0, &StillAir);
     let (pitch, loads) = (attitude(&f).2, f.contacts.loads().collect::<Vec<_>>());
     println!(
         "rests with the nose {pitch:.1} degrees up, loads {loads:.0?}, {:.4} m/s",
         f.readings.ground_speed
     );
-    assert!((-3.0..6.0).contains(&pitch) && loads[0] == 0.0 && f.readings.ground_speed < 0.05);
+    assert!((-3.0..6.0).contains(&pitch) && loads[0] < 1500.0 && f.readings.ground_speed < 0.05);
 }
 
 #[test]
@@ -309,4 +309,25 @@ fn a_runway_is_a_strip_between_its_ends() {
     };
     assert!(on(43.80, 3.785, 0.0, 0.0) && on(43.80, 3.785, 300.0, 19.0));
     assert!(!on(43.80, 3.785, 0.0, 21.0) && !on(43.80, 3.785, 0.0, -21.0) && !on(43.80, 3.785, 410.0, 0.0));
+}
+
+#[test]
+fn lowering_the_wheel_lifts_nobody() {
+    // Only gliders whose wheel folds can land without it.
+    let g = glider("ls4").unwrap();
+    assert!(g.wheel_drag.is_some());
+    let p = place(0.0);
+    let mut f = Flight::new(g, p, 0.0, 30.0, &StillAir);
+    f.stand(p.lat, p.lon, 0.0, grass());
+    f.controls.wheel_up = true;
+    f.advance(10.0, &StillAir);
+    let lies = f.readings.height;
+    f.controls.wheel_up = false;
+    let mut highest = lies;
+    for _ in 0..100 {
+        f.advance(0.05, &StillAir);
+        highest = highest.max(f.readings.height);
+    }
+    println!("lies {:.2} m above the field, then at most {:.2}", lies - FIELD, highest - FIELD);
+    assert!(highest < lies + 0.03 && f.contacts.loads().next() == Some(0.0));
 }

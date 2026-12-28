@@ -219,13 +219,23 @@ The places and sizes of the wheels were measured on a drawing of the Twin II, as
 
 What needs a pilot's judgement, because no published value was found: how stiff and strong the wheels are, how well the brake works, and how much grass slows and holds the glider. They are marked "estimated" in `crates/soaring-core/src/glider.rs` and `ground.rs`.
 
+**Found and corrected, 2026-12-28,** by flying all 108 gliders as nobody should, with every control thrown about at random. In still air, a glider can only lose energy, whatever its pilot does. It held in 324 flights high up, but not near the ground:
+
+| What went wrong | Why | Now |
+| --- | --- | --- |
+| One glider, standing on its wing tip, was flung away at 18 m/s | The flow around the mirrored wing had no limit close to its vortices | They have a core of 5% of the span, as those of the tug |
+| Lowering the wheel after a landing on the belly threw the glider up by almost 3 m | The wheel appeared inside the ground, like a pressed spring | It stays in until there is room for it |
+| Wrecks bounced up to 25 m high, and some never lay still | The hull was an almost perfect spring, and only the first damage counted | A crushed part gives back a tenth of its force (estimated). Each part breaks by itself, and the hull scrapes where a wheel was |
+
+The test `wild` now watches over that.
+
 What it does not do yet:
 
 - **Slope and bumps** come from the relief, which has no ditches, fences or furrows smaller than about 1 m.
 
 Sources: [CS-22](https://regulatorylibrary.caa.co.uk/2018-1976/Content/CS/CS%2022%20473%20Ground%20load%20conditions.htm) for the loads; the [Twin II manual](https://esgc.co.uk/wp-content/uploads/2014/01/Grob103_Flight_Manual.pdf) for wheels, brake and speeds; the [type certificate of the Twin III](https://www.easa.europa.eu/en/downloads/7216/en); [Wieselsberger 1922](https://ntrs.nasa.gov/citations/19930081293); Pacejka, *Tire and Vehicle Dynamics*, for tyres.
 
-To reproduce it: `cargo test --release -p soaring-core --test landing`.
+To reproduce it: `cargo test --release -p soaring-core --test landing --test wild`.
 
 ## 13. How is it flown without pedals?
 
