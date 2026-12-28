@@ -1185,7 +1185,16 @@ So the moisture that the game already asks for tells more than the amounts of cl
 
 What stays estimated: how many times such clouds stop light, how thick a layer is when only its cover is chosen, and all shapes. They are still drawn flat.
 
-To reproduce it: `tools/skies.py fetch`, then `layers`, and the tests of `layers.rs`.
+**Measured, 2026-12-28: should a layer also be higher in one place than in another?** Its amount differs across the country, but its height does not. In January, April, July and October 2025, by day, the lower side of a layer was 400 m higher or lower 100 km away in the middle of the cases, and 1,300 m or more in a quarter of them. It changes as much in 3 hours at the same place, which the game does follow. What counts more is how much of the sky is covered, and that comes out well with a single height:
+
+| Cover of the sky 100 km away | Error | How well it follows |
+| --- | --- | --- |
+| Heights from the middle, amounts from the air of each place, as in the game | 0.12 | 0.96 |
+| The same sky everywhere | 0.27 | 0.76 |
+
+So it stays as it is: 400 m in 100 km cannot be seen from a glider, and nobody would notice it but those who fly far at the height of the layer. There is a little too little cloud far away, 46% instead of 52%, because layers that are not above the middle are missed.
+
+To reproduce it: `tools/skies.py fetch`, then `layers`, and the tests of `layers.rs`; for the heights, `tools/skies.py apart`.
 
 ### The soil of a real day
 

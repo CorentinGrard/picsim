@@ -6,6 +6,7 @@
     python3 tools/skies.py layers <folder>
     python3 tools/skies.py ours <file> ...
     python3 tools/skies.py around <day> <file>
+    python3 tools/skies.py apart <folder>
 
 `fetch` takes the summer of 2025 unless it is told other days, like 2025-05-01: about 250 MB. The files of `ours` come
 from the `bases` example of soaring-core. It needs numpy and h5py.
@@ -23,6 +24,9 @@ much cloud there is in air of a certain moisture. Its data is under the CC BY 4.
 
 `around` writes what Open-Meteo says of the air on a day like 2025-05-27 at 25 places around LFNL, 50 km apart, for the
 `elsewhere` example of soaring-core.
+
+`apart` compares the layers of cloud above LFNL with those 100 km away, in four months of 2025 as Open-Meteo knows them:
+3 MB. The game takes the heights of the layers from the middle, and how much cloud there is from the air of each place.
 """
 
 import json
@@ -355,6 +359,92 @@ def around(day, path, lat=43.80, lon=3.78):
     print(f"{path}: {len(places)} places, {missing} numbers missing")
 
 
+# The same layers at other places. They are cut out as in crates/soaring-core/src/atmosphere/layers.rs.
+
+MONTHS = [("2025-01-01", "2025-01-31"), ("2025-04-01", "2025-04-30"), ("2025-07-01", "2025-07-31"), ("2025-10-01", "2025-10-31")]
+ABOVE = [p for p in PRESSURES if p <= 900]
+THIN, LEAST = 100.0, 0.03
+HEIGHTS = np.arange(2500.0, 12500.0, THIN)
+SLOTS = [(2500, 4500), (4500, 6500), (6500, 9000), (9000, 12500)]
+
+
+def covers(there, hour):
+    """Part of the sky with cloud at each of `HEIGHTS`."""
+    height, celsius, humidity = (np.array([there["hourly"][f"{kind}_{p}hPa"][hour] for p in ABOVE], float)
+                                 for kind in ("geopotential_height", "temperature", "relative_humidity"))
+    here = [np.interp(HEIGHTS, height, values) for values in (humidity / 100, celsius)]
+    return 0.62 * np.clip(over_ice(*here), 0, 1)**5
+
+
+def cut(covers):
+    """Lower side, top and cover of the layer in each of `SLOTS`, or None."""
+    left, found = covers.copy(), [None] * len(SLOTS)
+    for _ in range(2 * len(SLOTS)):
+        low = high = int(left.argmax())
+        most = left[low]
+        if most < LEAST / 2:
+            break
+        while low > 0 and left[low - 1] >= most / 2:
+            low -= 1
+        while high + 1 < len(left) and left[high + 1] >= most / 2:
+            high += 1
+        cover = max(most, 1 - math.exp(np.log(1 - left[low:high + 1]).sum() * THIN / INDEPENDENT))
+        base, top = HEIGHTS[low] - THIN / 2, HEIGHTS[high] + THIN / 2
+        slot = next((i for i, s in enumerate(SLOTS) if (base + top) / 2 < s[1]), len(SLOTS) - 1)
+        if cover > max(found[slot][2] if found[slot] else 0, LEAST):
+            found[slot] = (base, top, cover)
+        while low > 0 and left[low - 1] <= left[low]:
+            low -= 1
+        while high + 1 < len(left) and left[high + 1] <= left[high]:
+            high += 1
+        left[low:high + 1] = 0
+    return found
+
+
+def at_heights_of(layers, covers):
+    """Part of the sky with cloud where the air is that of `covers`, but the layers are as high as these."""
+    clear = 1.0
+    for layer, (low, high) in zip(layers, SLOTS):
+        base, top = layer[:2] if layer else ((low + high) / 2 - 250, (low + high) / 2 + 250)
+        some = covers[(HEIGHTS >= base) & (HEIGHTS < top)]
+        each = np.mean(some**0.2)**5
+        clear *= 1 - max(each, 1 - (1 - each)**((top - base) / INDEPENDENT))
+    return 1 - clear
+
+
+def apart(folder, lat=43.80, lon=3.78):
+    folder.mkdir(parents=True, exist_ok=True)
+    step = 100 / 111.2
+    places = [(lat + j * step, lon + i * step / math.cos(math.radians(lat))) for i, j in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]
+    lats, lons = (",".join(f"{place[axis]:.3f}" for place in places) for axis in (0, 1))
+    kinds = [f"{kind}_{p}hPa" for kind in ("geopotential_height", "temperature", "relative_humidity") for p in ABOVE]
+    differ, later, skies = [], [], []
+    whole = lambda layers: 1 - math.prod(1 - layer[2] for layer in layers if layer)
+    for first, last in MONTHS:
+        path = folder / f"apart_{first}.json"
+        if not path.exists():
+            path.write_bytes(ask(f"{SERVICE}?latitude={lats}&longitude={lons}&start_date={first}&end_date={last}&timezone=GMT"
+                                 f"&hourly={','.join(kinds)}"))
+        said = json.loads(path.read_text())
+        for hour in range(6, len(said[0]["hourly"]["time"]) - 3, 3):
+            airs = [covers(there, hour) for there in said] + [covers(said[0], hour + 3)]
+            if hour % 24 > 18 or np.isnan(airs).any():
+                continue
+            here, *others, then = [cut(air) for air in airs]
+            for layer in (l for l in here if l and l[2] >= 0.15):
+                for others_of, other in [(differ, o) for o in others] + [(later, then)]:
+                    same = [l[0] - layer[0] for l in other if l and l[2] >= 0.15 and abs(l[0] + l[1] - layer[0] - layer[1]) < 4000]
+                    others_of.append(abs(min(same, key=abs)) if same else np.nan)
+            skies += [(whole(other), at_heights_of(here, air), whole(here)) for other, air in zip(others, airs[1:])]
+    for name, values in (("100 km away", differ), ("3 hours later", later)):
+        there = np.array(values)[np.isfinite(values)]
+        print(f"{name}: the layer is there {100 * len(there) / len(values):.0f} % of the time, its lower side higher or lower by, m: {told(there)}")
+    real, game, same = np.array(skies).T
+    for name, says in (("heights from the middle, amounts from each place", game), ("the same sky everywhere", same)):
+        print(f"cover 100 km away, {name}: {says.mean():.2f} instead of {real.mean():.2f}, error {np.sqrt(np.mean((says - real)**2)):.2f}, "
+              f"correlation {np.corrcoef(says, real)[0, 1]:.2f}")
+
+
 # The simulated air
 
 def ours(path):
@@ -395,6 +485,8 @@ def main():
             ours(pathlib.Path(path))
     elif what == "around" and len(rest) == 2:
         around(rest[0], pathlib.Path(rest[1]))
+    elif what == "apart" and rest:
+        apart(pathlib.Path(rest[0]))
     else:
         sys.exit(__doc__)
 
