@@ -185,10 +185,11 @@ In the same flight at that size, with medium clouds, the game shows 93 pictures 
 
 What it does not do yet, or not well:
 
-- **Rain, ice, storms and stratus.** None is simulated.
 - **First clouds.** They came after 15 minutes in the test case, where other models take about 30.
 - **Small clouds.** Like thermals, those narrower than about 220 m are blurred.
 - **Repetition.** The simulated square is 10 km wide and repeats. Question 32 hides it far away; the lift still repeats, but question 44 measured that this hardly matters.
+
+Solved since: rain, ice and storms (question 36), fog and stratus (questions 37 and 44).
 
 Sources: [Siebesma and others 2003](https://doi.org/10.1175/1520-0469(2003)60%3C1201:ALESIS%3E2.0.CO;2) for the test case; [Sommeria and Deardorff 1977](https://doi.org/10.1175/1520-0469(1977)034%3C0344:SSCIMO%3E2.0.CO;2) for clouds smaller than a cell.
 
@@ -658,7 +659,7 @@ Two things pay for part of it. The slower way of drawing the ground is kept for 
 What it does not do yet, or not well:
 
 - **Cypresses and trees along roads** are told from their shape only, and other kinds outside woods not at all.
-- **High clouds are flat sheets.** Their shadow is the same everywhere: the sun weakens, but doesn't come and go. That shadow moves [since 2026-12-28](#several-layers-from-the-air).
+- **High clouds are flat sheets,** though in several layers whose shade moves [since 2026-12-28](#several-layers-from-the-air).
 - **The haze is not shaded** by any of them.
 
 Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public domain; IGN BD Forêt under the Etalab 2.0 licence; [Open-Meteo](https://open-meteo.com/en/docs) for the heights between which it counts high clouds. To reproduce it: `tools/ground.py`, `tools/terrain/scenery.py woods`, and `godot --path game -- --fly --photos=<folder>`.
@@ -729,10 +730,9 @@ The air prepared before the flight was the same whatever comes later. Since fron
 
 What it does not do yet, or not well:
 
-- **Everything changes everywhere at once.** A real front is a line that one sees coming, and that one can fly away from.
-- **Rain, storms and low grey clouds** are not simulated (question 11), so the front of the ready-made day only comes near.
+- **No rain from fronts.** Storms and sheets of low cloud are simulated since (questions 36 and 44), but not the steady rain of a front, so that of the ready-made day only comes near.
 - **Higher thermals after more than three hours.** The simulated air has room for the thermals of the first three hours of a real day. If they get much higher later, they are held back.
-- **High clouds** keep drifting the way the wind blew at the start, even if it turns. Only their speed follows.
+- **High clouds** drift with the wind of the moment, but their fibres keep the direction of the start, or everything far away would slide.
 - **The haze** stays that of the start: weather services say little of it.
 - **After midnight UTC,** the weather stays that of the last hour.
 
@@ -765,8 +765,8 @@ What it does not do yet, or not well:
 
 - **Cumulus far inland are not drawn while the air around the glider is blue,** as over the sea, because far clouds repeat those that are near.
 - **The coast is a line of cells of 2 km,** so a place on the beach may count as sea, and lagoons are coarse.
-- **Fronts of the weather service** still arrive everywhere at once (question 34).
-- **The soil of a real day** is the usual one of the month. The service gives it, but its two models differ by a factor of two at one place, so it can't be compared with the table. Solved another way on 2026-12-28, see [the soil of a real day](#the-soil-of-a-real-day).
+
+Solved since, on 2026-12-28 (question 44): fronts come [from one side](#weather-from-several-places), and real days have [their own soil](#the-soil-of-a-real-day).
 
 **A trap for whoever changes it:** air that starts without the pressure that carries it falls during the first long step, and the simulation then fails on some days only. `Flow::settle` finds that pressure first.
 
