@@ -184,7 +184,7 @@ What it does not do yet, or not well:
 - **Rain, ice, storms and stratus.** None is simulated.
 - **First clouds.** They came after 15 minutes in the test case, where other models take about 30.
 - **Small clouds.** Like thermals, those narrower than about 220 m are blurred.
-- **Repetition.** The simulated square is 10 km wide and repeats. Question 32 hides it far away; the lift still repeats.
+- **Repetition.** The simulated square is 10 km wide and repeats. Question 32 hides it far away; the lift still repeats, but question 44 measured that this hardly matters.
 
 Sources: [Siebesma and others 2003](https://doi.org/10.1175/1520-0469(2003)60%3C1201:ALESIS%3E2.0.CO;2) for the test case; [Sommeria and Deardorff 1977](https://doi.org/10.1175/1520-0469(1977)034%3C0344:SSCIMO%3E2.0.CO;2) for clouds smaller than a cell.
 
@@ -1201,6 +1201,27 @@ To reproduce it: `tools/skies.py around <day> <file>`, then the `elsewhere` exam
 - **A pink band at the horizon** came from the haze in front of clouds hundreds of kilometres away, worked out as if the sun shone on all of that way alike. From 40 km on, clouds now melt into the sky that is behind them, which takes the round earth into account.
 
 It costs nothing that could be measured. How thick puffs are compared with their distance, 6%, is estimated.
+
+### Does lift repeat every 10 km?
+
+**Measured, 2026-12-28.** The simulated square is 10.2 km wide, and the air that a glider leaves behind comes back in front of it. Flights of 60 km straight ahead at 28 m/s, 900 m above the ground, tell how much the lift is like that of one square earlier. 1 is the same lift, 0 has nothing to do with it:
+
+| Heading | Above flat grass | Above real ground |
+| --- | --- | --- |
+| 0° | 0.62 | |
+| 2° | 0.33 | |
+| 4° | 0.18 | |
+| 8° | 0.03 | |
+| 17° | 0.04 | |
+| 45° | 0.06, but 0.29 after 14.8 km | |
+| 80° | | 0.10 |
+| 90° | 0.54 | 0.20 |
+
+Other distances give 0.1 to 0.2 by chance. So lift repeats only within about 3° of north, east, south and west, which is 7% of all headings, and only for those who fly 10 km without turning. Real ground, with its own warm and cool places, takes most of the rest away.
+
+**Proposed: leave it.** Moving the air that comes back to one side would not help: with the same shift each time, lift repeats at another heading, and clouds would be cut 5 km from the glider. A wider square costs far more.
+
+To reproduce it: the `repeats` example of `soaring-core`.
 
 Still open:
 

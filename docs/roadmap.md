@@ -85,8 +85,8 @@ What was found on 2026-12-27 ([question 44](open-questions.md#44-how-do-clouds-a
 - **Several layers at once, from the air.** Done on 2026-12-28: up to four between 2.5 and 12.5 km, where the air is moist, each with its own height, thickness, holes and wind. How much cloud there is in moist air was measured. Only what is finer than the cells of 2 km of the wide simulation is made up.
 - **Shade that moves.** Done on 2026-12-28: patches of higher cloud pass over, the ground below cools, and the thermals come back with the sun. The simulation and the picture have the same patches.
 - **Real days, layer by layer.** Done on 2026-12-28: the layers come from the moisture at each height, which agrees better with real skies than the amounts of cloud that [Open-Meteo](https://open-meteo.com/en/docs) gives. The air is asked for at nine places, so clouds and storms are nearer to where they were, and fronts come from one side ([question 44](open-questions.md#weather-from-several-places)).
-- **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once.
-- **Lift that doesn't repeat** every 10 km, nor the clouds on top of it.
+- **Fronts that come from one side,** with their clouds and rain, instead of everywhere at once. Done on 2026-12-28.
+- **Lift that doesn't repeat** every 10 km. Measured on 2026-12-28: it only does for those who fly straight to within 3° of north, east, south or west, and hardly above real ground, so nothing was changed ([question 44](open-questions.md#does-lift-repeat-every-10-km)).
 - **Light between layers:** the shade of one on the next, light of its own height for each, and a ring around the sun behind thin cirrus. Done on 2026-12-28, except undersides lit by a sun below the clouds.
 
 Since 2026-12-28, the weather page and the manual give a range of bases, such as "between about 1,450 and 1,650 m", and the height of each layer above.
