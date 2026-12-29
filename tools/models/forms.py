@@ -370,9 +370,10 @@ def join():
     return joined
 
 
-def light(things, size, samples, file, fleeting=()):
+def light(things, size, samples, file, fleeting=(), instead={}):
     """Works out how much light of the sky reaches each place, from all sides and off the other surfaces, as a picture.
-    `fleeting` things move away: they get light, but leave no shade on the others."""
+    `fleeting` things move away: they get light, but leave no shade on the others. Of two that are never there together, `instead`
+    tells the second for the first, which is lit without it."""
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = samples
@@ -408,12 +409,14 @@ def light(things, size, samples, file, fleeting=()):
         spot = tree.nodes.new("ShaderNodeTexImage")
         spot.image = picture
         tree.nodes.active = spot
-    for turn, chosen in enumerate([[t for t in things if t not in fleeting], list(fleeting)]):
+    others = [*fleeting, *instead]
+    for turn, (chosen, away) in enumerate([([t for t in things if t not in others], others), (list(fleeting), list(instead)),
+                                           (list(instead), [*fleeting, *instead.values()])]):
         if not chosen:
             continue
         for thing in things:
             thing.select_set(thing in chosen)
-            thing.hide_render = turn == 0 and thing in fleeting
+            thing.hide_render = thing in away
         bpy.context.view_layer.objects.active = chosen[0]
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=6, use_clear=turn == 0)
     found = np.empty(size * size * 4, np.float32)

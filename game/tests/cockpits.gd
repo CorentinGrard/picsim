@@ -102,8 +102,63 @@ func _check_board(id: String, thorough: bool) -> void:
 		_expect(row.size() <= 5 and row.all(func(face: String) -> bool: return face in cockpit.faces.used), "%s, %s: the large dials are %s" % [id, name, row])
 		_expect(row.any(func(face: String) -> bool: return Instruments.kind_of(face) == "airspeed") and row.any(func(face: String) -> bool: return Instruments.kind_of(face) == "altimeter"), "%s, %s: the large dials have no airspeed or no altitude: %s" % [id, name, row])
 	if thorough:
+		_check_computer_in_board(id, cockpit)
 		_check_everything(id, cockpit, flight)
 	model.free()
+
+
+## With the flight computer in the board, others make room for it, and come back when it goes. A board that is not cut for one keeps
+## it on the arm.
+func _check_computer_in_board(id: String, cockpit: Cockpit) -> void:
+	var panel := Panels.ready_made(Panels.board_of(id), "cross-country").copy()
+	cockpit.fit(panel)
+	var usual := cockpit.holes.keys()
+	var room := cockpit.room_for_computer()
+	if cockpit is ModelCockpit:
+		_check_rims(id, cockpit, 0.0012)
+	panel.places.front_arm.side = "board"
+	cockpit.fit(panel)
+	if room.is_empty():
+		_expect(cockpit.holes.keys() == usual and cockpit.arm().position.x > 0.0, id + ": the computer went into a board without a hole for it")
+		return
+	_expect(room.all(func(place: String) -> bool: return place in usual and place.begins_with("front")), "%s: %s cannot make room" % [id, room])
+	var left := usual.filter(func(place: String) -> bool: return not place in room)
+	_expect(left.all(func(place: String) -> bool: return cockpit.holes.has(place)) and cockpit.holes.size() == left.size(), "%s: beside the computer there are %s" % [id, cockpit.holes.keys()])
+	for place: String in cockpit.holes:
+		var hole: Dictionary = cockpit.holes[place]
+		_expect(hole.at.get_child_count() == 1 and hole.holds == hole.at.get_child(0), "%s: beside the computer, place %s does not hold one thing" % [id, place])
+		_expect(place == "front_arm" or panel.kind_in(place, hole.size) == panel.places[place].kind, "%s: beside the computer, %s no longer fits" % [id, place])
+	var arm := cockpit.arm()
+	_expect(arm != null and arm.transform == Transform3D(Basis.IDENTITY, Vector3(0, 0, ComputerArm.FRAME.z)), id + ": the computer does not lie on the board")
+	_expect(cockpit._parts.front_board_beside.visible and not cockpit._parts.front_board.visible, id + " shows both boards")
+	_check_rims(id, cockpit, 0.006)
+	panel.places.front_arm.side = "left"
+	cockpit.fit(panel)
+	_expect(cockpit.holes.keys() == usual and cockpit._parts.front_board.visible and not cockpit._parts.front_board_beside.visible, id + ": the usual board does not come back")
+	_expect(room.all(func(place: String) -> bool: return cockpit.holes[place].at.get_child_count() == 1), id + ": what made room does not come back")
+
+
+## No instrument may cover another one. Rims reach so far over their holes: least of all those of dials, further the rings around
+## smaller ones, and blank plates.
+func _check_rims(id: String, cockpit: Cockpit, over: float) -> void:
+	var board: Transform3D = cockpit.holes.front_3.at.transform
+	var found := []
+	for place: String in cockpit.holes:
+		var hole: Dictionary = cockpit.holes[place]
+		if not place.begins_with("front") or hole.size == "arm" and not hole.has("in_board"):
+			continue
+		var at: Vector3 = board.affine_inverse() * hole.at.transform.origin
+		var half := Vector2.ZERO
+		if hole.size == "arm":
+			half = ComputerArm.outline(FlightComputer.IN_BOARD, true) / 2.0
+		elif hole.size.contains("x"):
+			half = Vector2(float(hole.size.get_slice("x", 0)), float(hole.size.get_slice("x", 1))) / 2000.0 + Vector2(0.004, 0.004)
+		found.append({place = place, at = Vector2(at.x, at.y), half = half, r = hole.wide / 2.0 + over if half == Vector2.ZERO else 0.0})
+	for i in found.size():
+		for j in i:
+			var apart: Vector2 = (found[i].at - found[j].at).abs() - found[i].half - found[j].half
+			var room: float = apart.max(Vector2.ZERO).length() - found[i].r - found[j].r
+			_expect(room > -0.0005, "%s: %s covers %s by %.1f mm" % [id, found[i].place, found[j].place, -room * 1000.0])
 
 
 ## Every instrument in every hole, whether it fits or not.

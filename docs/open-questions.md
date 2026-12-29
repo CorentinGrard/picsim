@@ -1727,7 +1727,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Which flight computer | XCSoar itself, shipped with the game. Its licence, GPL 2 or later, allows that, as long as we offer its source with our changes. A simple computer of our own would do far less |
 | How it runs | As a program of its own, without a window. The game sends it flight data over the network of the same computer, shows its picture on a device in the cockpit, and passes on touches. If it stops, the flight goes on |
 | What it knows | Only what instruments measure, with their delays and errors, and the polar and weight of the glider. Never the exact wind: it works that out itself, as in real life |
-| Where it sits | On an arm beside the board, in all 108 gliders. A second board of the Twin III, with the computer in the middle, comes last |
+| Where it sits | On an arm beside the board, in all 108 gliders. The Twin III has a second board, with the computer upright in its middle: see below |
 | Is it there from the start? | Only in the panel for cross-country flights. "As delivered" stays like the real glider |
 | Its map | Made from the terrain of the game, so that both show the same hills. Airspace files are not ours to pass on: XCSoar downloads them when the player asks, or the player adds a file |
 | How a panel is kept | As one small text file, for each glider, which players can send to each other. An instrument that the game does not know becomes a blank plate |
@@ -1779,3 +1779,13 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | The flight computer on another screen | In a window of its own, which stays open between flights, so that it stays where it was put. It costs no time: 60.1 pictures a second with and without it, at the limit of that test |
 | How a real device hears the flight | It connects to the game with TCP on port 4353, where XCSoar looks for a simulator by itself. It hears the same sentences as the computer in the cockpit, those of Condor 3, which XCSoar never sends on to live tracking |
 | Is that safe? | It is off until the player turns it on. The game only speaks, throws away what it hears, and serves at most eight devices. One that hangs is let go and never holds up a picture |
+
+**The second board of the Twin III, 2026-12-29:**
+
+| Question | Decision |
+| --- | --- |
+| Which screen | The upright one of 5 inches: nothing wider fits between the dials. Another screen goes to the arm by itself |
+| What makes room | The dial at the top and the one below the ball. The ball goes under the screen, because pilots look at it in every turn. The upper dials move up by 5 mm and the lower ones outwards by 4 mm: then no instrument covers another one, not even with a ring around it, which `tests/cockpits.gd` checks |
+| What happens to those that made room | They stay in the panel, and are there again when the computer goes back to the arm |
+| Is it usual? | No. "Cross-country" keeps it on the arm, as in all other gliders. The player chooses it under "Where" |
+| Is there such a board? | This one is estimated, not measured on a real glider |

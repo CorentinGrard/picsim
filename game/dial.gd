@@ -69,9 +69,12 @@ static func blank(wide: float, tall := 0.0, sky := 0.55) -> Node3D:
 ## Four screws, so far from the middle.
 static func _screw(on: Node3D, out: float, sky: float) -> void:
 	for i in 4:
-		var screw := _put(on, _round("screw", 0.0026, [Vector2(0.0, 0.0010), Vector2(0.0017, 0.0010), Vector2(0.0026, 0.0002), Vector2(0.0026, -0.001)], 14), _metal(sky))
 		var at := Vector2.from_angle(PI / 4 + i * PI / 2) * out
-		screw.position = Vector3(at.x, at.y, 0.0)
+		screw(on, sky).position = Vector3(at.x, at.y, 0.0)
+
+
+static func screw(on: Node3D, sky: float) -> MeshInstance3D:
+	return _put(on, _round("screw", 0.0026, [Vector2(0.0, 0.0010), Vector2(0.0017, 0.0010), Vector2(0.0026, 0.0002), Vector2(0.0026, -0.001)], 14), _metal(sky))
 
 
 func _add(mesh: Mesh, material: Material) -> MeshInstance3D:

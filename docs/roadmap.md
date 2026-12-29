@@ -128,7 +128,7 @@ It must keep what works: French and English, readable words on any screen, keybo
 
 **Asked:** they look like shapes put together. They must look real, perhaps by using real photographs.
 
-This is because they are: each one is computed from a few outlines, a ball, some cylinders and boxes, and plain paint. All types have the same panel with the same six dials. 12 of the 108 have a hull measured on a drawing, their own or that of a close relative.
+This is because they are: each one is computed from a few outlines, a ball, some cylinders and boxes, and plain paint. All types but the Twin III have the same board. 12 of the 108 have a hull measured on a drawing, their own or that of a close relative.
 
 **Proposed:**
 
@@ -153,7 +153,7 @@ This is because they are: each one is computed from a few outlines, a ball, some
 - **Instruments that exist:** airspeed, two variometers, altimeter, compass, load factor, slip ball, clock, outside temperature.
 - **New ones,** by usefulness: final glide and speed to fly, a second altimeter, a flight computer with a map, a radio, a traffic display, a turn indicator.
 
-**Agreed on 2026-12-29,** with XCSoar as the flight computer: see [question 50](open-questions.md#50-how-do-players-choose-their-instruments-and-which-flight-computer-is-there). It is being built now. Panels are files already.
+**Agreed on 2026-12-29,** with XCSoar as the flight computer: see [question 50](open-questions.md#50-how-do-players-choose-their-instruments-and-which-flight-computer-is-there). Built on the same day, and still to be judged by players. A radio and a traffic display are not made yet.
 
 Each new instrument measures what a real one does, with its delays and errors (requirement C8).
 

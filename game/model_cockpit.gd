@@ -14,6 +14,9 @@ const RARELY := 1.0
 const PEDALS := 0.040
 
 var _parts := {}
+## The holes with the usual board in front, and with the one that is cut for a flight computer, if there is one.
+var _usual := {}
+var _beside := {}
 var _limbs: Array[Dictionary] = []
 var _brake_rest := {}
 var _on_brake := 0.0
@@ -31,15 +34,23 @@ func build(flight: GliderFlight, model: GliderModel, fitted: InstrumentPanel) ->
 	for node: Node3D in detailed.find_children("*", "Node3D", true, false):
 		_parts[String(node.name)] = node
 	for name: String in _parts:
-		if name.begins_with("hole_"):
-			# Its seat, its number and its size.
-			var words := name.split("_")
-			holes[words[1] + "_" + words[2]] = {size = words[3], wide = float(words[3]) / 1000.0, at = _parts[name]}
-	if holes.has("front_2"):
+		# Its board, its seat, its number and its size.
+		var words := name.split("_")
+		if words.size() == 4 and words[0] in ["hole", "beside"]:
+			var hole := {size = words[3], wide = float(words[3]) / 1000.0, at = _parts[name]}
+			(_usual if words[0] == "hole" else _beside)[words[1] + "_" + words[2]] = hole
+	if _usual.has("front_2"):
 		var spot := Node3D.new()
-		spot.transform = holes.front_2.at.transform
-		holes.front_2.at.get_parent().add_child(spot)
-		holes.front_arm = {size = "arm", at = spot, out = ARM.x, arm = ARM}
+		spot.transform = _usual.front_2.at.transform
+		_usual.front_2.at.get_parent().add_child(spot)
+		_usual.front_arm = {size = "arm", at = spot, out = ARM.x, arm = ARM}
+	if not _beside.is_empty():
+		var screen: Dictionary = _beside.front_arm
+		_beside.erase("front_arm")
+		_beside.front_arm = {size = "arm", at = screen.at, in_board = true}
+		for place: String in _usual:
+			if place.begins_with("back"):
+				_beside[place] = _usual[place]
 	if _parts.has("plate"):
 		_plate = {wide = 0.105, at = _parts.plate}
 	fit(fitted)
@@ -56,6 +67,16 @@ func _hang(where: Node, what: Node3D) -> void:
 
 
 func fit(fitted: InstrumentPanel) -> void:
+	var in_board: bool = not _beside.is_empty() and FlightComputer.on_panel(fitted).get("side", "") == "board"
+	holes = _beside if in_board else _usual
+	if not _beside.is_empty():
+		_parts.front_board.visible = not in_board
+		_parts.front_board_beside.visible = in_board
+		var other := _usual if in_board else _beside
+		for place: String in other:
+			if place.begins_with("front") and other[place].has("holds"):
+				other[place].holds.free()
+				other[place].erase("holds")
 	super(fitted)
 	_old = 0.0
 	_show_added()
@@ -100,6 +121,13 @@ func _seat_people() -> void:
 
 func behind(seat: String) -> Vector3:
 	return BEHIND if seat == "back" else Vector3.ZERO
+
+
+func room_for_computer() -> Array[String]:
+	var found: Array[String] = []
+	if not _beside.is_empty():
+		found.assign(_usual.keys().filter(func(place: String) -> bool: return not _beside.has(place)))
+	return found
 
 
 func show_board_alone() -> void:

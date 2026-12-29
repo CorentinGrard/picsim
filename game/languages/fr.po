@@ -1474,6 +1474,10 @@ msgid "Place %d"
 msgstr "Emplacement %d"
 
 #: panel_page.gd
+msgid "in the board"
+msgstr "dans la planche"
+
+#: panel_page.gd
 msgid "on the arm"
 msgstr "sur le bras"
 
@@ -1485,6 +1489,18 @@ msgstr "trou de %s mm"
 msgid "Take out"
 msgstr "Retirer"
 
+#: panel_page.gd
+msgid "Left"
+msgstr "Gauche"
+
+#: panel_page.gd
+msgid "Right"
+msgstr "Droite"
+
+#: panel_page.gd
+msgid "In the board"
+msgstr "Planche"
+
 #: settings_page.gd
 msgid "Screen"
 msgstr "Écran"
@@ -1494,12 +1510,8 @@ msgid "Where"
 msgstr "Où"
 
 #: panel_page.gd
-msgid "Arm, left"
-msgstr "Bras gauche"
-
-#: panel_page.gd
-msgid "Arm, right"
-msgstr "Bras droit"
+msgid "Places %s and %s make room for it. What was there comes back with the arm."
+msgstr "Les places %s et %s s’effacent. Ce qui s’y trouvait revient avec le bras."
 
 #: panel_page.gd
 msgid "Brightness"

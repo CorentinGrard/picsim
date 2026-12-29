@@ -332,7 +332,12 @@ FRONT = {
     "outline": [(0, 0), (45, 0), (78, 1), (103, 7), (122, 19), (135, 37), (142, 62), (142.5, 92), (139, 124), (131, 158), (117, 190), (97, 215), (76, 230), (62, 239)],
     "neck": 59.5, "foot": 383, "top": (0.150, -1.680), "lean": 12.0,
     "holes": [("2", 0, 58, 80), ("3", -86, 75, 80), ("4", 87, 75, 80), ("5", -74, 167, 80), ("6", 75, 167, 80), ("8", 0, 135, 57), ("9", 0, 203, 52),
-              ("7", 0, 344, 57), ("10", 0, 276, 80, 59)]}
+              ("7", 0, 344, 57), ("10", 0, 276, 80, 59)],
+    # The same board, cut for a flight computer with an upright screen of 5 inches. Estimated: the upper dials move up and
+    # the lower ones outwards, as far as the rings of smaller instruments allow, which reach 6 mm over the holes. The slip ball goes below, and places
+    # 2 and 9 make room.
+    "beside": [("3", -86, 70, 80), ("4", 86, 70, 80), ("5", -78, 162, 80), ("6", 78, 162, 80), ("8", 0, 203, 57),
+               ("7", 0, 344, 57), ("10", 0, 276, 80, 59), ("arm", 0, 78, 70, 115)]}
 BACK = {
     "outline": [(0, 0), (40, 1.5), (75, 7), (105, 17), (126, 32), (136, 52), (137.5, 74), (133, 98), (120, 122), (99, 143), (76, 157), (62, 164)],
     "neck": 60, "foot": 368, "top": (0.215, -0.585), "lean": 12.0,
@@ -350,18 +355,20 @@ def panel(kind, plan):
     half = smooth(np.array(plan["outline"]) * [1, 1], 40)
     half = np.vstack([half, [plan["neck"], half[-1][1] + 6], [plan["neck"], plan["foot"] - 8], [plan["neck"] - 2.5, plan["foot"] - 2], [plan["neck"] - 8, plan["foot"]]]) / 1000
     ring = [(x, -y) for x, y in half] + [(-x, -y) for x, y in half[:0:-1]]
-    holes = []
-    for name, x, y, *size in plan["holes"]:
-        x, y = x / 1000, -y / 1000
-        spot = np.eye(4)
-        spot[:3, 0], spot[:3, 1], spot[:3, 2], spot[:3, 3] = right, up, out, place(x, y, 0.0015)
-        if len(size) == 1:
-            holes.append((x, y, size[0] / 2000 + 0.0006))
-            mark(f"hole_{kind.lower()}_{name}_{size[0]}", spot)
-        else:
-            holes.append((x, y, size[0] / 1000, size[1] / 1000, 0.003))
-            mark(f"hole_{kind.lower()}_{name}_{size[0]}x{size[1]}", spot)
-    board(f"{kind} board", ring, holes, 0.003, place, "panel")
+    # A board that can be changed for another is a part of its own, and so are its holes.
+    for cut_for, node in [("holes", "front_board" if "beside" in plan else STILL), ("beside", "front_board_beside")]:
+        holes = []
+        for name, x, y, *size in plan.get(cut_for, []):
+            x, y = x / 1000, -y / 1000
+            spot = np.eye(4)
+            spot[:3, 0], spot[:3, 1], spot[:3, 2], spot[:3, 3] = right, up, out, place(x, y, 0.0015)
+            if len(size) == 1:
+                holes.append((x, y, size[0] / 2000 + 0.0006))
+            else:
+                holes.append((x, y, size[0] / 1000, size[1] / 1000, 0.003))
+            mark(f"{cut_for.removesuffix('s')}_{kind.lower()}_{name}_{'x'.join(str(s) for s in size)}", spot)
+        if holes:
+            board(f"{kind} board", ring, holes, 0.003, place, "panel", node=node)
     # A cowl over the dials, with a rounded lip, that runs forward and gets smaller.
     upper = np.array([p for p in half if p[1] < (0.128 if kind == "Front" else 0.090)])
     arc = even(np.vstack([upper[::-1] * [-1, -1], upper[1:] * [1, -1]]), 61)
@@ -390,10 +397,8 @@ def panel(kind, plan):
     box(f"{kind} back", (0.250, 0.190, 0.004), place(0, -0.110, -0.070), "black", turned=(-plan["lean"], 0, 0))
     box(f"{kind} foot back", (0.116, foot - 0.2, 0.004), place(0, -(foot + 0.2) / 2, -0.070), "black", turned=(-plan["lean"], 0, 0))
     # Screws of the board.
-    for x, y in [(-0.118, 0.030), (0.118, 0.030), (-0.108, 0.196), (0.108, 0.196), (-0.052, foot - 0.012), (0.052, foot - 0.012)]:
-        if kind == "Back":
-            y = {0.030: 0.026, 0.196: 0.128}.get(y, y)
-            x *= {0.026: 0.95, 0.128: 0.92}.get(y, 1.0)
+    upper, lower = ((0.118, 0.030), (0.088, 0.215)) if kind == "Front" else ((0.112, 0.026), (0.099, 0.128))
+    for x, y in [(side * x, y) for x, y in (upper, lower, (0.052, foot - 0.012)) for side in (-1, 1)]:
         turned(f"{kind} screw", [(0.0, -0.001), (0.0042, -0.001), (0.0042, 0.0012), (0.0034, 0.0022), (0.0, 0.0026)], place(x, -y, 0.0015), out, "metal", sides=14)
     return place, out
 
@@ -725,5 +730,6 @@ for part in ("hull", "frame", "glass"):
 things["glass"].hide_render = True
 target = pathlib.Path(said[1])
 light(inside, 1024 if DRAFT else 2048, 24 if DRAFT else 48, str(target.with_name(target.stem + "_light.png")),
-      fleeting=[things[name] for name in ("left_hand", "left_fist", "left_forearm", "left_upper_arm")])
+      fleeting=[things[name] for name in ("left_hand", "left_fist", "left_forearm", "left_upper_arm")],
+      instead={things["front_board_beside"]: things["front_board"]})
 save(str(target))

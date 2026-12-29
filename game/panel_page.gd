@@ -397,7 +397,7 @@ func _corners(place: String) -> Array[Vector3]:
 		if fitted.is_empty():
 			fitted = FlightComputer.USUAL
 		where = where * _model.cockpit.arm_place(hole, fitted.side)
-		wide = ComputerArm.outline(fitted.screen)
+		wide = ComputerArm.outline(fitted.screen, hole.has("in_board"))
 	else:
 		var sides: PackedStringArray = hole.size.split("x")
 		wide = hole.wide * Vector2(1.0, float(sides[-1]) / float(sides[0]))
@@ -445,6 +445,11 @@ func _put(place: String, there: Dictionary, from := "") -> void:
 func _set_what(what: String, value: Variant) -> void:
 	var made := _panel.copy()
 	made.places[_place][what] = value
+	if what == "side" and value == "board":
+		made.places[_place].screen = FlightComputer.IN_BOARD
+	elif what == "screen" and value != FlightComputer.IN_BOARD and made.places[_place].get("side") == "board":
+		# No board has a hole for this one.
+		made.places[_place].side = FlightComputer.USUAL.side
 	_change(made, _place)
 
 
@@ -481,6 +486,9 @@ func _show(panel: InstrumentPanel, key: String) -> void:
 	_panel = panel
 	_key = key
 	_model.cockpit.fit(panel)
+	if _place != "" and not _model.cockpit.holes.has(_place):
+		# It is not on this board, which has the flight computer instead.
+		_place = "front_arm"
 	_show_values()
 	_arrange()
 	_choose(_place)
@@ -624,7 +632,8 @@ func _describe() -> void:
 	var what := Look.label("Flight computer" if is_computer else "Arm beside the board" if hole == "arm" else Words.say("Place %d", int(_place.get_slice("_", 1))), Look.HEADING)
 	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(what)
-	var wide := Look.soft("on the arm" if is_computer else "" if hole == "arm" else Words.say("hole of %s mm", hole.replace("x", " × ")))
+	var in_board: bool = _model.cockpit.holes[_place].has("in_board")
+	var wide := Look.soft("in the board" if in_board else "on the arm" if is_computer else "" if hole == "arm" else Words.say("hole of %s mm", hole.replace("x", " × ")))
 	wide.size_flags_vertical = Control.SIZE_SHRINK_END
 	line.add_child(wide)
 	var both := Look.line(16)
@@ -675,14 +684,20 @@ func _describe_computer(there: Dictionary) -> void:
 	var screens := []
 	for screen: String in FlightComputer.SCREENS:
 		screens.append([SCREENS[screens.size()], screen])
-	for choice: Array in [["Screen", "screen", screens],
-			["Where", "side", [["Arm, left", "left"], ["Arm, right", "right"]]]]:
+	var sides := [["Left", "left"], ["Right", "right"]]
+	var makes_room := _model.cockpit.room_for_computer()
+	if not makes_room.is_empty():
+		sides.append(["In the board", "board"])
+	for choice: Array in [["Screen", "screen", screens], ["Where", "side", sides]]:
 		var line := _line_of(_head, choice[0])
 		var made := Look.choices(line, choice[2], fitted[choice[1]], func(value: String) -> void: _set_what(choice[1], value))
 		made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		made.size_flags_stretch_ratio = 3.6
 		for button: Button in made.get_child(0).get_children():
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _model.cockpit.holes[_place].has("in_board"):
+		var numbers := makes_room.map(func(place: String) -> String: return place.get_slice("_", 1))
+		_head.add_child(Look.soft_text(Words.say("Places %s and %s make room for it. What was there comes back with the arm.", [", ".join(numbers.slice(0, -1)), numbers[-1]]), Look.SMALL))
 	var light := _line_of(_head, "Brightness")
 	(light.get_child(0) as Label).clip_text = false
 	var bar := Look.slider_in(light, [0.3, 1.0, 0.05], fitted.light, func(v: float) -> String: return "%d%%" % roundi(v * 100.0), func(v: float) -> void:

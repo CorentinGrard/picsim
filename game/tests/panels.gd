@@ -115,6 +115,26 @@ func _press(button: JoyButton) -> void:
 		await process_frame
 
 
+## The flight computer in the board, for gliders that have a board for it. Some places are then gone, and come back.
+func _check_in_board(id: String, page: PanelPage) -> void:
+	var room := page._model.cockpit.room_for_computer()
+	_expect(room.is_empty() == (id != "twin3"), "%s: %s make room for the computer" % [id, room])
+	if room.is_empty():
+		return
+	var kinds := room.map(func(place: String) -> String: return _kind(place))
+	page._set_what("side", "board")
+	_expect(FlightComputer.on_panel(page._panel).screen == FlightComputer.IN_BOARD and page._model.cockpit.arm().position.x == 0.0, id + ": the computer is not in the board")
+	_expect(room.all(func(place: String) -> bool: return not page._places.has(place) or page._places[place].is_queued_for_deletion()), id + ": there are buttons for places that are gone")
+	# Another screen has no hole there.
+	page._set_what("screen", "7 wide")
+	_expect(FlightComputer.on_panel(page._panel).side == "right" and room.map(func(place: String) -> String: return _kind(place)) == kinds, id + ": a larger screen doesn't bring the usual board back")
+	# Back to a board that lacks the chosen place.
+	page._choose(room[0])
+	page._step_back()
+	_expect(page._place == "front_arm" and FlightComputer.on_panel(page._panel).side == "board", id + ": undo chose a place that is gone")
+	page._set_what("side", "left")
+
+
 ## Without mouse and keyboard: to the next place, into the shelf, and another instrument from there.
 func _try_buttons(id: String) -> void:
 	var from := page._first_place()
@@ -191,6 +211,7 @@ func _try(id: String) -> void:
 	page._set_what("screen", "7 wide")
 	page._set_what("side", "left")
 	_expect(FlightComputer.on_panel(page._panel).screen == "7 wide" and page._model.cockpit.arm().position.x < 0.0, id + ": the computer doesn't change its screen and its side")
+	_check_in_board(id, page)
 	var before := page._before.size()
 	page._shine(0.5)
 	page._shine(0.6)

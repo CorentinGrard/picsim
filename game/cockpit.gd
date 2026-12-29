@@ -151,13 +151,15 @@ func _made_for(place: String) -> Node3D:
 ## The flight computer, at the side that the panel says.
 func _computer_on(hole: Dictionary) -> ComputerArm:
 	var fitted := FlightComputer.on_panel(panel)
-	var made := ComputerArm.new(fitted.screen, -1.0 if fitted.side == "left" else 1.0, _sky)
+	var made := ComputerArm.new(fitted.screen, 0.0 if hole.has("in_board") else -1.0 if fitted.side == "left" else 1.0, _sky)
 	made.transform = arm_place(hole, fitted.side)
 	return made
 
 
 ## Where the middle of its glass is, from its place in `holes`.
 func arm_place(hole: Dictionary, side: String) -> Transform3D:
+	if hole.has("in_board"):
+		return Transform3D(Basis.IDENTITY, Vector3(0, 0, ComputerArm.FRAME.z))
 	var hand := -1.0 if side == "left" else 1.0
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(-ARM_TURNS * hand)), Vector3(hole.out * hand, hole.arm.y, hole.arm.z))
 
@@ -165,6 +167,11 @@ func arm_place(hole: Dictionary, side: String) -> Transform3D:
 ## How far the pilot of this seat, "front" or "back", sits from the one whose eyes are used in flight.
 func behind(_seat: String) -> Vector3:
 	return Vector3.ZERO
+
+
+## The places that make room for a flight computer in the board. None if no board of this glider is cut for one.
+func room_for_computer() -> Array[String]:
+	return []
 
 
 ## Without the people, who would sit before the boards of others.

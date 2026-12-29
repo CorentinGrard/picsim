@@ -9,8 +9,9 @@ const SCREENS := {
 	"5 wide" = {pixels = Vector2i(800, 480), size = Vector2(0.108, 0.0648), fills = 0.366},
 	"5 upright" = {pixels = Vector2i(480, 800), size = Vector2(0.0648, 0.108), fills = 0.60},
 	"7 wide" = {pixels = Vector2i(800, 480), size = Vector2(0.152, 0.0912), fills = 0.46}}
-## The sides of the board where its arm can be.
-const SIDES := ["right", "left"]
+## The sides of the board where its arm can be. Some gliders have a second board, with a hole for one of the screens.
+const SIDES := ["right", "left", "board"]
+const IN_BOARD := "5 upright"
 ## What a panel says of it, unless it says something else.
 const USUAL := {screen = "5 wide", side = "right", light = 0.85}
 ## What keys and buttons do to it.
@@ -125,9 +126,10 @@ static func _units_on(panel: InstrumentPanel) -> Dictionary:
 
 static func sound(there: Dictionary) -> Dictionary:
 	var light: Variant = there.get("light")
+	var side: String = there.side if there.get("side") is String and there.side in SIDES else USUAL.side
 	return {
-		screen = there.screen if there.get("screen") is String and SCREENS.has(there.screen) else USUAL.screen,
-		side = there.side if there.get("side") is String and there.side in SIDES else USUAL.side,
+		screen = IN_BOARD if side == "board" else there.screen if there.get("screen") is String and SCREENS.has(there.screen) else USUAL.screen,
+		side = side,
 		light = clampf(light, 0.2, 1.0) if Settings.is_number(light) else USUAL.light}
 
 
