@@ -90,7 +90,8 @@ func _check_board(id: String, thorough: bool) -> void:
 			_expect(asked != "", "%s, %s: nothing is said about place %s" % [id, name, place])
 			_expect(kind == asked, "%s, %s: %s does not exist or does not fit into place %s" % [id, name, asked, place])
 			_expect(hole.at.get_child_count() == 1 and hole.holds == hole.at.get_child(0), "%s, %s: place %s does not hold one thing" % [id, name, place])
-			_expect(kind == InstrumentPanel.BLANK or panel.face_in(place, hole.size) in cockpit.faces.used, "%s, %s: %s is not drawn" % [id, name, kind])
+			var drawn := hole.holds is ComputerArm if kind == "computer" else panel.face_in(place, hole.size) in cockpit.faces.used
+			_expect(kind == InstrumentPanel.BLANK or drawn, "%s, %s: %s is not drawn" % [id, name, kind])
 		var cells := {}
 		for face in cockpit.faces.used:
 			var cell := cockpit.faces.region(face)

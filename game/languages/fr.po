@@ -91,6 +91,18 @@ msgstr "Prendre le %s"
 msgid "one mark for each metre"
 msgstr "un trait par mètre"
 
+#: computer_window.gd
+msgid "Back in the cockpit"
+msgstr "Retour au poste"
+
+#: computer_window.gd
+msgid "The flight computer starts"
+msgstr "Le calculateur de vol démarre"
+
+#: computer_window.gd
+msgid "This version of the game comes without XCSoar."
+msgstr "Cette version du jeu est livrée sans XCSoar."
+
 #: controls_page.gd
 msgid "Bank"
 msgstr "Inclinaison"
@@ -733,6 +745,10 @@ msgid "Flight recorder"
 msgstr "Enregistreur de vol"
 
 #: instruments.gd
+msgid "Flight computer"
+msgstr "Calculateur de vol"
+
+#: instruments.gd
 msgid "Never exceed %d km/h"
 msgstr "VNE %d km/h"
 
@@ -806,6 +822,22 @@ msgstr "montrer le vent"
 #: keyboard_view.gd
 msgid "variometer sound"
 msgstr "son du variomètre"
+
+#: keyboard_view.gd
+msgid "flight computer larger"
+msgstr "calculateur de vol en grand"
+
+#: keyboard_view.gd
+msgid "its map closer, farther"
+msgstr "sa carte : plus près, plus loin"
+
+#: keyboard_view.gd
+msgid "its next page"
+msgstr "sa page suivante"
+
+#: keyboard_view.gd
+msgid "its MacCready up, down"
+msgstr "son MacCready : plus haut, plus bas"
 
 #: messages.gd
 msgid "all keys"
@@ -1062,6 +1094,10 @@ msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Ae
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d’aéronomie."
 
 #: main.gd
+msgid "Flight computer: XCSoar, by the XCSoar project, under the GNU General Public License, version 2 or later, with small changes that come with the source of PicSim. Its map: IGN RGE ALTI, BD TOPO and ADMIN EXPRESS, Etalab 2.0 open licence."
+msgstr "Calculateur de vol : XCSoar, du projet XCSoar, sous licence publique générale GNU, version 2 ou ultérieure, avec de petites modifications fournies avec les sources de PicSim. Sa carte : IGN RGE ALTI, BD TOPO et ADMIN EXPRESS, licence ouverte Etalab 2.0."
+
+#: main.gd
 msgid "Letters: Barlow, by The Barlow Project Authors, under the SIL Open Font License 1.1."
 msgstr "Lettres : Barlow, de The Barlow Project Authors, sous licence SIL Open Font License 1.1."
 
@@ -1108,6 +1144,10 @@ msgstr "La météo de ce jour est demandée à Open-Meteo.com"
 #: main.gd
 msgid "The wind and the lift are coming"
 msgstr "Le vent et les ascendances arrivent"
+
+#: main.gd
+msgid "There is no flight computer on this panel"
+msgstr "Il n’y a pas de calculateur de vol sur cette planche de bord"
 
 #: main.gd
 msgid "There is no room here for a launch"
@@ -1212,6 +1252,10 @@ msgstr "Retour"
 #: panels.gd
 msgid "As delivered"
 msgstr "D’origine"
+
+#: panels.gd
+msgid "Cross-country"
+msgstr "Vol de distance"
 
 #: pause_page.gd
 msgid "Watch this flight"
@@ -1380,6 +1424,30 @@ msgstr "Vue extérieure"
 #: settings_page.gd
 msgid "Show the wind"
 msgstr "Montrer le vent"
+
+#: rig.gd
+msgid "Flight computer larger"
+msgstr "Calculateur de vol en grand"
+
+#: rig.gd
+msgid "Flight computer: closer"
+msgstr "Calculateur de vol : plus près"
+
+#: rig.gd
+msgid "Flight computer: farther"
+msgstr "Calculateur de vol : plus loin"
+
+#: rig.gd
+msgid "Flight computer: next page"
+msgstr "Calculateur de vol : page suivante"
+
+#: rig.gd
+msgid "Flight computer: MacCready up"
+msgstr "Calculateur de vol : MacCready plus haut"
+
+#: rig.gd
+msgid "Flight computer: MacCready down"
+msgstr "Calculateur de vol : MacCready plus bas"
 
 #: rig.gd
 msgid "Pause"

@@ -12,6 +12,7 @@ New:
 - **Fly while the air is prepared.** If the flight begins in the air, you can start at once in still air. Its wind and its lift come a little later, within half a minute. Or read what to expect of the day and of the glider while you wait. A flight that you watch again can begin before its clouds, too.
 - **A start screen of its own:** Pic Saint-Loup and the cliff of Hortus, with their real skyline, only drawn steeper. It stays until the landscape is there, instead of a grey screen and then empty haze. Any key ends it sooner.
 - **The Twin III looks like the real one,** outside and inside. It has its two cockpits, with the boards of the flight manual, seats, levers and a ball compass. The sun shines in, and shadows move as you turn. You see your own hands: they move the stick, and the left one takes the blue lever when you open the airbrakes.
+- **A flight computer in the cockpit: the real [XCSoar](https://xcsoar.org).** It sits on an arm beside the board, with a map of the same landscape and the airfields within reach. Touch it with the mouse, or press N to see it larger. It knows only what the instruments measure, as in life.
 - **An icon,** and on Linux a place among your applications: turn it on in the settings, under "General".
 - **The very first start** asks one question, whether you have flown a glider before, and then takes you to the first lesson or into the air.
 - **The weather in pictures.** Each ready-made day is a card with its clouds, its wind and its thermals, drawn over the hills between the sea and the mountains. The words say what a pilot wants to know. The sliders are still there, under "All values".
@@ -29,6 +30,7 @@ Better:
 - **Gliders throw shadows on themselves,** from the wing on the hull, and from the canopy into the cockpit.
 - **A new look for all pages.** They let you see the landscape, and have new letters, icons and switches. Red only removes something or warns.
 - **Easier with the keyboard.** A yellow frame shows where it is, on sliders too. Escape always leads one page back. A question that could remove something starts on the safe answer.
+- **The altimeter is right about the day from the first second,** also in the still air before the weather is ready. On a hot day it shows less than the true height, as in life.
 - **Four levels of quality** in the settings, instead of six things to choose one by one. Those are still there. Changes show at once in the picture behind.
 - **Larger words** in the set-up of the stick and pedals, to read them from the seat of a cockpit. The Controls page shows your keyboard, with the letters that are printed on it.
 

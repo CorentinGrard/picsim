@@ -1,0 +1,11 @@
+# Builds XCSoar as one program that runs on any Linux: with musl, everything it needs goes into it. See tools/xcsoar/README.md.
+FROM docker.io/library/alpine:3.23
+RUN apk add --no-cache bash coreutils tar diffutils file m4 util-linux findutils grep sed gawk make g++ binutils git patch quilt ccache xz zip unzip curl cmake meson ninja autoconf automake libtool perl python3 \
+    py3-polib perl-xml-parser pkgconf rsvg-convert imagemagick imagemagick-svg libxslt gettext sox sqlite linux-headers expat-dev boost-dev
+# XCSoar asks the system for some things over D-Bus. Inside the game it never does, but it does not build without.
+RUN curl -sSfL https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz -o /tmp/dbus.tar.xz \
+    && echo "0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2  /tmp/dbus.tar.xz" | sha256sum -c \
+    && tar xf /tmp/dbus.tar.xz -C /tmp && cd /tmp/dbus-1.16.2 \
+    && meson setup build --prefix=/usr --default-library=static --buildtype=minsize -Dmessage_bus=false -Dtools=false -Dmodular_tests=disabled \
+       -Dxml_docs=disabled -Ddoxygen_docs=disabled -Dducktype_docs=disabled -Dqt_help=disabled -Dsystemd=disabled -Dx11_autolaunch=disabled \
+    && ninja -C build install && rm -r /tmp/dbus*

@@ -92,6 +92,11 @@ def package(system, zipped):
     # Those of the letters and icons must come with every copy.
     for text in [*ROOT.glob("game/fonts/LICENSE-*.txt"), *ROOT.glob("game/icons/LICENSE-*.txt")]:
         shutil.copy2(text, folder / text.name)
+    computer = ROOT / "data/xcsoar" / system
+    if computer.exists():
+        shutil.copytree(computer, folder / "xcsoar", copy_function=link)
+    else:
+        print("No flight computer: tools/xcsoar/build.py makes it. The game works without.")
     terrain = ROOT / "data/terrain/lfnl"
     if terrain.exists():
         # The same files under a second name take no room.

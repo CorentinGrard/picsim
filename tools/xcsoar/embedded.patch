@@ -1,0 +1,765 @@
+diff --git a/build/libevent.mk b/build/libevent.mk
+index 14e3043..f32f940 100644
+--- a/build/libevent.mk
++++ b/build/libevent.mk
+@@ -23,6 +23,7 @@ EVENT_SOURCES += \
+ 	$(SRC)/ui/event/android/Queue.cpp
+ else ifeq ($(VFB),y)
+ VFB_CPPFLAGS = -DNON_INTERACTIVE
++EVENT_SOURCES += $(SRC)/ui/event/Embedded.cpp
+ else ifeq ($(USE_X11),y)
+ EVENT_SOURCES += $(SRC)/ui/event/poll/X11Queue.cpp
+ else ifeq ($(USE_WAYLAND),y)
+diff --git a/build/main.mk b/build/main.mk
+index a033d34..2b31dea 100644
+--- a/build/main.mk
++++ b/build/main.mk
+@@ -341,6 +341,7 @@ XCSOAR_SOURCES := \
+ 	$(SRC)/Gauge/VarioSettings.cpp \
+ 	$(SRC)/Gauge/TrafficSettings.cpp \
+ 	$(SRC)/Gauge/GaugeVario.cpp \
++	$(SRC)/Audio/VarioAudioValue.cpp \
+ 	$(SRC)/Gauge/GlueGaugeVario.cpp \
+ 	$(SRC)/Gauge/TaskView.cpp \
+ 	$(SRC)/Gauge/LogoView.cpp \
+diff --git a/build/python/build/cmake.py b/build/python/build/cmake.py
+index 3f0a2e2..53ec283 100644
+--- a/build/python/build/cmake.py
++++ b/build/python/build/cmake.py
+@@ -94,6 +94,8 @@ def configure(toolchain: AnyToolchain, src: str, build: str, args: list[str]=[],
+         src,
+ 
+         '-DCMAKE_INSTALL_PREFIX=' + toolchain.install_prefix,
++        # some libraries would choose "lib64"
++        '-DCMAKE_INSTALL_LIBDIR=lib',
+         '-DCMAKE_BUILD_TYPE=release',
+ 
+         '-GNinja',
+diff --git a/build/python/build/libs.py b/build/python/build/libs.py
+index 528322e..faf8868 100644
+--- a/build/python/build/libs.py
++++ b/build/python/build/libs.py
+@@ -365,8 +365,16 @@ curl = github_tarball(
+         "-DCURL_DISABLE_GOPHER=ON",
+         "-DCURL_DISABLE_COOKIES=ON",
+         "-DCURL_USE_LIBPSL=OFF",
++        # not even if the system has them
++        "-DCURL_ZSTD=OFF",
++        "-DCURL_BROTLI=OFF",
+         "-DBUILD_TESTING=OFF",
+         "-DHAVE_FSEEKO=0",
++        # let OpenSSL look for the certificates, so that SSL_CERT_FILE
++        # works
++        "-DCURL_CA_BUNDLE=none",
++        "-DCURL_CA_PATH=none",
++        "-DCURL_CA_FALLBACK=ON",
+     ],
+     windows_configure_args=[
+         "-DCURL_USE_SCHANNEL=ON",
+diff --git a/build/python/build/openssl.py b/build/python/build/openssl.py
+index bd73e51..097111b 100644
+--- a/build/python/build/openssl.py
++++ b/build/python/build/openssl.py
+@@ -43,6 +43,7 @@ class OpenSSLProject(MakeProject):
+ 
+             # generic Linux (not used by XCSoar)
+             'arm-linux-gnueabihf': 'linux-generic32',
++            'x86_64-linux-musl': 'linux-x86_64',
+ 
+             # Kobo
+             'armv7a-kobo-linux-musleabihf': 'linux-generic32',
+diff --git a/build/thirdparty.py b/build/thirdparty.py
+index bba0a07..a8a8734 100755
+--- a/build/thirdparty.py
++++ b/build/thirdparty.py
+@@ -106,6 +106,9 @@ if toolchain.is_windows:
+             sdl2,
+         ])
+ 
++    else:
++        thirdparty_libs.extend([sqlite3, freetype, libpng, libjpeg])
++
+     if geotiff_enabled:
+         thirdparty_libs += [
+             sqlite3,
+@@ -185,6 +188,23 @@ elif '-kobo-linux-' in host_triplet:
+         libusb,
+         simple_usbmodeswitch,
+     ]
++elif host_triplet.endswith('-linux-musl'):
++    # one static program for any Linux
++    # built in a container of the same kind, so not cross-compiled
++    toolchain.host_triplet = None
++    thirdparty_libs = [
++        zlib,
++        libfmt,
++        libsodium,
++        freetype,
++        openssl,
++        cares,
++        curl,
++        libpng,
++        libjpeg,
++        lua,
++        sqlite3,
++    ]
+ else:
+     raise RuntimeError('Unrecognized target')
+ 
+diff --git a/src/Audio/Sound.cpp b/src/Audio/Sound.cpp
+index ddfe110..0c425dc 100644
+--- a/src/Audio/Sound.cpp
++++ b/src/Audio/Sound.cpp
+@@ -23,6 +23,8 @@
+ #elif defined(_WIN32)
+ // On Windows without SDL we use sndPlaySound
+ #include "ResourceLoader.hpp"
++#include <cstring>
++#include <windows.h>
+ #include <mmsystem.h>
+ #endif
+ 
+diff --git a/src/Hardware/DisplayDPI.cpp b/src/Hardware/DisplayDPI.cpp
+index 1bb724e..42e7c1d 100644
+--- a/src/Hardware/DisplayDPI.cpp
++++ b/src/Hardware/DisplayDPI.cpp
+@@ -280,12 +280,16 @@ Display::GetDPI([[maybe_unused]] const UI::Display &display, unsigned custom_dpi
+ #endif
+ 
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(ENABLE_SDL)
+   return display.GetDPI();
+ #elif defined(USE_X11) || defined(USE_WAYLAND) || defined(MESA_KMS)
+   return SizeMMToDPI(GetSizeForDPI(display), display.GetSizeMM());
++#else
++#ifdef _WIN32
++  return {96, 96};
+ #else
+   const auto dpi = ::GetDPI();
+   return {dpi, dpi};
+ #endif
++#endif
+ }
+diff --git a/src/Hardware/SystemPower.cpp b/src/Hardware/SystemPower.cpp
+index 11b486c..9b0c280 100644
+--- a/src/Hardware/SystemPower.cpp
++++ b/src/Hardware/SystemPower.cpp
+@@ -3,6 +3,10 @@
+ 
+ #include "SystemPower.hpp"
+ 
++#ifdef USE_VFB
++#include "ui/event/Embedded.hpp"
++#endif
++
+ #include <exception>
+ 
+ #if defined(__linux__) && !defined(ANDROID)
+@@ -21,6 +25,12 @@ namespace SystemPower {
+ Capabilities
+ GetCapabilities() noexcept
+ {
++#ifdef USE_VFB
++  /* never switch off the computer from inside another program */
++  if (UI::Embedded::IsActive())
++    return {};
++#endif
++
+ #if defined(__linux__) && !defined(ANDROID)
+ #ifdef KOBO
+   return {true, true};
+diff --git a/src/Language/Features.hpp b/src/Language/Features.hpp
+index 8f02562..fb55c8e 100644
+--- a/src/Language/Features.hpp
++++ b/src/Language/Features.hpp
+@@ -3,7 +3,15 @@
+ 
+ #pragma once
+ 
+-#if defined(HAVE_POSIX) && !defined(ANDROID) && !defined(KOBO) && !defined(__APPLE__)
++/* a program that brings everything along, built with another C library
++   than glibc, also brings its translations along */
++#ifdef __has_include
++#if __has_include(<features.h>)
++#include <features.h>
++#endif
++#endif
++
++#if defined(HAVE_POSIX) && defined(__GLIBC__) && !defined(ANDROID) && !defined(KOBO) && !defined(__APPLE__)
+ 
+ /**
+  * Using the C library's gettext implementation instead of rolling our
+diff --git a/src/Language/Language.cpp b/src/Language/Language.cpp
+index e4172d5..ab59abb 100644
+--- a/src/Language/Language.cpp
++++ b/src/Language/Language.cpp
+@@ -7,7 +7,7 @@
+ 
+ #include <cassert>
+ 
+-#if defined(HAVE_POSIX) && !defined(ANDROID) && !defined(KOBO) && !defined(__APPLE__)
++#ifdef USE_LIBINTL
+ 
+ #include <locale.h>
+ 
+diff --git a/src/UtilsSystem.cpp b/src/UtilsSystem.cpp
+index de17bab..2d56332 100644
+--- a/src/UtilsSystem.cpp
++++ b/src/UtilsSystem.cpp
+@@ -10,7 +10,7 @@
+ #include "Android/Main.hpp"
+ #endif
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(ENABLE_SDL)
+ #include "ui/display/sdl/Display.hpp"
+ #include <windef.h> // for HWND (needed by winuser.h)
+ #include <winuser.h>
+@@ -33,7 +33,7 @@
+ static PixelSize
+ GetWindowDecorationOverhead() noexcept
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(ENABLE_SDL)
+   return {
+     2 * GetSystemMetrics(SM_CXFIXEDFRAME),
+     2 * GetSystemMetrics(SM_CYFIXEDFRAME) + GetSystemMetrics(SM_CYCAPTION),
+@@ -89,7 +89,7 @@ SystemWindowSize() noexcept
+   return PixelSize{ CommandLine::width, CommandLine::height };
+ #else
+   /// @todo implement this properly for SDL/UNIX
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(ENABLE_SDL)
+   /* Windows declares per-monitor DPI awareness (via SDL), so it no
+    * longer auto-scales the window.  Query the system DPI via SDL and
+    * scale the requested window size so it appears at the intended
+diff --git a/src/XCSoar.cpp b/src/XCSoar.cpp
+index 5a166af..ed3a3a3 100644
+--- a/src/XCSoar.cpp
++++ b/src/XCSoar.cpp
+@@ -57,6 +57,11 @@
+ #endif
+ #endif
+ 
++#ifdef USE_VFB
++#include "Input/InputLookup.hpp"
++#include "ui/event/Embedded.hpp"
++#endif
++
+ #include <cassert>
+ 
+ static int
+@@ -90,6 +95,13 @@ Main()
+   // Perform application initialization and run loop
+   int ret = EXIT_FAILURE;
+   if (Startup(screen_init.GetDisplay())) {
++#ifdef USE_VFB
++    UI::Embedded::SetEventHandler([](const char *name, const char *value) noexcept {
++      if (const auto event = InputEvents::findEvent(name))
++        event(value);
++    });
++#endif
++
+ #if defined(__linux__) && !defined(ANDROID) && !defined(KOBO) && \
+   defined(USE_POLL_EVENT)
+     ShowPendingSystemToolResult();
+diff --git a/src/ui/canvas/custom/Files.cpp b/src/ui/canvas/custom/Files.cpp
+index 5878d77..1bf872f 100644
+--- a/src/ui/canvas/custom/Files.cpp
++++ b/src/ui/canvas/custom/Files.cpp
+@@ -4,7 +4,36 @@
+ #include "Files.hpp"
+ #include "ui/canvas/FontSearch.hpp"
+ 
++#ifdef __linux__
++#include <climits>
++#include <cstring>
++#include <unistd.h>
++#endif
++
++/**
++ * Get the "fonts" subdirectory next to the executable, for programs
++ * which come with their own.
++ */
++static const char *
++GetExeFontsPath() noexcept
++{
++#ifdef __linux__
++  static char path[PATH_MAX];
++  const auto length = readlink("/proc/self/exe", path, sizeof(path) - 8);
++  if (length > 0) {
++    path[length] = 0;
++    if (char *slash = strrchr(path, '/')) {
++      strcpy(slash + 1, "fonts");
++      return path;
++    }
++  }
++#endif
++
++  return "fonts";
++}
++
+ static const char *const font_search_paths[] = {
++  GetExeFontsPath(),
+   "/usr/share/fonts/truetype",
+   "/usr/share/fonts/TTF",
+   "/usr/share/fonts",
+diff --git a/src/ui/canvas/fb/TopCanvas.cpp b/src/ui/canvas/fb/TopCanvas.cpp
+index b9cb333..69597b0 100644
+--- a/src/ui/canvas/fb/TopCanvas.cpp
++++ b/src/ui/canvas/fb/TopCanvas.cpp
+@@ -18,6 +18,10 @@
+ #include "mxcfb.h"
+ #endif
+ 
++#ifdef USE_VFB
++#include "ui/event/Embedded.hpp"
++#endif
++
+ #include <algorithm>
+ 
+ #ifdef USE_FB
+@@ -242,6 +246,11 @@ TopCanvas::Unlock() noexcept
+ void
+ TopCanvas::Flip()
+ {
++#ifdef USE_VFB
++  if (UI::Embedded::IsActive())
++    UI::Embedded::Publish(buffer.data, buffer.pitch, buffer.size);
++#endif
++
+ #ifdef USE_FB
+ 
+ #ifdef GREYSCALE
+diff --git a/src/ui/event/Embedded.cpp b/src/ui/event/Embedded.cpp
+new file mode 100644
+index 0000000..24e8107
+--- /dev/null
++++ b/src/ui/event/Embedded.cpp
+@@ -0,0 +1,188 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Copyright The XCSoar Project
++
++#include "Embedded.hpp"
++#include "Queue.hpp"
++#include "ui/dim/Size.hpp"
++
++#include <atomic>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include <string>
++#include <thread>
++
++#ifdef _WIN32
++#include <windows.h>
++#else
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <unistd.h>
++#endif
++
++namespace UI::Embedded {
++
++struct PictureHeader {
++  char magic[8];
++  uint32_t width, height, pitch;
++
++  /** odd while the pixels are being written */
++  std::atomic<uint32_t> sequence;
++};
++
++static constexpr std::size_t PIXELS_OFFSET = 64;
++static_assert(sizeof(PictureHeader) <= PIXELS_OFFSET);
++
++static EventHandler event_handler;
++
++static const char *
++GetPath() noexcept
++{
++  static const char *const path = std::getenv("XCSOAR_EMBEDDED");
++  return path;
++}
++
++bool
++IsActive() noexcept
++{
++  return GetPath() != nullptr;
++}
++
++void
++SetEventHandler(EventHandler handler) noexcept
++{
++  event_handler = handler;
++}
++
++/**
++ * Map the file into our memory, writable.  Returns nullptr on error.
++ */
++static void *
++MapFile(const char *path, std::size_t size) noexcept
++{
++#ifdef _WIN32
++  const HANDLE file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE,
++                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                                  nullptr, OPEN_ALWAYS,
++                                  FILE_ATTRIBUTE_TEMPORARY, nullptr);
++  if (file == INVALID_HANDLE_VALUE)
++    return nullptr;
++
++  const HANDLE mapping = CreateFileMappingA(file, nullptr, PAGE_READWRITE,
++                                            0, DWORD(size), nullptr);
++  CloseHandle(file);
++  if (mapping == nullptr)
++    return nullptr;
++
++  void *const p = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, size);
++  CloseHandle(mapping);
++  return p;
++#else
++  const int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++  if (fd < 0)
++    return nullptr;
++
++  void *const p = ftruncate(fd, off_t(size)) == 0
++    ? mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
++    : MAP_FAILED;
++  close(fd);
++  return p != MAP_FAILED ? p : nullptr;
++#endif
++}
++
++void
++Publish(const void *data, std::size_t pitch, PixelSize size) noexcept
++{
++  /* the size of the picture is chosen on the command line and never
++     changes */
++  static const std::size_t n_bytes = pitch * size.height;
++  static auto *const header = IsActive()
++    ? (PictureHeader *)MapFile(GetPath(), PIXELS_OFFSET + n_bytes)
++    : nullptr;
++
++  if (header == nullptr || pitch * size.height != n_bytes)
++    return;
++
++  header->sequence.fetch_add(1);
++  header->width = size.width;
++  header->height = size.height;
++  header->pitch = pitch;
++  memcpy((char *)header + PIXELS_OFFSET, data, n_bytes);
++  /* last, so that nobody takes half a header for a picture */
++  memcpy(header->magic, "XCSPIC1", 8);
++  header->sequence.fetch_add(1);
++}
++
++static void
++InvokeEventHandler(void *ctx) noexcept
++{
++  const std::unique_ptr<std::string> line{(std::string *)ctx};
++  if (event_handler == nullptr)
++    return;
++
++  const auto space = line->find(' ');
++  const std::string name = line->substr(0, space);
++  const std::string value = space != line->npos
++    ? line->substr(space + 1)
++    : std::string{};
++  event_handler(name.c_str(), value.c_str());
++}
++
++static void
++HandleLine(EventQueue &queue, char *line) noexcept
++{
++  line[strcspn(line, "\r\n")] = 0;
++
++  if (line[0] == 'e' && line[1] == ' ') {
++    queue.Inject(Event{InvokeEventHandler, new std::string(line + 2)});
++    return;
++  }
++
++  char what;
++  int x = 0, y = 0;
++  if (sscanf(line, "%c %d %d", &what, &x, &y) < 2)
++    return;
++
++  switch (what) {
++  case 'd':
++    queue.Inject(Event{Event::MOUSE_DOWN, PixelPoint{x, y}});
++    break;
++
++  case 'm':
++    queue.Inject(Event{Event::MOUSE_MOTION, PixelPoint{x, y}});
++    break;
++
++  case 'u':
++    queue.Inject(Event{Event::MOUSE_UP, PixelPoint{x, y}});
++    break;
++
++  case 'k':
++    queue.Inject(Event{Event::KEY_DOWN, unsigned(x)});
++    break;
++
++  case 'K':
++    queue.Inject(Event{Event::KEY_UP, unsigned(x)});
++    break;
++  }
++}
++
++void
++Listen(EventQueue &queue) noexcept
++{
++  if (!IsActive())
++    return;
++
++  std::thread([&queue]{
++    char line[256];
++    while (fgets(line, sizeof(line), stdin) != nullptr)
++      HandleLine(queue, line);
++
++    queue.Inject(Event{[](void *ctx) noexcept {
++      ((EventQueue *)ctx)->Quit();
++    }, &queue});
++  }).detach();
++}
++
++} // namespace UI::Embedded
+diff --git a/src/ui/event/Embedded.hpp b/src/ui/event/Embedded.hpp
+new file mode 100644
+index 0000000..f63fb71
+--- /dev/null
++++ b/src/ui/event/Embedded.hpp
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// Copyright The XCSoar Project
++
++#pragma once
++
++#include <cstddef>
++
++struct PixelSize;
++
++namespace UI {
++
++class EventQueue;
++
++/**
++ * XCSoar inside another program, such as a flight simulator, which
++ * shows its picture and passes on what the user does there.  Only for
++ * builds with VFB=y.
++ *
++ * It is switched on by the environment variable XCSOAR_EMBEDDED, the
++ * path of a file which both programs map into their memory.  The file
++ * starts with a #PictureHeader; the pixels follow at offset 64, four
++ * bytes each: blue, green, red, unused.
++ *
++ * The other program writes lines to our standard input:
++ *
++ *   d X Y         the pointer goes down at this pixel
++ *   m X Y         it moves
++ *   u X Y         it goes up
++ *   k CODE        a key goes down
++ *   K CODE        it goes up
++ *   e NAME VALUE  an input event as in *.xci files, e.g. "e Zoom in"
++ *
++ * When our standard input ends, so does XCSoar, without asking.
++ */
++namespace Embedded {
++
++/**
++ * Handles an input event; called in the main thread.
++ */
++using EventHandler = void (*)(const char *name, const char *value) noexcept;
++
++[[gnu::const]]
++bool
++IsActive() noexcept;
++
++/**
++ * Hand out a picture that is complete.
++ */
++void
++Publish(const void *data, std::size_t pitch, PixelSize size) noexcept;
++
++/**
++ * Start to listen to our standard input.
++ */
++void
++Listen(EventQueue &queue) noexcept;
++
++void
++SetEventHandler(EventHandler handler) noexcept;
++
++} // namespace Embedded
++} // namespace UI
+diff --git a/src/ui/event/android/Loop.cpp b/src/ui/event/android/Loop.cpp
+index ba5271e..44a4ff9 100644
+--- a/src/ui/event/android/Loop.cpp
++++ b/src/ui/event/android/Loop.cpp
+@@ -38,7 +38,7 @@ EventLoop::Dispatch(const Event &event)
+   if (event.type == Event::TIMER) {
+     Timer *timer = (Timer *)event.ptr;
+     timer->Invoke();
+-  } else if (event.type == Event::CALLBACK) {
++  } else if (event.type == Event::CALL_BACK) {
+     event.callback(event.ptr);
+   } else if (event.type != Event::NOP)
+     top_window.OnEvent(event);
+diff --git a/src/ui/event/android/Queue.cpp b/src/ui/event/android/Queue.cpp
+index a053c90..c739396 100644
+--- a/src/ui/event/android/Queue.cpp
++++ b/src/ui/event/android/Queue.cpp
+@@ -99,7 +99,7 @@ static bool
+ MatchCallback(const Event &event, void *ctx) noexcept
+ {
+   const Event *match = (const Event *)ctx;
+-  return event.type == Event::CALLBACK && event.callback == match->callback &&
++  return event.type == Event::CALL_BACK && event.callback == match->callback &&
+     event.ptr == match->ptr;
+ }
+ 
+diff --git a/src/ui/event/poll/Loop.cpp b/src/ui/event/poll/Loop.cpp
+index 06ea9ca..c4f44ff 100644
+--- a/src/ui/event/poll/Loop.cpp
++++ b/src/ui/event/poll/Loop.cpp
+@@ -36,12 +36,10 @@ EventLoop::Get(Event &event)
+ void
+ EventLoop::Dispatch(const Event &event)
+ {
+-  if (event.type == Event::CALLBACK) {
++  if (event.type == Event::CALL_BACK) {
+     event.callback(event.ptr);
+   } else if (top_window != nullptr && event.type != Event::NOP) {
+-#ifndef NON_INTERACTIVE
+     top_window->OnEvent(event);
+-#endif
+   }
+ }
+ 
+diff --git a/src/ui/event/poll/Queue.cpp b/src/ui/event/poll/Queue.cpp
+index ebf77b1..5669382 100644
+--- a/src/ui/event/poll/Queue.cpp
++++ b/src/ui/event/poll/Queue.cpp
+@@ -9,25 +9,35 @@
+ #include "ui/display/Display.hpp"
+ #endif
+ 
++#ifdef NON_INTERACTIVE
++#include "../Embedded.hpp"
++#endif
++
+ #include <algorithm>
+ #include <cassert>
+ #include <cerrno>
+ #include <signal.h>
++#ifndef _WIN32
+ #include <sys/wait.h>
++#endif
+ 
+ namespace UI {
+ 
+ /**
+  * The signals which make XCSoar shut down cleanly.
+  */
++#ifndef _WIN32
+ static constexpr int QUIT_SIGNALS[] = { SIGINT, SIGTERM, SIGQUIT };
++#endif
+ 
+ void
+ BlockSignals() noexcept
+ {
++#ifndef _WIN32
+   SignalMonitorBlock(QUIT_SIGNALS);
+   static constexpr int child_signal[] = { SIGCHLD };
+   SignalMonitorBlock(child_signal);
++#endif
+ }
+ 
+ EventQueue::EventQueue([[maybe_unused]] Display &_display)
+@@ -35,16 +45,24 @@ EventQueue::EventQueue([[maybe_unused]] Display &_display)
+   :display(_display)
+ #endif
+ {
++#ifndef _WIN32
+   SignalMonitorInit(event_loop);
+   SignalMonitorRegister(SIGCHLD, BIND_THIS_METHOD(OnChildExit));
+ 
+   for (const int signo : QUIT_SIGNALS)
+     SignalMonitorRegister(signo, BIND_THIS_METHOD(OnQuitSignal));
++#endif
++
++#ifdef NON_INTERACTIVE
++  Embedded::Listen(*this);
++#endif
+ }
+ 
+ EventQueue::~EventQueue() noexcept
+ {
++#ifndef _WIN32
+   SignalMonitorFinish();
++#endif
+ }
+ 
+ void
+@@ -59,6 +77,7 @@ EventQueue::ReapChild(pid_t pid) noexcept
+ void
+ EventQueue::OnChildExit() noexcept
+ {
++#ifndef _WIN32
+   std::erase_if(children_to_reap, [](pid_t pid) {
+     pid_t result;
+     do {
+@@ -66,6 +85,7 @@ EventQueue::OnChildExit() noexcept
+     } while (result < 0 && errno == EINTR);
+     return result == pid || (result < 0 && errno == ECHILD);
+   });
++#endif
+ }
+ 
+ void
+@@ -203,7 +223,7 @@ static bool
+ MatchCallback(const Event &event, void *ctx) noexcept
+ {
+   const Event *match = (const Event *)ctx;
+-  return event.type == Event::CALLBACK && event.callback == match->callback &&
++  return event.type == Event::CALL_BACK && event.callback == match->callback &&
+     event.ptr == match->ptr;
+ }
+ 
+diff --git a/src/ui/event/shared/Event.hpp b/src/ui/event/shared/Event.hpp
+index 8e7b3ff..04628ef 100644
+--- a/src/ui/event/shared/Event.hpp
++++ b/src/ui/event/shared/Event.hpp
+@@ -19,7 +19,7 @@ struct Event {
+     TIMER,
+ #endif
+ 
+-    CALLBACK,
++    CALL_BACK,
+ 
+     KEY_DOWN,
+     KEY_UP,
+@@ -119,7 +119,7 @@ struct Event {
+     :type(_type), param(_param), ptr(_ptr) {}
+   Event(Type _type, void *_ptr):type(_type), ptr(_ptr) {}
+   Event(Callback _callback, void *_ptr)
+-    :type(CALLBACK), ptr(_ptr), callback(_callback) {}
++    :type(CALL_BACK), ptr(_ptr), callback(_callback) {}
+   Event(Type _type, PixelPoint _point)
+     :type(_type), point(_point) {}
+ #if defined(ANDROID) || defined(USE_WAYLAND)
+diff --git a/src/ui/window/poll/TopWindow.cpp b/src/ui/window/poll/TopWindow.cpp
+index a8fca91..bf95b24 100644
+--- a/src/ui/window/poll/TopWindow.cpp
++++ b/src/ui/window/poll/TopWindow.cpp
+@@ -49,7 +49,7 @@ TopWindow::OnEvent(const Event &event)
+     Window *w;
+ 
+   case Event::NOP:
+-  case Event::CALLBACK:
++  case Event::CALL_BACK:
+     break;
+ 
+   case Event::CLOSE:

@@ -35,6 +35,11 @@ func build(flight: GliderFlight, model: GliderModel, fitted: InstrumentPanel) ->
 			# Its seat, its number and its size.
 			var words := name.split("_")
 			holes[words[1] + "_" + words[2]] = {size = words[3], wide = float(words[3]) / 1000.0, at = _parts[name]}
+	if holes.has("front_2"):
+		var spot := Node3D.new()
+		spot.transform = holes.front_2.at.transform
+		holes.front_2.at.get_parent().add_child(spot)
+		holes.front_arm = {size = "arm", at = spot, out = ARM.x}
 	if _parts.has("plate"):
 		_plate = {wide = 0.105, at = _parts.plate}
 	fit(fitted)

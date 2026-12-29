@@ -83,12 +83,13 @@ godot --path game
 | `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
-| `game/tests` | Tests the controls with a simulated cockpit, opens every page of the menu, and reads real days: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd`, `tests/real_days.gd`, `tests/damaged.gd`, which reads damaged files, and `tests/launcher.gd`, which puts the game among the applications of a Linux desktop. `tests/cockpits.gd` compares the detailed models with what the simulation flies. `tests/flying.gd` plays the game: weather, starts, replay and lessons. It needs no terrain |
+| `game/tests` | Tests the controls with a simulated cockpit, opens every page of the menu, and reads real days: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd`, `tests/real_days.gd`, `tests/damaged.gd`, which reads damaged files, and `tests/launcher.gd`, which puts the game among the applications of a Linux desktop. `tests/cockpits.gd` compares the detailed models with what the simulation flies, and `tests/computer.gd` starts the flight computer. `tests/flying.gd` plays the game: weather, starts, replay and lessons. It needs no terrain |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 | `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
 | `tools/package.py` | Makes the versions for Windows and Linux |
 | `tools/version.py` | Changes and checks the version |
 | `tools/pictures` | Draws the icon and the start picture, from the relief and the Twin III of the game |
+| `tools/xcsoar` | [Builds the flight computer](tools/xcsoar/README.md), the real XCSoar with small changes |
 | `tools/models` | [Builds the detailed models](tools/models/README.md) of gliders and their cockpits with Blender |
 
 ## Taking part
@@ -112,6 +113,8 @@ The terrain is not covered by it and keeps its own licences:
 The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG](https://ambientcg.com), in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `tools/ground.py` prepares them. The trees in `game/trees` are pictures of scanned trees from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain too. `tools/trees/trees.py` takes them.
 
 The letters of the menu are [Barlow](https://github.com/jpt/barlow), under the [SIL Open Font License 1.1](game/fonts/LICENSE-Barlow.txt), and its icons are from [Lucide](https://lucide.dev), under the [ISC licence](game/icons/LICENSE-Lucide.txt).
+
+The flight computer is [XCSoar](https://xcsoar.org), by the XCSoar project, under the GNU General Public License, version 2 or later. It is a program of its own, with small changes that are in [tools/xcsoar](tools/xcsoar/README.md). Its map is made from the same open data of IGN as the landscape.
 
 The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
 

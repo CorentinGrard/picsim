@@ -29,6 +29,8 @@ const USUAL := {
 	known = false,
 	# The last flight.
 	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", tow = 600.0, runway = "",
+	# The panel of each glider, by its name (see `Panels`), unless it is the one that it was delivered with.
+	panels = {},
 	# Lessons that were passed: how many marks were good, and how many there were.
 	lessons = {},
 }

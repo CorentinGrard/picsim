@@ -1,0 +1,6 @@
+# Builds XCSoar for Windows. See tools/xcsoar/README.md.
+FROM docker.io/library/debian:13
+RUN apt-get update && apt-get install -y --no-install-recommends make g++ git ca-certificates curl xz-utils zip unzip ccache cmake meson ninja-build \
+    autoconf automake libtool m4 pkg-config python3 python3-polib libxml-parser-perl librsvg2-bin xsltproc imagemagick gettext sox sqlite3 patch quilt \
+    g++-mingw-w64-x86-64 mingw-w64-tools \
+    && rm -rf /var/lib/apt/lists/*

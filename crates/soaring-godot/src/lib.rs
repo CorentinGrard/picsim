@@ -2,6 +2,7 @@
 
 mod blocks;
 mod clouds;
+mod computer;
 mod flights;
 mod fog;
 mod glider;
@@ -13,6 +14,7 @@ mod leaving;
 mod lessons;
 mod loader;
 mod plants;
+mod program;
 mod scenery;
 mod sky;
 mod sound;

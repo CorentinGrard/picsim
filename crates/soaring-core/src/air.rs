@@ -67,20 +67,34 @@ impl Air for StillAir {
     }
 }
 
-/// Air that takes the place of still air little by little: `part` goes from 0 to 1. Wind that came all at once would throw
+/// Still air with the pressure, Pa, and the temperature, K, of a day at each height, metres.
+pub struct CalmAir<S>(pub S);
+
+impl<S: Fn(f64) -> (f64, f64)> Air for CalmAir<S> {
+    fn velocity(&self, _: DVec3) -> DVec3 {
+        DVec3::ZERO
+    }
+
+    fn state(&self, height: f64) -> (f64, f64) {
+        self.0(height)
+    }
+}
+
+/// Air that takes the place of `still` air little by little: `part` goes from 0 to 1. Wind that came all at once would throw
 /// a glider about, and could stall it.
-pub struct Arriving<'a, A> {
+pub struct Arriving<'a, A, S> {
     pub air: &'a A,
+    pub still: &'a S,
     pub part: f64,
 }
 
-impl<A: Air> Air for Arriving<'_, A> {
+impl<A: Air, S: Air> Air for Arriving<'_, A, S> {
     fn velocity(&self, position: DVec3) -> DVec3 {
         self.air.velocity(position) * self.part
     }
 
     fn state(&self, height: f64) -> (f64, f64) {
-        let (still, moves) = (StillAir.state(height), self.air.state(height));
+        let (still, moves) = (self.still.state(height), self.air.state(height));
         let mix = |a: f64, b: f64| a + (b - a) * self.part;
         (mix(still.0, moves.0), mix(still.1, moves.1))
     }
@@ -105,10 +119,12 @@ mod tests {
     fn wind_comes_little_by_little() {
         let wind = |p: DVec3| DVec3::new(10.0, p.x, -5.0);
         let at = DVec3::new(3.0, 0.0, 0.0);
-        let there = |part| Arriving { air: &wind, part }.velocity(at);
+        let still = CalmAir(|height| (90_000.0 - height, 280.0));
+        let there = |part| Arriving { air: &wind, still: &still, part }.velocity(at);
         assert_eq!(there(0.0), DVec3::ZERO);
         assert_eq!(there(0.5), wind(at) * 0.5);
         assert_eq!(there(1.0), wind(at));
-        assert_eq!(Arriving { air: &wind, part: 0.0 }.state(1000.0), StillAir.state(1000.0));
+        let state = |part| Arriving { air: &wind, still: &still, part }.state(1000.0);
+        assert_eq!((state(0.0), state(1.0)), ((89_000.0, 280.0), standard(1000.0)));
     }
 }

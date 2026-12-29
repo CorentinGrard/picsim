@@ -40,6 +40,7 @@ godot --headless --path game -s tests/real_days.gd
 godot --headless --path game -s tests/damaged.gd
 godot --headless --path game -s tests/launcher.gd
 godot --headless --path game -s tests/cockpits.gd
+godot --headless --path game -s tests/computer.gd
 ```
 
 The same checks run by themselves on each pull request, on Linux and Windows.
@@ -55,6 +56,8 @@ It takes less than half as long in three parts at the same time: `-- --part=1/3`
 By contributing, you agree that your work is published under the licence of the project.
 
 VR can be tried without a headset, with [Monado](https://monado.freedesktop.org) and its simulated one: start `monado-service` with `SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`, then the game with `XR_RUNTIME_JSON` set to Monado's `openxr_monado.json`.
+
+The flight computer is the real XCSoar, which is built apart from the game: see [tools/xcsoar](tools/xcsoar/README.md). Without it, the game works and its screen stays dark.
 
 ## Making a version
 

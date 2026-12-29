@@ -58,6 +58,10 @@ Both need room: on short runways, or with trees at the end, the other one takes 
 
 **Instruments.** Airspeed, vane variometer, altimeter, electronic variometer with sound and its mean over 20 s, load factor, clock, slip ball, compass, outside temperature. As in a real glider, the vane variometer is about 3 seconds late, the altimeter shows the height above sea level only if you set today's pressure, and the compass is wrong in turns. Hold X to lean towards the panel. The figures at the top left are exact; turn them off in the settings to fly by the instruments.
 
+The altimeter is a pressure gauge, so it is also wrong when the air is warmer or colder than usual. On a hot day you are higher than it says, by some 60 m at 1,000 m. A flight computer shows the height of its satellite receiver too.
+
+**The flight computer.** Panels for cross-country flights have one on an arm beside the board: the real [XCSoar](https://xcsoar.org), as pilots use it on their phones and tablets. It shows where you are on a map of the same landscape, the airfields within reach and how high you would arrive there, and works out the wind while you circle. Click on its screen, or press N to see it larger: the mouse is then your finger, and the wheel zooms. It knows only what the instruments of a glider measure, so it can be wrong like a real one, and says nothing about the wind until you have circled. What you set in it stays for the next flight. Its [manual](https://xcsoar.org/docs/#manual) explains the rest.
+
 To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, water, vines or a hard touch will break the glider, and so will any tree, building or cable that it touches on the way.
 
 Vineyards are easy to take for good fields: from far away, they are flat, green and often long. Look for their rows from above, some 2 m apart, while you are still high enough to choose another field.
@@ -80,6 +84,10 @@ Vineyards are easy to take for good fields: from far away, they are flat, green 
 | Show the wind | V |
 | Look straight ahead again, with a VR headset | Home |
 | Variometer sound on or off | M |
+| Flight computer larger, and back in the cockpit | N |
+| Its map closer, farther | I, O |
+| Next page of the computer | K |
+| MacCready value of the computer up, down | U, J |
 | Launch, then let the cable or the rope go | L |
 | Same flight again, in the same air | Enter |
 | Show or hide all keys | H |

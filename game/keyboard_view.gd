@@ -18,6 +18,7 @@ const LEGEND := [
 	["Arrows", "bank and nose"], [[KEY_A, KEY_D], "pedals"], [[KEY_Q, KEY_E, KEY_R], "flaps up, down, by themselves"],
 	[[KEY_G], "wheel"], [[KEY_P], "pedals by themselves"], [[KEY_X], "closer to the dials"],
 	[[KEY_C, KEY_F], "outside, free view"], [[KEY_V], "show the wind"], [[KEY_M], "variometer sound"],
+	[[KEY_N], "flight computer larger"], [[KEY_I, KEY_O], "its map closer, farther"], [[KEY_K], "its next page"], [[KEY_U, KEY_J], "its MacCready up, down"],
 	[[KEY_H], "all keys"], ["Space", "pause"], ["Enter", "same flight again"],
 	["Home", "look straight ahead (headset)"], ["Page up, down", "pressure of the altimeter"], ["Mouse wheel", "wider, narrower view"],
 	["Left button", "the mouse is the stick"], ["Right button", "look around"], ["Escape", "menu"]]

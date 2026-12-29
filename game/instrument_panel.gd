@@ -74,7 +74,7 @@ static func fits(kind: String, hole: String) -> bool:
 	if kind == BLANK:
 		return true
 	return Instruments.KINDS.has(kind) and Instruments.KINDS[kind].made.any(
-		func(size: String) -> bool: return size == hole or not "x" in size + hole and float(size) < float(hole))
+		func(size: String) -> bool: return size == hole or size.is_valid_int() and hole.is_valid_int() and int(size) < int(hole))
 
 
 ## How wide an instrument is compared with the hole that it is in.

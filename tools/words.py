@@ -14,7 +14,7 @@ LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
 NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment|Label|Choice|Languages)|Button|Label|Control|Choice|Languages|\^.*\$|(?:[A-Z0-9][A-Za-z0-9-]* )+| UTC|(?:\d|%[ds]) km|%d fps|T|X|V|OpenXR|Windows|Linux|Wayland|km/h|m/s|UTC|UTC %02d:%02d|VARIO|VARIO  m/s|VOL|g|0\.45 l|20 s|× 100 m|%d min|weak link|\*\.igc.*|[A-Za-z_-]+=.*|\[Desktop Entry\]|GenericName|Comment|Keywords|applications/.*| --path |env |(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
-SILENT = ["benchmark.gd", "flight_benchmark.gd", "look.gd", "photos.gd", "places.gd", "words.gd"]
+SILENT = ["benchmark.gd", "flight_benchmark.gd", "flight_computer.gd", "look.gd", "photos.gd", "places.gd", "words.gd"]
 # Keys by the name that is printed on them, and other words that stand alone in lower case.
 KEYS = ["Enter", "Esc", "Space", "Arrows", "Home", "Page up, down", "Mouse wheel", "Left button", "Right button", "Escape", "Left, right", "Up, down"]
 ALONE = ["speed", "climb", "height", "wind", "highest", "flown", "bank", "nose", "pedals", "airbrakes", "trim", "wheel", "pause", "menu", "metal", "launch, let go", "outside, free view", "wider, narrower view", "“%s”", "%s: %s"]

@@ -55,6 +55,18 @@ python3 tools/terrain/landmarks.py build    tools/terrain/areas/lfnl.json
 
 It makes one request to OpenStreetMap's Overpass service, for windsocks, runways, masts, water towers, chimneys, windmills, wind turbines and small power lines. Run `terrain.py build` and `scenery.py download` first.
 
+The flight computer has a map of its own, made with `computer_map.py`:
+
+```
+python3 tools/terrain/computer_map.py download tools/terrain/areas/lfnl.json
+python3 tools/terrain/computer_map.py build    tools/terrain/areas/lfnl.json
+```
+
+- `download` fetches the main roads from BD TOPO and the towns from ADMIN EXPRESS, about 21 MB around LFNL.
+- `build` writes `map.xcm` beside the tiles, about 5 MB: the relief of the same tiles, every 6 seconds of an angle or some 180 m, their lakes and rivers, and these roads and towns. XCSoar reads it like any map of its own.
+
+The airfields are not in it, because they come from OpenStreetMap: the game writes them into a file apart.
+
 Nothing in `data/` is committed.
 
 ## Adding an area

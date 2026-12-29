@@ -10,6 +10,7 @@ pub mod bending;
 pub mod cable;
 pub mod canopy;
 pub mod chart;
+pub mod computer;
 pub mod cover;
 pub mod fields;
 pub mod flight;

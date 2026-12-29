@@ -17,6 +17,8 @@ extends Node3D
 ##   --flights=<folder>  keep flights elsewhere
 ##   --weather=<folder>  keep the weather of real days elsewhere
 ##   --settings=<file>   keep settings elsewhere
+##   --computer=<folder> let the flight computer keep its files elsewhere
+##   --panel=<name>      one of the panels that come with the game, see `NAMES` in panels.gd
 
 enum View { COCKPIT, OUTSIDE, FREE }
 
@@ -101,6 +103,9 @@ var _windsocks: Array[Windsock] = []
 var _credits: Array[String] = []
 ## Large dials for those who sit in a real cockpit.
 var _dials := DialStrip.new()
+var panels: Panels
+var computer := FlightComputer.new()
+var computer_window := ComputerWindow.new()
 ## The lesson that is being taken (see `GliderFlight.lessons`). Empty outside lessons.
 var lesson := {}
 ## Open country where a lesson begins, far from airfields: latitude and longitude.
@@ -133,6 +138,8 @@ var _notice := ""
 var _notice_until := 0.0
 ## When the glider was let go, in seconds of flight, and how high.
 var _let_go := Vector2(-1.0, 0.0)
+## Where the mouse last touched the flight computer in the cockpit, from 0 to 1, right and down.
+var _touched := Vector2.ZERO
 ## Times each part of a frame, while measuring.
 var _clock: Node = null
 
@@ -191,6 +198,14 @@ func _ready() -> void:
 	replay.build(flight, menu.theme())
 	replay.taken_over.connect(_take_over)
 	replay.air_wanted.connect(_air_of_now)
+	panels = Panels.new(settings, ProjectSettings.globalize_path("user://panels"))
+	computer.folder = option("--computer=", ProjectSettings.globalize_path("user://xcsoar"))
+	computer.map = folder.path_join("map.xcm")
+	computer.airfields = FlightComputer.airfields_of(runways, flight.ground_height)
+	add_child(computer)
+	add_child(computer_window)
+	computer_window.build(computer, menu.theme())
+	computer_window.closed.connect(_show_computer.bind(false))
 	replay.looked.connect(func() -> void: _show(View.COCKPIT if view == View.OUTSIDE else View.OUTSIDE))
 	menu.replay_wanted.connect(_watch)
 	menu.watched.connect(_watch_this)
@@ -222,7 +237,7 @@ func _ready() -> void:
 	if not StartPage.BEGINNINGS.has(begin):
 		begin = "high"
 	_put_glider()
-	model.build(flight)
+	_build_model()
 	var arguments := OS.get_cmdline_user_args()
 	if "--benchmark" in arguments:
 		_show(View.FREE)
@@ -280,6 +295,7 @@ const CREDITS: Array[String] = [
 	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",
 	"Trees: pictures of scanned trees from PolyHaven.com, by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain (CC0 1.0).",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
+	"Flight computer: XCSoar, by the XCSoar project, under the GNU General Public License, version 2 or later, with small changes that come with the source of PicSim. Its map: IGN RGE ALTI, BD TOPO and ADMIN EXPRESS, Etalab 2.0 open licence.",
 	"Letters: Barlow, by The Barlow Project Authors, under the SIL Open Font License 1.1.",
 	"Icons: Lucide, by its contributors, under the ISC licence, and by Cole Bemis as part of Feather, under the MIT licence.",
 ]
@@ -561,12 +577,15 @@ func _choose_glider() -> void:
 
 ## Everything that it takes to see the flight again.
 func _about() -> Dictionary:
-	var date: Array = weather.get("date", [])
-	if date.is_empty():
-		date = [Time.get_date_dict_from_system().year, int(weather.get("month", 6)), 15]
 	return _load.merged({
-		weather = weather, detail = detail, date = date, hour = _began, at = _home(), place = runway.get("name", ""),
+		weather = weather, detail = detail, date = _date(), hour = _began, at = _home(), place = runway.get("name", ""),
 		begin = begin, tow = tow, highest = _highest, lesson = lesson.get("title", "")})
+
+
+## Year, month and day of the flight.
+func _date() -> Array:
+	var date: Array = replayed.get("date", weather.get("date", []))
+	return date if date.size() == 3 else [Time.get_date_dict_from_system().year, int(weather.get("month", 6)), 15]
 
 
 ## Keeps the flight so far, unless it is too short, already kept, or the player doesn't want it.
@@ -685,7 +704,7 @@ func _prepare_air(new_weather: Dictionary, new_detail: float) -> void:
 	_show_haze()
 	# The landscape loads there meanwhile.
 	_put_glider()
-	model.build(flight)
+	_build_model()
 	_show(View.OUTSIDE)
 
 
@@ -755,6 +774,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if waiting:
 		return
 	var watching := flight.is_replay()
+	if _touch_computer(event):
+		return
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -788,6 +809,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P: settings.store("automatic_pedals", not pilot.automatic_pedals)
 			KEY_H: messages.show_all(not messages.shows_all())
 			KEY_HOME: headset.centre()
+			KEY_N: _show_computer(not computer_window.visible)
+			KEY_I, KEY_O, KEY_K, KEY_U, KEY_J: computer.press(event.physical_keycode)
+
+
+## The mouse is a finger on the glass of the flight computer in the cockpit, unless it is the stick. Returns whether it was one.
+func _touch_computer(event: InputEvent) -> bool:
+	var finger: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	if not finger and not (event is InputEventMouseMotion and computer.is_touched()):
+		return false
+	if computer.is_touched() and finger and not event.pressed:
+		computer.touch(_touched, false)
+		return true
+	if view != View.COCKPIT or headset.on or Input.mouse_mode != Input.MOUSE_MODE_VISIBLE or finger and not event.pressed:
+		return false
+	var arm := model.cockpit.arm()
+	if arm == null or not arm.is_visible_in_tree():
+		return false
+	var mouse := get_viewport().get_mouse_position()
+	var at: Variant = arm.met_by(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+	if at != null:
+		_touched = at
+		computer.touch(at, true)
+	return at != null or computer.is_touched()
 
 
 func _escape() -> void:
@@ -819,6 +863,8 @@ func _show(new_view: View) -> void:
 	_dials.visible = view == View.COCKPIT and real_cockpit and playing
 	_dials.on_top = settings.value("dials") == "top"
 	replay.visible = not replayed.is_empty() and flying and playing
+	if not playing:
+		computer_window.close()
 	messages.arrange(playing and flying, (free or settings.value("numbers")) and not headset.on, not free and replayed.is_empty() and not headset.on,
 		_dials.height() if _dials.visible and _dials.on_top else 0.0)
 	if free:
@@ -841,6 +887,25 @@ func _home() -> Array:
 	if runway.is_empty():
 		return [start.lat, start.lon]
 	return Plan.middle_of(runway)
+
+
+## Draws the glider with the panel that the player has chosen for it.
+func _build_model() -> void:
+	var asked := option("--panel=", "")
+	var id: String = flight.shape().id
+	model.build(flight, true, Panels.ready_made(Panels.board_of(id), asked) if Panels.NAMES.has(asked) else panels.chosen(id))
+
+
+## Shows the flight computer larger, for the mouse, or only in the cockpit.
+func _show_computer(larger: bool) -> void:
+	if larger and computer.fitted.is_empty():
+		_note(Words.say("There is no flight computer on this panel"), flight.readings().time)
+		return
+	if larger:
+		computer_window.open()
+		_free_mouse()
+	else:
+		computer_window.close()
 
 
 ## Hangs the glider where the flight begins.
@@ -891,6 +956,8 @@ func _restart() -> void:
 	_put_glider()
 	logbook.begin()
 	_began = flight.readings().hour
+	var home := _home()
+	computer.begin(flight, model.cockpit.panel, _load, _date(), _began, weather.get("pressure", 1013.0), Vector2(home[0], home[1]))
 	_highest = 0.0
 	_landed_for = 0.0
 	_flew = false
@@ -1033,6 +1100,10 @@ func _process(delta: float) -> void:
 	var instruments := flight.instruments()
 	model.update(readings, instruments, flight, delta)
 	t = _count("glider", t)
+	if flying:
+		computer.follow(flight, view == View.COCKPIT or computer_window.visible, delta)
+		computer_window.update()
+	t = _count("computer", t)
 	replay.above(_dials.height() if _dials.visible and not _dials.on_top else 0.0)
 	$Controls.offset_top = -170.0 - replay.height()
 	if _dials.visible:
@@ -1069,7 +1140,7 @@ func _place_headset() -> void:
 	if view != View.COCKPIT:
 		# The horizon stays level.
 		seat.basis = Basis(Vector3.UP, seat.basis.get_euler().y)
-	headset.update(seat, menu.is_open() or paused or messages.is_saying(), menu.is_open())
+	headset.update(seat, menu.is_open() or paused or messages.is_saying() or computer_window.visible, menu.is_open() or computer_window.visible)
 
 
 func _place_camera(delta: float) -> void:

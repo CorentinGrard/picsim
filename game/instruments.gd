@@ -11,8 +11,8 @@ const CELL := 384
 const ACROSS := 4
 ## Radius of a round face, pixels.
 const ROUND := 184.0
-## Every instrument there is: what the player reads, the holes that it is made for (millimetres), and its units, the usual one
-## first.
+## Every instrument there is: what the player reads, and the holes that it is made for (millimetres). The flight computer is on an
+## arm beside the board, and draws its picture by itself (see `FlightComputer`).
 const KINDS := {
 	airspeed = {name = "Airspeed", made = ["80"]},
 	altimeter = {name = "Altimeter", made = ["80"]},
@@ -25,6 +25,7 @@ const KINDS := {
 	clock = {name = "Clock", made = ["57", "52"]},
 	thermometer = {name = "Thermometer", made = ["57", "52"]},
 	logger = {name = "Flight recorder", made = ["80x59"]},
+	computer = {name = "Flight computer", made = ["arm"]},
 }
 ## Those that are square, with their height compared with their width. The plate with the speeds is not an instrument: every
 ## glider must carry it, so no panel can leave it out.

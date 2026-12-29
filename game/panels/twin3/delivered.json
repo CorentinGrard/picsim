@@ -30,6 +30,9 @@
 		"front_10": {
 			"kind": "logger"
 		},
+		"front_arm": {
+			"kind": "blank"
+		},
 		"back_1": {
 			"kind": "altimeter"
 		},

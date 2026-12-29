@@ -26,6 +26,9 @@
 		},
 		"front_8": {
 			"kind": "logger"
+		},
+		"front_arm": {
+			"kind": "blank"
 		}
 	}
 }

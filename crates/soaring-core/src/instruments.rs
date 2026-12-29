@@ -129,6 +129,11 @@ impl Instruments {
         self.altitude = altitude(self.capsule, subscale);
     }
 
+    /// What the capsules measure, Pa.
+    pub fn static_pressure(&self) -> f64 {
+        self.capsule
+    }
+
     /// Starts the variometers as if this climb, m/s, had lasted.
     pub fn settle(&mut self, climb: f64, a: &Around) {
         let weight = density(a) * GRAVITY;

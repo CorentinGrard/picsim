@@ -1737,7 +1737,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 
 **Order of work:** panels as files, XCSoar on the arm, the page to choose instruments, new instruments and units, real cockpits, the second board of the Twin III.
 
-**What the trial of 2026-12-29 showed**, with XCSoar 7.48:
+**What the trial of 2026-12-29 showed**, with a development version of XCSoar:
 
 | Question | Answer |
 | --- | --- |
@@ -1746,3 +1746,13 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Does the game get slower? | Usual pictures took as long as before, at 60 a second, the limit of that test |
 | Does it work on Windows? | The program was built and ran through Wine. A real Windows computer is still to be tried |
 | What needs care? | It does not accept that time goes back, so the same flight again needs a fresh start of it. On Linux, its closing question offers to switch off the computer, which must never happen. It expects letters that not every system has |
+
+**How XCSoar came into the game, 2026-12-29:**
+
+| Question | Decision |
+| --- | --- |
+| Which version | 7.47.1, always the same one, so that every player has what was tried. `tools/xcsoar/build.py` builds it for both systems with our changes, which are in one file beside it |
+| What does it ask for on the internet? | Nothing by itself: during a flight, it only spoke to the game on the same computer. Its page for the Wi-Fi finds no way to that of the real computer, because a game must not change it |
+| Which units | Those of the dials, metres and km/h, until the player changes them there. By itself, it would take those of the country |
+| What the altimeter says before the weather is ready | The still air at the start now has the pressure and the warmth of the day. It had those of the standard atmosphere before, and XCSoar was 40 m too high |
+| Its map | 5 MB around LFNL. Its hills, lakes, rivers, roads and towns come from the terrain of the game and from the same sources. The airfields are in a file apart, because of their licence |

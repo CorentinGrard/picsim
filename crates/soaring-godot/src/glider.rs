@@ -3,10 +3,10 @@ use crate::terrain::Terrain;
 use glam::{DMat3, DVec3};
 use godot::prelude::*;
 use soaring_core::aero::{Airframe, Controls};
-use soaring_core::air::{Arriving, StillAir};
+use soaring_core::air::{Air, Arriving, CalmAir, standard};
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::clouds::Picture;
-use soaring_core::atmosphere::course::Course;
+use soaring_core::atmosphere::course::{Course, Soundings};
 use soaring_core::atmosphere::fog::Foggy;
 use soaring_core::atmosphere::layers::Layers;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather, is_kept};
@@ -16,6 +16,7 @@ use soaring_core::atmosphere::storms::Stormy;
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::swell::Swell;
 use soaring_core::chart::Chart;
+use soaring_core::computer;
 use soaring_core::flight::{FELT, FIRM, Flight, GRAVITY};
 use soaring_core::geo::{Frame, Geodetic, from_square, square};
 use soaring_core::glider::{Build, Glider, Shape, twin_iii};
@@ -103,6 +104,8 @@ pub struct GliderFlight {
     /// The weather from the start of the flight on.
     #[init(val = Weather::default().into())]
     pub(crate) course: Course,
+    /// Its pressure and warmth, which are there before its air. Without weather, those of the standard atmosphere.
+    day: Option<Soundings>,
     pub(crate) waits: bool,
     pub(crate) yarn: Option<Yarn>,
     /// Hold the stick for people who only have keys.
@@ -199,6 +202,11 @@ fn course(numbers: &VarDictionary, place: Geodetic) -> Course {
     own.among(degrees("latitudes"), degrees("longitudes"), there)
 }
 
+/// Air that does not move, at the hour when the flight begins.
+fn calm(day: &Option<Soundings>, hour: f64) -> impl Air + '_ {
+    CalmAir(move |height| day.as_ref().map_or_else(|| standard(height), |day| day.at(hour, height)))
+}
+
 /// The same for one place alone.
 fn hours_of(numbers: &VarDictionary) -> Course {
     let others = ["earlier", "later"].into_iter().flat_map(|key| {
@@ -291,6 +299,11 @@ fn real_day(hours: &Array<VarDictionary>) -> Option<RealDay> {
 }
 
 impl GliderFlight {
+    fn foresee(&mut self, course: Course, place: Geodetic) {
+        self.day = Some(course.soundings((place.lat, place.lon)));
+        self.course = course;
+    }
+
     /// Time of the air, the clouds just before and after it, how fast they drift and how far they have come.
     #[allow(clippy::type_complexity)]
     pub fn clouds(&self) -> Option<(f64, [Option<Arc<Picture>>; 2], [[f64; 2]; 2])> {
@@ -471,7 +484,7 @@ impl GliderFlight {
     ) {
         self.air = None;
         let place = Geodetic::from_degrees(latitude, longitude, 0.0);
-        self.course = course(&weather, place);
+        self.foresee(course(&weather, place), place);
         let course = self.course.clone();
         let detail = square_of(detail, &saved);
         match Tileset::open(Path::new(&folder.to_string())) {
@@ -484,7 +497,8 @@ impl GliderFlight {
     #[func]
     fn show_weather(&mut self, latitude: f64, longitude: f64, weather: VarDictionary) {
         self.air = None;
-        self.course = course(&weather, Geodetic::from_degrees(latitude, longitude, 0.0));
+        let place = Geodetic::from_degrees(latitude, longitude, 0.0);
+        self.foresee(course(&weather, place), place);
     }
 
     /// Whether this air was prepared before, so that `start_air` has it ready in a moment.
@@ -696,6 +710,19 @@ impl GliderFlight {
         }
     }
 
+    /// The same for a flight computer, see `computer::glider_file`.
+    #[func]
+    fn file_for_computer(id: GString, people: f64, water: f64) -> GString {
+        let known =
+            Self::performance(id.clone(), people, water).get("polar").map(|p| p.to::<PackedVector2Array>());
+        let file = || {
+            let glider = gliders::glider(&id.to_string())?.loaded(people, water);
+            let polar: Vec<[f64; 2]> = known?.as_slice().iter().map(|p| [p.x as f64, p.y as f64]).collect();
+            computer::glider_file(&glider, people, area(&glider), &computer::useful(&polar))
+        };
+        GString::from(&file().unwrap_or_default())
+    }
+
     /// Takes another glider for the next `start`, with this load of people and water, in kg.
     #[func]
     fn choose(&mut self, id: GString, people: f64, water: f64) {
@@ -729,9 +756,10 @@ impl GliderFlight {
         let place = Geodetic::from_degrees(latitude, longitude, height);
         let (heading, speed) = (heading.to_radians(), speed / 3.6);
         let glider = self.glider.clone();
+        let still = calm(&self.day, self.course.start().hour);
         let mut flight = match self.air.as_mut().and_then(|air| air.advance(0.0, place, None)) {
             Some(air) => Flight::new(glider, place, heading, speed, &air),
-            None => Flight::new(glider, place, heading, speed, &StillAir),
+            None => Flight::new(glider, place, heading, speed, &still),
         };
         flight.instruments.set(self.subscale);
         let c = flight.controls;
@@ -799,15 +827,16 @@ impl GliderFlight {
         // After a long freeze, slow down rather than catch up all at once.
         let seconds = seconds.min(0.1);
         let ground = flight.ground_height();
+        let still = calm(&self.day, self.course.start().hour);
         match self.air.as_mut().and_then(|air| air.advance(seconds, place, ground)) {
             Some(air) if self.arrived < 1.0 => {
                 self.arrived = (self.arrived + seconds / ARRIVES).min(1.0);
                 // Slowly at first and at the end.
                 let part = self.arrived * self.arrived * (3.0 - 2.0 * self.arrived);
-                flight.advance(seconds, &Arriving { air: &air, part });
+                flight.advance(seconds, &Arriving { air: &air, still: &still, part });
             }
             Some(air) => flight.advance(seconds, &air),
-            None => flight.advance(seconds, &StillAir),
+            None => flight.advance(seconds, &still),
         }
         self.kept.follow(flight);
         if let Some(coach) = &mut self.coach {

@@ -23,6 +23,11 @@ const HOLES := {
 	front_1 = ["80", Vector2(-0.118, 0.105), 0.050], front_2 = ["80", Vector2(0.0, 0.105), 0.050], front_3 = ["80", Vector2(0.118, 0.105), 0.050],
 	front_4 = ["57", Vector2(-0.100, -0.010), 0.036], front_5 = ["80", Vector2(0.0, -0.012), 0.043], front_6 = ["57", Vector2(0.100, -0.010), 0.036],
 	front_7 = ["57", Vector2(0.0, -0.083), 0.021], front_8 = ["80x59", Vector2(-0.047, -0.150), 0.043]}
+## Where the middle of the flight computer is, from the middle of the uppermost hole, metres, how far it turns towards the pilot,
+## degrees, and the room that it leaves to the wall.
+const ARM := Vector3(0.226, 0.020, 0.040)
+const ARM_TURNS := 22.0
+const ARM_LEAVES := 0.10
 ## The plate with the speeds, in the same way.
 const PLATE := Vector3(0.047, -0.150, 0.043)
 
@@ -90,7 +95,7 @@ func fit(fitted: InstrumentPanel) -> void:
 	wanted.append("ball")
 	for place: String in holes:
 		var face := panel.face_in(place, holes[place].size)
-		if face != InstrumentPanel.BLANK:
+		if face != InstrumentPanel.BLANK and holes[place].size != "arm":
 			wanted.append(face)
 	faces.use(wanted)
 	_fit_view()
@@ -103,6 +108,8 @@ func fit(fitted: InstrumentPanel) -> void:
 func _made_for(place: String) -> Node3D:
 	var hole: Dictionary = holes[place]
 	var kind := panel.kind_in(place, hole.size)
+	if hole.size == "arm":
+		return _computer_on(hole) if kind == "computer" else Node3D.new()
 	if kind == InstrumentPanel.BLANK:
 		var sides: PackedStringArray = hole.size.split("x")
 		return Dial.blank(hole.wide, hole.wide * float(sides[1]) / float(sides[0]) if sides.size() > 1 else 0.0, _sky)
@@ -111,6 +118,20 @@ func _made_for(place: String) -> Node3D:
 	if wide < hole.wide:
 		made.add_child(Dial.ring(hole.wide, wide, _sky))
 	return made
+
+
+## The flight computer, at the side that the panel says.
+func _computer_on(hole: Dictionary) -> ComputerArm:
+	var fitted := FlightComputer.on_panel(panel)
+	var hand := -1.0 if fitted.side == "left" else 1.0
+	var made := ComputerArm.new(fitted.screen, hand, _sky)
+	made.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-ARM_TURNS * hand)), Vector3(hole.out * hand, ARM.y, ARM.z))
+	return made
+
+
+## The arm of the flight computer, if there is one.
+func arm() -> ComputerArm:
+	return holes.front_arm.holds as ComputerArm if holes.has("front_arm") else null
 
 
 static func _fill(hole: Dictionary, held: Node3D) -> void:
@@ -185,6 +206,7 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 	_mesh(tool.commit(), _paint(Color(0.215, 0.22, 0.225), 0.6), Vector3.ZERO, board)
 	for place: String in HOLES:
 		holes[place] = {size = HOLES[place][0], wide = 2.0 * HOLES[place][2], at = _spot(HOLES[place][1], board)}
+	holes.front_arm = {size = "arm", at = _spot(HOLES.front_2[1], board), out = _arm_out(board.position + Vector3(0, HOLES.front_2[1].y + ARM.y, ARM.z))}
 	_plate = {wide = 2.0 * PLATE.z, at = _spot(Vector2(PLATE.x, PLATE.y), board)}
 	# A lip keeps the sun off the dials.
 	var lip := SurfaceTool.new()
@@ -200,6 +222,11 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 	_mesh(lip.commit(), matt, Vector3.ZERO, board)
 	var knob := _ball(0.013, YELLOW, Vector3(-0.150, -0.055, 0.03), board)
 	knob.scale = Vector3(1, 1, 1.5)
+
+
+## How far from the middle a computer fits at this place of the cockpit: not into the wall, nor out of the canopy.
+func _arm_out(at: Vector3) -> float:
+	return clampf(_model.half_width_at(at.z, at.y) - absf(position.x) - ARM_LEAVES, 0.200, ARM.x + 0.03)
 
 
 static func _spot(where: Vector2, board: Node3D) -> Node3D:
