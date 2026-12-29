@@ -3,15 +3,6 @@ extends Cockpit
 ## The cockpit of a detailed model: its parts move with the controls, its holes hold instruments, and the pilots reach for the
 ## stick, the pedals and the airbrakes.
 
-## Which instrument is in which hole. Those of the Twin III are where the flight manual of the Twin II puts them; where it says
-## "variable" or names the unit of another variometer, an instrument that the game has.
-const FITTED := {
-	twin3 = {
-		front_2 = "indicator", front_3 = "airspeed", front_4 = "vane", front_5 = "altimeter", front_6 = "averager", front_7 = "load",
-		front_8 = "ball", front_9 = "thermometer", front_10 = "logger",
-		back_1 = "altimeter", back_2 = "airspeed", back_3 = "vane", back_4 = "electronic", back_5 = "ball", back_6 = "load",
-	},
-}
 ## How far the second seat is from the first.
 const BEHIND := Vector3(0, 0.03, 1.075)
 ## Seconds that the left hand takes to get to the airbrakes, and that it stays there once they are closed.
@@ -28,29 +19,25 @@ var _brake_rest := {}
 var _on_brake := 0.0
 var _idle := 100.0
 var _old := 0.0
-## What was hung into the model, which knows nothing about it: instruments, the card of the compass, the second person.
+## What was hung into the model for good, which knows nothing about it: the card of the compass, the second person.
 var _added: Array[Node3D] = []
 
 
-func build(flight: GliderFlight, model: GliderModel) -> void:
+func build(flight: GliderFlight, model: GliderModel, fitted: InstrumentPanel) -> void:
 	_model = model
+	_sky = 0.5
 	_prepare(flight)
 	var detailed: Node3D = model.detailed
 	for node: Node3D in detailed.find_children("*", "Node3D", true, false):
 		_parts[String(node.name)] = node
 	for name: String in _parts:
 		if name.begins_with("hole_"):
+			# Its seat, its number and its size.
 			var words := name.split("_")
-			var hole: Node3D = _parts[name]
-			var fitted: Dictionary = FITTED[flight.shape().id]
-			_hang(hole, Dial.new(fitted[words[1] + "_" + words[2]], float(words[3]) / 1000.0, _view.get_texture(), 0.5))
-	var used: Array[String] = []
-	for id: String in FITTED[flight.shape().id].values() + ["electronic", "plate"]:
-		if not used.has(id):
-			used.append(id)
-	panel.used = used
+			holes[words[1] + "_" + words[2]] = {size = words[3], wide = float(words[3]) / 1000.0, at = _parts[name]}
 	if _parts.has("plate"):
-		_hang(_parts.plate, Dial.new("plate", 0.105, _view.get_texture(), 0.45))
+		_plate = {wide = 0.105, at = _parts.plate}
+	fit(fitted)
 	_card = _compass_card(0.027, 0.021)
 	_hang(_parts.compass, _card)
 	for part: String in ["stick", "rear_stick", "brake", "rear_brake", "trim", "rear_trim", "pedal_left", "pedal_right", "rear_pedal_left", "rear_pedal_right"]:
@@ -63,12 +50,25 @@ func _hang(where: Node, what: Node3D) -> void:
 	_added.append(what)
 
 
+func fit(fitted: InstrumentPanel) -> void:
+	super(fitted)
+	_old = 0.0
+	_show_added()
+
+
 ## In front of a real cockpit, nothing of this one shows.
 func set_shown(shown: bool, dials_only := false) -> void:
 	super(shown, dials_only)
+	_show_added()
+	_old = 0.0
+
+
+func _show_added() -> void:
 	for thing in _added:
 		thing.visible = not _dials_only
-	_old = 0.0
+	for hole: Dictionary in holes.values() + [_plate]:
+		if hole.has("holds"):
+			hole.holds.visible = not _dials_only
 
 
 ## The person in the second seat is the same as in the first, and holds the same controls, which move together.

@@ -1,0 +1,52 @@
+{
+	"format": "picsim-panel-1",
+	"name": "As delivered",
+	"board": "twin3",
+	"places": {
+		"front_2": {
+			"kind": "indicator"
+		},
+		"front_3": {
+			"kind": "airspeed"
+		},
+		"front_4": {
+			"kind": "vane"
+		},
+		"front_5": {
+			"kind": "altimeter"
+		},
+		"front_6": {
+			"kind": "averager"
+		},
+		"front_7": {
+			"kind": "load"
+		},
+		"front_8": {
+			"kind": "ball"
+		},
+		"front_9": {
+			"kind": "thermometer"
+		},
+		"front_10": {
+			"kind": "logger"
+		},
+		"back_1": {
+			"kind": "altimeter"
+		},
+		"back_2": {
+			"kind": "airspeed"
+		},
+		"back_3": {
+			"kind": "vane"
+		},
+		"back_4": {
+			"kind": "electronic"
+		},
+		"back_5": {
+			"kind": "ball"
+		},
+		"back_6": {
+			"kind": "load"
+		}
+	}
+}

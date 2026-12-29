@@ -688,14 +688,59 @@ msgstr "Pas encore de vol"
 msgid "%s, up to %s"
 msgstr "%s, jusqu’à %s"
 
-#: instrument_panel.gd
+#: instruments.gd
+msgid "Airspeed"
+msgstr "Anémomètre"
+
+#: instruments.gd
+msgid "Altimeter"
+msgstr "Altimètre"
+
+#: instruments.gd
+msgid "Vane variometer"
+msgstr "Variomètre à palette"
+
+#: instruments.gd
+msgid "Electric vario"
+msgstr "Vario électrique"
+
+#: instruments.gd
+msgid "Electric vario with mean"
+msgstr "Vario électrique avec moyenne"
+
+#: instruments.gd
+msgid "Digital vario"
+msgstr "Vario numérique"
+
+#: instruments.gd
+msgid "Slip ball"
+msgstr "Bille"
+
+#: instruments.gd
+msgid "Load factor"
+msgstr "Accéléromètre"
+
+#: instruments.gd
+msgid "Clock"
+msgstr "Montre"
+
+#: instruments.gd
+msgid "Thermometer"
+msgstr "Thermomètre"
+
+#: instruments.gd
+msgid "Flight recorder"
+msgstr "Enregistreur de vol"
+
+#: instruments.gd
 msgid "Never exceed %d km/h"
 msgstr "VNE %d km/h"
 
+#: instruments.gd
 msgid "Rough air %d km/h   Max %d kg"
 msgstr "Air agité %d km/h   Max %d kg"
 
-#: instrument_panel.gd
+#: instruments.gd
 msgid "FLIGHT %d:%02d:%02d"
 msgstr "VOL %d:%02d:%02d"
 
@@ -1163,6 +1208,10 @@ msgstr "caméra (molette)"
 #: start_page.gd
 msgid "Back"
 msgstr "Retour"
+
+#: panels.gd
+msgid "As delivered"
+msgstr "D’origine"
 
 #: pause_page.gd
 msgid "Watch this flight"

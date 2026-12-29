@@ -1,8 +1,9 @@
 extends SceneTree
-## Checks the detailed models of gliders: godot --headless --path game -s tests/cockpits.gd
+## Checks the cockpits of all gliders: godot --headless --path game -s tests/cockpits.gd
 ##
-## The hull must be the one that the simulation flies, every hole must hold an instrument that exists, and hands and feet must stay
-## on what they hold wherever it moves. In front of a real cockpit, nothing of the drawn one may show.
+## Every panel that comes with the game must suit its board, and any other panel must do no harm. Where a glider has a detailed
+## model, its hull must be the one that the simulation flies, and hands and feet must stay on what they hold wherever it moves. In
+## front of a real cockpit, nothing of the drawn one may show.
 
 ## A model may differ from the data by so much, metres: it has curves where the data has straight pieces.
 const NEAR := 0.025
@@ -28,8 +29,13 @@ var _wrong := 0
 
 func _initialize() -> void:
 	OS.add_logger(_faults)
+	_check_files()
 	var found := 0
+	var boards := {}
 	for known in GliderFlight.gliders():
+		# Other gliders with the same board only differ in where it is.
+		_check_board(known.id, not boards.has(Panels.board_of(known.id)))
+		boards[Panels.board_of(known.id)] = true
 		if Detail.exists(known.id):
 			found += 1
 			await _check(known.id)
@@ -47,6 +53,68 @@ func _expect(right: bool, otherwise: String) -> void:
 		printerr("WRONG: ", otherwise)
 
 
+## A file from another version, from another player, or damaged.
+func _check_files() -> void:
+	for wrong: Variant in [null, 3, [], {}, {format = "picsim-panel-1"}, {format = "picsim-panel-1", board = 4, places = {}}, {format = "picsim-panel-9", board = "twin3", places = {}}]:
+		_expect(InstrumentPanel.of(wrong) == null, "this counts as a panel: %s" % [wrong])
+	var odd := InstrumentPanel.of({format = "picsim-panel-1", board = "twin3", places = {front_2 = {kind = "teapot"}, front_3 = {kind = ["vane"]}, front_4 = "vane", front_9 = {kind = "vane"}, front_6 = {kind = "clock"}, front_10 = {kind = "vane"}, front_5 = {}}})
+	for row: Array in [["front_2", "80", "blank"], ["front_3", "80", "blank"], ["front_4", "80", "blank"], ["front_9", "52", "blank"], ["front_6", "80", "clock"], ["front_10", "80x59", "blank"], ["front_5", "80", "blank"], ["front_77", "80", "blank"]]:
+		_expect(odd.kind_in(row[0], row[1]) == row[2], "%s holds %s instead of %s" % [row[0], odd.kind_in(row[0], row[1]), row[2]])
+	var path := OS.get_cache_dir().path_join("picsim-test-%d.panel" % OS.get_process_id())
+	_expect(odd.write(path) == OK and InstrumentPanel.read(path).places == odd.places, "a panel is not the same after it was kept")
+	FileAccess.open(path, FileAccess.WRITE).store_string("{\"format\": \"picsim-pan")
+	_expect(InstrumentPanel.read(path) == null, "half a file counts as a panel")
+	DirAccess.remove_absolute(path)
+	_expect(InstrumentPanel.read(path) == null, "a file that is missing counts as a panel")
+
+
+## Every panel that comes with the game on this glider, and one after the other in the same cockpit.
+func _check_board(id: String, thorough: bool) -> void:
+	var flight := GliderFlight.new()
+	flight.choose(id, 90.0, 0.0)
+	var model := GliderModel.new()
+	root.add_child(model)
+	model.build(flight)
+	var cockpit := model.cockpit
+	_expect(not cockpit.holes.is_empty(), id + " has a board without holes")
+	for name: String in Panels.NAMES if thorough else ["delivered"]:
+		var panel := Panels.ready_made(Panels.board_of(id), name)
+		_expect(panel != null and panel.board == Panels.board_of(id), "%s: the panel %s is missing" % [id, name])
+		cockpit.fit(panel)
+		for place: String in panel.places:
+			_expect(cockpit.holes.has(place), "%s, %s: there is no place called %s" % [id, name, place])
+		for place: String in cockpit.holes:
+			var hole: Dictionary = cockpit.holes[place]
+			var asked: String = panel.places.get(place, {}).get("kind", "")
+			var kind := panel.kind_in(place, hole.size)
+			_expect(asked != "", "%s, %s: nothing is said about place %s" % [id, name, place])
+			_expect(kind == asked, "%s, %s: %s does not exist or does not fit into place %s" % [id, name, asked, place])
+			_expect(hole.at.get_child_count() == 1 and hole.holds == hole.at.get_child(0), "%s, %s: place %s does not hold one thing" % [id, name, place])
+			_expect(kind == InstrumentPanel.BLANK or panel.face_in(place, hole.size) in cockpit.faces.used, "%s, %s: %s is not drawn" % [id, name, kind])
+		var cells := {}
+		for face in cockpit.faces.used:
+			var cell := cockpit.faces.region(face)
+			_expect(Rect2(Vector2.ZERO, cockpit.faces.picture_size()).encloses(cell) and not cells.has(cell), "%s, %s: %s has no cell of its own" % [id, name, face])
+			cells[cell] = face
+		cockpit.update(READINGS, INSTRUMENTS, flight)
+	if thorough:
+		_check_everything(id, cockpit, flight)
+	model.free()
+
+
+## Every instrument in every hole, whether it fits or not.
+func _check_everything(id: String, cockpit: Cockpit, flight: GliderFlight) -> void:
+	for kind: String in Instruments.KINDS.keys() + [InstrumentPanel.BLANK]:
+		var panel := InstrumentPanel.new()
+		for place: String in cockpit.holes:
+			panel.places[place] = {kind = kind}
+		cockpit.fit(panel)
+		cockpit.set_shown(true)
+		cockpit.update(READINGS, INSTRUMENTS, flight)
+		for place: String in cockpit.holes:
+			_expect(cockpit.holes[place].at.get_child_count() == 1, "%s: %s in place %s leaves %d things there" % [id, kind, place, cockpit.holes[place].at.get_child_count()])
+
+
 func _check(id: String) -> void:
 	var flight := GliderFlight.new()
 	flight.choose(id, 90.0, 0.0)
@@ -56,18 +124,6 @@ func _check(id: String) -> void:
 	_check_hull(id, model, flight.look().rings)
 	var cockpit: ModelCockpit = model.cockpit
 	_expect(cockpit != null, id + " has a model but not its cockpit")
-	var fitted: Dictionary = ModelCockpit.FITTED[id].duplicate()
-	for hole: Node3D in model.detailed.find_children("hole_*", "Node3D", true, false):
-		var words := String(hole.name).split("_")
-		var place := words[1] + "_" + words[2]
-		_expect(fitted.has(place), "%s: nothing is in hole %s" % [id, place])
-		var instrument: String = fitted.get(place, "")
-		_expect(instrument in Instruments.NAMES, "%s: there is no instrument called %s" % [id, instrument])
-		_expect(("x" in words[3]) == Instruments.SQUARE.has(instrument), "%s: %s does not fit into hole %s" % [id, instrument, place])
-		_expect(instrument in cockpit.panel.used, "%s: %s is not drawn" % [id, instrument])
-		_expect(hole.get_child_count() == 1, "%s: hole %s does not hold one instrument" % [id, place])
-		fitted.erase(place)
-	_expect(fitted.is_empty(), "%s: these have no hole: %s" % [id, fitted])
 	await process_frame
 	_check_hands(id, model, flight)
 	_check_real_cockpit(id, model)

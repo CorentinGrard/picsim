@@ -153,7 +153,7 @@ This is because they are: each one is computed from a few outlines, a ball, some
 - **Instruments that exist:** airspeed, two variometers, altimeter, compass, load factor, slip ball, clock, outside temperature.
 - **New ones,** by usefulness: final glide and speed to fly, a second altimeter, a flight computer with a map, a radio, a traffic display, a turn indicator.
 
-The ground is laid: since the new Twin III, each instrument is an object that fits into any hole of its size, for all gliders. This editor is the next milestone.
+**Agreed on 2026-12-29,** with XCSoar as the flight computer: see [question 50](open-questions.md#50-how-do-players-choose-their-instruments-and-which-flight-computer-is-there). It is being built now. Panels are files already.
 
 Each new instrument measures what a real one does, with its delays and errors (requirement C8).
 

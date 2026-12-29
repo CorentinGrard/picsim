@@ -1,25 +1,27 @@
 class_name Dial
 extends Node3D
 ## One instrument in a hole of a board: its face a little behind the glass, a rim and four screws. Its origin is the middle of the
-## hole on the front of the board, and its z axis points to the pilot.
+## hole on the front of the board, and its z axis points to the pilot. A plate closes a hole that is empty.
 
 const DEEP := 0.0065
 static var _meshes := {}
 
 
-## `wide` is the diameter of the hole, metres, or its width if it is square. `sky` tells how much of the light of the sky reaches it.
-func _init(id: String, wide: float, picture: Texture2D, sky := 0.55) -> void:
-	name = id.capitalize()
-	var tall: float = wide * Instruments.SQUARE.get(id, 1.0)
-	var part := Instruments.region(id)
+## Shows one of the `faces`, which are drawn into the `picture`. `wide` is the diameter of the hole, metres, or its width if it is
+## square. `sky` tells how much of the light of the sky reaches it.
+func _init(called: String, wide: float, faces: Instruments, picture: Texture2D, sky := 0.55) -> void:
+	var kind := Instruments.kind_of(called)
+	name = kind.capitalize()
+	var tall: float = wide * Instruments.SQUARE.get(kind, 1.0)
+	var part := faces.region(called)
 	var face := ShaderMaterial.new()
 	face.shader = preload("res://dial.gdshader")
 	face.set_shader_parameter("picture", picture)
-	face.set_shader_parameter("from", part.position / Vector2(Instruments.SIZE))
-	face.set_shader_parameter("size", part.size / Vector2(Instruments.SIZE))
+	face.set_shader_parameter("from", part.position / Vector2(faces.picture_size()))
+	face.set_shader_parameter("size", part.size / Vector2(faces.picture_size()))
 	face.set_shader_parameter("sky", sky)
-	face.set_shader_parameter("is_round", not Instruments.SQUARE.has(id))
-	if Instruments.SQUARE.has(id):
+	face.set_shader_parameter("is_round", not Instruments.SQUARE.has(kind))
+	if Instruments.SQUARE.has(kind):
 		# A box that sticks out a little.
 		var body := BoxMesh.new()
 		body.size = Vector3(wide + 0.002, tall + 0.002, 0.008)
@@ -36,18 +38,52 @@ func _init(id: String, wide: float, picture: Texture2D, sky := 0.55) -> void:
 	glass.shader = preload("res://dial_glass.gdshader")
 	glass.set_shader_parameter("sky", sky)
 	_add(_round("face", r, [Vector2(0.0, -0.0008), Vector2(r - 0.003, -0.0008)]), glass)
+	_screw(self, r + 0.0046, sky)
+
+
+## The ring that holds an instrument in a hole that is too `wide` for it, which leaves an opening for its rim.
+static func ring(wide: float, opening: float, sky := 0.55) -> Node3D:
+	var made := Node3D.new()
+	made.name = "ring"
+	var r := wide / 2.0
+	_put(made, _round("ring:" + str(snappedf(opening, 0.00001)), r, [Vector2(r + 0.0060, -0.0008), Vector2(r + 0.0060, 0.0002), Vector2(r + 0.0054, 0.0008), Vector2(opening / 2.0, 0.0008)]), _plastic(sky))
+	_screw(made, r + 0.0025, sky)
+	return made
+
+
+## Closes an empty hole. `tall` is 0 if it is round.
+static func blank(wide: float, tall := 0.0, sky := 0.55) -> Node3D:
+	var made := Node3D.new()
+	made.name = "blank"
+	if tall > 0.0:
+		var plate := BoxMesh.new()
+		plate.size = Vector3(wide + 0.008, tall + 0.008, 0.002)
+		_put(made, plate, _plastic(sky))
+		return made
+	var r := wide / 2.0
+	_put(made, _round("blank", r, [Vector2(0.0, 0.0008), Vector2(r + 0.0054, 0.0008), Vector2(r + 0.0060, 0.0002), Vector2(r + 0.0060, -0.0008)]), _plastic(sky))
+	_screw(made, r + 0.0025, sky)
+	return made
+
+
+## Four screws, so far from the middle.
+static func _screw(on: Node3D, out: float, sky: float) -> void:
 	for i in 4:
-		var screw := _add(_round("screw", 0.0026, [Vector2(0.0, 0.0010), Vector2(0.0017, 0.0010), Vector2(0.0026, 0.0002), Vector2(0.0026, -0.001)], 14), _metal(sky))
-		var out := Vector2.from_angle(PI / 4 + i * PI / 2) * (r + 0.0046)
-		screw.position = Vector3(out.x, out.y, 0.0)
+		var screw := _put(on, _round("screw", 0.0026, [Vector2(0.0, 0.0010), Vector2(0.0017, 0.0010), Vector2(0.0026, 0.0002), Vector2(0.0026, -0.001)], 14), _metal(sky))
+		var at := Vector2.from_angle(PI / 4 + i * PI / 2) * out
+		screw.position = Vector3(at.x, at.y, 0.0)
 
 
 func _add(mesh: Mesh, material: Material) -> MeshInstance3D:
+	return _put(self, mesh, material)
+
+
+static func _put(on: Node3D, mesh: Mesh, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	on.add_child(node)
 	return node
 
 

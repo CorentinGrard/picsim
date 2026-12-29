@@ -15,6 +15,7 @@ const LETTERS := {0: "N", 90: "E", 180: "S", 270: "W"}
 
 ## Across the top rather than the bottom, for a cockpit that hides the lower part of the picture.
 var on_top := false
+var _faces: Instruments
 var _dials: Texture2D
 var _heading := 0.0
 
@@ -25,8 +26,9 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
-func update(dials: Texture2D, heading: float) -> void:
-	_dials = dials
+func update(cockpit: Cockpit, heading: float) -> void:
+	_faces = cockpit.faces
+	_dials = cockpit.dials()
 	_heading = heading
 	queue_redraw()
 
@@ -48,12 +50,12 @@ func _draw() -> void:
 	for i in DIALS.size():
 		# The middle place is for the compass and the ball.
 		var place := i if i < 2 else i + 1
-		_draw_part(Instruments.region(DIALS[i]).grow(4), Rect2(at + Vector2(place * (tall + gap), 0), Vector2(tall, tall)))
+		_draw_part(_faces.region(DIALS[i]).grow(4), Rect2(at + Vector2(place * (tall + gap), 0), Vector2(tall, tall)))
 	_draw_middle(Rect2(at + Vector2(2.0 * (tall + gap), 0), Vector2(tall, tall)))
 
 
 func _draw_part(part: Rect2, where: Rect2) -> void:
-	var fine := _dials.get_size() / Vector2(Instruments.SIZE)
+	var fine := _dials.get_size() / Vector2(_faces.picture_size())
 	draw_texture_rect_region(_dials, where, Rect2(part.position * fine, part.size * fine))
 
 
@@ -78,7 +80,7 @@ func _draw_middle(where: Rect2) -> void:
 	var line := window.get_center().x
 	draw_line(Vector2(line, window.position.y), Vector2(line, window.end.y), Color(0.95, 0.45, 0.10), maxf(size.y / 360.0, 1.0), true)
 	# The tube of the ball only, which is in the middle of its face.
-	var ball := Instruments.region("ball")
+	var ball := _faces.region("ball")
 	ball = Rect2(ball.position + Vector2(0.10, 0.28) * ball.size, Vector2(0.80, 0.42) * ball.size)
 	var wide := where.size.x * 0.92
 	_draw_part(ball, Rect2(where.position + Vector2(where.size.x * 0.04, where.size.y * 0.50), Vector2(wide, wide * ball.size.y / ball.size.x)))

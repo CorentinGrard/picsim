@@ -56,6 +56,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G44 | The whole of France can be flown. |
 | G45 | Clouds and weather feel as natural as possible. The bases of cumulus are not the same everywhere, and there are other clouds, such as stratus and cirrus, in more than one layer. |
 | G46 | It has an icon and a start screen of its own. On Linux, it can be put among the applications of the desktop. |
+| G47 | There are flight computers in the cockpit, ideally XCSoar itself, as if it belonged to the game. |
 
 Everything below is **proposed**.
 
@@ -150,6 +151,8 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | C8 | Instruments work from what real ones measure: pressures, the earth's field, acceleration. Exact figures can be hidden. See G14. | 1 |
 | C7 | In a VR headset, the pilot sees the cockpit and the landscape in life size, the picture keeps up with the headset, menu and messages can be read, and the flight stops when the headset is taken off. The same flight goes on without a headset. See G9. | 2 |
 | C10 | Head tracking without a headset is supported. | 3 |
+| C14 | Players fit instruments into the holes of their panel, for each glider, with mouse, keyboard, headset or the buttons of a cockpit. A panel can be kept and shared. See G43. | 2 |
+| C15 | A flight computer only knows what instruments measure. It can be read and touched in flight, and never stops the flight. See G47, C8. | 2 |
 | C11 | Showing the wind doesn't change it. The threads follow the same air that the glider flies in, and tell rising from sinking air. They surround whoever looks, even far from the glider. See G22, G28. | 1 |
 | C12 | At any screen size from 1280 × 720 up, each page of the menu fits, and the player can make words larger or smaller. A long page never makes the words of another one smaller. See G23. | 1 |
 | C13 | Yellow, blue, green, red and white mean the same in the menu as on the handles of real gliders, and no meaning rests on colour alone. Words over the landscape can be read under the brightest sky. See G40. | 2 |

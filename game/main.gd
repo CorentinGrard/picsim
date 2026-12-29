@@ -1036,7 +1036,7 @@ func _process(delta: float) -> void:
 	replay.above(_dials.height() if _dials.visible and not _dials.on_top else 0.0)
 	$Controls.offset_top = -170.0 - replay.height()
 	if _dials.visible:
-		_dials.update(model.cockpit.dials(), instruments.compass)
+		_dials.update(model.cockpit, instruments.compass)
 	_show_windsocks(delta)
 	t = _count("dials, socks", t)
 	wind.update(flight, terrain, camera, delta)

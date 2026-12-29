@@ -17,15 +17,25 @@ const OUTLINE: Array[Vector2] = [
 	Vector2(0.0, 0.196), Vector2(0.09, 0.192), Vector2(0.150, 0.178), Vector2(0.182, 0.150), Vector2(0.190, 0.105),
 	Vector2(0.186, 0.040), Vector2(0.165, -0.030), Vector2(0.130, -0.075), Vector2(0.105, -0.115), Vector2(0.100, -0.215)]
 
-## What is on the board: middle of each instrument, to the right and up, and half its width, metres. Main dials are 100 mm wide
-## instead of the usual 80, because a screen shows less than an eye sees.
-const DIALS := {
-	airspeed = Vector3(-0.118, 0.105, 0.050), vane = Vector3(0.0, 0.105, 0.050), altimeter = Vector3(0.118, 0.105, 0.050),
-	load = Vector3(-0.100, -0.010, 0.036), electronic = Vector3(0.0, -0.012, 0.043), clock = Vector3(0.100, -0.010, 0.036),
-	ball = Vector3(0.0, -0.083, 0.021), logger = Vector3(-0.047, -0.150, 0.043), plate = Vector3(0.047, -0.150, 0.043)}
+## The holes of the ordinary board: the size that instruments are made for, the middle, to the right and up, and half the width
+## that is drawn, metres. Main dials are 100 mm wide instead of the usual 80, because a screen shows less than an eye sees.
+const HOLES := {
+	front_1 = ["80", Vector2(-0.118, 0.105), 0.050], front_2 = ["80", Vector2(0.0, 0.105), 0.050], front_3 = ["80", Vector2(0.118, 0.105), 0.050],
+	front_4 = ["57", Vector2(-0.100, -0.010), 0.036], front_5 = ["80", Vector2(0.0, -0.012), 0.043], front_6 = ["57", Vector2(0.100, -0.010), 0.036],
+	front_7 = ["57", Vector2(0.0, -0.083), 0.021], front_8 = ["80x59", Vector2(-0.047, -0.150), 0.043]}
+## The plate with the speeds, in the same way.
+const PLATE := Vector3(0.047, -0.150, 0.043)
 
-var panel := Instruments.new()
+var faces := Instruments.new()
+## What is in the holes, and which holes there are: `size` as instruments are made for it, `wide` as it is drawn, metres, `at`,
+## which carries the instrument, and that itself, `holds`.
+var panel: InstrumentPanel
+var holes := {}
+## The place of the plate with the speeds, in the same way. Every glider must have it, so no panel can leave it out.
+var _plate := {}
 var _view := SubViewport.new()
+## How much light of the sky reaches the board.
+var _sky := 0.6
 ## Whether only the dials are used, elsewhere on the screen.
 var _dials_only := false
 var _stick: Node3D
@@ -40,12 +50,12 @@ var _folds := false
 var _model: GliderModel
 
 
-func build(flight: GliderFlight, model: GliderModel) -> void:
+func build(flight: GliderFlight, model: GliderModel, fitted: InstrumentPanel) -> void:
 	_model = model
 	var eye := model.seat()
 	_prepare(flight)
-	panel.used.assign(DIALS.keys())
 	_add_board(eye, model.board_from_eye())
+	fit(fitted)
 	_add_compass(eye, model.board_from_eye())
 	_add_rail(model)
 	var floor_at := func(aft: float) -> float:
@@ -61,15 +71,56 @@ func build(flight: GliderFlight, model: GliderModel) -> void:
 func _prepare(flight: GliderFlight) -> void:
 	_settings = flight.flap_settings()
 	_folds = flight.wheel_folds()
-	_view.size = Instruments.SIZE
 	_view.msaa_2d = Viewport.MSAA_4X
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_view.add_child(panel)
+	_view.add_child(faces)
 	add_child(_view)
 	var shape := flight.shape()
 	for known in GliderFlight.gliders():
 		if known.id == shape.id:
-			panel.describe(flight.speed_marks(), known.name, known.most)
+			faces.describe(flight.speed_marks(), known.name, known.most)
+
+
+## Puts the instruments of a panel into the holes, instead of those before.
+func fit(fitted: InstrumentPanel) -> void:
+	panel = fitted
+	# The plate and the large dials keep their cells, whatever the panel.
+	var wanted: Array[String] = ["plate"]
+	wanted.append_array(DialStrip.DIALS)
+	wanted.append("ball")
+	for place: String in holes:
+		var face := panel.face_in(place, holes[place].size)
+		if face != InstrumentPanel.BLANK:
+			wanted.append(face)
+	faces.use(wanted)
+	_fit_view()
+	for place: String in holes:
+		_fill(holes[place], _made_for(place))
+	if not _plate.is_empty():
+		_fill(_plate, Dial.new("plate", _plate.wide, faces, _view.get_texture(), 0.6 if _sky > 0.5 else 0.45))
+
+
+func _made_for(place: String) -> Node3D:
+	var hole: Dictionary = holes[place]
+	var kind := panel.kind_in(place, hole.size)
+	if kind == InstrumentPanel.BLANK:
+		var sides: PackedStringArray = hole.size.split("x")
+		return Dial.blank(hole.wide, hole.wide * float(sides[1]) / float(sides[0]) if sides.size() > 1 else 0.0, _sky)
+	var wide: float = hole.wide * InstrumentPanel.part_of(kind, hole.size)
+	var made := Dial.new(panel.face_in(place, hole.size), wide, faces, _view.get_texture(), _sky)
+	if wide < hole.wide:
+		made.add_child(Dial.ring(hole.wide, wide, _sky))
+	return made
+
+
+static func _fill(hole: Dictionary, held: Node3D) -> void:
+	if hole.has("holds"):
+		hole.holds.free()
+	hole.holds = held
+	hole.at.add_child(held)
+	# Lit by the sun of the glider.
+	for part: VisualInstance3D in held.find_children("*", "VisualInstance3D", true, false):
+		part.layers = 2
 
 
 ## Saves the drawing of the dials when nobody sees them. For `dials_only`, they are twice as fine.
@@ -77,8 +128,12 @@ func set_shown(shown: bool, dials_only := false) -> void:
 	visible = shown and not dials_only
 	_dials_only = shown and dials_only
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
-	_view.size = Instruments.SIZE * (2 if _dials_only else 1)
-	_view.size_2d_override = Instruments.SIZE
+	_fit_view()
+
+
+func _fit_view() -> void:
+	_view.size = faces.picture_size() * (2 if _dials_only else 1)
+	_view.size_2d_override = faces.picture_size()
 	_view.size_2d_override_stretch = true
 
 
@@ -107,7 +162,7 @@ func _show_dials(readings: Dictionary, instruments: Dictionary, flight: GliderFl
 	if not _settings.is_empty():
 		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps)))
 	words.append(Words.say("WHEEL FIXED" if not _folds else "WHEEL UP" if flight.wheel_up else "WHEEL DOWN"))
-	panel.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "  ".join(words)})
+	faces.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "  ".join(words)})
 
 
 ## `from_eye`: how far the board is, forwards, and how far below the eye its middle lies, metres.
@@ -128,10 +183,9 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 			# Behind the faces of the dials, which have no holes to sit in.
 			tool.add_vertex(Vector3(p.x, p.y, -0.0075))
 	_mesh(tool.commit(), _paint(Color(0.215, 0.22, 0.225), 0.6), Vector3.ZERO, board)
-	for id: String in DIALS:
-		var dial := Dial.new(id, 2.0 * DIALS[id].z, _view.get_texture(), 0.6)
-		dial.position = Vector3(DIALS[id].x, DIALS[id].y, 0.0)
-		board.add_child(dial)
+	for place: String in HOLES:
+		holes[place] = {size = HOLES[place][0], wide = 2.0 * HOLES[place][2], at = _spot(HOLES[place][1], board)}
+	_plate = {wide = 2.0 * PLATE.z, at = _spot(Vector2(PLATE.x, PLATE.y), board)}
 	# A lip keeps the sun off the dials.
 	var lip := SurfaceTool.new()
 	lip.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -146,6 +200,13 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 	_mesh(lip.commit(), matt, Vector3.ZERO, board)
 	var knob := _ball(0.013, YELLOW, Vector3(-0.150, -0.055, 0.03), board)
 	knob.scale = Vector3(1, 1, 1.5)
+
+
+static func _spot(where: Vector2, board: Node3D) -> Node3D:
+	var made := Node3D.new()
+	made.position = Vector3(where.x, where.y, 0.0)
+	board.add_child(made)
+	return made
 
 
 ## A point of the outline, counted from the top: to the right, or to the left when negative.

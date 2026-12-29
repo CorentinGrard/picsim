@@ -1,17 +1,33 @@
 class_name Instruments
 extends Control
-## The faces of all instruments, drawn into one picture, each in a place of its own. `Dial` puts one of them into a hole of a
-## board, so any instrument fits wherever a hole has its size.
+## The faces of the instruments that a panel holds, drawn into one picture, each in a cell of its own. `Dial` puts one of them
+## into a hole of a board, so any instrument fits wherever a hole has its size.
 ##
 ## They show what `instruments.rs` works out, late and with their errors, never the truth.
+##
+## A face is called like its instrument, followed by its unit if that is not the usual one: "altimeter" or "altimeter@ft".
 
-const PLACE := 384
+const CELL := 384
 const ACROSS := 4
-const SIZE := Vector2i(4 * PLACE, 3 * PLACE)
 ## Radius of a round face, pixels.
 const ROUND := 184.0
-## Every instrument there is. `logger` and `plate` are square, with this height compared with their width.
-const NAMES: Array[String] = ["airspeed", "vane", "altimeter", "load", "electronic", "clock", "ball", "thermometer", "indicator", "averager", "logger", "plate"]
+## Every instrument there is: what the player reads, the holes that it is made for (millimetres), and its units, the usual one
+## first.
+const KINDS := {
+	airspeed = {name = "Airspeed", made = ["80"]},
+	altimeter = {name = "Altimeter", made = ["80"]},
+	vane = {name = "Vane variometer", made = ["80"]},
+	indicator = {name = "Electric vario", made = ["80"]},
+	electronic = {name = "Electric vario with mean", made = ["80"]},
+	averager = {name = "Digital vario", made = ["80"]},
+	ball = {name = "Slip ball", made = ["57"]},
+	load = {name = "Load factor", made = ["57", "52"]},
+	clock = {name = "Clock", made = ["57", "52"]},
+	thermometer = {name = "Thermometer", made = ["57", "52"]},
+	logger = {name = "Flight recorder", made = ["80x59"]},
+}
+## Those that are square, with their height compared with their width. The plate with the speeds is not an instrument: every
+## glider must carry it, so no panel can leave it out.
 const SQUARE := {logger = 0.7375, plate = 0.44}
 
 const INK := Color(0.93, 0.93, 0.90)
@@ -25,8 +41,8 @@ const FIGURES: Font = preload("res://fonts/Barlow-SemiBold.ttf")
 var marks := {}
 var glider := ""
 var heaviest := 0.0
-## Those that are drawn: the others cost nothing.
-var used: Array[String] = NAMES
+## The faces that are drawn, in the order of their cells.
+var used: Array[String] = []
 var _values := {}
 var _top_speed := 300.0
 var _moving := Control.new()
@@ -36,11 +52,30 @@ var _at := Vector2.ZERO
 var _r := ROUND
 
 
-func _ready() -> void:
-	size = SIZE
-	_moving.size = SIZE
+func _init() -> void:
 	_moving.draw.connect(_draw_moving)
 	add_child(_moving)
+
+
+## Draws these faces from now on, each once.
+func use(faces: Array[String]) -> void:
+	used.clear()
+	for face in faces:
+		if not used.has(face):
+			used.append(face)
+	size = picture_size()
+	_moving.size = size
+	queue_redraw()
+	_moving.queue_redraw()
+
+
+## No larger than the faces need, pixels.
+func picture_size() -> Vector2i:
+	return Vector2i(ACROSS, maxi(ceili(used.size() / float(ACROSS)), 1)) * CELL
+
+
+static func kind_of(face: String) -> String:
+	return face.get_slice("@", 0)
 
 
 ## The language has changed.
@@ -65,28 +100,28 @@ func show_values(instruments: Dictionary, extra: Dictionary) -> void:
 	_moving.queue_redraw()
 
 
-## Where an instrument is in the picture, pixels.
-static func region(id: String) -> Rect2:
-	var i := NAMES.find(id)
-	var middle := (Vector2(i % ACROSS, i / ACROSS) + Vector2(0.5, 0.5)) * PLACE
-	var half := Vector2(ROUND, ROUND * SQUARE.get(id, 1.0))
+## Where a face is in the picture, pixels.
+func region(face: String) -> Rect2:
+	var i := used.find(face)
+	var middle := (Vector2(i % ACROSS, i / ACROSS) + Vector2(0.5, 0.5)) * CELL
+	var half := Vector2(ROUND, ROUND * SQUARE.get(kind_of(face), 1.0))
 	return Rect2(middle - half, 2.0 * half)
 
 
-func _go_to(id: String, on: Control) -> void:
+func _go_to(face: String, on: Control) -> void:
 	_on = on
-	_at = region(id).get_center()
+	_at = region(face).get_center()
 
 
 # --- What never moves -----------------------------------------------------------------------------------
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, SIZE), FACE)
+	draw_rect(Rect2(Vector2.ZERO, size), FACE)
 	if marks.is_empty():
 		return
-	for id in used:
-		_go_to(id, self)
-		call("_face_" + id)
+	for face in used:
+		_go_to(face, self)
+		call("_face_" + kind_of(face))
 
 
 ## Angles are clockwise from the top.
@@ -237,10 +272,10 @@ func _face_plate() -> void:
 func _draw_moving() -> void:
 	if _values.is_empty() or marks.is_empty():
 		return
-	for id in used:
-		_go_to(id, _moving)
-		if has_method("_show_" + id):
-			call("_show_" + id, _values)
+	for face in used:
+		_go_to(face, _moving)
+		if has_method("_show_" + kind_of(face)):
+			call("_show_" + kind_of(face), _values)
 
 
 func _show_airspeed(v: Dictionary) -> void:

@@ -25,7 +25,7 @@ Wings and tail are not part of a model: the game draws them for every glider, si
 
 1. Write `<id>.py` beside `twin3.py`, with the id from `gliders.csv`. It must have the same names of parts, such as `hull`, `glass`, `stick` or `hand`, because the game moves them by name.
 2. Mark each hole of the panels with `hole_front_<number>_<diameter in mm>`, or `<width>x<height>` for a square one.
-3. In `game/model_cockpit.gd`, say under `FITTED` which instrument is in which hole. Every instrument is an object of its own and fits into any hole of its size.
+3. In `game/panels/<glider>/delivered.json`, say which instrument is in which hole. Every instrument is an object of its own and fits into any hole of its size, or a larger one.
 4. Add the glider to the sources below, and say what is estimated.
 
 The build stops if a part from inside sticks out of the hull. `tests/cockpits.gd` stops if the hull is no longer the one that the simulation flies: then build the model again.

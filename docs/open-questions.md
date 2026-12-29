@@ -1717,3 +1717,32 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | In front of a real cockpit? | Nothing of the drawn one shows, only the dials that were chosen, and the shadow of the hull stays |
 
 **Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Reflections in the canopy, worn paint and labels beside the levers are not made yet. Photographs of a real one would help with the side walls and the seats.
+
+## 50. How do players choose their instruments, and which flight computer is there?
+
+**Decided, 2026-12-29:** players put together their own panel on a page of its own, and the real [XCSoar](https://github.com/XCSoar/XCSoar) runs in the cockpit as the flight computer. Reason: the project owner asked for it, ideally with XCSoar running as if it belonged to the game, and approved a design with drawings after a trial had shown that it works.
+
+| Question | Decision |
+| --- | --- |
+| Which flight computer | XCSoar itself, shipped with the game. Its licence, GPL 2 or later, allows that, as long as we offer its source with our changes. A simple computer of our own would do far less |
+| How it runs | As a program of its own, without a window. The game sends it flight data over the network of the same computer, shows its picture on a device in the cockpit, and passes on touches. If it stops, the flight goes on |
+| What it knows | Only what instruments measure, with their delays and errors, and the polar and weight of the glider. Never the exact wind: it works that out itself, as in real life |
+| Where it sits | On an arm beside the board, in all 108 gliders. A second board of the Twin III, with the computer in the middle, comes last |
+| Is it there from the start? | Only in the panel for cross-country flights. "As delivered" stays like the real glider |
+| Its map | Made from the terrain of the game, so that both show the same hills. Airspace files are not ours to pass on: XCSoar downloads them when the player asks, or the player adds a file |
+| How a panel is kept | As one small text file, for each glider, which players can send to each other. An instrument that the game does not know becomes a blank plate |
+| Which instrument fits where | Holes have the sizes of real ones. A smaller instrument goes into a wider hole with a ring around it |
+| Sound | The beeping belongs to the electric variometers. A panel without one is silent, as in real life |
+| Our changes to XCSoar | Offered to that project once they have proven themselves, after asking the project owner again |
+
+**Order of work:** panels as files, XCSoar on the arm, the page to choose instruments, new instruments and units, real cockpits, the second board of the Twin III.
+
+**What the trial of 2026-12-29 showed**, with XCSoar 7.48:
+
+| Question | Answer |
+| --- | --- |
+| Does it start fast? | First picture after 0.1 s, the flight on its map after 2 s |
+| What does it cost? | 0.5% of one core and 67 MB of memory; with a picture twice as sharp, 4% and 120 MB |
+| Does the game get slower? | Usual pictures took as long as before, at 60 a second, the limit of that test |
+| Does it work on Windows? | The program was built and ran through Wine. A real Windows computer is still to be tried |
+| What needs care? | It does not accept that time goes back, so the same flight again needs a fresh start of it. On Linux, its closing question offers to switch off the computer, which must never happen. It expects letters that not every system has |

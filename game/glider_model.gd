@@ -73,8 +73,9 @@ var _setting_off := PackedFloat32Array()
 var _drop_time := 0.0
 
 
-## Draws the glider that `flight` has chosen, instead of the one before.
-func build(flight: GliderFlight, with_cockpit := true) -> void:
+## Draws the glider that `flight` has chosen, instead of the one before. `panel` holds its instruments, else it has those that it
+## was delivered with.
+func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = null) -> void:
 	if _body:
 		_body.free()
 	for list: Array in [_yarn, _wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
@@ -112,7 +113,7 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 		cockpit = ModelCockpit.new() if detailed else Cockpit.new()
 		_body.add_child(cockpit)
 		cockpit.position.x = _eye.x
-		cockpit.build(flight, self)
+		cockpit.build(flight, self, panel if panel else Panels.as_delivered(_shape.id))
 		# Not a part of the hull, which throws a shadow.
 		_drops.shader = preload("res://drops.gdshader")
 		# Over the glass of the dials, and never before the clouds.
