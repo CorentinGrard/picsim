@@ -49,8 +49,8 @@ func _run() -> void:
 		await get_tree().process_frame
 	main._show(main.View.FREE)
 	main.camera.controlled = false
-	for part in ["Info", "Help", "Controls", "Message"]:
-		main.get_node(part).visible = false
+	main.get_node("Controls").visible = false
+	main.messages.visible = false
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var pictures: Array[RID] = [main.sky._picture.get_viewport_rid(), main.sky._low_picture.get_viewport_rid()]
 	for picture in pictures:

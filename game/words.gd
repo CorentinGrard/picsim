@@ -28,3 +28,29 @@ static func decimals(text: String) -> String:
 		return text
 	var point := RegEx.create_from_string("(\\d)\\.(\\d)")
 	return point.sub(text, "$1,$2", true)
+
+
+## A whole number, with its thousands apart.
+static func number(value: float) -> String:
+	var whole := str(absi(roundi(value)))
+	var parts: Array[String] = []
+	while whole.length() > 3:
+		parts.push_front(whole.right(3))
+		whole = whole.left(-3)
+	parts.push_front(whole)
+	return ("−" if roundi(value) < 0 else "") + ("," if TranslationServer.get_locale().begins_with("en") else "\u202f").join(parts)
+
+
+static func metres(value: float) -> String:
+	return number(value) + " m"
+
+
+## Hours as they are read on a clock.
+static func clock(hour: float) -> String:
+	var minutes := roundi(fposmod(hour, 24.0) * 60.0) % 1440
+	return "%02d:%02d" % [minutes / 60, minutes % 60]
+
+
+## A length of time, seconds.
+static func time(seconds: float) -> String:
+	return "%d h %02d" % [int(seconds) / 3600, int(seconds) / 60 % 60] if seconds >= 3600.0 else "%d min" % maxi(roundi(seconds / 60.0), 1)

@@ -1,5 +1,6 @@
 use glam::Vec3;
-use soaring_core::geo::{Geodetic, TileId};
+use soaring_core::chart::Chart;
+use soaring_core::geo::{Geodetic, TileId, square};
 use soaring_core::mesh;
 use soaring_core::select::{Narrow, View, select};
 use soaring_core::tileset::{Relief, Tile, Tileset};
@@ -154,4 +155,56 @@ fn triangles_face_up_and_skirts_face_out() {
             assert!(facing.dot(Vec3::new(middle.x, 0.0, middle.z)) > 0.0);
         }
     }
+}
+
+/// A map of a terrain whose ground rises evenly to the east, written tile by tile.
+#[test]
+fn the_chart_shows_the_relief() {
+    let folder = std::env::temp_dir().join(format!("picsim-chart-{}", std::process::id()));
+    let middle = TileId::containing(13, 43.8f64.to_radians(), 3.8f64.to_radians());
+    let height = |x: f64| ((x * 8192.0 - middle.x as f64) * 100.0 + 200.0).max(0.0);
+    // Four detailed tiles, and the far horizon around them, coarser and coarser. Tiles always come in fours.
+    let mut tiles = Vec::new();
+    let mut id = middle;
+    while id.z > 9 {
+        id = id.parent().unwrap();
+        tiles.extend(id.children());
+    }
+    tiles.push(id);
+    let mut index = b"SSI1".to_vec();
+    index.extend((tiles.len() as u32).to_le_bytes());
+    for id in &tiles {
+        index.extend([id.z, id.x, id.y].map(u32::to_le_bytes).concat());
+        index.extend([0f32, 1000f32].map(f32::to_le_bytes).concat());
+        let mut file = b"SST1".to_vec();
+        file.extend([id.z as u8, 0]);
+        file.extend(129u16.to_le_bytes());
+        file.extend([0u32, id.x, id.y, 0].map(u32::to_le_bytes).concat());
+        for i in 0..129 * 129 {
+            let x = (id.x as f64 + (i % 129) as f64 / 128.0) / (1u64 << id.z) as f64;
+            file.extend((height(x) as u16).to_le_bytes());
+        }
+        let place = folder.join(id.z.to_string()).join(id.x.to_string());
+        std::fs::create_dir_all(&place).unwrap();
+        std::fs::write(place.join(format!("{}.tile", id.y)), file).unwrap();
+    }
+    let tiles = Tileset::from_index(folder.clone(), &index).unwrap();
+    let chart = Chart::new(&tiles, 200).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert!(chart.width.max(chart.height) <= 200 && chart.heights.len() == chart.width * chart.height);
+    let [(west, north), (east, south)] = chart.corners;
+    let at = |lat: f64, lon: f64| {
+        let (x, y) = square(lat.to_radians(), lon.to_radians());
+        let part = |v: f64, from: f64, to: f64, n: usize| (((v - from) / (to - from)) * n as f64) as usize;
+        (
+            chart.heights
+                [part(y, north, south, chart.height) * chart.width + part(x, west, east, chart.width)],
+            height(x),
+        )
+    };
+    let (there, wanted) = at(43.8, 3.8);
+    assert!((there as f64 - wanted).abs() < 6.0, "{there} m instead of {wanted}");
+    // Around the detailed tiles, the coarse ones go on.
+    let (beyond, wanted) = at(43.8, 3.95);
+    assert!((beyond as f64 - wanted).abs() < 20.0, "{beyond} m instead of {wanted}");
 }

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays: flies in several kinds of weather, from each kind of start, changes views, pauses, watches a flight again and
-## flies on from the middle of it, and begins every lesson. Needs about eight minutes, and no display. Without the real
+## flies on from the middle of it, starts in still air, and begins every lesson. Needs about eight minutes, and no display. Without the real
 ## terrain, it makes some up:
 ##
 ##   godot --headless --path game -s tests/flying.gd
@@ -154,8 +154,8 @@ func run() -> void:
 		return
 	if await ready(DAYS[0]):
 		done("air for " + DAYS[0])
-		var all: Array[Callable] = [_flight, _beginnings, _lessons]
-		var days: Array = WeatherPanel.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
+		var all: Array[Callable] = [_flight, _beginnings, _lessons, _still_air]
+		var days: Array = Weather.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
 		for day: String in days:
 			all.append(_day.bind(day))
 		for i in range(part, all.size(), parts):
@@ -182,13 +182,17 @@ func _views() -> void:
 		await press(key)
 		check(main.view != before, "%s does not change the view" % OS.get_keycode_string(key))
 		await create_timer(0.5).timeout
-	for key: Key in [KEY_V, KEY_M, KEY_P, KEY_H]:
-		var named: String = {KEY_V: "wind", KEY_M: "vario_sound", KEY_P: "automatic_pedals", KEY_H: "help"}[key]
+	for key: Key in [KEY_V, KEY_M, KEY_P]:
+		var named: String = {KEY_V: "wind", KEY_M: "vario_sound", KEY_P: "automatic_pedals"}[key]
 		var before: Variant = main.settings.value(named)
 		await press(key)
 		check(main.settings.value(named) != before, "%s changes nothing" % OS.get_keycode_string(key))
 		await press(key)
 		check(main.settings.value(named) == before, "%s twice is not as before" % OS.get_keycode_string(key))
+	await press(KEY_H)
+	check(main.messages.shows_all(), "H does not show all keys")
+	await press(KEY_ESCAPE)
+	check(not main.messages.shows_all() and not main.menu.is_open(), "Escape does not only hide the keys")
 	await press(KEY_SPACE)
 	var still: float = flight.readings().time
 	await create_timer(0.5).timeout
@@ -220,11 +224,16 @@ func _again() -> void:
 	await fly(5.0)
 	var now := flight.readings()
 	check(absf(now.height - shown.height) < 60.0, "flying on, the height went from %.0f to %.0f m" % [shown.height, now.height])
+	var before := [main.weather, main.detail]
 	main.menu.left.emit()
 	await process_frame
-	check(main.menu.is_open() and not main.flying, "the main page does not open")
+	check(main.menu.page() == "home" and not main.flying, "the first page does not open")
+	check(main.work.progress() < 1.0, "the air of the last flight is not prepared behind the first page")
 	check(not main.logbook.flights(flight).is_empty(), "no flight was kept")
 	main.menu.close()
+	# The next ones fly in the air that was there before.
+	main.weather = before[0]
+	main.detail = before[1]
 	done("a flight again, and on from the middle of it")
 
 
@@ -251,7 +260,7 @@ func _beginnings() -> void:
 		elif from == "final":
 			# With nobody at the stick, it comes down somewhere, well or not.
 			check(await until(func() -> bool: return flight.readings().wheels > 0.0 or flight.readings().ground_speed < 1.0, 90.0), "it does not reach the ground")
-			await create_timer(10.0).timeout
+			check(await until(func() -> bool: return main.menu.page() == "landed", 60.0), "the page of the landing does not open")
 		else:
 			await fly(20.0)
 			check(absf(flight.readings().height - start) < 400.0, "%s: from %.0f to %.0f m" % [from, start, flight.readings().height])
@@ -261,7 +270,7 @@ func _beginnings() -> void:
 
 func _day(day: String) -> void:
 	main.begin = "high"
-	var chosen := WeatherPanel.of(day)
+	var chosen := Weather.of(day)
 	# What the day would bring after hours is there from the start.
 	if chosen.has("later"):
 		chosen = chosen.later[0]
@@ -279,6 +288,23 @@ func _day(day: String) -> void:
 	done("day: " + day)
 
 
+## The flight begins before the air is ready. The wind comes later.
+func _still_air() -> void:
+	main.begin = "high"
+	main._prepare_air(Weather.called("Strong wind on the ridges").for_air(), DETAIL)
+	check(await until(func() -> bool: return main.menu.page() == "waiting", 20.0), "nothing says that the air is being prepared")
+	main.menu.waiting.hurried.emit()
+	check(main.flying and not main.waiting and not main.menu.is_open(), "the flight does not begin in still air")
+	await fly(3.0)
+	check(flight.readings().wind_speed < 1.0 and main.messages.is_saying(), "still air blows at %.0f km/h" % flight.readings().wind_speed)
+	if not await until(func() -> bool: return not main._still_air, 600.0):
+		check(false, "the air never comes")
+		return
+	await fly(40.0)
+	check(flight.readings().wind_speed > 20.0, "the wind came with only %.0f km/h" % flight.readings().wind_speed)
+	done("start in still air")
+
+
 func _lessons() -> void:
 	var known := []
 	for lesson: Dictionary in main.menu.lessons.lessons:
@@ -293,5 +319,5 @@ func _lessons() -> void:
 		known.append(air)
 		await fly(3.0)
 		check(flight.lesson().get("state") == "flying", "%s: it is over before it begins" % lesson.title)
-		check(not main._lesson_words(flight.readings().time).is_empty(), "%s: the instructor says nothing" % lesson.title)
+		check(main.messages.is_saying(), "%s: the instructor says nothing" % lesson.title)
 		done("lesson: " + lesson.title)

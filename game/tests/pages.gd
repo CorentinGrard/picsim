@@ -1,12 +1,12 @@
 extends SceneTree
-## Opens every page of the menu, and reads what the weather page says of each ready-made day, in each language. Checks
-## that words can be read over the brightest sky. Needs no display:
+## Opens every page of the menu, finds the way back from each, and reads what is said of each ready-made day, in each
+## language. Checks that words can be read over the brightest sky. Needs no display:
 ##
 ##   godot --headless --path game -s tests/pages.gd
-##   godot --headless --path game -s tests/pages.gd -- --show     also prints what the weather page says
+##   godot --headless --path game -s tests/pages.gd -- --show     also prints what is said of the days
 
-## The smallest window that the pages must fit into without smaller words, pixels.
-const ROOM := Vector2(1600, 900)
+## The room that the pages may take at most, without smaller words. What is in their middle can be scrolled, pixels.
+const ROOM := Vector2(1320, 660)
 const PLACE := [43.8017, 3.7825]
 const STATION := 180.0
 
@@ -81,16 +81,18 @@ func _look_at_all(language: String) -> void:
 	root.add_child(menu)
 	var runways := [{name = "13/31", ends = [[43.8035, 3.7790], [43.7990, 3.7870]], surface = "grass", width = 40.0}]
 	menu.build(settings, GliderFlight.new(), PLACE, STATION, runways, rig, Logbook.new(folder), weather)
-	menu.reword("", "")
 	for page: String in menu._pages:
 		menu.open(page)
 		await process_frame
-		check(menu._pages[page].visible, "%s: the page %s does not open" % [language, page])
+		check(menu._pages[page].visible and menu.page() == page, "%s: the page %s does not open" % [language, page])
 		var takes: Vector2 = menu._pages[page].get_combined_minimum_size()
 		check(takes.x <= ROOM.x and takes.y <= ROOM.y, "%s: the page %s takes %s" % [language, page, takes])
-	for day: String in WeatherPanel.DAYS:
-		_read(menu.weather, day, language)
+	for day: String in Weather.DAYS:
+		_read(menu, day, language)
+	await _go_and_back(menu, language)
 	await _read_debrief(menu, language)
+	await _ask(menu, language)
+	_land(menu, language)
 	for made: Node in [menu, weather, rig]:
 		made.queue_free()
 	await process_frame
@@ -101,25 +103,74 @@ func _read_debrief(menu: Menu, language: String) -> void:
 	var mark := {what = "Climb", found = ["%.1f m/s on average", [0.6]], good = true, advice = ""}
 	var heights: Array[float] = []
 	for lesson: Dictionary in [{state = "failed", why = "The glider touched the ground.", marks = []}, {state = "passed", marks = [mark, mark]}]:
-		menu.debrief.tell("Climb in a thermal", lesson, false, false)
+		menu.debrief.tell("Climb in a thermal", lesson, {}, false)
 		menu.open("debrief")
 		await process_frame
 		await process_frame
-		heights.append(menu._pages.debrief.get_combined_minimum_size().y)
+		heights.append(menu.debrief.middle.get_combined_minimum_size().y)
 		var first := root.gui_get_focus_owner() as Button
 		check(first != null and first.theme_type_variation == Look.NEXT_BUTTON, "%s: after a lesson that %s, the keyboard is not on the next step" % [language, lesson.state])
-	check(heights[0] < heights[1] - 300.0, "%s: the debrief leaves %.0f pixels for no marks" % [language, heights[0]])
+	check(heights[0] < heights[1] - 100.0, "%s: the debrief leaves %.0f pixels for no marks" % [language, heights[0]])
 
 
-## What the weather page says must agree with itself and with the day.
-func _read(panel: WeatherPanel, day: String, language: String) -> void:
-	panel._set_day(WeatherPanel.DAYS[day])
-	var words := panel._forecast_label.text
+## From the first page to a page that a card opens, and back the same way. Escape does nothing on the first page.
+func _go_and_back(menu: Menu, language: String) -> void:
+	menu.open("home")
+	var way: Array[String] = ["flight", "weather", "values"]
+	for page in way:
+		menu.go(page)
+		await process_frame
+		var held := root.gui_get_focus_owner()
+		check(held != null and menu._pages[page].is_ancestor_of(held), "%s: the keyboard is nowhere on the page %s" % [language, page])
+	for page: String in ["weather", "flight", "home"]:
+		menu.escape()
+		check(menu.page() == page, "%s: back leads to '%s' instead of %s" % [language, menu.page(), page])
+	menu.escape()
+	check(menu.page() == "home", "%s: Escape leaves the first page for '%s'" % [language, menu.page()])
+	# What was changed and not taken is forgotten.
+	menu.open("weather")
+	var before := menu.plan.weather.kind()
+	menu.weather.choose(Weather.called("Storms"))
+	menu.escape()
+	check(menu.plan.weather.kind() == before, "%s: the plan takes weather over that nobody took" % language)
+	menu.open("weather")
+	menu.weather.choose(Weather.called("Storms"))
+	menu.weather.take()
+	check(menu.plan.weather.kind() == "Storms", "%s: the plan does not take the weather over" % language)
+
+
+## A question holds the keyboard until it is answered, and then the page has it again.
+func _ask(menu: Menu, language: String) -> void:
+	var answered := []
+	menu.open("flights")
+	menu.ask("Move to the bin", "", "Cancel", "Move to the bin", func() -> void: answered.append(true))
+	await process_frame
+	check(menu._question != null and menu._question.is_ancestor_of(root.gui_get_focus_owner()), "%s: a question does not hold the keyboard" % language)
+	menu.escape()
+	await process_frame
+	check(menu._question == null and answered.is_empty() and menu.page() == "flights", "%s: Escape does not only close a question" % language)
+
+
+## A glider may hit a tree before it ever touches the ground.
+func _land(menu: Menu, language: String) -> void:
+	for landing: Dictionary in [{broken = "", sink = 0.4, firm = 1.5, airspeed = 78.0, hardest = 1.2, stopped = true, distance = 162.0, on = "grass", against = ""},
+			{broken = "", sink = 2.0, firm = 1.5, airspeed = 90.0, hardest = 3.0, stopped = true, distance = 60.0, on = "grass", against = ""}, {broken = "wing", against = "a tree"}]:
+		menu.landed.tell(landing)
+		menu.open("landed")
+		check(menu.landed._name.text.length() > 5, "%s: nothing is said of a landing" % language)
+
+
+## What is said of a day must agree with itself and with the day.
+func _read(menu: Menu, day: String, language: String) -> void:
+	var weather := Weather.called(day)
+	weather.station = STATION
+	check(weather.kind() == day, "%s: it takes itself for '%s'" % [day, weather.kind()])
+	var words := " ".join(weather.forecast(menu.flight)) + " / " + weather.lines(menu.flight).replace("\n", ", ")
 	if "--show" in OS.get_cmdline_user_args():
 		print("%s, %s: %s" % [language, day, words])
 	check(words.length() > 20 and not "%" + "d" in words and not "%" + "s" in words, "%s: it says '%s' of '%s'" % [language, words, day])
-	var now := panel._shown(false)
-	var given: Dictionary = WeatherPanel.DAYS[day]
+	var now := weather.at()
+	var given: Dictionary = Weather.DAYS[day]
 	var layers := GliderFlight.layers_of(now)
 	var wanted := int(given.get("middle", 0.0) > 0.0) + int(given.get("high", 0.0) > 0.0)
 	check(layers.size() == wanted, "%s: %d layers of cloud, not %d" % [day, layers.size(), wanted])

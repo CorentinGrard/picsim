@@ -67,8 +67,48 @@ impl Air for StillAir {
     }
 }
 
+/// Air that takes the place of still air little by little: `part` goes from 0 to 1. Wind that came all at once would throw
+/// a glider about, and could stall it.
+pub struct Arriving<'a, A> {
+    pub air: &'a A,
+    pub part: f64,
+}
+
+impl<A: Air> Air for Arriving<'_, A> {
+    fn velocity(&self, position: DVec3) -> DVec3 {
+        self.air.velocity(position) * self.part
+    }
+
+    fn state(&self, height: f64) -> (f64, f64) {
+        let (still, moves) = (StillAir.state(height), self.air.state(height));
+        let mix = |a: f64, b: f64| a + (b - a) * self.part;
+        (mix(still.0, moves.0), mix(still.1, moves.1))
+    }
+
+    fn water(&self, position: DVec3) -> Water {
+        self.air.water(position)
+    }
+}
+
 impl<F: Fn(DVec3) -> DVec3> Air for F {
     fn velocity(&self, position: DVec3) -> DVec3 {
         self(position)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Wind that has not come yet changes nothing, and once it has all come it is the same air.
+    #[test]
+    fn wind_comes_little_by_little() {
+        let wind = |p: DVec3| DVec3::new(10.0, p.x, -5.0);
+        let at = DVec3::new(3.0, 0.0, 0.0);
+        let there = |part| Arriving { air: &wind, part }.velocity(at);
+        assert_eq!(there(0.0), DVec3::ZERO);
+        assert_eq!(there(0.5), wind(at) * 0.5);
+        assert_eq!(there(1.0), wind(at));
+        assert_eq!(Arriving { air: &wind, part: 0.0 }.state(1000.0), StillAir.state(1000.0));
     }
 }

@@ -19,6 +19,14 @@ const USUAL := {
 	# What the real stick, pedals and levers do (see rig.gd), and how far they move before anything happens.
 	rig = {}, slack = 0.04,
 	automatic_pedals = true, automatic_flaps = true, mouse = 1.0, numbers = true, help = true, keep_flights = true,
+	# How far stick and pedals are moved, in the corner.
+	display = false,
+	# Pages of the menu: whether the landscape is blurred behind them, and whether they slide and fade.
+	blur = true, movement = true,
+	# Whether the air of the last flight is prepared behind the first page, and how long that took, seconds, by its detail.
+	prepare = true, took = {},
+	# Whether the player has said if they have flown before.
+	known = false,
 	# The last flight.
 	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", tow = 600.0, runway = "",
 	# Lessons that were passed: how many marks were good, and how many there were.

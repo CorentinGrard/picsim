@@ -99,6 +99,11 @@ func fetch(latitude: float, longitude: float, date: Array) -> Variant:
 	return read(text)
 
 
+## Whether this day is on this computer.
+func has_day(latitude: float, longitude: float, date: Array) -> bool:
+	return FileAccess.file_exists(_path(latitude, longitude, date))
+
+
 ## The answer to a question at an address, empty if there is none.
 func _ask(address: String, question: String, seconds: float) -> String:
 	var request := HTTPRequest.new()

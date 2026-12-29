@@ -40,7 +40,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 
 Windows may warn that it doesn't know the program: choose "More info", then "Run anyway". On Linux, it needs a system from 2022 or later. The graphics card must support Vulkan. The first time, preparing the air takes one to four minutes, the longest in a strong wind; the same weather then starts in a few seconds.
 
-[**How to fly**](docs/flying.md) explains the controls, the instruments, the weather, VR and real cockpits. In short: Fly in the menu, arrow keys to steer, S and W for the airbrakes, H to see all keys.
+[**How to fly**](docs/flying.md) explains the controls, the instruments, the weather, VR and real cockpits. In short: "Fly again" or a lesson on the first page, arrow keys to steer, S and W for the airbrakes, H to see all keys.
 
 The terrain is most detailed near the airfield, and has trees and buildings for 15 km around it. For the same everywhere, unpack all the `lfnl-fine` files of the [terrain](https://github.com/CorentinGrard/picsim/releases/tag/terrain-lfnl-3) over the folder of the game, 2.3 GB more.
 

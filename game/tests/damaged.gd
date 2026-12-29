@@ -107,7 +107,7 @@ func _settings() -> void:
 	for key: String in ["weather", "rig", "lessons"]:
 		for wrong: Variant in WRONG:
 			var inside := {}
-			var known: Array = {weather = WeatherPanel.DAYS["Cumulus"].keys() + ["later", "around", "hour"], rig = ["aileron", "elevator", "rudder", "airbrakes"], lessons = ["circuit", "winch"]}[key]
+			var known: Array = {weather = Weather.DAYS["Cumulus"].keys() + ["later", "around", "hour"], rig = ["aileron", "elevator", "rudder", "airbrakes"], lessons = ["circuit", "winch"]}[key]
 			for name: String in known:
 				inside[name] = wrong
 			var file := ConfigFile.new()
@@ -183,7 +183,7 @@ func _weather() -> void:
 		var day := RealWeather.read(JSON.stringify(said))
 		if day.hours.is_empty():
 			continue
-		var weather := WeatherPanel.real_from(day, DATE, 11.0, STATION)
+		var weather := Weather.real_from(day, DATE, 11.0, STATION)
 		if weather.is_empty():
 			continue
 		used += 1

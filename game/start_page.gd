@@ -1,100 +1,222 @@
 class_name StartPage
-extends VBoxContainer
-## Chooses where the flight begins.
-
-signal changed
+extends Page
+## Where the flight begins: airfields on a map, and the ways to begin there.
 
 ## Ways to start. On the ground, behind a winch or an aeroplane (`by`). High ones: over the airfield. The others follow
 ## the runway in use: distance before the threshold, distance to the left of the runway and height above it, in metres.
+## `from` says it in a line with the name of the airfield.
 const BEGINNINGS := {
-	winch = {title = "On the ground, behind a winch", by = "winch"},
-	tow = {title = "On the ground, behind an aeroplane", by = "tow"},
-	high = {title = "900 m above the airfield", height = 900.0, heading = 135.0},
-	higher = {title = "2,500 m above the airfield", height = 2500.0, heading = 135.0},
-	circuit = {title = "Circuit: downwind, 250 m", before = -350.0, left = 600.0, height = 250.0, turned = 180.0},
-	final = {title = "Final approach, 130 m", before = 1100.0, left = 0.0, height = 130.0, turned = 0.0},
+	winch = {title = "Behind a winch", says = "From the ground", from = "Behind a winch at %s", sign = "plane-takeoff", by = "winch"},
+	tow = {title = "Behind an aeroplane", says = "From the ground, towed to %s", from = "Behind an aeroplane at %s", sign = "plane-takeoff", by = "tow"},
+	high = {title = "High above", says = "900 m above the airfield", from = "900 m above %s", sign = "cloud-sun", height = 900.0, heading = 135.0},
+	higher = {title = "Very high", says = "2,500 m above, for waves", from = "2,500 m above %s", sign = "cloud-sun", height = 2500.0, heading = 135.0},
+	circuit = {title = "Circuit", says = "Downwind, 250 m", from = "In the circuit of %s", sign = "route", before = -350.0, left = 600.0, height = 250.0, turned = 180.0},
+	final = {title = "Final approach", says = "130 m, facing the wind", from = "On final approach to %s", sign = "plane-landing", before = 1100.0, left = 0.0, height = 130.0, turned = 0.0},
 }
+## Width of the panel beside the map.
+const PANEL := 466
 
-var settings: Settings
-var runways: Array
-var _list := ItemList.new()
-var _begin := OptionButton.new()
+var _field := {}
+var _runway := {}
+var _begin := "high"
+var _map := MapView.new()
+var _wind := Look.label("", Look.STRONG_WORDS)
+var _arrow := Control.new()
+var _name := Look.label("", Look.HEADING)
+var _about := Look.soft_text("")
+var _runways := HFlowContainer.new()
+var _ways := {}
+var _tow_box := Look.column(0)
 var _tow: HSlider
 
 
-func build(new_settings: Settings, new_runways: Array) -> void:
-	settings = new_settings
-	runways = new_runways
-	add_theme_constant_override("separation", 14)
-	add_child(Look.label("Airfield", Look.PART))
-	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_list)
-	for r in runways:
-		_list.add_item(_line(r))
-	var last := 0
-	for i in runways.size():
-		if runways[i].name == settings.value("runway"):
-			last = i
-	if not runways.is_empty():
-		_list.select(last)
-	_list.item_selected.connect(func(_i: int) -> void: changed.emit())
-	var row := Look.row(self, "Begin")
+func build() -> void:
+	# The map fills the page, and the usual parts give way to a panel at its right.
+	var usual := top.get_parent().get_parent().get_parent()
+	usual.visible = false
+	_behind.visible = false
+	var both := Look.line(0)
+	add_child(both)
+	_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map.moves = true
+	_map.chosen.connect(_choose)
+	both.add_child(_map)
+	var ground := PanelContainer.new()
+	ground.add_theme_stylebox_override("panel", Look.box(Look.MAP.sea, 0))
+	ground.show_behind_parent = true
+	var signs := MarginContainer.new()
+	signs.set_anchors_preset(Control.PRESET_FULL_RECT)
+	signs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side: Array in [["left", 37], ["top", 33], ["bottom", 13]]:
+		signs.add_theme_constant_override("margin_" + side[0], side[1])
+	_map.add_child(signs)
+	var column := Look.column(14)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	signs.add_child(column)
+	var head := Look.label("Start", Look.TITLE)
+	head.add_theme_font_size_override("font_size", 38)
+	column.add_child(_paper(head, 20, 9))
+	_arrow.custom_minimum_size = Vector2(38, 38)
+	_arrow.draw.connect(_draw_arrow)
+	var wind_line := Look.line(13)
+	wind_line.add_child(_arrow)
+	var words := Look.column(-2)
+	words.add_child(_wind)
+	words.add_child(Look.label("at the start", Look.SMALL))
+	wind_line.add_child(words)
+	column.add_child(_paper(wind_line, 17, 9))
+	column.add_child(Look.spring())
+	var credit := Look.label("Relief: IGN. Airfields: © OpenStreetMap contributors", Look.SMALL)
+	credit.modulate = Look.MAP.soft
+	column.add_child(credit)
+
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Look.box(Color("1a2022"), 0))
+	panel.custom_minimum_size.x = PANEL
+	both.add_child(panel)
+	var space := Look.around(33, 33)
+	panel.add_child(space)
+	var rows := Look.column(8)
+	space.add_child(rows)
+	rows.add_child(Look.soft("Airfield"))
+	# With their width known from the start, their height is too, and with it the size of all words.
+	_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_name.custom_minimum_size.x = PANEL - 66
+	rows.add_child(_name)
+	_about.custom_minimum_size = Vector2(PANEL - 66, 52)
+	rows.add_child(_about)
+	_runways.add_theme_constant_override("h_separation", 8)
+	rows.add_child(_runways)
+	rows.add_child(Look.rule())
+	rows.add_child(Look.soft("How you begin"))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.custom_minimum_size.y = 240
+	var outer := Look.outwards(scroll, 7)
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_child(outer)
+	var inside := Look.around(7, 7)
+	inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(inside)
+	var ways := Look.column(9)
+	inside.add_child(ways)
 	for key: String in BEGINNINGS:
-		if runways.is_empty() and not BEGINNINGS[key].has("height"):
-			continue
-		_begin.add_item(BEGINNINGS[key].title)
-		_begin.set_item_metadata(-1, key)
-		if key == settings.value("begin"):
-			_begin.select(_begin.item_count - 1)
-	_begin.item_selected.connect(func(_i: int) -> void: _choose())
-	row.add_child(_begin)
-	_tow = Look.slider(self, "Towed up to", [300, 1500, 50], settings.value("tow"), func(v: float) -> String: return "%d m" % v, func(_v: float) -> void: changed.emit(), 190.0)
-	_choose()
+		ways.add_child(_way(key))
+		if key == "tow":
+			ways.add_child(_tow_box)
+	_tow = Look.wide_slider(_tow_box, "Towed up to", [300, 1500, 50], 600.0, func(v: float) -> String: return Words.metres(v), func(_v: float) -> void: _show())
+	var ends := Look.line(12)
+	rows.add_child(ends)
+	Look.button(ends, "Back", func() -> void: menu.back(), "arrow-left", false, "Esc").custom_minimum_size.y = 54
+	var go := Look.button(ends, "Start here", _take, "", true, "Enter")
+	go.custom_minimum_size.y = 54
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func _choose() -> void:
-	# It keeps its place, or the list above would change size.
-	_tow.get_parent().modulate.a = 1.0 if begin() == "tow" else 0.0
-	_tow.editable = begin() == "tow"
-	changed.emit()
+static func _paper(inside: Control, beside: int, above: int) -> PanelContainer:
+	var made := PanelContainer.new()
+	made.add_theme_stylebox_override("panel", Look.box(Color(Look.MAP.paper, 0.91), Look.CORNER, beside, above))
+	made.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for words: Label in inside.find_children("*", "Label", true, false) + ([inside] if inside is Label else []):
+		words.add_theme_color_override("font_color", Look.MAP.ink)
+	made.add_child(inside)
+	return made
 
 
-## The language has changed.
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSLATION_CHANGED:
-		for i in _list.item_count:
-			_list.set_item_text(i, _line(runways[i]))
-		changed.emit()
+func _way(key: String) -> Card:
+	var how: Dictionary = BEGINNINGS[key]
+	var space := Look.around(18, 9)
+	var line := Look.line(17)
+	space.add_child(line)
+	line.add_child(Look.picture(how.sign, 24))
+	var words := Look.column(-2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(words)
+	words.add_child(Look.label(how.title, Look.STRONG_WORDS))
+	var says := Look.soft(how.says, Look.SMALL)
+	words.add_child(says)
+	var card := Card.new(space)
+	card.set_meta("says", says)
+	card.pressed.connect(func() -> void:
+		_begin = key
+		_show())
+	card.taken.connect(_take)
+	_ways[key] = card
+	return card
 
 
-static func _line(r: Dictionary) -> String:
-	return "%s    %s" % [r.name, Words.say("%d m of %s, %d m wide", [length_of(r), Words.say(r.surface), r.width])]
+## Length, surface and direction of a runway.
+static func about(one: Dictionary) -> String:
+	return Words.say("%s, %s, runway %s", [Words.say(one.surface).capitalize() if one.surface.length() < 20 else Words.say(one.surface), Words.metres(roundi(Plan.length_of(one))), one.get("number", "")])
 
 
-func summary() -> String:
-	return "%s, %s" % [runway().get("name", ""), Words.say(BEGINNINGS[begin()].title).to_lower()]
+func refresh() -> void:
+	var plan := menu.plan
+	_field = plan.field
+	_runway = plan.runway
+	_begin = plan.begin
+	_tow.set_value_no_signal(plan.tow)
+	_tow.get_meta("label").text = Words.metres(plan.tow)
+	_map.use(menu.land)
+	_map.fields = plan.fields
+	_map.look_at_place(_field.get("at", plan.place), 62000.0)
+	_show()
 
 
-func runway() -> Dictionary:
-	return {} if runways.is_empty() else runways[_list.get_selected_items()[0]]
+func _choose(field: Dictionary) -> void:
+	_field = field
+	_runway = field.runways[0]
+	_show()
 
 
-func begin() -> String:
-	return _begin.get_selected_metadata()
+func _show() -> void:
+	var wind := menu.plan.weather.at()
+	_map.field = _field
+	_map.refresh()
+	_wind.text = Words.say("From %d°, %d km/h", [roundi(wind.wind_from), roundi(wind.wind_speed)])
+	_arrow.set_meta("from", wind.wind_from)
+	_arrow.queue_redraw()
+	_name.text = _field.get("title", Words.say("No airfield"))
+	var said: Array[String] = []
+	if not _runway.is_empty():
+		said.append(" · ".join([_field.code, about(_runway)].filter(func(part: String) -> bool: return part != "")))
+		var number := Plan.number_against(_runway, wind.wind_from)
+		if number != "":
+			said.append(Words.say("Facing this wind, you use runway %s", number))
+	_about.text = "\n".join(said)
+	for old in _runways.get_children():
+		_runways.remove_child(old)
+		old.queue_free()
+	_runways.visible = _field.get("runways", []).size() > 1
+	if _runways.visible:
+		for one: Dictionary in _field.runways:
+			var chip := Look.button(_runways, "%s · %s" % [one.number, Words.say(one.surface)], func() -> void:
+				_runway = one
+				_show())
+			chip.theme_type_variation = Look.CHOSEN_CHIP if one.name == _runway.name else Look.CHIP
+			chip.custom_minimum_size.y = 34
+	for key: String in _ways:
+		_ways[key].chosen = key == _begin
+		_ways[key].visible = not _field.is_empty() or not (BEGINNINGS[key].has("by") or BEGINNINGS[key].has("before"))
+	_ways.tow.get_meta("says").text = Words.say(BEGINNINGS.tow.says, Words.metres(_tow.value))
+	_tow_box.visible = _begin == "tow"
 
 
-func remember() -> void:
-	settings.store("runway", runway().get("name", ""))
-	settings.store("begin", begin())
-	settings.store("tow", tow())
+func _take() -> void:
+	menu.plan.field = _field
+	menu.plan.runway = _runway
+	menu.plan.begin = _begin
+	menu.plan.tow = _tow.value
+	menu.plan.changed.emit()
+	menu.back()
 
 
-## How far an aeroplane tows the glider, metres above the airfield.
-func tow() -> float:
-	return _tow.value
-
-
-static func length_of(r: Dictionary) -> float:
-	var north: float = (r.ends[1][0] - r.ends[0][0]) * 111200.0
-	var east: float = (r.ends[1][1] - r.ends[0][1]) * 111200.0 * cos(deg_to_rad(r.ends[0][0]))
-	return Vector2(north, east).length()
+## Points where the wind goes.
+func _draw_arrow() -> void:
+	var from := Vector2.UP.rotated(deg_to_rad(_arrow.get_meta("from", 0.0)))
+	var tip := _arrow.size / 2.0 - from * 15.0
+	var aside := from.orthogonal() * 8.0
+	_arrow.draw_line(tip + from * 30.0, tip, Look.MAP.ink, 4.2, true)
+	_arrow.draw_polyline([tip + from * 10.0 + aside, tip, tip + from * 10.0 - aside], Look.MAP.ink, 4.2, true)

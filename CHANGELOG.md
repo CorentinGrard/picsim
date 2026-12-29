@@ -4,11 +4,28 @@ What changed for players, by version. Versions follow [Semantic Versioning](http
 
 ## Not released yet
 
+The whole interface is new.
+
+New:
+
+- **Your last flight starts again with one click.** The first page shows its sky, and prepares its air while you look at it. That keeps the processor busy for one to four minutes: turn it off in the settings, under "Flying", if it disturbs you.
+- **Fly while the air is prepared.** If the flight begins in the air, you can start at once in still air. Its wind and its lift come a little later, within half a minute. Or read what to expect of the day and of the glider while you wait.
+- **The very first start** asks one question, whether you have flown a glider before, and then takes you to the first lesson or into the air.
+- **The weather in pictures.** Each ready-made day is a card with its clouds, its wind and its thermals, drawn over the hills between the sea and the mountains. The words say what a pilot wants to know. The sliders are still there, under "All values".
+- **A calendar for real days.** It marks those that are already on your computer, and shows how high thermals go at each hour.
+- **Gliders in the open air.** The one you choose hangs above the landscape, and turns when you drag it with the mouse. The others are pictures, in seven families. Compare any two side by side, from above and at the same scale.
+- **A map to choose where to start,** with all airfields and the wind on them. It tells which runway faces the wind.
+- **What you see in flight:** speed, climb and height at the top left, one message at a time in the middle, and your first keys at the top right, until you have used each of them. H shows all keys. Handles have the colours of real ones: yellow lets the cable go, blue opens the airbrakes.
+- **Lessons show how far you are.** A bar fills while you do what the instructor asks for. The debrief of the thermal draws your circles from above, and where the lift was strongest.
+- **The end of a flight has its page,** with its curve of height and how the landing went. So has the pause.
+- **Your flights are a list with their curves,** and a map shows the way of each one.
+
 Better:
 
-- **A new look for the menu.** The first page lets you see the landscape, and all pages have new letters, icons and switches. Colours mean what they mean on the handles of a real glider: yellow is the next step, red removes something.
-- **Easier with the keyboard.** A yellow frame shows where it is, on sliders too. A question that could remove something starts on the safe answer.
-- **Larger words** in the set-up of the stick and pedals, to read them from the seat of a cockpit.
+- **A new look for all pages.** They let you see the landscape, and have new letters, icons and switches. Red only removes something or warns.
+- **Easier with the keyboard.** A yellow frame shows where it is, on sliders too. Escape always leads one page back. A question that could remove something starts on the safe answer.
+- **Four levels of quality** in the settings, instead of six things to choose one by one. Those are still there. Changes show at once in the picture behind.
+- **Larger words** in the set-up of the stick and pedals, to read them from the seat of a cockpit. The Controls page shows your keyboard, with the letters that are printed on it.
 
 ## 0.3.0 - 2026-12-29
 

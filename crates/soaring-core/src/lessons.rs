@@ -786,6 +786,17 @@ impl Coach {
         true
     }
 
+    /// How much of the present task is done, from 0 to 1, and that in figures, for tasks where it can be told.
+    pub fn done(&self) -> Option<(f64, Said)> {
+        let r = &self.run;
+        match *self.lesson.tasks.get(self.task)? {
+            Task::Speed { seconds, .. } => Some((r.held / seconds, say("%d s", &[r.held]))),
+            Task::Turn { .. } => Some((r.turned / 360.0, say("%d°", &[r.turned.min(360.0)]))),
+            Task::Climb { metres } => Some((r.worst / metres, say("%d m", &[r.worst]))),
+            _ => None,
+        }
+    }
+
     /// What to do now, then how it goes.
     pub fn says(&self) -> Vec<Said> {
         let Some(&task) = self.lesson.tasks.get(self.task) else { return Vec::new() };

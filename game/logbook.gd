@@ -9,6 +9,10 @@ const WORTH := 60.0
 var folder: String
 ## The file that this flight goes to, once it has been kept, without its ending.
 var _file := ""
+## What each file tells, so that it is read once only, and the newest flight, with the time when the folder was last looked at.
+var _stories := {}
+var _newest := {}
+var _looked := -1
 
 
 func _init(new_folder: String) -> void:
@@ -31,6 +35,8 @@ func keep(flight: GliderFlight, about: Dictionary, least := WORTH) -> String:
 	about.length = flight.kept_time()
 	var path := folder.path_join(_file + ".flight")
 	# All digits, or the air of the same place would be another one.
+	_stories.erase(path)
+	_looked = -1
 	var worked := flight.keep(path, JSON.stringify(about, "", true, true), PackedInt64Array(about.date), about.hour, ProjectSettings.get_setting("application/config/version"))
 	return path if worked else ""
 
@@ -67,7 +73,7 @@ func import(path: String, flight: GliderFlight) -> String:
 	return here if DirAccess.copy_absolute(path, here) == OK else ""
 
 
-## All flights, the last ones first. Each has its `path`, whether it was `recorded` elsewhere, and `date`, `hour`, `length` and `name` of the glider.
+## All flights, the last ones first, whatever their date in the game. Each has its `path`, whether it was `recorded` elsewhere, and `date`, `hour`, `length` and `name` of the glider.
 func flights(flight: GliderFlight) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	if not DirAccess.dir_exists_absolute(folder):
@@ -102,8 +108,8 @@ static func _sound(text: String) -> Dictionary:
 		if not said.get(key) is String:
 			return {}
 	# Whatever is missing there is as usual for the air too. These are read by the pages.
-	var known: Dictionary = WeatherPanel.USUAL
-	said.weather = WeatherPanel.sound(said.weather).merged({wind_from = known.wind_from, wind_speed = known.wind_speed, temperature = known.temperature, hour = said.hour, visibility = known.visibility, station = 0.0})
+	var known: Dictionary = Weather.USUAL
+	said.weather = Weather.sound(said.weather).merged({wind_from = known.wind_from, wind_speed = known.wind_speed, temperature = known.temperature, hour = said.hour, visibility = known.visibility, station = 0.0})
 	var usual := {place = "", lesson = "", highest = 0.0}
 	for key: String in usual:
 		said[key] = Settings.sound(said.get(key), usual[key])
@@ -112,8 +118,59 @@ static func _sound(text: String) -> Dictionary:
 	return said
 
 
-static func _when(about: Dictionary) -> String:
-	return ("%04d-%02d-%02d" % [about.date[0], about.date[1], about.date[2]] if about.date.size() == 3 else "") + " %05.2f" % about.hour
+## What a kept flight tells, see `GliderFlight.story`. Empty if it cannot be read.
+func story(path: String) -> Dictionary:
+	if not _stories.has(path):
+		_stories[path] = GliderFlight.story(path, 160)
+	return _stories[path]
+
+
+## The flight that the player flew last, whatever its date in the game, or nothing.
+func newest() -> Dictionary:
+	var latest := 0
+	var path := ""
+	if DirAccess.dir_exists_absolute(folder):
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension().to_lower() == "flight":
+				var time := FileAccess.get_modified_time(folder.path_join(file))
+				if time > latest:
+					latest = time
+					path = folder.path_join(file)
+	if path == "":
+		return {}
+	if latest != _looked or _newest.get("path", "") != path:
+		_looked = latest
+		_newest = _sound(GliderFlight.about(path))
+		if not _newest.is_empty():
+			_newest.path = path
+	return _newest
+
+
+## When a flight was flown, as people say it. That of a flight recorder knows its own day; others happened when the player
+## flew them.
+static func day_of(about: Dictionary) -> String:
+	if about.has("recorded"):
+		return Weather.date_words(about.date) if about.date.size() == 3 else Words.say("Unknown day")
+	var there: int = Time.get_time_zone_from_system().bias * 60
+	var then := int(FileAccess.get_modified_time(about.path)) + there
+	var now := int(Time.get_unix_time_from_system()) + there
+	var day := Time.get_datetime_dict_from_unix_time(then)
+	var clock := "%02d:%02d" % [day.hour, day.minute]
+	match now / 86400 - then / 86400:
+		0: return Words.say("Today, %s", clock)
+		1: return Words.say("Yesterday, %s", clock)
+	if day.year == Time.get_date_dict_from_system().year:
+		return "%s %d %s" % [Words.say(DatePage.WEEKDAYS[day.weekday]), day.day, Words.say(Weather.MONTHS[day.month - 1])]
+	return Weather.date_words([day.year, day.month, day.day])
+
+
+## Seconds since 1970 when a flight was flown: a real one on its own day, the others when the player flew them.
+static func _when(about: Dictionary) -> float:
+	if not about.has("recorded"):
+		return FileAccess.get_modified_time(about.path)
+	if about.date.size() != 3:
+		return 0.0
+	return Time.get_unix_time_from_datetime_dict({year = about.date[0], month = about.date[1], day = about.date[2]}) + about.hour * 3600.0
 
 
 ## Moves a flight to the bin of the computer. Returns whether it worked.

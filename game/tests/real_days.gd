@@ -58,7 +58,7 @@ func _one_place() -> void:
 	old.sea = range(24).map(func(_hour: int) -> float: return 19.5)
 	var day := RealWeather.read(JSON.stringify(old))
 	check(day.hours.size() == 24 and day.there.is_empty(), "an old file has %d hours and %d places" % [day.hours.size(), day.there.size()])
-	var weather := WeatherPanel.real_from(day, DATE, 11.0, STATION)
+	var weather := Weather.real_from(day, DATE, 11.0, STATION)
 	check(not weather.is_empty() and not weather.has("around") and weather.sea == 19.5, "an old file makes no weather")
 	check(weather.earlier.size() == 11 and weather.later.size() == 12, "%d hours before and %d after" % [weather.earlier.size(), weather.later.size()])
 	for nothing: String in ["", "{}", "[]", "{\"places\": []}", "{\"places\": [1, null]}", "{\"error\": true}"]:
@@ -71,7 +71,7 @@ func _nine_places() -> void:
 	var said := _nine()
 	var day := RealWeather.read(JSON.stringify(said))
 	check(day.there.size() == 9 and day.latitudes.size() == 3 and day.longitudes.size() == 3, "%d places" % day.there.size())
-	var weather := WeatherPanel.real_from(day, DATE, 11.0, STATION)
+	var weather := Weather.real_from(day, DATE, 11.0, STATION)
 	check(weather.around.there.size() == 9, "the weather has no places around")
 	for i in 9:
 		var there: Dictionary = weather.around.there[i]
@@ -112,19 +112,19 @@ func _soil() -> void:
 		var sunny := func(hour: int) -> float: return maxf(sin(PI * (hour - 5) / 14.0), -0.1) if hour in range(5, 20) else -0.1
 		said.places[i].hourly.sensible_heat_flux = range(24).map(func(hour: int) -> float: return -400.5 * (1.0 - shares) * sunny.call(hour))
 		said.places[i].hourly.latent_heat_flux = range(24).map(func(hour: int) -> float: return -400.5 * shares * sunny.call(hour))
-	var weather := WeatherPanel.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
+	var weather := Weather.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
 	var there: Array = weather.around.there
 	check(absf(weather.get("soil", -1.0) - 0.4) < 0.08, "the soil holds %.2f" % weather.get("soil", -1.0))
 	check(not there[0].has("soil"), "the sea has soil")
 	check(range(2, 9).all(func(i: int) -> bool: return there[i].soil > there[i - 1].soil), "the soil is not wetter where more evaporates")
 	check(weather.later[3].soil == weather.soil, "the soil changes during the day")
-	check(not WeatherPanel.real_from(RealWeather.read(JSON.stringify(_nine())), DATE, 11.0, STATION).has("soil"), "nothing is known of the soil, and it has water")
+	check(not Weather.real_from(RealWeather.read(JSON.stringify(_nine())), DATE, 11.0, STATION).has("soil"), "nothing is known of the soil, and it has water")
 
 
 ## The service says how much low cloud there is. If it doesn't, the moisture does.
 func _low_cloud() -> void:
 	var said := _said(0.0)
-	var weather := func() -> Dictionary: return WeatherPanel.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
+	var weather := func() -> Dictionary: return Weather.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
 	check(weather.call().low < 0.1, "there is low cloud in dry air")
 	for pressure: int in [925, 900]:
 		said.hourly["relative_humidity_%dhPa" % pressure] = range(24).map(func(_hour: int) -> float: return 99.5)
@@ -137,7 +137,7 @@ func _low_cloud() -> void:
 ## Rain counts if it falls from the clouds of a front, and not from showers and storms, which come by themselves.
 func _rain() -> void:
 	var said := _said(0.0)
-	var weather := func() -> Dictionary: return WeatherPanel.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
+	var weather := func() -> Dictionary: return Weather.real_from(RealWeather.read(JSON.stringify(said)), DATE, 11.0, STATION)
 	check(weather.call().rain == 0.0, "nobody said anything of rain, and it rains")
 	said.hourly.precipitation = range(24).map(func(hour: int) -> float: return 1.5 if hour >= 12 else 0.5)
 	check(weather.call().rain == 0.0, "it rains steadily from a broken sky")
@@ -152,8 +152,8 @@ func _rain() -> void:
 
 ## A real day for a flight that began at another hour.
 func _another_hour() -> void:
-	var weather := WeatherPanel.real_from(RealWeather.read(JSON.stringify(_nine())), DATE, 11.0, STATION)
-	var other := WeatherPanel.beginning(weather, 13.0)
+	var weather := Weather.real_from(RealWeather.read(JSON.stringify(_nine())), DATE, 11.0, STATION)
+	var other := Weather.beginning(weather, 13.0)
 	check(other.hour == 13.0 and other.earlier[-1].hour == 12.0 and other.later[0].hour == 14.0, "the hours before or after don't follow")
 	check(other.around.there[2].hour == 13.0 and other.around.there[2].later[0].hour == 14.0, "the places around don't follow")
 	check(weather.hour == 11.0 and weather.around.there[2].hour == 11.0, "the day itself has changed")

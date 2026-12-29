@@ -1617,7 +1617,11 @@ impl LiveAir {
     pub fn advance(&mut self, seconds: f64, place: Geodetic, ground: Option<f64>) -> Option<Nearby<'_>> {
         let patches = {
             let mut state = self.shared.state.lock().unwrap();
-            let [Some(a), Some(b)] = &state.patches else { return None };
+            let [Some(a), Some(b)] = &state.patches else {
+                // A glider that already flies in still air: the first wind must be around it.
+                (state.place, state.glider) = (place, place);
+                return None;
+            };
             let patches = [a.clone(), b.clone()];
             self.clock = (self.clock + seconds).max(a.time).min(b.time);
             self.wind.turn(self.clock, &b.weather);
@@ -1654,6 +1658,22 @@ fn pool(threads: usize) -> rayon::ThreadPool {
         .expect("cannot start threads")
 }
 
+/// The file where this air is kept, if it is.
+fn kept_as(region: &Region, course: &Course, detail: &Detail) -> Option<PathBuf> {
+    let folder = detail.saved.as_ref()?;
+    let mut hash = DefaultHasher::new();
+    let size = (detail.cells, detail.width, detail.thickness);
+    let (weather, corner, local) = (course.signature(), region.corner, detail.local);
+    format!("{SAVED_VERSION} {WARM_UP:?} {weather} {size:?} {corner:?} {local}").hash(&mut hash);
+    Some(folder.join(format!("{:016x}.air", hash.finish())))
+}
+
+/// Whether this air has been prepared before, so that it is ready in a moment.
+pub fn is_kept(tiles: Arc<Tileset>, course: &Course, detail: &Detail, place: Geodetic) -> bool {
+    let region = Region::new(tiles, place, detail.cells, detail.width);
+    kept_as(&region, course, detail).is_some_and(|path| path.exists())
+}
+
 /// Prepares the air of the country, then warms that of the square up on a coarse grid, then on the full one. Stops early
 /// if `tell` returns false.
 pub fn prepare(
@@ -1667,13 +1687,7 @@ pub fn prepare(
     let weather = course.start();
     let (rough, full) = (WARM_UP.0 * 60.0, WARM_UP.1 * 60.0);
     let began = began(weather.hour);
-    let saved = detail.saved.as_ref().map(|folder| {
-        let mut hash = DefaultHasher::new();
-        let size = (detail.cells, detail.width, detail.thickness);
-        let (weather, corner, local) = (course.signature(), region.corner, detail.local);
-        format!("{SAVED_VERSION} {WARM_UP:?} {weather} {size:?} {corner:?} {local}").hash(&mut hash);
-        folder.join(format!("{:016x}.air", hash.finish()))
-    });
+    let saved = kept_as(&region, &course, detail);
     if let Some(path) = saved.as_ref().filter(|p| p.exists()) {
         let same = region.like();
         if let Some(air) = Atmosphere::load(path, same, &course, detail, place) {
@@ -1832,6 +1846,11 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         Arc::new(Patch::new(air, if known { glider } else { place }))
     };
     let picture = |air: &Atmosphere| air.clouds().picture().map(Arc::new);
+    // It may have flown somewhere else meanwhile.
+    let glider = shared.state.lock().unwrap().glider;
+    if air.region.holds(glider, SIDE as i64 / 2) {
+        place = glider;
+    }
     let mut last = (Arc::new(Patch::new(&air, place)), pool.install(|| picture(&air)));
     shared.state.lock().unwrap().wanted = last.0.time;
     let mut seen = f64::MIN;

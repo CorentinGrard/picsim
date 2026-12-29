@@ -31,6 +31,8 @@ const EMPTY := Color(1, 1, 1, 0.20)
 const LINE := Color(1, 1, 1, 0.16)
 ## Darkens the side of the landscape where words stand.
 const SHADE := Color(0.055, 0.078, 0.086, 0.86)
+## What covers the landscape on pages that need all of the room, and how much of it: it stays there, blurred.
+const COVER := Color(0.075, 0.098, 0.110, 0.56)
 
 ## Kinds of words, each with its height. Ordinary ones have no name.
 const TITLE := &"Title"
@@ -38,7 +40,12 @@ const HEADING := &"Heading"
 const PART := &"Part"
 const FIGURES := &"Figures"
 const SMALL := &"Small"
-const HEIGHTS := {TITLE: 46, HEADING: 30, PART: 22, FIGURES: ORDINARY, SMALL: 17}
+## Large figures that are read at a glance, and the words of the first page.
+const BIG := &"Big"
+const FRONT := &"Front"
+const STRONG_WORDS := &"Strong"
+const FRONT_FIGURES := &"FrontFigures"
+const HEIGHTS := {TITLE: 48, HEADING: 30, PART: 22, FIGURES: ORDINARY, SMALL: 17, BIG: 32, FRONT: 64, STRONG_WORDS: 19, FRONT_FIGURES: 38}
 const ORDINARY := 18
 const ICON := 20
 
@@ -48,8 +55,36 @@ const NEXT_BUTTON := &"NextButton"
 const DANGER_BUTTON := &"DangerButton"
 const BARE_BUTTON := &"BareButton"
 const SMALL_BUTTON := &"SmallButton"
+## Those in a column that open one part of a page.
+const TAB_BUTTON := &"TabButton"
+## The chosen one in a column.
+const WHITE_BUTTON := &"WhiteButton"
+## Dark glass, on the landscape itself or on a page that covers it.
+const GLASS_BUTTON := &"GlassButton"
+## Round ones that choose among kinds, and the same once chosen.
+const CHIP := &"Chip"
+const CHOSEN_CHIP := &"ChosenChip"
+## Large pieces with a picture, and the same once chosen.
+const CARD := &"Card"
+const CHOSEN_CARD := &"ChosenCard"
 
 const ROUND := 8
+## Corners of panels and cards.
+const CORNER := 12
+
+# Pictures that are drawn: the sky and the land in a section, and the map.
+const SKY := {
+	high = Color("2f6fb3"), low = Color("a9cbe4"), grey_high = Color("7d8a94"), grey_low = Color("b9c0c4"), evening_high = Color("3f6fa0"), evening_low = Color("f0c987"),
+	morning_high = Color("5c8fbd"), morning_low = Color("e6dccb"), sun = Color("fff3c4"), glow = Color(1.0, 0.965, 0.847, 0.22), haze = Color.WHITE,
+	cloud = Color.WHITE, below = Color("c3ced8"), grey_below = Color("8f999f"), sheet = Color("a3acb2"), wet_sheet = Color("828c93"), veil = Color("a9b2b8"),
+	rain = Color("4f5d67"), fog = Color("eef0ef"), sea_fog = Color("e9ecec"), breeze = Color("7fb6d6"), land = Color("5d7355"), grey_land = Color("6d7470"), deep = Color("2c3a33"), sea = Color("2f6f97")}
+## Heights above the sea, metres, with the colour of the land there.
+const LAND := {0.0: Color("dfe3cf"), 150.0: Color("e6e3c8"), 400.0: Color("ddcfa9"), 800.0: Color("c9ae86"), 1500.0: Color("b08f73")}
+const MAP := {sea = Color("9cc3d8"), ink = Color("182024"), paper = Color("f6f5f0"), soft = Color("3d3324"), way = Color("d6402c")}
+## Behind the picture of a glider on a card.
+const AIR := [Color("7fa7cc"), Color("cfdfe9")]
+const ROUNDED: Shader = preload("res://rounded.gdshader")
+const RELIEF: Shader = preload("res://relief.gdshader")
 const PLAIN: FontFile = preload("res://fonts/Barlow-Medium.ttf")
 const STRONG: FontFile = preload("res://fonts/Barlow-SemiBold.ttf")
 const NARROW: FontFile = preload("res://fonts/BarlowSemiCondensed-SemiBold.ttf")
@@ -73,14 +108,21 @@ static func text(words: String) -> Label:
 	return made
 
 
-## One of the files in the folder `icons`. It takes the colour of the words beside it.
-static func icon(name_of_file: String) -> Texture2D:
-	return load("res://icons/%s.svg" % name_of_file)
+## One of the files in the folder `icons`. It takes the colour of the words beside it. For a `size` above the usual one, it
+## is drawn again, so that it stays sharp.
+static func icon(name_of_file: String, size := 0.0) -> Texture2D:
+	var made: DPITexture = load("res://icons/%s.svg" % name_of_file)
+	if size > 24.0:
+		made = made.duplicate()
+		made.base_scale = size / 24.0
+	return made
 
 
-## The one that is `next` is yellow, and the keyboard is on it when the page opens.
-static func button(parent: Control, words: String, action: Callable, sign_beside := "", next := false) -> Button:
-	var made := Button.new()
+## The one that is `next` is yellow, and the keyboard is on it when the page opens. `key` is one that does the same, drawn
+## beside the words.
+static func button(parent: Control, words: String, action: Callable, sign_beside := "", next := false, key := "") -> Button:
+	var made := KeyButton.new()
+	made.key = key
 	made.text = words
 	made.custom_minimum_size.y = 48
 	# As wide as its words: in a wider one, the engine would leave the icon at the edge.
@@ -95,6 +137,84 @@ static func button(parent: Control, words: String, action: Callable, sign_beside
 	return made
 
 
+## Other words, less important than those beside them.
+static func soft(words: String, kind := &"") -> Label:
+	var made := label(words, kind)
+	made.modulate = SOFT
+	return made
+
+
+## The same, on lines as long as there is room.
+static func soft_text(words: String, kind := &"") -> Label:
+	var made := soft(words, kind)
+	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return made
+
+
+static func picture(sign_shown: String, size: float) -> TextureRect:
+	var made := TextureRect.new()
+	made.texture = icon(sign_shown, size)
+	made.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	made.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	made.custom_minimum_size = Vector2(size, size)
+	made.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return made
+
+
+static func column(separation: int) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.add_theme_constant_override("separation", separation)
+	return made
+
+
+static func line(separation: int) -> HBoxContainer:
+	var made := HBoxContainer.new()
+	made.add_theme_constant_override("separation", separation)
+	return made
+
+
+## Takes the room that is left.
+static func spring() -> Control:
+	var made := Control.new()
+	made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	made.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return made
+
+
+static func rule() -> ColorRect:
+	var made := ColorRect.new()
+	made.color = LINE
+	made.custom_minimum_size.y = 1
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return made
+
+
+## A large figure with what it is below.
+static func figure(under: String, kind := BIG) -> Array[Label]:
+	var made: Array[Label] = [label("", kind), soft(under, SMALL)]
+	return made
+
+
+## One of a few choices, side by side: the chosen one is white. `options` hold words and a value each.
+static func choices(parent: Control, options: Array, now: Variant, action: Callable) -> Choices:
+	var made := Choices.new()
+	parent.add_child(made)
+	made.offer(options, now, action)
+	return made
+
+
+## Rounds the corners of what a piece draws. Tell it the size with `fit_round`.
+static func rounded(piece: Control, corners: Vector4, shader := ROUNDED) -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = shader
+	made.set_shader_parameter("corners", corners)
+	piece.material = made
+	piece.resized.connect(func() -> void: made.set_shader_parameter("room", piece.size))
+	return made
+
+
 ## The keyboard is on this button when its page opens, unless another comes before it.
 static func start_at(made: Button) -> void:
 	made.set_meta("first", true)
@@ -103,7 +223,7 @@ static func start_at(made: Button) -> void:
 ## The button of a page where the keyboard starts, or none.
 static func first_button(page: Control) -> Button:
 	for made: Button in page.find_children("*", "Button", true, false):
-		if made.has_meta("first") and not made.disabled and made.visible:
+		if made.has_meta("first") and not made.disabled and made.is_visible_in_tree():
 			return made
 	return null
 
@@ -125,6 +245,14 @@ static func around(beside: int, above: int) -> MarginContainer:
 	for side in ["top", "bottom"]:
 		space.add_theme_constant_override("margin_" + side, above)
 	return space
+
+
+## Lets something reach over its edge, for what must have room around it but stand in line with the rest.
+static func outwards(inside: Control, beside: int, above := 0) -> MarginContainer:
+	var made := around(-beside, -above)
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	made.add_child(inside)
+	return made
 
 
 static func gap(height: float) -> Control:
@@ -191,26 +319,83 @@ static func slider_in(line: Control, limits: Array, value: float, shown: Callabl
 	return bar
 
 
+## The same with its name at the left and what it stands at on the right, both above it.
+static func wide_slider(parent: Control, words: String, limits: Array, value: float, shown: Callable, action: Callable) -> HSlider:
+	var rows_in := column(4)
+	parent.add_child(rows_in)
+	var above := line(12)
+	rows_in.add_child(above)
+	var what := label(words)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	above.add_child(what)
+	var bar := slider_in(rows_in, limits, value, shown, action)
+	bar.size_flags_vertical = Control.SIZE_FILL
+	var at: Label = bar.get_meta("label")
+	at.reparent(above, false)
+	at.custom_minimum_size.x = 0
+	at.theme_type_variation = PART
+	return bar
+
+
 ## A panel that blurs the landscape behind it. This costs time on the graphics card: not for what is seen in flight.
 static func glass(frame: PanelContainer) -> PanelContainer:
 	var blurred := ShaderMaterial.new()
 	blurred.shader = BLUR
 	blurred.set_shader_parameter("covers", GLASS.a)
 	frame.material = blurred
+	frame.set_meta("blurred", blurred)
 	return frame
 
 
-## Darkens the left side of the picture for the words that stand there.
-static func shade() -> TextureRect:
+## Whether all glass in there blurs what is behind it. It costs time on the graphics card.
+static func blur(root: Node, on: bool) -> void:
+	for piece: Control in root.find_children("*", "Control", true, false):
+		if piece.has_meta("blurred"):
+			piece.material = piece.get_meta("blurred") if on else null
+			if piece is ColorRect:
+				# Without the blur, only darkness keeps the landscape away from the words.
+				piece.color.a = COVER.a if on else 0.84
+
+
+## Darkens the left side of the picture for the words that stand there, or its bottom.
+static func shade(from_below := false) -> TextureRect:
 	var fades := Gradient.new()
-	fades.offsets = [0.0, 0.3, 0.62]
+	fades.offsets = [0.0, 0.16, 0.42] if from_below else [0.0, 0.3, 0.62]
 	fades.colors = [SHADE, Color(SHADE, 0.66), Color(SHADE, 0.0)]
 	var made := TextureRect.new()
-	made.texture = GradientTexture1D.new()
+	made.texture = GradientTexture2D.new()
 	made.texture.gradient = fades
+	if from_below:
+		made.texture.fill_from = Vector2(0, 1)
+		made.texture.fill_to = Vector2(0, 0)
 	made.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	made.set_anchors_preset(Control.PRESET_FULL_RECT)
 	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return made
+
+
+## Darkens the top of the picture a little, for a name that stands there alone.
+static func shade_above() -> TextureRect:
+	var made := shade(true)
+	made.texture.fill_from = Vector2(0, 0)
+	made.texture.fill_to = Vector2(0, 1)
+	made.texture.gradient.offsets = [0.0, 0.13, 0.30]
+	made.texture.gradient.colors = [Color(SHADE, 0.62), Color(SHADE, 0.45), Color(SHADE, 0.0)]
+	return made
+
+
+## Covers the whole landscape, which stays there, blurred and dark.
+static func cover() -> ColorRect:
+	var made := ColorRect.new()
+	made.color = COVER
+	made.set_anchors_preset(Control.PRESET_FULL_RECT)
+	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var blurred := ShaderMaterial.new()
+	blurred.shader = BLUR
+	blurred.set_shader_parameter("covers", COVER.a)
+	blurred.set_shader_parameter("blur", 4.6)
+	made.material = blurred
+	made.set_meta("blurred", blurred)
 	return made
 
 
@@ -258,25 +443,46 @@ static func _even_figures(font: Font) -> Font:
 
 
 static func _dress_words(look: Theme) -> void:
-	var fonts := {TITLE: NARROW, HEADING: NARROW, PART: NARROW, FIGURES: _even_figures(PLAIN), SMALL: PLAIN}
+	var fonts := {TITLE: NARROW, HEADING: NARROW, PART: NARROW, FIGURES: _even_figures(PLAIN), SMALL: PLAIN, BIG: _even_figures(NARROW), FRONT: NARROW, STRONG_WORDS: STRONG, FRONT_FIGURES: _even_figures(NARROW)}
 	for kind: StringName in HEIGHTS:
 		look.set_type_variation(kind, "Label")
 		look.set_font("font", kind, fonts[kind])
 		look.set_font_size("font_size", kind, HEIGHTS[kind])
+	# Lines of a large title stand close.
+	for kind: StringName in [TITLE, FRONT, HEADING]:
+		look.set_constant("line_spacing", kind, -6 if kind == FRONT else -3)
 
 
 static func _dress_buttons(look: Theme) -> void:
 	# Background, the same under the mouse and pressed, and words.
 	var kinds := {&"Button": [LIFT, OVER, Color(1, 1, 1, 0.28), INK, 20.0], NEXT_BUTTON: [NEXT, Color("ffe05c"), Color("e6bb0f"), DARK, 32.0],
-		DANGER_BUTTON: [RED, Color("ff8a7a"), Color("e5533f"), DARK, 20.0], BARE_BUTTON: [Color.TRANSPARENT, LIFT, OVER, SOFT, 14.0], SMALL_BUTTON: [LIFT, OVER, Color(1, 1, 1, 0.28), INK, 14.0]}
+		DANGER_BUTTON: [RED, Color("ff8a7a"), Color("e5533f"), DARK, 20.0], BARE_BUTTON: [Color.TRANSPARENT, LIFT, OVER, SOFT, 0.0], TAB_BUTTON: [Color.TRANSPARENT, LIFT, OVER, SOFT, 14.0], SMALL_BUTTON: [LIFT, OVER, Color(1, 1, 1, 0.28), INK, 14.0],
+		WHITE_BUTTON: [INK, INK, INK, DARK, 14.0], GLASS_BUTTON: [GLASS, Color(0.19, 0.22, 0.23, 0.9), Color(0.27, 0.30, 0.31, 0.95), INK, 20.0], CHIP: [GLASS, Color(0.19, 0.22, 0.23, 0.9), Color(0.27, 0.30, 0.31, 0.95), INK, 15.0], CHOSEN_CHIP: [INK, INK, INK, DARK, 15.0],
+		CARD: [GLASS, Color(0.188, 0.220, 0.231, 0.90), Color(0.24, 0.27, 0.28, 0.95), INK, 0.0], CHOSEN_CARD: [Color(0.235, 0.275, 0.290, 0.92), Color(0.27, 0.31, 0.325, 0.94), Color(0.27, 0.31, 0.325, 0.94), INK, 0.0]}
 	for kind: StringName in kinds:
 		var how: Array = kinds[kind]
 		if kind != &"Button":
 			look.set_type_variation(kind, "Button")
 		var states := {normal = how[0], hover = how[1], pressed = how[2], hover_pressed = how[2], disabled = Color(1, 1, 1, 0.05)}
+		var corner := 19 if kind in [CHIP, CHOSEN_CHIP] else CORNER if kind in [CARD, CHOSEN_CARD] else ROUND
 		for state: String in states:
-			look.set_stylebox(state, kind, box(states[state], ROUND, how[4], 6.0))
-		look.set_stylebox("focus", kind, frame_of_keyboard())
+			var filled := box(states[state], corner, how[4], 0.0 if corner == CORNER else 6.0)
+			if kind == CHOSEN_CARD:
+				filled.border_color = INK
+				filled.set_border_width_all(3)
+				filled.set_expand_margin_all(2.0)
+				filled.set_corner_radius_all(corner + 2)
+			if kind == BARE_BUTTON:
+				# Its words stand in line with what is above them.
+				filled.expand_margin_left = 12.0
+				filled.expand_margin_right = 12.0
+			look.set_stylebox(state, kind, filled)
+		var frame := frame_of_keyboard(6.0 if kind == CHOSEN_CARD else 4.0)
+		if kind == BARE_BUTTON:
+			frame.expand_margin_left = 16.0
+			frame.expand_margin_right = 16.0
+		frame.set_corner_radius_all(corner + (6 if kind == CHOSEN_CARD else 4))
+		look.set_stylebox("focus", kind, frame)
 		for part: String in ["font", "icon"]:
 			for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 				# Words have no name for their usual state.
@@ -286,6 +492,19 @@ static func _dress_buttons(look: Theme) -> void:
 		look.set_constant("icon_max_width", kind, ICON)
 		look.set_constant("h_separation", kind, 10)
 	look.set_font_size("font_size", NEXT_BUTTON, 21)
+	for kind: StringName in [CHIP, CHOSEN_CHIP]:
+		look.set_font_size("font_size", kind, HEIGHTS[SMALL])
+	# Side by side, on something light already.
+	for kind: StringName in [&"Choice", &"ChosenChoice"]:
+		var chosen := kind == &"ChosenChoice"
+		look.set_type_variation(kind, "Button")
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			look.set_stylebox(state, kind, box(INK if chosen else Color.TRANSPARENT if state == "normal" else LIFT, 6, 15.0, 4.0))
+			look.set_color("font%s_color" % ("" if state == "normal" else "_" + state), kind, DARK if chosen else SOFT if state == "normal" else INK)
+		look.set_color("font_focus_color", kind, DARK if chosen else INK)
+		look.set_stylebox("focus", kind, frame_of_keyboard(2.0))
+		look.set_font("font", kind, STRONG)
+		look.set_font_size("font_size", kind, HEIGHTS[SMALL])
 	look.set_icon("arrow", "OptionButton", icon("chevron-down"))
 	look.set_constant("arrow_margin", "OptionButton", 14)
 	look.set_constant("modulate_arrow", "OptionButton", 1)
@@ -369,7 +588,7 @@ static func _dress_bars(look: Theme) -> void:
 
 
 static func _dress_windows(look: Theme) -> void:
-	look.set_stylebox("panel", "PanelContainer", box(GLASS, 12))
+	look.set_stylebox("panel", "PanelContainer", box(GLASS, CORNER))
 
 	look.set_stylebox("normal", "LineEdit", box(LIFT, ROUND, 14.0, 9.0))
 	look.set_stylebox("read_only", "LineEdit", box(LIFT, ROUND, 14.0, 9.0))

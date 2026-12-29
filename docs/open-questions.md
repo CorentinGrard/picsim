@@ -1639,7 +1639,7 @@ A word or an icon always says the same as the colour. The threads of wind keep t
 
 **Order of work.** After each step the game works fully.
 
-1. The look, for all pages of today. Done on 2026-12-29.
+1. The look, for all pages of today.
 2. The first minute: first page, very first start, "Your flight", the waiting page, flying in still air.
 3. Weather: a section through the sky, cards, all values, a real date.
 4. Gliders in the scene, as pictures by family, and two side by side.
@@ -1649,6 +1649,19 @@ A word or an icon always says the same as the colour. The threads of wind keep t
 8. Settings and controls, then television and headset.
 9. A trial with people who have never seen it.
 
-**Still open:** who takes part in the trial, and whether a function is missing from the new pages.
+Steps 1 to 8 were done on 2026-12-29. Each page was compared with its drawing, at the same size.
+
+**What was found while building it:**
+
+| Question | Answer |
+| --- | --- |
+| Where do the hills of the weather pictures come from? | From the relief itself: a cut through the airfield, in the direction in which the land climbs most. The sea ends where less than two thirds of the way has been water, because ponds and banks of sand lie between it and the land |
+| Where do the names on the map come from? | Airfields are those of the terrain. Thirteen towns and summits are in `game/places.gd`, from general knowledge, to about a kilometre. The height of a summit is that of the relief |
+| How does it know how long the air takes? | It remembers how long this computer took for each detail of the air. Before the first time, it takes the seconds measured on a laptop with an RTX 3060 |
+| What did the figures of a glider cost? | 223 ms each time a page asked for them. They are kept now, and worked out by several cores at once. Pages that show a glider open in 130 to 230 ms, the others in less than 15 ms |
+| Can the pages be read in a headset? | Not those through which the landscape shows: soft words vanished before a bright sky. There, all pages have a dark background, and the panel has room for whole pages. Both eyes agree, seen with Godot's simple stereo; Monado was not available |
+| What happens if a glider hits a tree in the air? | The page about the landing failed, because there was no landing. It now says what broke, and a test covers it |
+
+**Still open:** who takes part in the trial, and whether a function is missing from the new pages. Reading a map with the headset, or with a cockpit's buttons only, has not been tried.
 
 Sources: European Union Aviation Safety Agency, [Certification Specifications for Sailplanes and Powered Sailplanes (CS-22)](https://www.easa.europa.eu/en/downloads/131414/en), paragraph 22.780; [Barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1; [Lucide](https://lucide.dev), ISC licence.

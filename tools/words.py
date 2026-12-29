@@ -13,8 +13,11 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
-NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|(?:\d|%d) km|%d fps|T|X|V|OpenXR|Windows|Linux|Wayland|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m|%d min|weak link|\*\.igc.*|[a-z_]+=.*|(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
-SILENT = ["benchmark.gd", "flight_benchmark.gd", "look.gd", "photos.gd", "words.gd"]
+NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment|Label|Choice|Languages)|Button|Label|Control|Choice|Languages|\^.*\$|(?:[A-Z0-9][A-Za-z0-9-]* )+| UTC|(?:\d|%[ds]) km|%d fps|T|X|V|OpenXR|Windows|Linux|Wayland|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m|%d min|weak link|\*\.igc.*|[a-z_]+=.*|(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
+SILENT = ["benchmark.gd", "flight_benchmark.gd", "look.gd", "photos.gd", "places.gd", "words.gd"]
+# Keys by the name that is printed on them, and other words that stand alone in lower case.
+KEYS = ["Enter", "Esc", "Space", "Arrows", "Home", "Page up, down", "Mouse wheel", "Left button", "Right button", "Escape", "Left, right", "Up, down"]
+ALONE = ["speed", "climb", "height", "wind", "highest", "flown", "bank", "nose", "pedals", "airbrakes", "trim", "wheel", "pause", "menu", "metal", "launch, let go", "outside, free view", "wider, narrower view", "“%s”", "%s: %s"]
 # Words of the simulation, by context: parts that break, and what stands or lies in the way.
 PARTS = ["gear.rs", "glider.rs", "gliders.rs"]
 THINGS = ["ground.rs", "scenery.rs"]
@@ -42,14 +45,17 @@ def wanted():
         code = re.sub(r'"[a-z]+", \[\], "[a-z ]+"', "", code).replace('"against"', "")
         for text in re.findall(STRING, code):
             plain = unescape(text)
-            letters = re.sub(r"%[+0-9.]*[a-z%]|\{\w\}|km/h|m/s|hPa|°C|kg|\bm\b", "", plain)
+            letters = re.sub(r"%[+0-9.]*[a-z%]|\{\w\}|\[/?color.*?\]|km/h|m/s|hPa|°C|kg|\bm\b", "", plain)
             if NOT_WORDS.match(plain) or not re.search(r"[A-Za-z]{2}", letters):
                 continue
             if plain.startswith(("Panel", "Node", "Vertex")) or re.match(r"^[a-z_]+(,[a-z_ ]+)*$", plain):
                 continue
-            found["", plain] = path.name
+            found["key" if plain in KEYS else "", plain] = path.name
     for text in ["one seat", "two seats", "wheel folds away", "fixed wheel", "grass", "asphalt"]:
         found["", text] = "glider_page.gd, start_page.gd"
+    for text in ALONE:
+        found["", text] = "messages.gd, keyboard_view.gd, story_bar.gd"
+    found["", "over %s"] = "places.gd"
     core = ROOT / "crates/soaring-core/src"
     for name in PARTS:
         for text in re.findall(r'name: "([a-z ]+)"', (core / name).read_text()):

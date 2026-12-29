@@ -8,6 +8,7 @@ use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::ground::Ground;
 use soaring_core::igc;
 use soaring_core::recording::{Moment, Recording};
+use soaring_core::story::{Story, in_the_air};
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
 
@@ -149,6 +150,37 @@ impl GliderFlight {
             "highest" => highest,
             "known" => known,
         }
+    }
+
+    /// What a logbook tells of a kept flight: `length` in seconds, `heights` above the sea at `count` moments, evenly in time,
+    /// `places` on the way (latitudes and longitudes), how far it has `flown` without its circles, metres, and its best
+    /// `climb`, the mean of a minute, m/s. Empty if the file cannot be read.
+    #[func]
+    fn story(path: GString, count: i64) -> VarDictionary {
+        let path = path.to_string();
+        let count = count.clamp(2, 10_000) as usize;
+        if path.to_lowercase().ends_with(".igc") {
+            return read_track(&path).map_or_else(VarDictionary::new, |t| told(&Story::of_track(&t, count)));
+        }
+        let read = || Recording::read(&mut BufReader::new(File::open(&path).ok()?)).ok();
+        read().map_or_else(VarDictionary::new, |r| told(&Story::of_recording(&r, count)))
+    }
+
+    /// The same of the flight so far.
+    #[func]
+    fn story_so_far(&self, count: i64) -> VarDictionary {
+        told(&Story::of_recording(&self.kept, count.clamp(2, 10_000) as usize))
+    }
+
+    /// The last `seconds` of the flight as the air saw them, without the wind that carried it: `points`, metres east and
+    /// north, and how fast the air rose at each, `lifts`, m/s.
+    #[func]
+    fn circles(&self, seconds: f64) -> VarDictionary {
+        let found = in_the_air(&self.kept, seconds);
+        let points: PackedVector2Array =
+            found.iter().map(|(p, _)| Vector2::new(p.x as f32, p.y as f32)).collect();
+        let lifts: PackedFloat32Array = found.iter().map(|(_, lift)| *lift as f32).collect();
+        vdict! { "points" => &points, "lifts" => &lifts }
     }
 
     /// Shows the flight kept in a file, from its start. The glider must have been chosen before. `began` is the hour
@@ -295,6 +327,19 @@ impl GliderFlight {
     #[func]
     fn trail_place(&self, terrain: Gd<Terrain>) -> Transform3D {
         placement(&terrain.bind().frame(), &self.trail_frame())
+    }
+}
+
+fn told(story: &Story) -> VarDictionary {
+    let heights: PackedFloat32Array = story.heights.iter().copied().collect();
+    let places: PackedVector2Array =
+        story.places.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();
+    vdict! {
+        "length" => story.length,
+        "heights" => &heights,
+        "places" => &places,
+        "flown" => story.flown,
+        "climb" => story.climb,
     }
 }
 

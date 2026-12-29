@@ -545,6 +545,25 @@ pub fn glide_at(frame: &Airframe, kmh: f64) -> Option<Trim> {
     flight::trim_with(frame, speed, 1.225, held, &mut Wake::default())
 }
 
+/// The same at many airspeeds, on as many cores as there are.
+pub fn glides_at(frame: &Airframe, speeds: &[f64]) -> Vec<Option<Trim>> {
+    spread(speeds, |kmh| glide_at(frame, kmh))
+}
+
+/// What `find` says about each number, in the same order. On threads of its own: the usual ones may be busy with the air.
+fn spread<T: Send>(numbers: &[f64], find: impl Fn(f64) -> T + Sync) -> Vec<T> {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let share = numbers.len().div_ceil(cores).max(1);
+    std::thread::scope(|scope| {
+        let find = &find;
+        let work: Vec<_> = numbers
+            .chunks(share)
+            .map(|part| scope.spawn(move || part.iter().map(|n| find(*n)).collect::<Vec<T>>()))
+            .collect();
+        work.into_iter().flat_map(|w| w.join().unwrap()).collect()
+    })
+}
+
 /// Performance found by flying the model: best glide and its speed, lowest sink and its speed, slowest
 /// speed. Speeds in km/h, sink in m/s.
 #[derive(Clone, Copy, Debug)]
@@ -559,9 +578,9 @@ pub struct Performance {
 pub fn performance(frame: &Airframe) -> Performance {
     let slowest = slowest(frame);
     let mut p = Performance { glide: 0.0, glide_speed: 0.0, sink: f64::MAX, sink_speed: 0.0, slowest };
-    for i in 0..26 {
-        let kmh = slowest * (1.02 + 0.045 * i as f64);
-        let Some(t) = glide_at(frame, kmh) else { continue };
+    let speeds: Vec<f64> = (0..26).map(|i| slowest * (1.02 + 0.045 * i as f64)).collect();
+    for (kmh, t) in speeds.iter().copied().zip(glides_at(frame, &speeds)) {
+        let Some(t) = t else { continue };
         let glide = 1.0 / t.descent.tan();
         if glide > p.glide {
             (p.glide, p.glide_speed) = (glide, kmh);
@@ -590,8 +609,9 @@ fn slow_load(frame: &Airframe, angle: f64, elevator: f64) -> Load {
 
 /// Angle of attack of the greatest lift, degrees, and that lift.
 fn most_lift(frame: &Airframe) -> (f64, f64) {
-    let tried = (0..30).map(|i| 3.0 + 0.6 * i as f64).map(|a| (a, slow_load(frame, a, 0.0).force.y));
-    tried.fold((0.0, 0.0), |most, now| if now.1 > most.1 { now } else { most })
+    let angles: Vec<f64> = (0..30).map(|i| 3.0 + 0.6 * i as f64).collect();
+    let tried = spread(&angles, |a| (a, slow_load(frame, a, 0.0).force.y));
+    tried.into_iter().fold((0.0, 0.0), |most, now| if now.1 > most.1 { now } else { most })
 }
 
 /// Part of the stick's way back that holds the wing this far past its greatest lift, degrees, in a straight glide.

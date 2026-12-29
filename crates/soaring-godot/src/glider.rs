@@ -3,20 +3,21 @@ use crate::terrain::Terrain;
 use glam::{DMat3, DVec3};
 use godot::prelude::*;
 use soaring_core::aero::{Airframe, Controls};
-use soaring_core::air::StillAir;
+use soaring_core::air::{Arriving, StillAir};
 use soaring_core::atmosphere::climate;
 use soaring_core::atmosphere::clouds::Picture;
 use soaring_core::atmosphere::course::Course;
 use soaring_core::atmosphere::fog::Foggy;
 use soaring_core::atmosphere::layers::Layers;
-use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather};
+use soaring_core::atmosphere::live::{Detail, LiveAir, Patch, Weather, is_kept};
 use soaring_core::atmosphere::local::Sky;
 use soaring_core::atmosphere::real_day::{Hour, Level, Profile, RealDay, Said};
 use soaring_core::atmosphere::storms::Stormy;
 use soaring_core::atmosphere::surface::{clear_sky, sun, sun_colour};
 use soaring_core::atmosphere::swell::Swell;
+use soaring_core::chart::Chart;
 use soaring_core::flight::{FELT, FIRM, Flight, GRAVITY};
-use soaring_core::geo::{Frame, Geodetic, from_square};
+use soaring_core::geo::{Frame, Geodetic, from_square, square};
 use soaring_core::glider::{Build, Glider, Shape, twin_iii};
 use soaring_core::gliders::{self, PILOT};
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
@@ -29,6 +30,37 @@ use soaring_core::windsock::{self, Windsock};
 use soaring_core::yarn::{self, Yarn};
 use std::path::Path;
 use std::sync::Arc;
+
+thread_local! {
+    /// What was found out about gliders with their load, by name and kilograms of people and water: it takes a moment.
+    static FOUND: std::cell::RefCell<std::collections::HashMap<(String, i64, i64), Found>> = Default::default();
+}
+
+/// See `GliderFlight::performance`.
+#[derive(Clone)]
+struct Found {
+    can: gliders::Performance,
+    mass: f64,
+    loading: f64,
+    fastest: f64,
+    polar: Vec<Vector2>,
+}
+
+impl Found {
+    fn of(glider: Glider) -> Self {
+        let (mass, fastest) = (glider.mass, glider.never_exceed);
+        let loading = mass / area(&glider);
+        let frame = Airframe::new(glider);
+        let can = gliders::performance(&frame);
+        let speeds: Vec<f64> = (0..18)
+            .map(|i| can.slowest * 1.02 + (0.95 * fastest - can.slowest) * (i as f64 / 17.0).powf(1.3))
+            .collect();
+        let glides = speeds.iter().zip(gliders::glides_at(&frame, &speeds));
+        let polar =
+            glides.filter_map(|(speed, t)| t.map(|t| Vector2::new(*speed as f32, t.sink as f32))).collect();
+        Self { can, mass, loading, fastest, polar }
+    }
+}
 
 /// The glider being flown.
 ///
@@ -88,6 +120,9 @@ pub struct GliderFlight {
     pub(crate) coach: Option<Coach>,
     /// How far the clock is ahead of that of the air, hours, after taking over from the middle of a flight.
     pub(crate) ahead: f64,
+    /// How much of the wind has come to a glider that already flew in still air, from 0 to 1.
+    #[init(val = 1.0)]
+    arrived: f64,
 }
 
 /// Weather described in Godot; anything missing is as usual. The sea and the soil are then not numbers: see `ground_of`.
@@ -349,6 +384,20 @@ pub fn strips(runways: &VarArray, folder: &GString) -> Vec<Runway> {
     strips
 }
 
+/// Seconds that the wind takes to come to a glider that already flies in still air. By trial: a strong wind that came at
+/// once took 22 km/h away from it, and brought it close to its stall.
+const ARRIVES: f64 = 30.0;
+
+/// The simulated square with cells of a width, metres, and the folder where its air is kept.
+fn square_of(width: f64, saved: &GString) -> Detail {
+    // Keep it about as wide whatever the cells, except the finest: there would be more of them than a computer can follow
+    // in a flight.
+    let usual = Detail::default();
+    let most = if width < 30.0 { 256 } else { 320 };
+    let cells = ((usual.cells as f64 * usual.width / width / 16.0).round() as usize * 16).clamp(64, most);
+    Detail { cells, width, thickness: 0.75 * width, saved: Some(saved.to_string().into()), ..usual }
+}
+
 #[godot_api]
 impl GliderFlight {
     /// Tells the glider what it can land on: a folder of terrain tiles, and runways as dictionaries
@@ -424,23 +473,66 @@ impl GliderFlight {
         let place = Geodetic::from_degrees(latitude, longitude, 0.0);
         self.course = course(&weather, place);
         let course = self.course.clone();
-        // Keep the simulated square about as wide whatever the cells, except the finest: there would be more of
-        // them than a computer can follow in a flight.
-        let usual = Detail::default();
-        let most = if detail < 30.0 { 256 } else { 320 };
-        let cells =
-            ((usual.cells as f64 * usual.width / detail / 16.0).round() as usize * 16).clamp(64, most);
-        let detail = Detail {
-            cells,
-            width: detail,
-            thickness: 0.75 * detail,
-            saved: Some(saved.to_string().into()),
-            ..usual
-        };
+        let detail = square_of(detail, &saved);
         match Tileset::open(Path::new(&folder.to_string())) {
             Ok(tiles) => self.air = Some(LiveAir::start(Arc::new(tiles), course, detail, place)),
             Err(error) => godot_error!("Cannot read the terrain: {error}"),
         }
+    }
+
+    /// Shows the hour and the light of this weather, without its air. See `start_air`.
+    #[func]
+    fn show_weather(&mut self, latitude: f64, longitude: f64, weather: VarDictionary) {
+        self.air = None;
+        self.course = course(&weather, Geodetic::from_degrees(latitude, longitude, 0.0));
+    }
+
+    /// Whether this air was prepared before, so that `start_air` has it ready in a moment.
+    #[func]
+    fn is_air_kept(
+        &self,
+        latitude: f64,
+        longitude: f64,
+        weather: VarDictionary,
+        detail: f64,
+        saved: GString,
+    ) -> bool {
+        let Some((tiles, _)) = &self.world else { return false };
+        let place = Geodetic::from_degrees(latitude, longitude, 0.0);
+        is_kept(tiles.clone(), &course(&weather, place), &square_of(detail, &saved), place)
+    }
+
+    /// The air has come while the glider was already flying in still air: its wind now grows from nothing.
+    #[func]
+    fn let_wind_come(&mut self) {
+        self.arrived = 0.0;
+    }
+
+    /// The relief of the whole terrain for a map: `heights`, metres above the sea, in rows from north to south, `width`
+    /// points in each, and the edges of the map, degrees: `north`, `south`, `west` and `east`. At most `most` points along each side,
+    /// evenly on the map of Mercator. Empty without a terrain.
+    #[func]
+    fn relief(&self, most: i64) -> VarDictionary {
+        let chart = self.world.as_ref().and_then(|(tiles, _)| Chart::new(tiles, most.max(1) as usize));
+        let Some(chart) = chart else { return VarDictionary::new() };
+        let [(north, west), (south, east)] = chart.corners.map(|(x, y)| from_square(x, y));
+        let heights: PackedFloat32Array = chart.heights.into_iter().collect();
+        vdict! {
+            "heights" => &heights,
+            "width" => chart.width as i64,
+            "height" => chart.height as i64,
+            "north" => north.to_degrees(),
+            "south" => south.to_degrees(),
+            "west" => west.to_degrees(),
+            "east" => east.to_degrees(),
+        }
+    }
+
+    /// A place on the square map of Mercator, from 0 to 1 eastwards and southwards.
+    #[func]
+    fn on_map(latitude: f64, longitude: f64) -> PackedFloat64Array {
+        let (x, y) = square(latitude.to_radians(), longitude.to_radians());
+        PackedFloat64Array::from([x, y])
     }
 
     /// The height above the sea closest to `height` where a flight can begin over a place without being in a cloud, see
@@ -549,7 +641,7 @@ impl GliderFlight {
         self.air.as_ref().map_or(1.0, |air| air.progress() as f64)
     }
 
-    /// Every glider there is: `id`, `name`, `seats`, `span` and `length` in metres, `area` in m², masses
+    /// Every glider there is: `id`, `name`, `seats`, published best `glide`, `span` and `length` in metres, `area` in m², masses
     /// `empty` and `most` in kg, room for `water` in kg, whether it has `flaps` and a wheel that `folds`,
     /// and what it is made of.
     #[func]
@@ -569,6 +661,7 @@ impl GliderFlight {
                 "flaps" => !g.flaps.is_empty(),
                 "folds" => g.wheel_drag.is_some(),
                 "build" => build(&g),
+                "glide" => gliders::published().find(|p| p.id == g.id).map_or_else(|| gliders::performance(&Airframe::new(g.clone())).glide, |p| p.glide),
                 "estimated" => g.id != twin_iii().id,
             })
         };
@@ -580,18 +673,16 @@ impl GliderFlight {
     /// sink. Found by flying the model.
     #[func]
     fn performance(id: GString, people: f64, water: f64) -> VarDictionary {
-        let Some(glider) = gliders::glider(&id.to_string()) else { return VarDictionary::new() };
-        let glider = glider.loaded(people, water);
-        let (mass, fastest) = (glider.mass, glider.never_exceed);
-        let loading = mass / area(&glider);
-        let frame = Airframe::new(glider);
-        let p = gliders::performance(&frame);
-        let polar: PackedVector2Array = (0..18)
-            .filter_map(|i| {
-                let speed = p.slowest * 1.02 + (0.95 * fastest - p.slowest) * (i as f64 / 17.0).powf(1.3);
-                gliders::glide_at(&frame, speed).map(|t| Vector2::new(speed as f32, t.sink as f32))
-            })
-            .collect();
+        let named = (id.to_string(), people.round() as i64, water.round() as i64);
+        let known = FOUND.with_borrow(|found| found.get(&named).cloned());
+        let Some(Found { can: p, mass, loading, fastest, polar }) = known.or_else(|| {
+            let found = Found::of(gliders::glider(&named.0)?.loaded(people, water));
+            FOUND.with_borrow_mut(|all| all.insert(named, found.clone()));
+            Some(found)
+        }) else {
+            return VarDictionary::new();
+        };
+        let polar: PackedVector2Array = polar.into_iter().collect();
         vdict! {
             "glide" => p.glide,
             "glide_speed" => p.glide_speed,
@@ -656,6 +747,7 @@ impl GliderFlight {
         self.load = 1.0;
         (self.kept, self.replay, self.ahead) = (Recording::default(), None, 0.0);
         self.coach = None;
+        self.arrived = 1.0;
     }
 
     /// Lets `seconds` pass in the air around the camera while the glider hangs still. It may be 0, during a pause.
@@ -708,6 +800,12 @@ impl GliderFlight {
         let seconds = seconds.min(0.1);
         let ground = flight.ground_height();
         match self.air.as_mut().and_then(|air| air.advance(seconds, place, ground)) {
+            Some(air) if self.arrived < 1.0 => {
+                self.arrived = (self.arrived + seconds / ARRIVES).min(1.0);
+                // Slowly at first and at the end.
+                let part = self.arrived * self.arrived * (3.0 - 2.0 * self.arrived);
+                flight.advance(seconds, &Arriving { air: &air, part });
+            }
             Some(air) => flight.advance(seconds, &air),
             None => flight.advance(seconds, &StillAir),
         }

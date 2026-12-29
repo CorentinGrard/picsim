@@ -59,7 +59,8 @@ impl GliderFlight {
     }
 
     /// The lesson so far: `state` is "flying", "passed" or "failed", then `why`. `says` holds what to do, as pairs of
-    /// words and of numbers for them, and `marks` what was judged: `what`, `found` like `says`, `good` and `advice`.
+    /// words and of numbers for them, `done` how much of that is done, from 0 to 1, or less than 0 if nobody can tell, `reached`
+    /// the same in figures, like `says`, and `marks` what was judged: `what`, `found` like `says`, `good` and `advice`.
     /// Empty without a lesson.
     #[func]
     fn lesson(&self) -> VarDictionary {
@@ -82,11 +83,15 @@ impl GliderFlight {
                 }
             })
             .collect();
+        // How much of what it says is done, and that in figures. Less than 0 where nobody can tell.
+        let (done, reached) = coach.done().unwrap_or((-1.0, Said { words: "", numbers: Vec::new() }));
         vdict! {
             "id" => coach.lesson.id,
             "state" => state,
             "why" => why,
             "part" => coach.part(),
+            "done" => done.min(1.0),
+            "reached" => &said(&reached),
             "says" => &coach.says().iter().map(|s| said(s).to_variant()).collect::<VarArray>(),
             "marks" => &marks,
         }

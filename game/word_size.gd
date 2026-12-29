@@ -6,6 +6,8 @@ const DRAWN_FOR := 900.0
 const DRAWN_AT := 96.0
 ## Room that must be left while flying, once words are enlarged.
 const FLYING := Vector2(1200, 675)
+## Room in which nearly all pages show without scrolling.
+const WHOLE := Vector2(1360, 765)
 
 
 ## `density` is in dots per inch, `chosen` what the player prefers, and `farther` how much smaller things look
