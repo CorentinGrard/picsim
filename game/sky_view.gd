@@ -240,7 +240,6 @@ func _show_layers(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 	_left = Vector2(layers.over.y, layers.over.x) if some else Vector2.ONE
 	_environment.tonemap_exposure = pow(minf(_left.y / GREY, 1.0), -ADAPTS)
 	_march.set_shader_parameter("sheets", some)
-	_layer.set_shader_parameter("fog_lit", layers.here.x if some else 1.0)
 	if not some:
 		set_global.call("layer_sky", Vector4(0, 0, 0, 1))
 		return
@@ -335,6 +334,9 @@ func _show_storms(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: 
 	_march.set_shader_parameter("storm_grown", storms.grown)
 	_march.set_shader_parameter("storm_place", storms.place)
 	_march.set_shader_parameter("storm_metre", storms.metre)
+	_march.set_shader_parameter("storm_cell", storms.cell)
+	_march.set_shader_parameter("storm_shapes", storms.shapes)
+	_march.set_shader_parameter("storm_bends", storms.bends)
 	_march.set_shader_parameter("storm_heights", Vector3(storms.low, storms.high, storms.top))
 	var east: Vector3 = storms.east * storms.metre
 	var north: Vector3 = storms.north * storms.metre

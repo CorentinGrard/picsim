@@ -1,4 +1,6 @@
 // Where fog and low cloud are, see fog.rs: one layer in each column of the country.
+#ifndef FOG_MAP
+#define FOG_MAP
 
 /// Red: lower side above the sea, metres; green: top; blue: light stopped per metre; alpha: how much of the sky is covered.
 global uniform sampler2D fog_map : filter_linear, repeat_disable;
@@ -95,3 +97,4 @@ float fog_left(vec3 world, float distant) {
 	float share = clamp((min(low + tall, bank.g) - max(low, bank.r)) / tall, 0.0, 1.0);
 	return exp(-bank.b * share * distant);
 }
+#endif

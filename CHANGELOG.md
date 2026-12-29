@@ -18,6 +18,8 @@ Better:
 - **The pressure differs from place to place,** as the wind and the weather service tell. So on a long flight, the altimeter slowly goes wrong, as it really does.
 - **No more sudden blasts on the edge of a cliff.** In a few places on the sharpest edges, the wind and the lift were up to three times as strong as around.
 - **Cumulus as far as you can see.** From the height of the clouds, the distant ones just above the horizon were missing.
+- **Storms look like storms from afar.** No more dark slabs among them, brown mounds at their feet, straight walls, or dark dots all over them. Their shapes go with them instead of changing every five minutes, and where their cold air spreads, it lifts real clouds.
+- **Low clouds get the light of their own place.** Before, all of them turned brown when a high cloud stood between you and the sun.
 - **Far clouds melt into the sky** at the horizon, without the pink band that was there. Seen from above or from the side, fields of small puffs have light and dark sides, and hide the gaps between them.
 - **No flight begins inside a cloud** any more. If clouds are low, you start below them, and the game tells you how high.
 - **It no longer turns black at sunset.** High clouds glow red from below, and one still sees well for about half an hour, as outside.

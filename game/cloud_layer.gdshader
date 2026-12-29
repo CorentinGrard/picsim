@@ -7,6 +7,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_
 
 #include "res://haze.gdshaderinc"
 #include "res://fog.gdshaderinc"
+#include "res://cloud_shade.gdshaderinc"
 #include "res://cloud_distance.gdshaderinc"
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
@@ -16,8 +17,6 @@ uniform sampler2D low_clouds : repeat_disable, filter_linear;
 /// Sunlight at sea level and at heights each `SHINE_STEP` above the last.
 uniform vec3 sunshine[6];
 const float SHINE_STEP = 2500.0;
-/// Part of it that fog gets below other clouds.
-uniform float fog_lit = 1.0;
 /// Under a grey sky, eyes adapt: fog looks brighter by this much.
 uniform float fog_adapts = 1.0;
 uniform vec3 skylight = vec3(0.4);
@@ -75,14 +74,22 @@ Fog some_fog(Fog fog, float part) {
 	return Fog(fog.light * (1.0 - left) / max(1.0 - fog.left, 1e-4), left, fog.far);
 }
 
-/// What is behind it seen through some fog: `behind` holds light and the part that is let through.
-vec4 fogged(vec4 behind, vec3 ray, Fog fog) {
+/// Sunlight on fog so far on the way of a `ray` from the `eye`, below storms and layers of cloud.
+vec3 fog_shine(vec3 eye, vec3 ray, float far) {
+	vec3 place = eye + ray * far;
+	// Storms have a map of the light at sea level: where does this light get there?
+	vec3 down = haze_to_sun * max(fog_height(far, dot(ray, haze_up.xyz)), 0.0) / max(dot(haze_to_sun, haze_up.xyz), 0.1);
+	return shine(ray, far) * layer_all(place) * storm_light(place - down);
+}
+
+/// What is behind it seen through some fog from the `eye`: `behind` holds light and the part that is let through.
+vec4 fogged(vec4 behind, vec3 eye, vec3 ray, Fog fog) {
 	float hidden = 1.0 - fog.left;
 	if (hidden < 0.002) {
 		return behind;
 	}
 	Veil veil = look_through_haze(ray * fog.far);
-	vec3 lit = (sunshine[0] * fog_lit * fog.light.x + skylight * fog.light.y) * fog_adapts;
+	vec3 lit = (fog_shine(eye, ray, fog.far) * fog.light.x + skylight * fog.light.y) * fog_adapts;
 	vec3 light = softened((lit * veil.left + veil.added * hidden) / hidden) * hidden;
 	return vec4(light + behind.rgb * fog.left, behind.a * fog.left);
 }
@@ -118,7 +125,7 @@ void fragment() {
 		if (in_fog) {
 			low = through_fog(straight, 0.0, seen, COARSER);
 		}
-		vec4 all = fogged(vec4(0.0, 0.0, 0.0, 1.0), straight, low);
+		vec4 all = fogged(vec4(0.0, 0.0, 0.0, 1.0), CAMERA_POSITION_WORLD, straight, low);
 		if (all.a > 0.998) {
 			discard;
 		}
@@ -149,10 +156,10 @@ void fragment() {
 		float spread = clamp(0.01 / max(abs(dot(straight, haze_up.xyz)), 0.01), 0.05, 0.5);
 		float further = smoothstep(1.0 - spread, 1.0 + spread, low.far / far);
 		if (seen > far) {
-			all = fogged(all, straight, in_fog ? through_fog(straight, far, seen, COARSER) : some_fog(low, further));
+			all = fogged(all, CAMERA_POSITION_WORLD, straight, in_fog ? through_fog(straight, far, seen, COARSER) : some_fog(low, further));
 		}
 		all = vec4(all.rgb * (1.0 - hidden * share) + colour * share, all.a * (1.0 - hidden * share));
-		all = fogged(all, straight, in_fog ? through_fog(straight, 0.0, min(far, seen), COARSER) : some_fog(low, seen > far ? 1.0 - further : 1.0));
+		all = fogged(all, CAMERA_POSITION_WORLD, straight, in_fog ? through_fog(straight, 0.0, min(far, seen), COARSER) : some_fog(low, seen > far ? 1.0 - further : 1.0));
 		ALBEDO = all.rgb;
 		ALPHA = 1.0 - all.a;
 	}

@@ -147,7 +147,7 @@ fn main() {
                 }
             }
         }
-        let fog = Fog::of(&country);
+        let fog = Fog::of(&country, &[]);
         let mut low = Vec::new();
         for place in &places {
             let (x, y) = geo::square(place.at.lat, place.at.lon);

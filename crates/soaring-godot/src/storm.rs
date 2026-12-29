@@ -5,7 +5,7 @@ use glam::DVec3;
 use godot::classes::image::Format;
 use godot::classes::{Image, ImageTexture};
 use godot::prelude::*;
-use soaring_core::atmosphere::storms::{LEVELS, Lightning, Storms, THICK, rain_for};
+use soaring_core::atmosphere::storms::{BENDS, LEVELS, Lightning, Storms, THICK, rain_for};
 use soaring_core::geo::{EQUATOR, Frame, Geodetic, square};
 use std::sync::Arc;
 
@@ -30,7 +30,8 @@ struct Shown {
 #[godot_api]
 impl StormView {
     /// What the shaders need to draw them as seen from `camera`: blocks and maps `before` and `after`, how far the time is
-    /// from one to the other as `part`, `place` of the camera on both, parts of a map per `metre`, `low`, `high` and `top`
+    /// from one to the other as `part`, `place` of the camera on both, parts of a map per `metre`, the width of a `cell`,
+    /// metres, where the camera is among the `shapes` of storms, cells, and what `bends` them, `low`, `high` and `top`
     /// for heights, the camera's `height`, `east`, `north` and `up`, and where it is: light stopped per metre as `here`,
     /// `rain`, mm/h, and the part of the sunlight that is left. Empty without any.
     #[func]
@@ -85,6 +86,7 @@ impl StormView {
         };
         let at = [on(&before.storms, moved[0]), on(&after.storms, moved[1])];
         let metre = 1.0 / (EQUATOR * eye.lat.cos() * before.storms.wide());
+        let shapes = stormy.shapes(place, hour).map(|a| a as f32);
         let [cloud, falls, light] = stormy.look(place, eye.height as f32, hour);
         let (low, high) = (
             before.storms.extent.0.min(after.storms.extent.0),
@@ -99,6 +101,9 @@ impl StormView {
             "grown" => grown,
             "place" => Vector4::new(at[0][0], at[0][1], at[1][0], at[1][1]),
             "metre" => metre,
+            "cell" => 1.0 / (metre * before.storms.n as f64),
+            "shapes" => Vector2::new(shapes[0], shapes[1]),
+            "bends" => &BENDS.iter().map(|b| Vector4::from_array(*b)).collect::<PackedVector4Array>(),
             "low" => low as f64,
             "high" => high as f64,
             "top" => LEVELS as f64 * THICK as f64,

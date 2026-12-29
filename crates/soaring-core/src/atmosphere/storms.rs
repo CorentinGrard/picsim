@@ -9,6 +9,7 @@
 use super::clouds::{passes, stops};
 use super::country::Country;
 use super::flow::REFERENCE;
+use super::fog::whole;
 use super::rain::{drops, hides, liquid};
 use crate::geo::{self, Geodetic};
 use rayon::prelude::*;
@@ -21,7 +22,8 @@ const RAINS: f32 = 0.5;
 /// Cells around such a column where its wind counts fully, and where it no longer does.
 const REACH: (f32, f32) = (3.0, 7.0);
 /// The same for its clouds: low down, and higher up, where they spread far, and the heights between which that changes,
-/// metres. Clouds elsewhere are drawn in other ways.
+/// metres. Where no thermals make cumulus, low clouds count as theirs as far as their wind does: the front of their cold
+/// air lifts them. Clouds elsewhere are drawn in other ways.
 const STANDS: (f32, f32) = (1.0, 3.0);
 const SPREADS: (f32, f32) = (10.0, 16.0);
 const HIGH: (f32, f32) = (4500.0, 7000.0);
@@ -42,6 +44,31 @@ const FURTHEST: i64 = 6;
 /// 0.7 extreme (Sharman and others 2014, J. Appl. Meteor. Climatol. 53).
 const ROUGHEST: f32 = 0.9;
 
+/// Cells after which the shapes of storms repeat, in both directions.
+pub const REPEATS: f64 = 512.0;
+/// The country knows storms in cells of 2 km, whose sides would show as straight walls. Waves of three sizes, of 9, 4.5 and
+/// 2.5 km, bend them. For each: how often it goes round in `REPEATS` cells eastwards and northwards, radians for each metre
+/// up, and how far it moves the storm at most, cells: eastwards for the first three, northwards for the others. By eye.
+pub const BENDS: [[f32; 4]; 6] = [
+    [101.0, 48.0, 7.0e-4, 0.28],
+    [-93.0, 202.0, -1.21e-3, 0.13],
+    [377.0, -163.0, 2.17e-3, 0.05],
+    [-57.0, 95.0, -6.1e-4, 0.28],
+    [211.0, 71.0, 1.33e-3, 0.13],
+    [149.0, 383.0, -2.3e-3, 0.05],
+];
+
+/// By how many cells they are bent at a point of their shapes, see `Stormy::shapes`, and a height, metres. `storm_bend` in
+/// clouds.gdshader does the same.
+fn bend(shapes: [f64; 2], z: f32) -> [f64; 2] {
+    let wave = |[east, north, up, far]: [f32; 4]| {
+        let turns = (east as f64 * shapes[0] + north as f64 * shapes[1]) / REPEATS;
+        far as f64 * (std::f64::consts::TAU * turns + (up * z) as f64).sin()
+    };
+    let [a, b, c, d, e, f] = BENDS.map(wave);
+    [a + b + c, d + e + f]
+}
+
 /// The storms of the country at one instant.
 pub struct Storms {
     /// Hour of the day, UTC.
@@ -52,6 +79,8 @@ pub struct Storms {
     pub n: usize,
     /// Cells that they have moved eastwards and northwards since the time before.
     came: [f64; 2],
+    /// The same since the first of all these pictures.
+    drift: [f64; 2],
     /// Heights of the middles and of the lower sides of the levels of the country, metres.
     centres: Vec<f32>,
     faces: Vec<f32>,
@@ -65,6 +94,8 @@ pub struct Storms {
     pub ground: Vec<[f32; 3]>,
     /// Water that falls through each column, kg/m²: what shows where a storm is.
     falls: Vec<f32>,
+    /// How much of the low clouds of each column is part of the picture, from 0 to 1.
+    pub own: Vec<f32>,
     /// Pictures for the graphics card, level by level: light stopped by cloud and by what falls, both as the square root
     /// of the part of `MOST`, sunlight, and light from around.
     pub cells: Vec<[u8; 4]>,
@@ -93,6 +124,24 @@ fn around(are: &[bool], n: usize, (full, none): (f32, f32)) -> Vec<f32> {
     parts
 }
 
+/// How much of the low clouds of each column belongs to storms: those `beside` them, and others `near` them that thermals
+/// don't break into cumulus and that don't lie on the ground as fog.
+fn owned(country: &Country, mut beside: Vec<f32>, near: &[f32]) -> Vec<f32> {
+    let (flow, square) = (country.flow(), country.square());
+    let (n, nz) = (square.n, flow.grid.nz);
+    beside.par_iter_mut().zip(near).enumerate().filter(|(_, (_, near))| **near > 0.0).for_each(
+        |(c, (own, near))| {
+            let c = square.index([c % n, c / n]);
+            let lowest = (flow.open.first[c] as usize).min(nz - 1);
+            let (t, q) = (flow.now.t[c * nz + lowest], flow.now.q[c * nz + lowest]);
+            if q < flow.vapour.holds(lowest, t) {
+                *own = own.max(near * whole(country.mixing().thermals[c]));
+            }
+        },
+    );
+    beside
+}
+
 /// A value of a field of `n` by `n` numbers, `nothing` outside.
 fn there(field: &[f32], n: usize, x: f32, y: f32, nothing: f32) -> f32 {
     let (i, j) = (x.floor(), y.floor());
@@ -118,12 +167,14 @@ impl Storms {
             corner: square.corner,
             n,
             came: [0.0; 2],
+            drift: [0.0; 2],
             centres: g.centres.clone(),
             faces: g.faces[..nz].to_vec(),
             moves: Vec::new(),
             water: Vec::new(),
             ground: Vec::new(),
             falls: Vec::new(),
+            own: Vec::new(),
             cells: Vec::new(),
             shade: Vec::new(),
             empty: Vec::new(),
@@ -179,7 +230,8 @@ impl Storms {
         let near = around(&are, n, REACH);
         storms.blow(country, &near, usual);
         storms.wet(country, &near, &steady);
-        storms.paint(country, [&around(&are, n, STANDS), &around(&are, n, SPREADS)], &steady);
+        storms.own = owned(country, around(&are, n, STANDS), &near);
+        storms.paint(country, &around(&are, n, SPREADS), &steady);
         storms
     }
 
@@ -251,7 +303,8 @@ impl Storms {
     }
 
     /// Paints their clouds and their rain, with the light on them.
-    fn paint(&mut self, country: &Country, [low, wide]: [&[f32]; 2], steady: &[f32]) {
+    fn paint(&mut self, country: &Country, wide: &[f32], steady: &[f32]) {
+        let low = &self.own;
         let sun = country.sun().map(|s| s as f32);
         let (flow, rain, square) = (country.flow(), country.rain(), country.square());
         let (g, v, n, nz) = (&flow.grid, &flow.vapour, self.n, flow.grid.nz);
@@ -340,6 +393,7 @@ impl Storms {
 
     /// Finds how far they have come since `before`: the shift that lays what falls now on what fell then.
     pub fn after(mut self, before: &Self) -> Self {
+        self.drift = before.drift;
         if !self.is_any() || !before.is_any() {
             return self;
         }
@@ -379,6 +433,7 @@ impl Storms {
                 x as f64 + top(alike(x - 1, y), alike(x + 1, y)),
                 y as f64 + top(alike(x, y - 1), alike(x, y + 1)),
             ];
+            self.drift = [0, 1].map(|a| before.drift[a] + self.came[a]);
         }
         self
     }
@@ -454,6 +509,26 @@ impl Stormy {
         (part, [b.came.map(|c| -c * part), b.came.map(|c| c * (1.0 - part))])
     }
 
+    /// Where a place (see `geo::square`) is among the shapes of storms, which go with them, in cells. They repeat after
+    /// `REPEATS`.
+    pub fn shapes(&self, (x, y): (f64, f64), hour: f64) -> [f64; 2] {
+        let (after, (_, [_, moved])) = (&self.0[1], self.moved(hour));
+        let whole = [x * after.around, (1.0 - y) * after.around];
+        [0, 1].map(|a| (whole[a] + moved[a] - after.drift[a]).rem_euclid(REPEATS))
+    }
+
+    /// The mean of both times of something at a place, bent as at a height, metres.
+    fn bent<const M: usize>(
+        &self,
+        place: (f64, f64),
+        z: f32,
+        hour: f64,
+        of: impl Fn(&Storms, [f64; 2]) -> [f32; M],
+    ) -> [f32; M] {
+        let bend = bend(self.shapes(place, hour), z);
+        self.mix(place, hour, |storms, cells| of(storms, [cells[0] + bend[0], cells[1] + bend[1]]))
+    }
+
     fn mix<const M: usize>(
         &self,
         place: (f64, f64),
@@ -475,12 +550,12 @@ impl Stormy {
     /// What storms add to the wind at a place (see `geo::square`) and a height, metres: eastwards, northwards and upwards,
     /// m/s, then how rough they make it, m^(2/3)/s.
     pub fn wind(&self, place: (f64, f64), z: f32, hour: f64) -> [f32; 4] {
-        self.mix(place, hour, |storms, cells| storms.moves(cells, z))
+        self.bent(place, z, hour, |storms, cells| storms.moves(cells, z))
     }
 
     /// Rain, hail and droplets of cloud there, kg/m³.
     pub fn water(&self, place: (f64, f64), z: f32, hour: f64) -> [f32; 3] {
-        self.mix(place, hour, |storms, cells| {
+        self.bent(place, z, hour, |storms, cells| {
             let (nz, (k, part)) = (storms.centres.len(), Storms::level(&storms.centres, z));
             storms.near(cells, |c| {
                 let [low, high] = [k, k + 1].map(|k| storms.water[c * nz + k]);
@@ -491,7 +566,7 @@ impl Stormy {
 
     /// What falls on the ground there: all of it and hail, mm/h, and flashes each second from a square of 2 km.
     pub fn ground(&self, place: (f64, f64), hour: f64) -> [f32; 3] {
-        self.mix(place, hour, |storms, cells| storms.near(cells, |c| storms.ground[c]))
+        self.bent(place, 0.0, hour, |storms, cells| storms.near(cells, |c| storms.ground[c]))
     }
 
     /// Part of the sunlight that reaches the ground there.
@@ -502,7 +577,7 @@ impl Stormy {
     /// Light stopped per metre by cloud, and by what falls, at a height, metres, and the part of the sunlight left there.
     pub fn look(&self, place: (f64, f64), z: f32, hour: f64) -> [f32; 3] {
         let level = ((z / THICK - 0.5).max(0.0) as usize).min(LEVELS - 1);
-        let [cloud, falls, dark] = self.mix(place, hour, |storms, cells| {
+        let [cloud, falls, dark] = self.bent(place, z, hour, |storms, cells| {
             storms.near(cells, |c| {
                 let [cloud, falls, light, _] =
                     storms.cells[level * storms.n * storms.n + c].map(|v| v as f32 / 255.0);
@@ -649,12 +724,14 @@ mod tests {
             corner,
             n: N,
             came: [0.0; 2],
+            drift: [0.0; 2],
             faces: vec![0.0, 1000.0, 2000.0, 4000.0, 8000.0],
             centres,
             moves: (0..N * N * nz).map(|i| [near(i / nz), 0.0, 20.0 * near(i / nz), 0.3]).collect(),
             water: (0..N * N * nz).map(|i| [1e-3 * near(i / nz), 0.0, 0.0]).collect(),
             ground: (0..N * N).map(|c| [50.0 * near(c), 0.0, 0.02 * near(c)]).collect(),
             falls: (0..N * N).map(|c| 10.0 * near(c)).collect(),
+            own: Vec::new(),
             cells: vec![[0; 4]; N * N * LEVELS],
             shade: (0..N * N).map(|c| 1.0 - near(c)).collect(),
             empty: vec![0; N * N],
@@ -684,10 +761,45 @@ mod tests {
         let after = storm(15.1, [16.0, 17.0], [7002, 9000]).after(&before);
         assert!((after.came[0] - 3.0).abs() < 0.1 && (after.came[1] + 1.0).abs() < 0.1, "{:?}", after.came);
         let stormy = Stormy([Arc::new(before), Arc::new(after)]);
-        for part in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        // Its shapes bend it, by as much all the way.
+        let first = strongest(&stormy, 15.0);
+        assert!((first[0] - 15.5).abs() < 0.8 && (first[1] - 18.5).abs() < 0.8, "{first:?}");
+        for part in [0.25, 0.5, 0.75, 1.0] {
             let [x, y] = strongest(&stormy, 15.0 + 0.1 * part);
-            assert!((x - 15.5 - 3.0 * part).abs() < 0.4 && (y - 18.5 + part).abs() < 0.4, "{part}: {x} {y}");
+            let [x, y] = [x - first[0] - 3.0 * part, y - first[1] + part];
+            assert!(x.abs() < 0.4 && y.abs() < 0.4, "{part}: {x} {y}");
         }
+    }
+
+    /// Their shapes may not jump when the next picture comes.
+    #[test]
+    fn shapes_go_with_the_storms() {
+        let first = storm(15.0, [15.0, 18.0], [7000, 9000]);
+        let second = Arc::new(storm(15.1, [16.0, 17.0], [7002, 9000]).after(&first));
+        let third = Arc::new(storm(15.2, [13.0, 19.0], [7007, 8999]).after(&second));
+        let place = ((16.0 + 7000.0) / 14_500.0, 1.0 - (18.0 + 9000.0) / 14_500.0);
+        let pairs = [Stormy([Arc::new(first), second.clone()]), Stormy([second, third])];
+        let [[a, b], [c, d]] = [0, 1].map(|i| pairs[i].shapes(place, 15.1));
+        assert!((a - c).abs() < 1e-9 && (b - d).abs() < 1e-9, "{a} {b} became {c} {d}");
+        // A storm that comes three cells eastwards brings shapes from the west.
+        let [before, _] = pairs[0].shapes(place, 15.0);
+        assert!((before - a - 3.0).abs() < 0.1, "{before} became {a}");
+    }
+
+    /// `STORM_BENT` in clouds.gdshader says how much further one must look for them.
+    #[test]
+    fn waves_bend_them_by_half_a_cell_at_most() {
+        let most = |waves: &[[f32; 4]]| waves.iter().map(|w| w[3]).sum::<f32>();
+        assert!(most(&BENDS[..3]) < 0.5 && most(&BENDS[3..]) < 0.5);
+        // The picture may not fold: a step to the side moves by less than itself.
+        let steep = |waves: &[[f32; 4]]| {
+            waves.iter().map(|w| w[3] * w[0].hypot(w[1])).sum::<f32>() * std::f32::consts::TAU
+                / REPEATS as f32
+        };
+        println!("steepest: {:.2} and {:.2}", steep(&BENDS[..3]), steep(&BENDS[3..]));
+        assert!(steep(&BENDS[..3]) < 1.0 && steep(&BENDS[3..]) < 1.0);
+        let ends = [0.0, REPEATS].map(|x| bend([x + 3.3, 7.7], 2000.0));
+        assert!((ends[0][0] - ends[1][0]).abs() < 1e-4 && (ends[0][1] - ends[1][1]).abs() < 1e-4);
     }
 
     /// The wind of a storm may not jump, or gliders would feel a blow.

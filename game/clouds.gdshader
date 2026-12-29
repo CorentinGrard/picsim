@@ -98,6 +98,11 @@ uniform float storm_grown = 1.0;
 uniform vec4 storm_place;
 uniform float storm_metre;
 uniform vec3 storm_heights;
+/// Width of a cell of the blocks, metres, where the camera is among the shapes of storms, which go with them, in cells, and
+/// the waves that bend them, see `BENDS` in storms.rs.
+uniform float storm_cell = 2000.0;
+uniform vec2 storm_shapes;
+uniform vec4 storm_bends[6];
 /// Lightning: metres from the camera eastwards and northwards, height above the sea, and how bright.
 uniform vec4 storm_flashes[4];
 
@@ -108,8 +113,12 @@ const float STORM_FAR = 160000.0;
 const int STORM_STEPS = 110;
 /// Light stopped per metre by the most that the blocks hold, see `MOST` in storms.rs.
 const vec2 STORM_MOST = vec2(0.5, 0.02);
-/// Sizes of the bumps of their clouds, metres. Those of `billows` are up to half as large.
-const vec3 TOWERS = vec3(9100.0, 3100.0, 900.0);
+/// After so many cells, their shapes repeat, and waves move them by so many cells at most: see storms.rs.
+const float STORM_REPEATS = 512.0;
+const float STORM_BENT = 0.5;
+/// How often the picture of the bumps of their clouds goes round in a cell: every 9,100, 3,100 and 900 m. The bumps are up
+/// to half as large. Whole and even numbers for all the cells after which they repeat.
+const vec3 TOWERS = vec3(112.0, 330.0, 1138.0) / STORM_REPEATS;
 /// Above this height, metres, storms are made of ice, smooth and drawn out.
 const vec2 ANVIL = vec2(8500.0, 11000.0);
 /// Light that comes back from rain, compared with that from a cloud that stops as much. Estimated from how light turns
@@ -302,9 +311,23 @@ vec4 lens_clouds(vec3 ray, float once, float jitter) {
 	return vec4(light, near, through);
 }
 
+/// By how many cells storms are bent at a point of their shapes, cells, and a height, metres. `bend` in storms.rs does the
+/// same.
+vec2 storm_bend(vec2 shapes, float height) {
+	vec2 bend = vec2(0.0);
+	for (int i = 0; i < 3; i++) {
+		vec4 east = storm_bends[i];
+		vec4 north = storm_bends[i + 3];
+		vec2 turns = vec2(dot(east.xy, shapes), dot(north.xy, shapes)) / STORM_REPEATS;
+		bend += vec2(east.w, north.w) * sin(TAU * turns + vec2(east.z, north.z) * height);
+	}
+	return bend;
+}
+
 vec4 storm_state(vec2 metres, float height) {
 	float level = clamp(height / storm_heights.z, 0.5 / 48.0, 1.0 - 0.5 / 48.0);
-	vec4 here = storm_place + metres.xyxy * storm_metre;
+	vec2 bent = metres + storm_cell * storm_bend(storm_shapes + metres / storm_cell, height);
+	vec4 here = storm_place + bent.xyxy * storm_metre;
 	vec4 c = mix(textureLod(storm_block_before, vec3(here.xy, level), 0.0), textureLod(storm_block_after, vec3(here.zw, level), 0.0), storm_time);
 	// They fade towards the sides of the country.
 	vec2 side = smoothstep(vec2(0.0), vec2(0.04), here.zw) * smoothstep(vec2(0.0), vec2(0.04), vec2(1.0) - here.zw);
@@ -312,17 +335,26 @@ vec4 storm_state(vec2 metres, float height) {
 	return c;
 }
 
+/// Bumps at a point of their shapes, cells, from 0 to 1.
+float storm_bumps(vec3 at, float lod) {
+	return 0.5 * textureLod(billows, at * TOWERS.x, max(lod - 4.1, 0.0)).r
+			+ 0.32 * textureLod(billows, at.yzx * TOWERS.y, max(lod - 2.6, 0.0)).r
+			+ 0.18 * textureLod(billows, at.zxy * TOWERS.z, max(lod - 0.8, 0.0)).r;
+}
+
 /// How much cloud there is with the bumps that the country is too coarse to show, in the numbers of the blocks, negative
-/// outside, and how far out the bumps are there, 0.5 in the middle.
+/// outside, and how far out the bumps are there, 0.5 in the middle. `at`: a point of their shapes, cells, also upwards.
 vec2 storm_cloud(float cloud, vec3 at, float lod) {
 	if (cloud <= 0.004) {
 		return vec2(-0.01, 0.5);
 	}
-	float ice = smoothstep(ANVIL.x, ANVIL.y, at.z);
-	vec3 p = at * mix(vec3(1.0), vec3(0.6, 0.6, 1.6), ice);
-	float bumps = 0.5 * textureLod(billows, p / TOWERS.x, max(lod - 4.1, 0.0)).r
-			+ 0.32 * textureLod(billows, p.yzx / TOWERS.y, max(lod - 2.6, 0.0)).r
-			+ 0.18 * textureLod(billows, p.zxy / TOWERS.z, max(lod - 0.8, 0.0)).r;
+	// Ice has shapes of its own, wide and flat. One turns into the other: shapes that slowly get wider with the height
+	// would be sheared more, the further they are from where one counts from.
+	float ice = smoothstep(ANVIL.x, ANVIL.y, at.z * storm_cell);
+	float bumps = ice < 1.0 ? storm_bumps(at, lod) : 0.0;
+	if (ice > 0.0) {
+		bumps = mix(bumps, storm_bumps(at * vec3(0.5, 0.5, 1.5), lod), ice);
+	}
 	return vec2(cloud + (1.35 * (bumps - 0.5) - 0.06) * mix(1.0, 0.45, ice) * min(3.0 * cloud, 1.0), bumps);
 }
 
@@ -346,7 +378,6 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 	float through = 1.0;
 	float near = 0.0;
 	float level = max(length(ray.xy), 1e-4);
-	float cell = 1.0 / (storm_metre * float(textureSize(storm_map_after, 0).x));
 	vec3 to_sun = vec3(sun.xy, sun.z);
 	float t = way.x;
 	float last = 0.0;
@@ -370,7 +401,7 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 		}
 		float free = 255.0 * min(textureLod(storm_map_before, here.xy, 0.0).g, textureLod(storm_map_after, here.zw, 0.0).g);
 		if (free > 1.5) {
-			t += (free - 1.0) * cell / level;
+			t += (free - 1.0 - STORM_BENT) * storm_cell / level;
 			last = 0.0;
 			continue;
 		}
@@ -381,14 +412,14 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 			continue;
 		}
 		vec4 c = storm_state(at.xy, at.z);
-		vec3 place = vec3(at.xy + storm_place.zw / storm_metre, at.z);
+		vec3 place = vec3(storm_shapes, 0.0) + at / storm_cell;
 		float lod = log2(max(t * pixel * 128.0 / 900.0, 1.0));
 		vec2 bumpy = storm_cloud(c.r, place, lod);
 		float cloud = bumpy.x;
 		// Curtains of rain, drawn out by their fall.
 		float falls = c.g * c.g;
 		if (falls > 1e-4) {
-			falls *= 0.35 + 1.3 * textureLod(billows, vec3(place.xy / 2300.0, place.z / 16000.0), max(lod - 2.0, 0.0)).r;
+			falls *= 0.35 + 1.3 * textureLod(billows, vec3(place.xy * 446.0 / STORM_REPEATS, at.z / 16000.0), max(lod - 2.0, 0.0)).r;
 		}
 		if (cloud <= 0.0 && falls <= 1e-4) {
 			last = c.r > 0.004 ? 2.0 * fine : 4.0 * fine;
@@ -407,7 +438,10 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 		last = 0.0;
 		float solid = storm_dense(cloud, at.z);
 		float dense = solid + STORM_MOST.y * falls;
-		float pace = clamp(0.4 / dense, 0.35 * fine, 5.0 * fine);
+		// At its surface a cloud is thin: a long step would end deep inside it, each pixel elsewhere, which shows as grain.
+		// Ice and rain are soft.
+		float longest = cloud > 0.0 ? mix(1.5, 4.0, smoothstep(ANVIL.x, ANVIL.y, at.z)) : 5.0;
+		float pace = clamp(0.4 / dense, 0.35 * fine, longest * fine);
 		float stopped = 1.0 - exp(-dense * pace);
 		if (through < 0.75 * lit) {
 			lit = through > 0.35 ? through : 0.0;
@@ -417,7 +451,7 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 			for (int j = 0; j < light_steps + 1 && cloud > 0.0; j++) {
 				float to = 80.0 * float((j + 1) * (j + 1));
 				vec3 there = to_sun * 0.5 * (from + to);
-				depth += storm_dense(storm_cloud(c.r, place + there, lod).x, at.z) * (to - from);
+				depth += storm_dense(storm_cloud(c.r, place + there / storm_cell, lod).x, at.z) * (to - from);
 				from = to;
 			}
 			vec3 out_there = at + to_sun * 1700.0;

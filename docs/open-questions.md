@@ -1324,6 +1324,23 @@ So it only costs more where clouds were missing. With the finest setting for clo
 
 To reproduce it: set `STEPS` in `clouds.gdshader` to 160, and photograph the same place twice with `--photos=<folder> --only=at_1 --at=43.80,3.78,1380,45,8`.
 
+### Storms seen from outside
+
+**Found and corrected, 2026-12-29.** From above or from the side, storms looked wrong on the day "Storms" in the afternoon. Dark slabs with straight sides stood among them, brown mounds lay at their feet, and their own walls were straight too. These were six separate errors:
+
+- **Storms were drawn twice, once as fog.** The map of fog and low cloud took any cloud with its base below 2,500 m for a flat layer, if no thermals break it into cumulus. The rain of a storm ends the thermals, so its own column counted, from 1.5 to over 10 km high. Now what belongs to a storm is left out, and clouds that the country itself lifts are not layers if they are thicker than 1,000 to 1,500 m. Layers of simulated days with fog or low cloud from the sea are up to some 800 m thick. The thick sheets that the weather has stay.
+- **The clouds at their feet were flat.** Where their cold air spreads and lifts the air around, the country makes low clouds. Now they are part of the picture of the storm, as far as its wind reaches (14 km), so they have bumps, light and shade like it. Fog on the ground stays fog.
+- **Low clouds had the light of another place.** All of them got the sunlight that passes the high clouds *above the eye*, as strong as at sea level, and none lay in the shade of storms. So when a streak of ice stood before the sun, every low cloud in sight turned brown. Now each gets the light of its own place and height, like cumulus.
+- **Straight walls.** The country knows storms in cells of 2 km, and their sides showed. Waves of 9, 4.5 and 2.5 km now bend them by up to half a cell. The wind, the rain and the water of storms are bent in the same way, so one meets them where one sees them.
+- **Bumps that jumped.** Every five minutes, a new picture of the storms comes. Their bumps were counted from the corner of that picture, so they jumped by as far as the storms had come. Now they go with them.
+- **Grain.** The surfaces of storms, and the veils of ice above them, were full of dark dots. At its surface a cloud is thin, so rays took a step of up to 2 km there and ended deep inside, each elsewhere. Now steps are shorter in droplets. In the veils, the shapes slowly got wider with the height, counted from far away: that sheared them by up to some 40 m for each metre of height. Now one kind of shape fades into the other.
+
+**Measured,** on the same laptop, for clouds at 2146 × 1069, twice each in turns, before and after: 1.4 → 1.9, 2.2 → 2.6, 1.7 → 2.3, 3.6 → 3.8, 2.7 → 3.0 and 2.4 → 2.7 ms with storms in view, and the same as before in a flight without them. Fewer points flicker than before (0.36% instead of 0.45%), and both eyes of a headset agree.
+
+At 16:30 on such a day, 191 of the 16,384 columns of the country still have a low layer, instead of 1,235. They are where old cold air lifts cloud further from the storms, and they still look smooth and flat.
+
+To reproduce it: `godot --path game -- --photos=<folder> --only=at_1,at_2 --fly --start=high --day=Storms --set=hour:16.5 --at=43.80,2.80,6000,270,-3/43.80,2.80,3000,275,3`. A test makes a stormy afternoon and looks for fog in storms.
+
 ### Does lift repeat every 10 km?
 
 **Measured, 2026-12-28.** The simulated square is 10.2 km wide, and the air that a glider leaves behind comes back in front of it. Flights of 60 km straight ahead at 28 m/s, 900 m above the ground, tell how much the lift is like that of one square earlier. 1 is the same lift, 0 has nothing to do with it:

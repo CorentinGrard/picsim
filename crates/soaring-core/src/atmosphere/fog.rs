@@ -18,8 +18,19 @@ use std::sync::Arc;
 /// it thins out. Simulated days are far from both: 0.8 at most under fog, 1.2 or more under cumulus.
 const WHOLE: f32 = 0.8;
 const BROKEN: f32 = 1.4;
+/// How whole such thermals leave a layer of cloud, from 0 to 1.
+pub(super) fn whole(thermals: f32) -> f32 {
+    ((BROKEN - thermals) / (BROKEN - WHOLE)).clamp(0.0, 1.0)
+}
+
 /// Heights above the ground below which such clouds are low, metres.
 const LOW: f32 = 2500.0;
+/// Thickness up to which clouds near the ground are a layer, and from which on they are towers that thermals or storms have
+/// built, metres. Layers of simulated days with fog or low cloud from the sea are up to some 800 m thick, clouds around
+/// storms 1,000 m and more. Sheets that the weather has may be thicker.
+const FLAT: (f32, f32) = (1000.0, 1500.0);
+/// Part of a cloud from which on a storm has all of it. A dense cloud hides as much with a quarter of its droplets.
+const TAKEN: f32 = 0.25;
 /// Droplets that make a cloud, kg per kg.
 const CLOUD: f32 = 1e-6;
 /// Droplets that a metre of rising air makes, kg/m³ (usual for low clouds: 2 g/m³ in a kilometre).
@@ -99,8 +110,9 @@ fn mist(full: f32) -> f32 {
 }
 
 impl Fog {
-    /// The low layers of the country now.
-    pub fn of(country: &Country) -> Self {
+    /// The low layers of the country now. `storms` says how much of the low clouds of each column is part of a storm, from
+    /// the south-west: see `Storms::own`. Those are not layers.
+    pub fn of(country: &Country, storms: &[f32]) -> Self {
         let (flow, square) = (country.flow(), country.square());
         let (g, n, nz) = (&flow.grid, square.n, flow.grid.nz);
         let mut fog = Self {
@@ -121,6 +133,7 @@ impl Fog {
                         return Bank::default();
                     }
                     let ground = ground[c];
+                    let left = (1.0 - storms.get(c).copied().unwrap_or(0.0) / TAKEN).max(0.0);
                     let c = square.index([c % n, c / n]);
                     let (t, q) = (&flow.now.t[c * nz..(c + 1) * nz], &flow.now.q[c * nz..(c + 1) * nz]);
                     let first = flow.open.first[c] as usize;
@@ -129,8 +142,7 @@ impl Fog {
                         return Bank::default();
                     }
                     flow.vapour.cloud(t, q, drops);
-                    let whole = (BROKEN - country.mixing().thermals[c]) / (BROKEN - WHOLE);
-                    let whole = whole.clamp(0.0, 1.0);
+                    let whole = whole(country.mixing().thermals[c]);
                     let Some(low) = (first..last).find(|k| drops[*k] > CLOUD) else {
                         let full = |k: usize| q[k] / flow.vapour.holds(k, t[k]);
                         let moist = (first..last).take_while(|k| full(*k) > SWELLS).last();
@@ -157,10 +169,11 @@ impl Fog {
                     let sheet = country.sheets()[c];
                     let its = (low..=high).any(|k| sheet.has(k));
                     let cover = if its { sheet.left.min(LUMPED) } else { 1.0 };
+                    let flat = ((FLAT.1 - (top - base)) / (FLAT.1 - FLAT.0)).clamp(0.0, 1.0);
                     Bank {
                         base: if on_ground { UNDER } else { base },
                         top,
-                        stops: if its { stops / cover } else { stops * whole },
+                        stops: left * if its { stops / cover } else { stops * whole * flat },
                         cover,
                     }
                 },

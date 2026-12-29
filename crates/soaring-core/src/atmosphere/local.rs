@@ -145,7 +145,7 @@ impl View {
         let storms = Storms::of(country, |c, k| [columns[c].air[k][0], columns[c].air[k][1]]);
         let storms = Arc::new(if let Some(before) = before { storms.after(before) } else { storms });
         let (hour, around, corner) = (country.hour(), square.around as f64, square.corner);
-        let fog = Arc::new(Fog::of(country));
+        let fog = Arc::new(Fog::of(country, &storms.own));
         Self { hour, around, corner, n, columns, water, wet, storms, fog, moist: country.moist() }
     }
 
@@ -888,6 +888,39 @@ mod tests {
     }
 
     /// The country is simulated ahead of a long flight, and moves with it.
+    #[test]
+    fn storms_are_not_taken_for_fog() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let day = Weather {
+            day: 200.0,
+            hour: 12.0,
+            temperature: 30.0,
+            dew_point: 18.0,
+            mixed_to: 1800.0,
+            wind_speed: 4.0,
+            wind_aloft: 14.0,
+            ..Weather::default()
+        };
+        let course = Course::from(day.unstable(1.0));
+        let mut region = Region::new(nowhere, coast(), 64, WIDTH);
+        let mut country = Country::new(Land::of(&mut region), course.clone());
+        let (mut stormy, mut tallest) = (0, 0.0f32);
+        for half in 1..=5 {
+            while country.hour() < 12.0 + 0.5 * half as f64 {
+                country.step();
+            }
+            let view = View::of(&country, None);
+            let storms = &view.storms;
+            stormy += storms.own.iter().filter(|own| **own == 1.0).count();
+            for (c, bank) in view.fog.banks.iter().enumerate().filter(|(_, bank)| bank.stops > 0.0) {
+                assert!(storms.own.get(c).is_none_or(|own| *own < 1.0), "fog in a storm");
+                tallest = tallest.max(bank.top - bank.base.max(0.0));
+            }
+        }
+        println!("{stormy} columns of storms, the thickest low layer has {tallest:.0} m");
+        assert!(stormy > 50 && tallest < 1600.0);
+    }
+
     #[test]
     fn the_country_goes_with_the_glider() {
         let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());

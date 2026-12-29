@@ -42,15 +42,19 @@ float storm_light(vec3 world) {
 	return mix(textureLod(storm_before, storm_origin.xy + at, 0.0).r, textureLod(storm_after, storm_origin.zw + at, 0.0).r, storm_part);
 }
 
-float layer_light(vec3 world) {
+/// All the light of the sun that comes through the layers, also that which they turn aside.
+float layer_all(vec3 world) {
 	if (layer_sky.x <= 0.0) {
 		return 1.0;
 	}
 	vec4 point = vec4(world, 1.0);
 	vec2 at = vec2(dot(point, layer_east), dot(point, layer_north));
 	vec4 light = textureLod(layer_shade, at, 0.0);
-	float left = mix(mix(light.r, light.b, layer_sky.y), layer_sky.w, smoothstep(0.4, 0.5, distance(at, vec2(0.5))));
-	return max(left - layer_sky.z, 0.0);
+	return mix(mix(light.r, light.b, layer_sky.y), layer_sky.w, smoothstep(0.4, 0.5, distance(at, vec2(0.5))));
+}
+
+float layer_light(vec3 world) {
+	return max(layer_all(world) - layer_sky.x * layer_sky.z, 0.0);
 }
 
 /// Where to look on the map, what part of the clouds is missing there, and the sunlight that storms and other clouds let through.
