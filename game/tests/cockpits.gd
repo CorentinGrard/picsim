@@ -10,7 +10,7 @@ const NEAR := 0.025
 
 ## Nothing flies here, so the dials show this.
 const READINGS := {hour = 12.5, time = 600.0, flown = 600.0}
-const INSTRUMENTS := {airspeed = 95.0, altitude = 1240.0, vane = 1.5, vario = 2.0, mean = 1.0, compass = 40.0, ball = 0.1, load = 1.1, least = 0.5, most = 2.0,
+const INSTRUMENTS := {airspeed = 95.0, altitude = 1240.0, vane = 1.5, vario = 2.0, mean = 1.0, compass = 40.0, ball = 0.1, turn = 3.0, load = 1.1, least = 0.5, most = 2.0,
 	temperature = 12.0, subscale = 1013.0}
 
 ## Counts what goes wrong in any script, which would otherwise only cut a check short.
@@ -98,6 +98,9 @@ func _check_board(id: String, thorough: bool) -> void:
 			_expect(Rect2(Vector2.ZERO, cockpit.faces.picture_size()).encloses(cell) and not cells.has(cell), "%s, %s: %s has no cell of its own" % [id, name, face])
 			cells[cell] = face
 		cockpit.update(READINGS, INSTRUMENTS, flight)
+		var row := cockpit.dials_in_front(5)
+		_expect(row.size() <= 5 and row.all(func(face: String) -> bool: return face in cockpit.faces.used), "%s, %s: the large dials are %s" % [id, name, row])
+		_expect(row.any(func(face: String) -> bool: return Instruments.kind_of(face) == "airspeed") and row.any(func(face: String) -> bool: return Instruments.kind_of(face) == "altimeter"), "%s, %s: the large dials have no airspeed or no altitude: %s" % [id, name, row])
 	if thorough:
 		_check_everything(id, cockpit, flight)
 	model.free()

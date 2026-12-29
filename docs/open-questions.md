@@ -1767,4 +1767,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | What a change to a ready-made panel does | It starts the player's own, one for each glider. If there is one already, the game asks before replacing it |
 | A panel without airspeed indicator or altimeter in front | A note says that a real glider must carry both. It still flies |
 | Setting up XCSoar without a flight | It opens over the menu, with the same menus as in flight, and keeps what the player changes |
+| Units | Each instrument has its own, as real ones do: km/h or knots, metres or feet, m/s or knots. The plate with the speeds and the usual units of XCSoar follow those in front |
+| The turn indicator | A gyro that rolls over against a spring, with the scale of an [ordinary one](https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/instrument_flying_handbook): one width of the needle is 3° per second. In a tight thermal it is at its end, as in life. How fast its spring and its dashpot answer is estimated |
 | Where the button to this page is | At the bottom of the page of the glider, beside "Compare with another". Among the figures, both were out of sight on usual screens |
+
+**How it helps real cockpits, 2026-12-29:**
+
+| Question | Decision |
+| --- | --- |
+| Which large dials are shown | The round ones of the panel in front, from left to right as on the board, as many as have room. Compass and slip ball are always in the middle |
+| The flight computer on another screen | In a window of its own, which stays open between flights, so that it stays where it was put. It costs no time: 60.1 pictures a second with and without it, at the limit of that test |
+| How a real device hears the flight | It connects to the game with TCP on port 4353, where XCSoar looks for a simulator by itself. It hears the same sentences as the computer in the cockpit, those of Condor 3, which XCSoar never sends on to live tracking |
+| Is that safe? | It is off until the player turns it on. The game only speaks, throws away what it hears, and serves at most eight devices. One that hangs is let go and never holds up a picture |

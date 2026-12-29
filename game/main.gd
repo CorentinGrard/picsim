@@ -107,6 +107,8 @@ var _dials := DialStrip.new()
 var panels: Panels
 var computer := FlightComputer.new()
 var computer_window := ComputerWindow.new()
+## Only while the player wants it.
+var _apart: ComputerApart
 ## The lesson that is being taken (see `GliderFlight.lessons`). Empty outside lessons.
 var lesson := {}
 ## Open country where a lesson begins, far from airfields: latitude and longitude.
@@ -226,7 +228,7 @@ func _ready() -> void:
 	get_window().size_changed.connect(_size_words)
 	# Words only get smaller then: other lines would break, and sizes could go back and forth.
 	menu.grown.connect(func() -> void: _size_words(get_window().content_scale_factor), CONNECT_DEFERRED)
-	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "ground", "shadows", "trees", "wind", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse"]:
+	for key in ["language", "fullscreen", "vsync", "interface", "render_scale", "msaa", "clouds", "ground", "shadows", "trees", "wind", "volume", "vario_sound", "automatic_pedals", "automatic_flaps", "mouse", "apart", "send"]:
 		_apply(key)
 
 	camera.global_position = Vector3(0, 1000, 0)
@@ -325,6 +327,10 @@ func _apply(key: String) -> void:
 		"volume": AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value, 0.0001)))
 		"vario_sound": _hear_vario()
 		"panels": _change_panel()
+		"apart": _show_apart(value)
+		"send":
+			if not computer.send(value):
+				menu.tell("Not possible", Words.say("Another program uses port %d of this computer.", FlightComputer.PORT))
 		"automatic_pedals": pilot.automatic_pedals = value
 		"automatic_flaps": flight.automatic_flaps = value
 		"mouse": pilot.mouse = value
@@ -930,6 +936,7 @@ func _change_panel() -> void:
 
 func _start_computer() -> void:
 	var home := _home()
+	computer.tall = _apart.tall() if _apart else 0.0
 	computer.begin(flight, model.cockpit.panel, _load, _date(), _began, weather.get("pressure", 1013.0), Vector2(home[0], home[1]))
 
 
@@ -943,6 +950,18 @@ func _show_computer(larger: bool) -> void:
 		_free_mouse()
 	else:
 		computer_window.close()
+
+
+## The flight computer in a window of its own. Nobody would see that with a headset on.
+func _show_apart(wanted: bool) -> void:
+	wanted = wanted and not headset.on and DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS)
+	if wanted and _apart == null:
+		_apart = ComputerApart.new(computer, settings)
+		add_child(_apart)
+		_apart.open()
+	elif not wanted and _apart:
+		_apart.queue_free()
+		_apart = null
 
 
 ## Hangs the glider where the flight begins.
@@ -1137,7 +1156,7 @@ func _process(delta: float) -> void:
 	model.update(readings, instruments, flight, delta)
 	t = _count("glider", t)
 	if flying:
-		computer.follow(flight, view == View.COCKPIT or computer_window.visible, delta)
+		computer.follow(flight, view == View.COCKPIT or computer_window.visible or _apart != null, delta)
 		computer_window.update()
 	t = _count("computer", t)
 	replay.above(_dials.height() if _dials.visible and not _dials.on_top else 0.0)

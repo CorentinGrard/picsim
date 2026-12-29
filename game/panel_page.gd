@@ -38,6 +38,7 @@ var _all := false
 var _name := Look.label("")
 var _seats: Choices
 var _missing := Look.text("")
+var _missing_on := Look.glass(PanelContainer.new())
 var _head := Look.column(12)
 var _scroll_of_head := ScrollContainer.new()
 var _grid := GridContainer.new()
@@ -87,11 +88,17 @@ func build() -> void:
 		_arrange()
 		_choose(_first_place()))
 	_seats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	words.add_child(Look.gap(8))
-	_missing.custom_minimum_size.x = 230
-	_missing.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var down := Control.new()
+	down.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	down.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	words.add_child(down)
+	# In the lower corner, where no board is, and on glass, because anything may be behind it.
+	_missing_on.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_missing_on.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	words.add_child(_missing_on)
+	_missing.custom_minimum_size.x = 250
 	_missing.add_theme_color_override("font_color", Look.NEXT)
-	words.add_child(_missing)
+	Look.rows(_missing_on, 14, 0).add_child(_missing)
 
 	var frame := Look.glass(PanelContainer.new())
 	frame.custom_minimum_size.x = SHELF
@@ -577,6 +584,7 @@ func _show_chips() -> void:
 	_missing.text = "" if absent.is_empty() else "A real glider must carry an airspeed indicator and an altimeter. This one still flies." if absent.size() == 2 \
 		else "A real glider must carry an airspeed indicator. This one still flies." if absent[0] == "airspeed" \
 		else "A real glider must carry an altimeter. This one still flies."
+	_missing_on.visible = not absent.is_empty()
 
 
 func _beside_chips(words: String, action: Callable, sign_beside: String) -> void:
@@ -601,7 +609,7 @@ func _describe() -> void:
 	var had := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var inside := had != null and _head.is_ancestor_of(had)
 	var there := _there_in(_place)
-	var said := JSON.stringify([_place, there, _key == Panels.OWN, TranslationServer.get_locale(), menu.computer.airspaces()])
+	var said := JSON.stringify([_place, there, _key == Panels.OWN, TranslationServer.get_locale(), menu.computer.airspaces(), menu.settings.value("send")])
 	if _head.get_meta("said", "") == said:
 		return
 	_head.set_meta("said", said)
@@ -669,17 +677,22 @@ func _describe_computer(there: Dictionary) -> void:
 		screens.append([SCREENS[screens.size()], screen])
 	for choice: Array in [["Screen", "screen", screens],
 			["Where", "side", [["Arm, left", "left"], ["Arm, right", "right"]]]]:
-		var rows := Look.column(6)
-		_head.add_child(rows)
-		rows.add_child(Look.soft(choice[0]))
-		var made := Look.choices(rows, choice[2], fitted[choice[1]], func(value: String) -> void: _set_what(choice[1], value))
-		made.size_flags_horizontal = Control.SIZE_FILL
+		var line := _line_of(_head, choice[0])
+		var made := Look.choices(line, choice[2], fitted[choice[1]], func(value: String) -> void: _set_what(choice[1], value))
+		made.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		made.size_flags_stretch_ratio = 3.6
 		for button: Button in made.get_child(0).get_children():
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	Look.wide_slider(_head, "Brightness", [0.3, 1.0, 0.05], fitted.light, func(v: float) -> String: return "%d%%" % roundi(v * 100.0), func(v: float) -> void:
+	var light := _line_of(_head, "Brightness")
+	(light.get_child(0) as Label).clip_text = false
+	var bar := Look.slider_in(light, [0.3, 1.0, 0.05], fitted.light, func(v: float) -> String: return "%d%%" % roundi(v * 100.0), func(v: float) -> void:
 		_shine(v))
+	bar.custom_minimum_size.x = 120
+	bar.size_flags_stretch_ratio = 2.0
+	var shown: Label = bar.get_meta("label")
+	shown.custom_minimum_size.x = 52
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_head.add_child(Look.rule())
-	_line_of(_head, "Map").add_child(Look.soft("from the game"))
 	_small(_line_of(_head, "Airspace"), "Add a file", _choose_airspace, "folder-open")
 	for file in menu.computer.airspaces():
 		var line := _line_of(_head, file)
@@ -688,6 +701,10 @@ func _describe_computer(there: Dictionary) -> void:
 			_describe())
 		drop.accessibility_name = Words.say("Remove") + " " + file
 	_small(_line_of(_head, "Buttons of the stick"), "Choose", func() -> void: menu.go("controls"), "gamepad-2")
+	_switch("In a window of its own", "apart")
+	_switch("Send to a real device too", "send")
+	if menu.settings.value("send"):
+		_head.add_child(Look.soft_text(SettingsPage.how_to_connect(), Look.SMALL))
 	_head.add_child(Look.rule())
 	var under := Look.line(10)
 	_head.add_child(under)
@@ -696,6 +713,17 @@ func _describe_computer(there: Dictionary) -> void:
 	set_up.custom_minimum_size.y = 42
 	(set_up as KeyButton).centred = true
 	_take_out(under)
+
+
+## One of the game, not of this panel.
+func _switch(words: String, key: String) -> void:
+	var box := CheckBox.new()
+	box.button_pressed = menu.settings.value(key)
+	box.accessibility_name = Words.say(words)
+	box.toggled.connect(func(on: bool) -> void:
+		menu.settings.store(key, on)
+		_describe())
+	_line_of(_head, words).add_child(box)
 
 
 static func _line_of(parent: Control, words: String) -> HBoxContainer:

@@ -13,14 +13,16 @@ const ACROSS := 4
 const ROUND := 184.0
 ## Every instrument there is: what the player reads, and the holes that it is made for (millimetres). The flight computer is on an
 ## arm beside the board, and draws its picture by itself (see `FlightComputer`).
-## `about` says what it is good for. Those that `sound` hold the beeping of an electric variometer.
+## `about` says what it is good for. Those that `sound` hold the beeping of an electric variometer. `units` are those that it is
+## made for, the usual one first.
 const KINDS := {
-	airspeed = {name = "Airspeed", made = ["80"], about = "The speed that the wing feels. High up, the true speed is higher."},
-	altimeter = {name = "Altimeter", made = ["80"], about = "Height by the pressure of the air. Page up and Page down set that of today."},
-	vane = {name = "Vane variometer", made = ["80"], about = "Rising and sinking air, some 3 s late. Works without electricity."},
-	indicator = {name = "Electric vario", made = ["80"], sound = true, about = "Rising and sinking air, almost at once, with sound."},
-	electronic = {name = "Electric vario with mean", made = ["80"], sound = true, about = "Rising and sinking air, almost at once, with sound. In the middle, its mean over 20 s."},
-	averager = {name = "Digital vario", made = ["80"], sound = true, about = "The mean over 20 s, which tells what a thermal is worth. With sound."},
+	airspeed = {name = "Airspeed", made = ["80"], units = ["km/h", "kt"], about = "The speed that the wing feels. High up, the true speed is higher."},
+	altimeter = {name = "Altimeter", made = ["80"], units = ["m", "ft"], about = "Height by the pressure of the air. Page up and Page down set that of today."},
+	vane = {name = "Vane variometer", made = ["80"], units = ["m/s", "kt"], about = "Rising and sinking air, some 3 s late. Works without electricity."},
+	indicator = {name = "Electric vario", made = ["80"], units = ["m/s", "kt"], sound = true, about = "Rising and sinking air, almost at once, with sound."},
+	electronic = {name = "Electric vario with mean", made = ["80"], units = ["m/s", "kt"], sound = true, about = "Rising and sinking air, almost at once, with sound. In the middle, its mean over 20 s."},
+	averager = {name = "Digital vario", made = ["80"], units = ["m/s", "kt"], sound = true, about = "The mean over 20 s, which tells what a thermal is worth. With sound."},
+	turn = {name = "Turn indicator", made = ["80"], about = "How fast you turn, felt by a gyro. One width of its needle is a circle in two minutes."},
 	ball = {name = "Slip ball", made = ["57"], about = "Shows whether you slip. Step on the pedal at the side of the ball."},
 	load = {name = "Load factor", made = ["57", "52"], about = "How many times your weight you feel now, and the most and the least so far."},
 	clock = {name = "Clock", made = ["57", "52"], about = "The time of the day, UTC."},
@@ -31,6 +33,11 @@ const KINDS := {
 ## Those that are square, with their height compared with their width. The plate with the speeds is not an instrument: every
 ## glider must carry it, so no panel can leave it out.
 const SQUARE := {logger = 0.7375, plate = 0.44}
+
+## A knot in km/h, a foot in metres, and how many knots a metre per second is.
+const KNOT := 1.852
+const FOOT := 0.3048
+const KNOTS := 3.6 / KNOT
 
 const INK := Color(0.93, 0.93, 0.90)
 const FACE := Color(0.022, 0.022, 0.024)
@@ -45,11 +52,14 @@ var glider := ""
 var heaviest := 0.0
 ## The faces that are drawn, in the order of their cells.
 var used: Array[String] = []
+## Whether the plate says its speeds in knots, as the airspeed indicator beside it.
+var in_knots := false
 var _values := {}
 var _top_speed := 300.0
 var _moving := Control.new()
 ## Where things are drawn now: the middle, and the radius.
 var _on: Control = self
+var _unit := ""
 var _at := Vector2.ZERO
 var _r := ROUND
 
@@ -131,6 +141,7 @@ func region(face: String) -> Rect2:
 
 func _go_to(face: String, on: Control) -> void:
 	_on = on
+	_unit = face.get_slice("@", 1) if face.contains("@") else ""
 	_at = region(face).get_center()
 
 
@@ -147,10 +158,20 @@ func _draw() -> void:
 
 ## Angles are clockwise from the top.
 func _airspeed_angle(kmh: float) -> float:
-	const FIRST := 40.0
-	if kmh < FIRST:
-		return deg_to_rad(kmh / FIRST * 22.0)
-	return deg_to_rad(22.0 + (minf(kmh, _top_speed) - FIRST) / (_top_speed - FIRST) * 315.0)
+	var speed := kmh / _speed_unit()
+	var first := 40.0 if _unit == "" else 20.0
+	if speed < first:
+		return deg_to_rad(speed / first * 22.0)
+	return deg_to_rad(22.0 + (minf(speed, _last_speed()) - first) / (_last_speed() - first) * 315.0)
+
+
+func _speed_unit() -> float:
+	return KNOT if _unit == "kt" else 1.0
+
+
+## The end of the scale.
+func _last_speed() -> float:
+	return _top_speed if _unit == "" else ceilf((marks.never / KNOT + 10.0) / 10.0) * 10.0
 
 
 func _face_airspeed() -> void:
@@ -158,52 +179,60 @@ func _face_airspeed() -> void:
 		_band(_airspeed_angle(marks.flaps_from), _airspeed_angle(marks.flaps_to), Color(0.9, 0.9, 0.9), 0.82, 0.045)
 	_band(_airspeed_angle(marks.slow), _airspeed_angle(marks.rough), Color(0.10, 0.62, 0.22), 0.94, 0.10)
 	_band(_airspeed_angle(marks.rough), _airspeed_angle(marks.never), Color(0.92, 0.74, 0.05), 0.94, 0.10)
-	for kmh in range(40, int(_top_speed) + 1, 5):
-		_mark(_airspeed_angle(kmh), 0.022 if kmh % 10 else 0.034, 0.91 if kmh % 10 else 0.85)
-	var step := 20 if _top_speed <= 220.0 else 50
-	for kmh in range(60 if step == 20 else 50, int(_top_speed) + 1, step):
-		_number(_airspeed_angle(kmh), str(kmh), 0.225, 0.665)
+	var top := int(_last_speed())
+	for speed in range(40 if _unit == "" else 20, top + 1, 5):
+		_mark(_airspeed_angle(speed * _speed_unit()), 0.022 if speed % 10 else 0.034, 0.91 if speed % 10 else 0.85)
+	var step := 20 if top <= 220 else 50
+	for speed in range(40 if _unit == "kt" else 60 if step == 20 else 50, top + 1, step):
+		_number(_airspeed_angle(speed * _speed_unit()), str(speed), 0.225, 0.665)
 	_mark(_airspeed_angle(marks.never), 0.07, 0.75, Color(0.90, 0.08, 0.06))
 	# Lowest speed for the approach, heavy and in calm air.
 	var out := _way(_airspeed_angle(marks.approach))
 	var at := _at + out * _r * 0.81
 	draw_colored_polygon([at + out * 0.085 * _r, at + (out.orthogonal() * 0.075 - out * 0.06) * _r, at - (out.orthogonal() * 0.075 + out * 0.06) * _r], Color(0.95, 0.80, 0.05))
-	_words(Vector2(0, 0.38), "km/h", 0.15)
+	_words(Vector2(0, 0.38), "km/h" if _unit == "" else _unit, 0.15)
 
 
-static func _climb_angle(climb: float) -> float:
-	return deg_to_rad(-90.0 + climb / 5.0 * 150.0)
+## `climb` is in m/s. The scale ends at 5 m/s, or at 10 knots, which is almost the same.
+func _climb_angle(climb: float) -> float:
+	return deg_to_rad(-90.0 + (climb / 5.0 if _unit == "" else climb * KNOTS / 10.0) * 150.0)
 
 
 func _climbs(numbers: float, where: float) -> void:
-	for tenth in range(-50, 51, 5):
-		_mark(_climb_angle(tenth / 10.0), 0.022 if tenth % 10 else 0.036, 0.87 if tenth % 10 else 0.80)
-	for climb in range(-5, 6):
-		_number(_climb_angle(climb), str(absi(climb)), numbers, where)
+	var angle := func(part: int) -> float: return deg_to_rad(-90.0 + part * 15.0)
+	for part in range(-10, 11):
+		_mark(angle.call(part), 0.022 if part % 2 else 0.036, 0.87 if part % 2 else 0.80)
+		if part % 2 == 0:
+			_number(angle.call(part), str(absi(part / 2 if _unit == "" else part)), numbers, where)
+
+
+## What stands on a variometer.
+func _climb_unit() -> String:
+	return "m/s" if _unit == "" else _unit
 
 
 func _face_vane() -> void:
 	_climbs(0.25, 0.61)
-	_words(Vector2(0, -0.22), "m/s", 0.145)
+	_words(Vector2(0, -0.22), _climb_unit(), 0.145)
 	_words(Vector2(0, 0.33), "0.45 l", 0.105, DIM)
 
 
 func _face_electronic() -> void:
-	_band(_climb_angle(0.0), _climb_angle(5.0), Color(0.10, 0.42, 0.18), 0.955, 0.05)
+	_band(-PI / 2, PI / 3, Color(0.10, 0.42, 0.18), 0.955, 0.05)
 	_climbs(0.20, 0.68)
 
 
 ## The same, for a unit whose mean stands elsewhere.
 func _face_indicator() -> void:
-	_band(_climb_angle(0.0), _climb_angle(5.0), Color(0.10, 0.42, 0.18), 0.955, 0.05)
+	_band(-PI / 2, PI / 3, Color(0.10, 0.42, 0.18), 0.955, 0.05)
 	_climbs(0.25, 0.61)
-	_words(Vector2(0, -0.22), "m/s", 0.145)
+	_words(Vector2(0, -0.22), _climb_unit(), 0.145)
 	_words(Vector2(0, 0.33), "VARIO", 0.105, DIM)
 
 
 func _face_averager() -> void:
 	_plate_with_rim(Rect2(-0.74, -0.40, 1.48, 0.62), Color(0.045, 0.075, 0.055))
-	_words(Vector2(0, -0.56), "VARIO  m/s", 0.125, DIM)
+	_words(Vector2(0, -0.56), "VARIO  " + _climb_unit(), 0.125, DIM)
 	_words(Vector2(-0.30, 0.42), "20 s", 0.125, DIM)
 	# Two knobs, which don't turn yet.
 	for x: float in [-0.30, 0.30]:
@@ -218,7 +247,7 @@ func _face_altimeter() -> void:
 		_mark(mark / 50.0 * TAU, 0.022 if mark % 5 else 0.036, 0.91 if mark % 5 else 0.84)
 	for digit in 10:
 		_number(digit / 10.0 * TAU, str(digit), 0.28, 0.66)
-	_words(Vector2(0, -0.25), "× 100 m", 0.125)
+	_words(Vector2(0, -0.25), "× 100 m" if _unit == "" else "× 100 " + _unit, 0.125)
 	_plate_with_rim(Rect2(-0.27, 0.25, 0.54, 0.21), Color(0.10, 0.10, 0.10))
 
 
@@ -249,12 +278,44 @@ const BENT := 1.75
 
 
 func _face_ball() -> void:
+	_tube(0.0, 1.0)
+
+
+## A tube of glass with its ball. Its lowest point is so far below the middle, and it is `part` as large as that of the slip ball.
+func _tube(below: float, part: float) -> void:
+	var r := part * _r
+	var middle := _at + Vector2(0, below * _r - BENT * r)
 	for wide: Array in [[0.46, Color(0.005, 0.005, 0.005)], [0.37, Color(0.70, 0.75, 0.52)], [0.12, Color(0.80, 0.85, 0.63)]]:
-		draw_arc(_at - Vector2(0, BENT * _r), BENT * _r, PI / 2 - deg_to_rad(TUBE), PI / 2 + deg_to_rad(TUBE), 40, wide[1], wide[0] * _r, true)
+		draw_arc(middle, BENT * r, PI / 2 - deg_to_rad(TUBE), PI / 2 + deg_to_rad(TUBE), 40, wide[1], wide[0] * r, true)
 	for side: float in [-1.0, 1.0]:
 		var out := _way(PI + side * 0.115)
-		var middle := _at - Vector2(0, BENT * _r)
-		draw_line(middle + out * (BENT - 0.20) * _r, middle + out * (BENT + 0.20) * _r, Color(0.06, 0.06, 0.06), 0.035 * _r, true)
+		draw_line(middle + out * (BENT - 0.20) * r, middle + out * (BENT + 0.20) * r, Color(0.06, 0.06, 0.06), 0.035 * r, true)
+
+
+## The needle of the turn indicator turns so far for 3 degrees per second, which is its own width at the end, degrees. It is so
+## long, and its axle is so far below the middle.
+const WIDTH := 12.0
+const LONG := 0.90
+const AXLE := 0.20
+## Its ball, as `_tube` wants it.
+const SMALL_TUBE := [0.68, 0.66]
+
+
+func _face_turn() -> void:
+	var axle := _at + Vector2(0, AXLE * _r)
+	# Little houses, one width to each side of the middle: a circle in two minutes.
+	for side in [-1, 0, 1]:
+		var out := _way(deg_to_rad(side * WIDTH))
+		var across := out.orthogonal() * sin(deg_to_rad(WIDTH / 2.0)) * LONG * 0.92
+		var foot := out * (LONG + 0.05)
+		var house: PackedVector2Array = [foot - across, foot + across, foot + across + out * 0.09, foot + out * 0.17, foot - across + out * 0.09]
+		for i in house.size():
+			house[i] = axle + house[i] * _r
+		draw_colored_polygon(house, INK if side == 0 else DIM)
+	_number(deg_to_rad(-90.0), "L", 0.20, 0.74)
+	_number(deg_to_rad(90.0), "R", 0.20, 0.74)
+	_tube(SMALL_TUBE[0], SMALL_TUBE[1])
+	_words(Vector2(0, 0.92), "2 MIN TURN", 0.115, DIM)
 
 
 static func _degree_angle(celsius: float) -> float:
@@ -284,8 +345,10 @@ func _face_plate() -> void:
 	draw_rect(region("plate").grow(-0.03 * _r), Color(0.08, 0.08, 0.08), false, 0.012 * _r)
 	var dark := Color(0.05, 0.05, 0.05)
 	_words(Vector2(0, -0.15), glider, 0.185, dark, 1.86)
-	_words(Vector2(0, 0.08), Words.say("Never exceed %d km/h", marks.never), 0.15, dark, 1.86)
-	_words(Vector2(0, 0.28), Words.say("Rough air %d km/h   Max %d kg", [marks.rough, heaviest]), 0.135, dark, 1.86)
+	var unit := KNOT if in_knots else 1.0
+	var called := "kt" if in_knots else "km/h"
+	_words(Vector2(0, 0.08), Words.say("Never exceed %d %s", [floori(marks.never / unit), called]), 0.15, dark, 1.86)
+	_words(Vector2(0, 0.28), Words.say("Rough air %d %s   Max %d kg", [floori(marks.rough / unit), called, heaviest]), 0.135, dark, 1.86)
 
 
 # --- What moves -----------------------------------------------------------------------------------------
@@ -311,21 +374,32 @@ func _show_indicator(v: Dictionary) -> void:
 	_needle(_climb_angle(clampf(v.vario, -5.2, 5.2)), 0.84, 0.075, Color(1.0, 0.45, 0.08))
 
 
+## In the unit that stands on the face, with its sign.
+func _climb_words(climb: float) -> String:
+	return "%+.1f" % (climb if _unit == "" else climb * KNOTS)
+
+
 func _show_electronic(v: Dictionary) -> void:
 	_needle(_climb_angle(clampf(v.vario, -5.2, 5.2)), 0.93, 0.065, Color(1.0, 0.45, 0.08))
 	_disc(Vector2.ZERO, 0.43, Color(0.02, 0.05, 0.03))
-	_words(Vector2(0, 0.115), "%+.1f" % v.mean, 0.34, GLOW)
+	_words(Vector2(0, 0.115), _climb_words(v.mean), 0.34, GLOW)
 	_words(Vector2(0, 0.32), "20 s", 0.135, GLOW)
 
 
 func _show_averager(v: Dictionary) -> void:
-	_words(Vector2(0, 0.09), "%+.1f" % v.mean, 0.56, GLOW)
+	_words(Vector2(0, 0.09), _climb_words(v.mean), 0.56, GLOW)
 
 
 func _show_altimeter(v: Dictionary) -> void:
 	_words(Vector2(0, 0.415), "%d" % roundi(v.subscale), 0.175)
-	_needle(fposmod(v.altitude / 10000.0, 1.0) * TAU, 0.52, 0.12)
-	_needle(fposmod(v.altitude / 1000.0, 1.0) * TAU, 0.89, 0.065)
+	var height: float = v.altitude / (1.0 if _unit == "" else FOOT)
+	if _unit != "":
+		# Gliders climb higher than 10,000 feet: a small mark at the rim counts these.
+		var out := _way(fposmod(height / 100000.0, 1.0) * TAU)
+		var side := out.orthogonal() * 0.07
+		_moving.draw_colored_polygon([_at + out * 0.79 * _r, _at + (out * 0.94 + side) * _r, _at + (out * 0.94 - side) * _r], NEEDLE)
+	_needle(fposmod(height / 10000.0, 1.0) * TAU, 0.52, 0.12)
+	_needle(fposmod(height / 1000.0, 1.0) * TAU, 0.89, 0.065)
 
 
 func _show_load(v: Dictionary) -> void:
@@ -340,10 +414,25 @@ func _show_clock(v: Dictionary) -> void:
 
 
 func _show_ball(v: Dictionary) -> void:
-	var middle := _at - Vector2(0, BENT * _r)
-	var place: Vector2 = middle + _way(PI - v.ball * deg_to_rad(TUBE - 7.0)) * BENT * _r
-	_moving.draw_circle(place, 0.165 * _r, Color(0.02, 0.02, 0.02), true, -1, true)
-	_moving.draw_circle(place + Vector2(-0.05, -0.06) * _r, 0.035 * _r, Color(0.5, 0.5, 0.5), true, -1, true)
+	_ball(v.ball, 0.0, 1.0)
+
+
+## In a tube as `_tube` draws it.
+func _ball(where: float, below: float, part: float) -> void:
+	var r := part * _r
+	var place := _at + Vector2(0, below * _r - BENT * r) + _way(PI - where * deg_to_rad(TUBE - 7.0)) * BENT * r
+	_moving.draw_circle(place, 0.165 * r, Color(0.02, 0.02, 0.02), true, -1, true)
+	_moving.draw_circle(place + Vector2(-0.05, -0.06) * r, 0.035 * r, Color(0.5, 0.5, 0.5), true, -1, true)
+
+
+func _show_turn(v: Dictionary) -> void:
+	_ball(v.ball, SMALL_TUBE[0], SMALL_TUBE[1])
+	var out := _way(deg_to_rad(v.turn / 3.0 * WIDTH))
+	var side := out.orthogonal() * sin(deg_to_rad(WIDTH / 2.0)) * LONG
+	for layer: Array in [[Vector2(0.012, 0.035), Color(0, 0, 0, 0.45)], [Vector2.ZERO, NEEDLE]]:
+		var from: Vector2 = _at + (Vector2(0, AXLE) + layer[0]) * _r
+		_moving.draw_colored_polygon([from - side * 0.45 * _r, from + (out * LONG - side) * _r, from + (out * LONG + side) * _r, from + side * 0.45 * _r], layer[1])
+	_moving.draw_circle(_at + Vector2(0, AXLE) * _r, 0.12 * _r, Color(0.10, 0.10, 0.105), true, -1, true)
 
 
 func _show_thermometer(v: Dictionary) -> void:

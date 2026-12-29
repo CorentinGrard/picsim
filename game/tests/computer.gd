@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the flight computer: what the game writes for XCSoar, and, where XCSoar is there (see `tools/xcsoar`), that it starts,
-## draws, feels a finger, starts again after a jump in time and leaves nothing behind.
+## draws, feels a finger, starts again after a jump in time and leaves nothing behind. Then what a real device hears.
 ##
 ##     godot --headless --path game -s tests/computer.gd
 
@@ -21,9 +21,10 @@ func _initialize() -> void:
 	await process_frame
 	_check_files()
 	_check_panels()
+	await _check_devices()
 	await _check_program()
-	print("computer: %s" % ("%d wrong" % wrong if wrong else "ok, %d checks" % checks))
-	quit(1 if wrong else 0)
+	print("computer: %s" % ("%d wrong" % wrong if wrong or checks == 0 else "ok, %d checks" % checks))
+	quit(1 if wrong or checks == 0 else 0)
 
 
 func _check_files() -> void:
@@ -45,6 +46,48 @@ func _check_panels() -> void:
 		_expect(FlightComputer.on_panel(Panels.ready_made(board, "cross-country")) == FlightComputer.USUAL, board + ": no computer on the panel for cross-country")
 	var odd := FlightComputer.sound({kind = "computer", screen = 7, side = "roof", light = NAN})
 	_expect(odd == FlightComputer.USUAL, "a damaged panel gives " + str(odd))
+
+
+## A real device, which hears the flight over the network although the panel has no flight computer.
+func _check_devices() -> void:
+	var computer := FlightComputer.new()
+	root.add_child(computer)
+	var flight := GliderFlight.new()
+	flight.choose("ls4", 90.0, 0.0)
+	flight.start(43.8, 3.78, 1500.0, 0.0, flight.usual_speed())
+	computer.begin(flight, Panels.as_delivered("ls4"), {glider = "ls4", people = 90.0, water = 0.0}, [2026, 6, 15], 12.0, 1013.0, Vector2(43.8, 3.78))
+	# Any port that is free.
+	var port := 47000
+	while not computer.send(true, port, true) and port < 47050:
+		port += 1
+	var device := StreamPeerTCP.new()
+	device.connect_to_host("127.0.0.1", port)
+	var heard := [""]
+	var hears := func() -> bool:
+		flight.advance(1.0 / 60.0)
+		computer.follow(flight, false, 1.0 / 60.0)
+		device.poll()
+		if device.get_status() == StreamPeerTCP.STATUS_CONNECTED and device.get_available_bytes() > 0:
+			heard[0] += device.get_utf8_string(device.get_available_bytes())
+		return heard[0].count("$GPRMC") >= 3 and heard[0].count("$LXWP0") >= 5
+	_expect(await _seconds(10.0, hears), "a device hears only: " + heard[0])
+	_expect(heard[0].contains(",4348.") and heard[0].contains(",150626,"), "a device hears another place or day: " + heard[0])
+	_expect(computer.devices() == 1, "there are %d devices instead of one" % computer.devices())
+	# During a pause it hears the same again, or it would think that its receiver is broken.
+	heard[0] = ""
+	var waits := func() -> bool:
+		computer.follow(flight, false, 1.0 / 60.0)
+		device.poll()
+		if device.get_available_bytes() > 0:
+			heard[0] += device.get_utf8_string(device.get_available_bytes())
+		return heard[0].count("$GPRMC") >= 1
+	_expect(await _seconds(10.0, waits), "a device hears nothing during a pause")
+	computer.send(false)
+	var gone := func() -> bool:
+		device.poll()
+		return device.get_status() != StreamPeerTCP.STATUS_CONNECTED
+	_expect(await _seconds(5.0, gone), "a device still hears after the player has said no")
+	computer.free()
 
 
 func _seconds(limit: float, what := Callable()) -> bool:

@@ -25,6 +25,7 @@ func _initialize() -> void:
 	# As small as a window can be.
 	root.size = Vector2i(1280, 720)
 	_check_ready_made()
+	_check_units()
 	var settings := Settings.new(folder.path_join("settings.cfg"))
 	var rig := Rig.new()
 	rig.list = func() -> Array: return []
@@ -45,8 +46,29 @@ func _initialize() -> void:
 		made.queue_free()
 	await process_frame
 	_remove(folder)
-	print("panels: %s" % ("%d wrong" % wrong if wrong else "ok, %d checks" % checks))
-	quit(1 if wrong else 0)
+	print("panels: %s" % ("%d wrong" % wrong if wrong or checks == 0 else "ok, %d checks" % checks))
+	quit(1 if wrong or checks == 0 else 0)
+
+
+## Needles point to the same thing in all units: 100 km/h is 54 knots, 10 knots are 5.14 m/s, and 1000 feet are 304.8 m.
+func _check_units() -> void:
+	var faces := Instruments.new()
+	var flight := GliderFlight.new()
+	flight.choose("ls4", 0.0, 0.0)
+	faces.describe(flight.speed_marks(), "LS4", 472.0)
+	var used: Array[String] = ["airspeed", "airspeed@kt", "vane", "vane@kt", "averager@kt", "altimeter@ft", "turn"]
+	faces.use(used)
+	faces._go_to("airspeed@kt", faces)
+	# The scale of the LS4 goes from 20 to 160 knots, over 315 degrees.
+	var knots := func(kmh: float) -> float: return 20.0 + (rad_to_deg(faces._airspeed_angle(kmh)) - 22.0) / 315.0 * (faces._last_speed() - 20.0)
+	_expect(faces._last_speed() == 160.0 and absf(knots.call(100.0) - 54.0) < 0.1 and absf(knots.call(270.0) - 145.8) < 0.1, "100 km/h are shown as %.1f knots" % knots.call(100.0))
+	faces._go_to("vane@kt", faces)
+	_expect(absf(rad_to_deg(faces._climb_angle(5.1444)) - 60.0) < 0.1 and absf(rad_to_deg(faces._climb_angle(-2.5722)) + 165.0) < 0.1, "10 knots of climb are not at the end of the scale")
+	_expect(faces._climb_words(1.0) == "+1.9", "1 m/s is written as %s knots" % faces._climb_words(1.0))
+	faces._go_to("vane", faces)
+	_expect(absf(rad_to_deg(faces._climb_angle(5.0)) - 60.0) < 0.1 and faces._climb_words(-1.04) == "-1.0", "5 m/s are not at the end of the scale")
+	_expect(absf(1000.0 * Instruments.FOOT - 304.8) < 0.001, "a foot is not a foot")
+	faces.free()
 
 
 static func _remove(there: String) -> void:
@@ -173,6 +195,15 @@ func _try(id: String) -> void:
 	page._shine(0.5)
 	page._shine(0.6)
 	_expect(page._before.size() == before + 1 and FlightComputer.on_panel(page._panel).light == 0.6, id + ": the slider makes a change of each step")
+	# Units: the same instrument, in the ones that the player reads.
+	page._put(a, {kind = "airspeed"})
+	page._choose(a)
+	page._set_what("unit", "kt")
+	_expect(page._panel.face_in(a, holes[a].size) == "airspeed@kt" and page._model.cockpit.faces.used.has("airspeed@kt"), id + ": the airspeed is not in knots")
+	_expect(page._model.cockpit.faces.in_knots, id + ": the plate with the speeds is not in the unit of the airspeed indicator")
+	_expect(FlightComputer._units_on(page._panel) == {"SpeedUnit" = "5"}, id + ": XCSoar has other units than the dials")
+	page._set_what("unit", "km/h")
+	_expect(page._panel.face_in(a, holes[a].size) == "airspeed" and not page._model.cockpit.faces.in_knots and FlightComputer._units_on(page._panel).is_empty(), id + ": the airspeed stays in knots")
 	# All the way back.
 	while not page._before.is_empty():
 		page._step_back()

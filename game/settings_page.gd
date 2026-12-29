@@ -14,6 +14,8 @@ const SHADOWS: Array[float] = [0.0, 250.0, 500.0, 1000.0, 2000.0]
 var _group := "Picture"
 var _tabs := {}
 var _rows := Look.column(0)
+## How to connect a real flight computer.
+var _connect: Label
 var _levels := {}
 var _rate: Label
 var _life: Label
@@ -150,6 +152,8 @@ static func _say_shadow(at: float) -> String:
 func _view() -> void:
 	_switch("VR headset", "The game starts again", "headset")
 	_choice("Instruments", "", "dials", [["Drawn cockpit", "cockpit"], ["Large, at the bottom", "bottom"], ["Large, at the top", "top"]], "The large ones are for a real cockpit without its own")
+	_switch("Flight computer in a window of its own", "For a second screen, or in a real cockpit. F11 fills the screen with it", "apart")
+	_devices()
 	_slider("Screen", "", [15.0, 120.0, 1.0], _settings.value("screen"), func(v: float) -> String: return Words.say("%d inches", v), func(v: float) -> void: _settings.store("screen", v))
 	_slider("From your eyes to the screen", "", [0.3, 5.0, 0.1], _settings.value("distance"), func(v: float) -> String: return Words.say("%.1f m", v), func(v: float) -> void: _settings.store("distance", v))
 	_tall = _slider("Height of the view", "Also with the mouse wheel in flight", [15.0, 85.0, 1.0], _settings.value("view"), func(v: float) -> String: return "%d°" % roundi(v), func(v: float) -> void: _settings.store("view", v))
@@ -159,6 +163,22 @@ func _view() -> void:
 	_rows.add_child(Look.rule())
 	_rows.add_child(space)
 	_follow("view")
+
+
+## The switch, and what to choose on the device.
+func _devices() -> void:
+	_switch("Real flight computers hear the flight", "A phone or tablet with XCSoar in the same network", "send")
+	_connect = Look.soft_text("", Look.SMALL)
+	_below(_connect)
+	_follow("send")
+
+
+## What must be chosen on a real flight computer, if one may hear the flight.
+static func how_to_connect() -> String:
+	var there := FlightComputer.addresses()
+	# Not as numbers, whose points become commas in other languages.
+	return Words.say("On the device, choose under Devices: TCP client, address %s, port %d, Condor Soaring Simulator 3.") % [
+		"?" if there.is_empty() else " / ".join(there.slice(0, 2)), FlightComputer.PORT]
 
 
 func _flying() -> void:
@@ -213,7 +233,17 @@ func _switch(words: String, more: String, key: String) -> void:
 func _choice(words: String, more: String, key: String, options: Array, below := "") -> void:
 	var made := Choices.new()
 	made.offer(options, _settings.value(key), func(value: Variant) -> void: _settings.store(key, value))
-	_row(words, more if below == "" else below, made)
+	_row(words, more, made)
+	if below != "":
+		_below(Look.soft_text(below, Look.SMALL))
+
+
+## More words, across the whole row above.
+func _below(words: Label) -> void:
+	var space := MarginContainer.new()
+	space.add_theme_constant_override("margin_bottom", 10)
+	space.add_child(words)
+	_rows.add_child(space)
 
 
 func _slider(words: String, more: String, limits: Array, value: float, shown: Callable, action: Callable) -> HSlider:
@@ -239,6 +269,9 @@ func _process(delta: float) -> void:
 
 
 func _follow(key: String) -> void:
+	if is_instance_valid(_connect):
+		_connect.get_parent_control().visible = _settings.value("send")
+		_connect.text = how_to_connect()
 	if key == "view" and _tall:
 		_tall.value = _settings.value("view")
 	if _life and key in ["screen", "distance", "view", "language"]:

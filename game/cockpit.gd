@@ -92,20 +92,45 @@ func _prepare(flight: GliderFlight) -> void:
 ## Puts the instruments of a panel into the holes, instead of those before.
 func fit(fitted: InstrumentPanel) -> void:
 	panel = fitted
-	# The plate and the large dials keep their cells, whatever the panel.
-	var wanted: Array[String] = ["plate"]
-	wanted.append_array(DialStrip.DIALS)
-	wanted.append("ball")
+	# The plate and the ball of the large dials keep their cells, whatever the panel.
+	var wanted: Array[String] = ["plate", "ball"]
 	for place: String in holes:
 		var face := panel.face_in(place, holes[place].size)
 		if face != InstrumentPanel.BLANK and holes[place].size != "arm":
 			wanted.append(face)
+	# It is in front, and says its speeds as the airspeed indicator there does.
+	var in_front := holes.keys().filter(func(place: String) -> bool: return place.begins_with("front")).map(
+		func(place: String) -> String: return panel.face_in(place, holes[place].size))
+	faces.in_knots = "airspeed@kt" in in_front and not "airspeed" in in_front
 	faces.use(wanted)
 	_fit_view()
 	for place: String in holes:
 		_fill(holes[place], _made_for(place))
 	if not _plate.is_empty():
 		_fill(_plate, Dial.new("plate", _plate.wide, faces, _view.get_texture(), 0.6 if _sky > 0.5 else 0.45))
+
+
+## The faces of the round dials in front, from left to right as on the board. If there are more than `most`, the smallest and the
+## last ones are left out. The slip ball is not among them, because it always stands under the compass.
+func dials_in_front(most: int) -> Array[String]:
+	var found := []
+	for place: String in holes:
+		var kind := panel.kind_in(place, holes[place].size)
+		if place.begins_with("front") and kind not in [InstrumentPanel.BLANK, "computer", "ball"] and not Instruments.SQUARE.has(kind):
+			var at := Vector3.ZERO
+			var there: Node3D = holes[place].at
+			while there and there != _model:
+				at = there.transform * at
+				there = there.get_parent_node_3d()
+			found.append({face = panel.face_in(place, holes[place].size), wide = float(Instruments.KINDS[kind].made[0]), at = at, number = found.size()})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.wide > b.wide or a.wide == b.wide and a.number < b.number)
+	found.resize(mini(found.size(), most))
+	# Those above each other are not quite above each other.
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at.x < b.at.x - 0.02 or absf(a.at.x - b.at.x) <= 0.02 and a.at.y > b.at.y)
+	var faces_there: Array[String] = []
+	for one: Dictionary in found:
+		faces_there.append(one.face)
+	return faces_there
 
 
 func _made_for(place: String) -> Node3D:

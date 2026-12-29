@@ -23,6 +23,10 @@ const FINEST := 2.0
 ## by itself, which it may do once in a flight.
 const SETTLES := 0.7
 const TRIES_AGAIN := 1.5
+## Where real flight computers look for a simulator, unless they are told otherwise.
+const PORT := 4353
+## Networks of this kind lead to no other device.
+const NO_WAY := ["docker", "podman", "veth", "virbr", "vbox", "vmnet", "virtual", "vethernet", "loopback", "br-", "tun", "tap", "wg"]
 ## Seconds without news after which it is told the same again: it would think that its receiver is broken.
 const REPEATS := 1.0
 const BACK := 1.5
@@ -38,6 +42,9 @@ const WISHED := {
 	# Its numbers for km, km/h, m/s, m, °C, hPa, kg/m² and kg, as on the dials. Else it takes those of the country.
 	"DistanceUnit" = "1", "SpeedUnit" = "4", "TaskSpeedUnit" = "4", "LiftUnit" = "7", "AltitudeUnit" = "9", "TemperatureUnit" = "13",
 	"Pressure" = "15", "WingLoadingUnit" = "19", "MassUnit" = "21"}
+## Its numbers for other units, for the dials that decide which of its own it takes.
+const UNITS := {airspeed = {"kt" = {"SpeedUnit" = "5"}}, altimeter = {"ft" = {"AltitudeUnit" = "10"}},
+	vane = {"kt" = {"LiftUnit" = "5"}}, indicator = {"kt" = {"LiftUnit" = "5"}}, electronic = {"kt" = {"LiftUnit" = "5"}}, averager = {"kt" = {"LiftUnit" = "5"}}}
 ## How files with airspaces end, and what one of their lines begins with: those of OpenAir and of Tim Newport-Peace.
 const AIRSPACES := ["txt", "openair", "air", "sua"]
 const SIGNS := ["AC ", "TYPE=", "TITLE=", "INCLUDE="]
@@ -61,7 +68,11 @@ var airfields: Array[Dictionary] = []
 var allowed := DisplayServer.get_name() != "headless"
 ## Which one is on the panel now, see `USUAL`. Empty if there is none.
 var fitted := {}
+var _units := {}
+## So many pixels high is the largest place that shows its picture, beside the window of the game.
+var tall := 0.0
 var _link := ComputerLink.new()
+var _devices := DeviceLink.new()
 var _load := {}
 var _moment := {}
 ## Where the flight begins: latitude and longitude, degrees.
@@ -102,6 +113,16 @@ static func on_panel(panel: InstrumentPanel) -> Dictionary:
 	return {}
 
 
+## Its settings for the units on the dials in front.
+static func _units_on(panel: InstrumentPanel) -> Dictionary:
+	var found := {}
+	for place: String in panel.places:
+		if place.begins_with("front"):
+			var there: Dictionary = panel.places[place]
+			found.merge(UNITS.get(str(there.get("kind")), {}).get(str(there.get("unit")), {}))
+	return found
+
+
 static func sound(there: Dictionary) -> Dictionary:
 	var light: Variant = there.get("light")
 	return {
@@ -115,9 +136,11 @@ static func sound(there: Dictionary) -> Dictionary:
 ## airfield.
 func begin(flight: GliderFlight, panel: InstrumentPanel, load: Dictionary, date: Array, hour: float, sea_level: float, home: Vector2) -> void:
 	fitted = on_panel(panel)
+	_units = _units_on(panel)
 	_load = load
 	_home = home
 	_moment = {date = PackedInt64Array(date), hour = hour, sea_level = sea_level}
+	_devices.plug_in(_moment.date, hour, sea_level)
 	_time = flight.readings().get("time", 0.0)
 	_tried = false
 	_start()
@@ -133,6 +156,7 @@ func stop() -> void:
 ## Starts it without a flight, for its settings: it then hears nothing.
 func set_up(panel: InstrumentPanel, load: Dictionary, home: Vector2) -> void:
 	fitted = on_panel(panel)
+	_units = _units_on(panel)
 	_load = load
 	_home = home
 	var now := Time.get_date_dict_from_system()
@@ -156,7 +180,7 @@ func runs() -> bool:
 
 ## Keeps it going. Call it in every frame of a flight. `seen` tells whether anybody looks at it.
 func follow(flight: GliderFlight, seen: bool, delta: float) -> void:
-	if fitted.is_empty():
+	if fitted.is_empty() and not _devices.is_open():
 		return
 	var time: float = flight.readings().time
 	if time < _time - BACK:
@@ -166,6 +190,10 @@ func follow(flight: GliderFlight, seen: bool, delta: float) -> void:
 	if _silent > REPEATS:
 		_silent = 0.0
 		_link.repeat()
+		_devices.repeat()
+	_devices.hear(flight)
+	if fitted.is_empty():
+		return
 	_link.hear(flight)
 	if _link.state() == "ended" and _starts_in < 0.0 and not _tried:
 		push_warning("The flight computer stopped: ", _link.fault())
@@ -219,9 +247,36 @@ func _start() -> void:
 	always["HomeLocation"] = "%.6f %.6f" % [_home.y, _home.x]
 	var wished := WISHED.duplicate()
 	wished["AirspaceFileList"] = "|".join(Array(airspaces()).map(func(file: String) -> String: return "%LOCAL_PATH%\\airspace/" + file))
+	wished.merge(_units, true)
 	wished["LanguageFile"] = LANGUAGES.get(TranslationServer.get_locale().left(2), "auto")
 	_link.start(path, folder, pixels, roundi(DOTS * pixels.x / SCREENS[fitted.screen].pixels.x), always, wished)
 	_link.plug_in(_moment.date, _moment.hour, _moment.sea_level)
+
+
+## Lets real flight computers in the network hear the flight too, or no longer. Returns whether that was possible.
+func send(on: bool, port := PORT, near := false) -> bool:
+	if on:
+		return _devices.open(port, near)
+	_devices.close()
+	return true
+
+
+## How many of them listen, during a flight.
+func devices() -> int:
+	return _devices.devices()
+
+
+## Where they find this computer in the network, the likeliest first.
+static func addresses() -> PackedStringArray:
+	var found := PackedStringArray()
+	for one in IP.get_local_interfaces():
+		var called := (str(one.name) + " " + str(one.friendly)).to_lower()
+		if NO_WAY.any(func(part: String) -> bool: return called.contains(part)):
+			continue
+		for address: String in one.addresses:
+			if address.count(".") == 3 and not address.begins_with("127.") and not address.begins_with("169.254."):
+				found.append(address)
+	return found
 
 
 ## The files with airspaces that the player has added.
@@ -309,7 +364,7 @@ func _write(name_there: String, words: String) -> void:
 ## As many as the window shows when the computer is shown larger, so that its letters are sharp there.
 func _pixels() -> Vector2i:
 	var kind: Dictionary = SCREENS[fitted.screen]
-	var shown: float = get_window().size.y * kind.fills / kind.pixels.y
+	var shown: float = maxf(get_window().size.y * kind.fills, tall) / kind.pixels.y
 	# Whole blocks of 8, or the shape would change a little.
 	return Vector2i((Vector2(kind.pixels) * clampf(shown, 1.0, FINEST) / 8.0).round()) * 8
 

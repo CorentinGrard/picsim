@@ -275,6 +275,34 @@ fn display_rate_changes_nothing() {
     assert!(gap < 0.3, "{gap} m apart after 10 s");
 }
 
+/// The gyro of the turn indicator is on board, not in the sky: it follows the heading in a gentle turn, and hardly notices
+/// the glider rolling into it.
+#[test]
+fn turn_indicator_agrees_with_the_flight() {
+    let mut f = flying(100.0);
+    let mut most_when_level = 0.0f64;
+    f.controls.aileron = 0.3;
+    for _ in 0..5 {
+        run(&mut f, 0.1);
+        most_when_level = most_when_level.max(f.instruments.turn.abs());
+    }
+    for (bank, width) in [(15.0, 1.8), (-15.0, -1.8), (30.0, 3.9)] {
+        hold(&mut f, bank, 100.0, 20.0);
+        let (from, since) = (attitude(&f).1, f.time);
+        let mut shown = 0.0;
+        for _ in 0..20 {
+            hold(&mut f, bank, 100.0, 0.1);
+            shown += f.instruments.turn / 20.0;
+        }
+        let rate = ((attitude(&f).1 - from + 540.0).rem_euclid(360.0) - 180.0) / (f.time - since);
+        println!("bank {:.0}: turns {rate:.1} degrees per second, {shown:.1} shown", attitude(&f).0);
+        assert!((shown - rate).abs() < 0.06 * rate.abs(), "{shown} instead of {rate}");
+        assert!((shown / 3.0 - width).abs() < 0.5, "{} needle widths", shown / 3.0);
+    }
+    println!("rolling into a turn, it shows at most {most_when_level:.1}");
+    assert!(most_when_level < 1.5);
+}
+
 #[test]
 fn instruments_agree_with_the_flight() {
     let f = Flight::new(twin_iii(), start(2000.0), 0.0, 100.0 / 3.6, &StillAir);

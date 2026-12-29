@@ -91,6 +91,14 @@ msgstr "Prendre le %s"
 msgid "one mark for each metre"
 msgstr "un trait par mètre"
 
+#: computer_apart.gd
+msgid "It shows something in flight, if the panel has a flight computer."
+msgstr "Elle s’anime en vol, si la planche de bord a un calculateur."
+
+#: panel_page.gd
+msgid "XCSoar"
+msgstr "XCSoar"
+
 #: computer_glass.gd
 msgid "The flight computer starts"
 msgstr "Le calculateur de vol démarre"
@@ -98,10 +106,6 @@ msgstr "Le calculateur de vol démarre"
 #: computer_glass.gd
 msgid "This version of the game comes without XCSoar."
 msgstr "Cette version du jeu est livrée sans XCSoar."
-
-#: panel_page.gd
-msgid "XCSoar"
-msgstr "XCSoar"
 
 #: computer_setup.gd
 msgid "Touch its map twice for its menu. What you change there stays."
@@ -765,6 +769,14 @@ msgid "The mean over 20 s, which tells what a thermal is worth. With sound."
 msgstr "La moyenne sur 20 s, qui dit ce que vaut une ascendance. Avec le son."
 
 #: instruments.gd
+msgid "Turn indicator"
+msgstr "Indicateur de virage"
+
+#: instruments.gd
+msgid "How fast you turn, felt by a gyro. One width of its needle is a circle in two minutes."
+msgstr "Votre vitesse de virage, sentie par un gyroscope. Une largeur d’aiguille : un tour en deux minutes."
+
+#: instruments.gd
 msgid "Slip ball"
 msgstr "Bille"
 
@@ -829,12 +841,12 @@ msgid "Closes the hole."
 msgstr "Ferme le trou."
 
 #: instruments.gd
-msgid "Never exceed %d km/h"
-msgstr "VNE %d km/h"
+msgid "Never exceed %d %s"
+msgstr "VNE %d %s"
 
 #: instruments.gd
-msgid "Rough air %d km/h   Max %d kg"
-msgstr "Air agité %d km/h   Max %d kg"
+msgid "Rough air %d %s   Max %d kg"
+msgstr "Air agité %d %s   Max %d kg"
 
 #: instruments.gd
 msgid "FLIGHT %d:%02d:%02d"
@@ -1185,6 +1197,14 @@ msgstr "Lettres : Barlow, de The Barlow Project Authors, sous licence SIL Open 
 msgid "Icons: Lucide, by its contributors, under the ISC licence, and by Cole Bemis as part of Feather, under the MIT licence."
 msgstr "Icônes : Lucide, de ses contributeurs, sous licence ISC, et de Cole Bemis dans le cadre de Feather, sous licence MIT."
 
+#: settings_page.gd
+msgid "Not possible"
+msgstr "Impossible"
+
+#: main.gd
+msgid "Another program uses port %d of this computer."
+msgstr "Un autre programme utilise le port %d de cet ordinateur."
+
 #: main.gd
 msgid ""
 "No terrain in %s\n"
@@ -1486,14 +1506,6 @@ msgid "Brightness"
 msgstr "Luminosité"
 
 #: panel_page.gd
-msgid "Map"
-msgstr "Carte"
-
-#: panel_page.gd
-msgid "from the game"
-msgstr "du jeu"
-
-#: panel_page.gd
 msgid "Airspace"
 msgstr "Espaces aériens"
 
@@ -1512,6 +1524,14 @@ msgstr "Boutons du manche"
 #: panel_page.gd
 msgid "Choose"
 msgstr "Choisir"
+
+#: panel_page.gd
+msgid "In a window of its own"
+msgstr "Dans sa propre fenêtre"
+
+#: panel_page.gd
+msgid "Send to a real device too"
+msgstr "Envoyer aussi à un vrai appareil"
 
 #: panel_page.gd
 msgid "Set up XCSoar"
@@ -1971,6 +1991,14 @@ msgid "The large ones are for a real cockpit without its own"
 msgstr "Les grands sont pour un vrai cockpit qui n’a pas les siens"
 
 #: settings_page.gd
+msgid "Flight computer in a window of its own"
+msgstr "Calculateur dans sa propre fenêtre"
+
+#: settings_page.gd
+msgid "For a second screen, or in a real cockpit. F11 fills the screen with it"
+msgstr "Pour un deuxième écran, ou dans un vrai cockpit. F11 la met en plein écran"
+
+#: settings_page.gd
 msgid "%d inches"
 msgstr "%d pouces"
 
@@ -1985,6 +2013,18 @@ msgstr "Hauteur de la vue"
 #: settings_page.gd
 msgid "Also with the mouse wheel in flight"
 msgstr "Aussi avec la molette, en vol"
+
+#: settings_page.gd
+msgid "Real flight computers hear the flight"
+msgstr "Vrais calculateurs à l’écoute du vol"
+
+#: settings_page.gd
+msgid "A phone or tablet with XCSoar in the same network"
+msgstr "Un téléphone ou une tablette avec XCSoar, sur le même réseau"
+
+#: settings_page.gd
+msgid "On the device, choose under Devices: TCP client, address %s, port %d, Condor Soaring Simulator 3."
+msgstr "Sur l’appareil, choisissez sous Périphériques : client TCP, adresse %s, port %d, Condor Soaring Simulator 3."
 
 #: settings_page.gd
 msgid "Pedals by themselves"
@@ -2057,10 +2097,6 @@ msgstr "Garder chaque vol"
 #: settings_page.gd
 msgid "To see it again"
 msgstr "Pour le revoir"
-
-#: settings_page.gd
-msgid "Not possible"
-msgstr "Impossible"
 
 #: settings_page.gd
 msgid "The game cannot change %s"

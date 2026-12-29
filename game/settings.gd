@@ -15,6 +15,10 @@ const USUAL := {
 	view = 65.0, screen = 24.0, distance = 0.6,
 	# Where the dials are: in the drawn cockpit, or across the "bottom" or the "top" of the picture.
 	dials = "cockpit",
+	# Whether the flight computer has a window of its own, and where that was: position and size, pixels.
+	apart = false, apart_at = [], apart_fills = false,
+	# Whether real flight computers may hear the flight over the network.
+	send = false,
 	volume = 0.8, vario_sound = true,
 	# What the real stick, pedals and levers do (see rig.gd), and how far they move before anything happens.
 	rig = {}, slack = 0.04,

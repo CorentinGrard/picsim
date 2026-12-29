@@ -1,6 +1,7 @@
 class_name DialStrip
 extends Control
-## A row of large dials across the picture, for a television in front of a real cockpit.
+## A row of large dials across the picture, for a television in front of a real cockpit: those of the panel, with the compass and
+## the slip ball in the middle.
 ##
 ## A dial 80 mm wide at arm's length looks as large as this one does across a room.
 
@@ -10,12 +11,12 @@ const HEIGHT := 0.24
 const GAP := 0.10
 ## Degrees of the compass that show at once.
 const SEEN := 80.0
-const DIALS: Array[String] = ["airspeed", "vane", "electronic", "altimeter"]
 const LETTERS := {0: "N", 90: "E", 180: "S", 270: "W"}
 
 ## Across the top rather than the bottom, for a cockpit that hides the lower part of the picture.
 var on_top := false
 var _faces: Instruments
+var _dials_there: Array[String] = []
 var _dials: Texture2D
 var _heading := 0.0
 
@@ -29,6 +30,8 @@ func _init() -> void:
 func update(cockpit: Cockpit, heading: float) -> void:
 	_faces = cockpit.faces
 	_dials = cockpit.dials()
+	# As many as have room beside the middle.
+	_dials_there = cockpit.dials_in_front(maxi(floori((size.x / (HEIGHT * size.y) - GAP) / (1.0 + GAP)) - 1, 1))
 	_heading = heading
 	queue_redraw()
 
@@ -43,15 +46,17 @@ func _draw() -> void:
 		return
 	var tall := HEIGHT * size.y
 	var gap := GAP * tall
-	var wide := tall * (DIALS.size() + 1) + gap * (DIALS.size() + 2)
+	var many := _dials_there.size()
+	var wide := tall * (many + 1) + gap * (many + 2)
 	var at := Vector2((size.x - wide) / 2.0, 0.0 if on_top else size.y - height())
 	draw_rect(Rect2(at, Vector2(wide, height())), Color(0.05, 0.052, 0.056))
 	at += Vector2(gap, gap)
-	for i in DIALS.size():
+	var before := many / 2
+	for i in many:
 		# The middle place is for the compass and the ball.
-		var place := i if i < 2 else i + 1
-		_draw_part(_faces.region(DIALS[i]).grow(4), Rect2(at + Vector2(place * (tall + gap), 0), Vector2(tall, tall)))
-	_draw_middle(Rect2(at + Vector2(2.0 * (tall + gap), 0), Vector2(tall, tall)))
+		var place := i if i < before else i + 1
+		_draw_part(_faces.region(_dials_there[i]).grow(4), Rect2(at + Vector2(place * (tall + gap), 0), Vector2(tall, tall)))
+	_draw_middle(Rect2(at + Vector2(before * (tall + gap), 0), Vector2(tall, tall)))
 
 
 func _draw_part(part: Rect2, where: Rect2) -> void:

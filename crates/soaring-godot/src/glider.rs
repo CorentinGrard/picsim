@@ -1106,6 +1106,7 @@ impl GliderFlight {
             "mean" => i.mean,
             "compass" => i.compass,
             "ball" => i.ball,
+            "turn" => i.turn,
             "load" => i.load,
             "least" => i.least,
             "most" => i.largest,

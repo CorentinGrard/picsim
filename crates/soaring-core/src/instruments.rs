@@ -9,6 +9,8 @@
 //! Sources:
 //! - \[W\] Winter variometers 5 StV 5, as sold: time constant 3 s with a flask of 0.45 l, range 5 m/s
 //! - \[F\] FAA 14 CFR 43, appendix E: friction allowed in altimeters
+//! - \[H\] FAA-H-8083-15B, Instrument Flying Handbook, chapter 5: how a turn indicator is built, and that on one marked
+//!   "2 MIN TURN", one width of the needle is a turn of 3° per second
 //!
 //! Other values are estimated.
 
@@ -39,6 +41,12 @@ const COMPASS_TILT: f64 = 25.0;
 /// Time for the ball to roll through its liquid, seconds, and angle at the end of its tube, degrees.
 const BALL_DELAY: f64 = 0.25;
 const BALL_END: f64 = 12.0;
+/// Turn indicator: how far its gyro rolls over against the spring in a turn of 3° per second, and at most, degrees.
+const GYRO_ROLLS: f64 = 6.0;
+const GYRO_STOP: f64 = 30.0;
+/// How fast the spring would swing it, rad/s, and how much its dashpot damps that, compared with no swinging at all.
+const GYRO_SWINGS: f64 = 7.0;
+const GYRO_DAMPING: f64 = 0.9;
 
 /// What reaches the instruments at one instant.
 pub struct Around {
@@ -73,6 +81,8 @@ pub struct Instruments {
     pub compass: f64,
     /// Ball, from -1 at the left end of its tube to 1 at the right.
     pub ball: f64,
+    /// Turn that the needle of the turn indicator shows, degrees per second, to the right.
+    pub turn: f64,
     /// Load, and its two extremes so far, in g.
     pub load: f64,
     pub least: f64,
@@ -87,6 +97,8 @@ pub struct Instruments {
     /// Direction that the card takes for down, and its turn about it: angle and speed.
     down: DVec3,
     card: [f64; 2],
+    /// How far the gyro of the turn indicator has rolled over, radians, and how fast it does.
+    gyro: [f64; 2],
     climbs: VecDeque<f64>,
     since: f64,
 }
@@ -103,6 +115,7 @@ impl Instruments {
             mean: 0.0,
             compass: 0.0,
             ball: 0.0,
+            turn: 0.0,
             load: 1.0,
             least: 1.0,
             largest: 1.0,
@@ -113,12 +126,16 @@ impl Instruments {
             moving: false,
             down: -a.felt.normalize_or(DVec3::Y),
             card: [0.0; 2],
+            gyro: [0.0; 2],
             climbs: VecDeque::new(),
             since: 0.0,
         };
         instruments.altitude = altitude(a.static_pressure, subscale);
         let (north, _) = instruments.pull(a);
         instruments.card[0] = north;
+        for _ in 0..20 {
+            instruments.gyro[0] = instruments.gyro_wants(a);
+        }
         instruments.step(a, 1e-6);
         instruments
     }
@@ -188,6 +205,26 @@ impl Instruments {
         let side = (-a.felt.x).atan2(a.felt.y.abs().max(1.0)).to_degrees() / BALL_END;
         self.ball = towards(self.ball, side.clamp(-1.0, 1.0), BALL_DELAY);
         self.turn_card(a, dt);
+        self.roll_gyro(a, dt);
+    }
+
+    /// Where the spring would hold the gyro of the turn indicator, radians.
+    ///
+    /// Its axle lies across the glider, in a frame that can only roll. Any turn about what is "up" for the axle rolls
+    /// the frame over, away from the turn. In a banked turn the axle therefore stays closer to level than the wings,
+    /// and the gyro feels more of the turn than one that is fixed to the glider would.
+    fn gyro_wants(&self, a: &Around) -> f64 {
+        let (sin, cos) = self.gyro[0].sin_cos();
+        let felt = a.rotation.x * sin - a.rotation.y * cos;
+        (felt * GYRO_ROLLS / 3.0).clamp(-GYRO_STOP.to_radians(), GYRO_STOP.to_radians())
+    }
+
+    fn roll_gyro(&mut self, a: &Around, dt: f64) {
+        let [angle, speed] = self.gyro;
+        let gain = GYRO_SWINGS * (GYRO_SWINGS * (self.gyro_wants(a) - angle) - 2.0 * GYRO_DAMPING * speed);
+        let speed = speed + gain * dt;
+        self.gyro = [angle + speed * dt, speed];
+        self.turn = self.gyro[0].to_degrees() / GYRO_ROLLS * 3.0;
     }
 
     /// Where the field pulls the card: angle to the right of the nose, and strength, nT.
@@ -364,5 +401,47 @@ mod tests {
         let (from_south, now) = turn(180.0, 8.0, 2.5);
         println!("from south: {:.0} at {now:.0}", from_south.compass);
         assert!(off(&from_south, now) > 5.0);
+    }
+
+    /// One width of the needle, the turn that instrument pilots fly.
+    #[test]
+    fn turn_indicator_shows_a_standard_turn() {
+        for rate in [-3.0, 3.0] {
+            let (i, _) = turn(90.0, rate, 5.0);
+            println!("{:.2} degrees per second shown, {rate} flown", i.turn);
+            assert!((i.turn - rate).abs() < 0.1);
+        }
+    }
+
+    #[test]
+    fn turn_indicator_is_a_little_late() {
+        let shown = [0.1, 0.4, 1.5].map(|seconds| turn(90.0, 6.0, seconds).0.turn);
+        println!("6 degrees per second, after 0.1, 0.4 and 1.5 s: {shown:.1?}");
+        assert!(shown[0] < 2.0 && shown[1] > 3.0 && shown[1] < 5.6 && (shown[2] - 6.0).abs() < 0.3);
+    }
+
+    /// Because its gyro rolls over, it feels more of a steep turn than the part of it about the glider's own axis.
+    #[test]
+    fn turn_indicator_rolls_towards_level_in_a_steep_turn() {
+        let rate = 12.0;
+        let bank = (28.0 * f64::to_radians(rate) / GRAVITY).atan();
+        let (i, _) = turn(90.0, rate, 5.0);
+        println!("{rate} flown with {:.0} degrees of bank: {:.1} shown", bank.to_degrees(), i.turn);
+        assert!(i.turn > rate * bank.cos() + 0.8 && i.turn < rate);
+        // A tight circle in a thermal is more than it can show.
+        let (i, _) = turn(90.0, 20.0, 5.0);
+        assert!((i.turn - 15.0).abs() < 0.2, "{}", i.turn);
+    }
+
+    /// Unlike a turn coordinator, it knows nothing of banking alone, nor of pulling up with the wings level.
+    #[test]
+    fn turn_indicator_only_feels_turns() {
+        for rotation in [DVec3::Z, DVec3::X] {
+            let mut i = Instruments::new(&level(1000.0, 28.0), 1013.25);
+            for _ in 0..240 {
+                i.step(&Around { rotation: rotation * 0.4, ..level(1000.0, 28.0) }, DT);
+            }
+            assert!(i.turn.abs() < 1e-9, "{}", i.turn);
+        }
     }
 }
