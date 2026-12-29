@@ -12,7 +12,9 @@ use soaring_core::landmarks::Landmarks;
 use soaring_core::recording::Recording;
 use soaring_core::scenery::{SCENERY_ZOOM, Scenery};
 use soaring_core::tileset::{Tile, Tileset};
+use soaring_core::ways::{Grid, Ways};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Always the same numbers, so that a failure can be tried again.
 struct Dice(u64);
@@ -269,6 +271,54 @@ fn damaged_terrain() {
             tiles.children(root);
         }
     }
+}
+
+/// A lake, a road across a tile, and vines.
+fn ways() -> Vec<u8> {
+    let mut b = b"SSW1".to_vec();
+    b.extend([1u32, 1, 1].iter().flat_map(|n| n.to_le_bytes()));
+    b.extend([4u16, 9000, 9000, 20000, 9000, 20000, 20000, 9000, 20000].iter().flat_map(|v| v.to_le_bytes()));
+    b.extend([0, 2, 60]);
+    b.extend([3u16, 0, 30000, 30000, 31000, 65535, 32000].iter().flat_map(|v| v.to_le_bytes()));
+    b.extend([2800f32, 500.0, 0.5].iter().flat_map(|v| v.to_le_bytes()));
+    b.push(1);
+    b.extend([3u16, 40000, 40000, 42000, 40000, 41000, 42000].iter().flat_map(|v| v.to_le_bytes()));
+    b
+}
+
+#[test]
+fn damaged_ways() {
+    let whole = Ways::parse(&ways()).unwrap();
+    let edges = whole.at([0.2, 0.2], 7000.0, 50.0);
+    assert!(edges.water == -50.0 && edges.paved == 50.0, "{edges:?}");
+    let vines = whole.vines([0.0; 2], [1.0; 2], 7000.0, 2.0).len();
+    assert!(vines > 1000, "{vines}");
+    let mut dice = Dice(5);
+    let mut read = 0;
+    for i in 0..5_000 {
+        let Ok(ways) = Ways::parse(&dice.damage(&ways())) else { continue };
+        read += 1;
+        for at in [[0.0, 0.0], [0.2, 0.1], [1.0, 1.0]] {
+            let edges = ways.at(at, 7000.0, 50.0);
+            assert!(
+                [edges.paved, edges.bare, edges.water].iter().all(|e| e.abs() <= 50.0),
+                "file {i}: {edges:?}"
+            );
+        }
+        if i % 50 == 0 {
+            // Never more than on a tile full of vines.
+            let vines = ways.vines([0.6; 2], [0.61; 2], 7000.0, 2.0);
+            assert!(
+                vines.len() < 100_000 && vines.iter().all(|v| v.at.iter().all(|p| p.is_finite())),
+                "file {i}"
+            );
+            let ways = Arc::new(ways);
+            for up in [-1, 0, 4] {
+                Grid::new(up, [0.0; 2], 7000.0 * 0.5f32.powi(up), |_, _| Some(ways.clone()));
+            }
+        }
+    }
+    assert!(read > 500, "only {read} could be read");
 }
 
 #[test]

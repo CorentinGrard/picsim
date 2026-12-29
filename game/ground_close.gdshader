@@ -8,10 +8,10 @@ uniform sampler2DArray colours : source_color, filter_linear_mipmap_anisotropic,
 // Without the slower filter, where it would not show.
 uniform sampler2DArray far_colours : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray slopes : filter_linear_mipmap, repeat_enable;
+// Slopes of small waves.
+uniform sampler2D waves : hint_normal, filter_linear_mipmap, repeat_enable;
 // How many patches of about 28 m the tile is wide. A picture must fit a whole number of times in a patch.
 uniform float patches = 1.0;
-// How far to draw what the image is too coarse for, metres.
-global uniform float ground_to;
 
 // How often the pictures repeat in a patch, and once more, larger.
 const float OFTEN = 11.0;
@@ -67,15 +67,33 @@ void fragment() {
 	// The smallest things are thinner than a pixel sooner than that, and cost the most.
 	float close = 1.0 - smoothstep(0.12, 0.3, away);
 	vec3 photo;
-	if (shown > 0.0) {
+	vec2 place = UV;
+	// Of paved roads, of others and of water, how much of the pixel there is.
+	vec3 ways = vec3(0.0);
+	vec4 cover = COLOR;
+	float vines = 0.0;
+	float steep = dot(NORMAL, VIEW);
+	if (wide > 0.0) {
+		vec4 found = edges_at(UV);
+		vines = found.a;
+		float pixel = length(fwidth(UV)) * wide;
+		place = beside_edges(UV, found.rgb, pixel);
+		ways = clamp(0.5 - found.rgb / pixel, 0.0, 1.0);
+		// Roads cross water on bridges, and paved ones go on over others.
+		ways.b *= 1.0 - max(ways.r, ways.g);
+		ways.g *= 1.0 - ways.r;
+		// Tracks are soil and stones, and not known as exactly.
+		cover = mix(cover, vec4(0.0, 0.5, 0.5, 0.0), clamp(0.5 - found.g, 0.0, 1.0)) * (1.0 - ways.r);
+	}
+	wet = ways.b;
+	if (shown > 0.0 && wet < 1.0) {
 		vec3 detail = vec3(1.0);
-		vec2 place = UV;
-		if (close > 0.0) {
+		if (close > 0.0 && place == UV) {
 			// Rough edges instead of soft ones between the pixels of the image.
 			place += (texture(slopes, vec3(at * 7.0, 1.0)).xy - 0.5) * close * 3.0 / vec2(textureSize(image, 0));
 		}
-		photo = texture(image, place).rgb;
-		vec4 kinds = most(COLOR, photo);
+		photo = textureGrad(image, place, dFdx(UV), dFdy(UV)).rgb;
+		vec4 kinds = most(cover, photo);
 		float roughness = ROUGH[int(kinds.x)];
 		if (close > 0.0) {
 			vec3 first = texture(slopes, vec3(at * OFTEN, kinds.x)).rgb;
@@ -93,12 +111,27 @@ void fragment() {
 		detail *= mix(vec3(1.0), texture(far_colours, vec3(at.yx * SELDOM, kinds.x), 2.5).rgb / USUAL, 0.5);
 		ALBEDO = photo * mix(vec3(1.0), detail, shown * roughness);
 	} else {
-		photo = texture(image, UV).rgb;
+		photo = textureGrad(image, place, dFdx(UV), dFdy(UV)).rgb;
 		ALBEDO = photo;
+	}
+	if (vines > 0.0) {
+		ALBEDO = among_vines(ALBEDO, photo, vines, steep, length(VERTEX));
 	}
 	shaded = shaded_already(UV, photo, length(VERTEX));
 	ALBEDO *= left;
 	EMISSION = added;
+	if (wet > 0.0) {
+		vec3 up = normalize(MODEL_MATRIX[1].xyz);
+		if (close > 0.0) {
+			vec2 slope = texture(waves, at * 3.0 + TIME * vec2(0.021, 0.013)).xy + texture(waves, at.yx * 4.0 - TIME * vec2(0.017, 0.027)).xy - 1.0;
+			slope *= close * 3.0 * sqrt(water_slopes);
+			up = normalize(up + MODEL_MATRIX[0].xyz * slope.x - MODEL_MATRIX[2].xyz * slope.y);
+		}
+		vec4 sky = mirrored(up, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(up, 0.0)).xyz, wet));
+		ALBEDO *= mix(1.0, sky.a, wet);
+		EMISSION += sky.rgb * left * wet;
+	}
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

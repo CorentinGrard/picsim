@@ -1,6 +1,7 @@
 use crate::glider::strips;
-use crate::grass;
 use crate::loader::{Loader, Prepared, prepare};
+use crate::plants::{self, Ground, Spread};
+use crate::{grass, vines};
 use glam::{DMat3, DVec3};
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -14,6 +15,7 @@ use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::mesh;
 use soaring_core::select::{Narrow, View, select};
 use soaring_core::tileset::{Relief, Tileset};
+use soaring_core::ways::POINTS;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -31,13 +33,26 @@ struct Shown {
     relief: Relief,
     last_used: u64,
     image: Option<Gd<ImageTexture>>,
+    /// How far the edges of roads and water are, where there are any.
+    edges: Option<Gd<ImageTexture>>,
     look: Gd<ShaderMaterial>,
     /// Made the first time that the camera comes close, and whether it is used now.
     close_look: Option<Gd<ShaderMaterial>>,
     close: bool,
-    grass_look: Option<Gd<ShaderMaterial>>,
+    /// `GRASS`, then `VINES`.
+    plants: [Plants; 2],
+}
+
+const GRASS: usize = 0;
+const VINES: usize = 1;
+const SPREADS: [Spread; 2] = [grass::SPREAD, vines::SPREAD];
+
+/// The plants of one kind on a tile.
+#[derive(Default)]
+struct Plants {
+    look: Option<Gd<ShaderMaterial>>,
     /// By square, `None` where nothing grows.
-    grass: HashMap<TileId, Option<Gd<MultiMeshInstance3D>>>,
+    squares: HashMap<TileId, Option<Gd<MultiMeshInstance3D>>>,
 }
 
 /// Streams terrain tiles around the camera.
@@ -46,7 +61,8 @@ struct Shown {
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
 pub struct Terrain {
-    /// How the ground looks. Each tile gets a copy, with its `image`.
+    /// How the ground looks. Each tile gets a copy, with its `image`. Where there are roads or water, it also gets their
+    /// `edges`, and how many metres `wide` it is.
     #[export]
     look: Option<Gd<ShaderMaterial>>,
     /// The same for tiles close to the camera, which also know how many `patches` they are wide. It is slower, even
@@ -58,6 +74,11 @@ pub struct Terrain {
     tuft: Option<Gd<Mesh>>,
     #[export]
     grass_look: Option<Gd<ShaderMaterial>>,
+    /// A piece of a row of vines, 1 long along x and in metres otherwise, and how it looks, in the same way.
+    #[export]
+    vine: Option<Gd<Mesh>>,
+    #[export]
+    vine_look: Option<Gd<ShaderMaterial>>,
     /// Largest size on screen, in pixels, of an image pixel before loading finer tiles.
     #[export]
     #[init(val = 1.5)]
@@ -129,8 +150,8 @@ impl Terrain {
         true
     }
 
-    /// How carefully to draw the ground close up: 0 as photographed, 1 with what is too small for the image, 2 with
-    /// blades of grass too.
+    /// How carefully to draw the ground close up: 0 as photographed, 1 with what is too small for the image and with rows
+    /// of vines, 2 with blades of grass too.
     #[func]
     fn show_ground(&mut self, care: i64) {
         /// Further away, the images show as much, metres.
@@ -183,7 +204,8 @@ impl Terrain {
         self.source.as_ref().unwrap().loader.request(&load);
         self.drop_unused();
         self.show_detail(moved * camera.origin);
-        self.show_grass(moved * camera.origin);
+        self.show_plants(moved * camera.origin, GRASS);
+        self.show_plants(moved * camera.origin, VINES);
         moved
     }
 
@@ -231,6 +253,14 @@ fn look_of(look: &Option<Gd<ShaderMaterial>>, image: &Option<Gd<ImageTexture>>) 
         look.set_shader_parameter("image", &image.to_variant());
     }
     look
+}
+
+/// Tells a look where the roads and the water of a tile are, if it has any.
+fn add_ways(look: &mut Gd<ShaderMaterial>, edges: &Option<Gd<ImageTexture>>, id: TileId) {
+    if let Some(edges) = edges {
+        look.set_shader_parameter("edges", &edges.to_variant());
+        look.set_shader_parameter("wide", &id.width().to_variant());
+    }
 }
 
 impl Terrain {
@@ -292,7 +322,13 @@ impl Terrain {
         let pixels = PackedByteArray::from(tile.pixels);
         let texture = Image::create_from_data(size, size, true, Format::RGBA8, &pixels)
             .and_then(|image| ImageTexture::create_from_image(&image));
-        let look = look_of(&self.look, &texture);
+        let edges = tile.edges.and_then(|edges| {
+            let (size, pixels) = (POINTS as i32, PackedByteArray::from(edges));
+            let image = Image::create_from_data(size, size, false, Format::RGBA8, &pixels)?;
+            ImageTexture::create_from_image(&image)
+        });
+        let mut look = look_of(&self.look, &texture);
+        add_ways(&mut look, &edges, id);
 
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&array_mesh);
@@ -306,11 +342,11 @@ impl Terrain {
             relief: tile.relief,
             last_used: self.tick,
             image: texture,
+            edges,
             look,
             close_look: None,
             close: false,
-            grass_look: None,
-            grass: HashMap::new(),
+            plants: Default::default(),
         };
         self.tiles.insert(id, shown);
     }
@@ -330,6 +366,7 @@ impl Terrain {
             let look = if close {
                 &*tile.close_look.get_or_insert_with(|| {
                     let mut look = look_of(&self.close_look, &tile.image);
+                    add_ways(&mut look, &tile.edges, *id);
                     look.set_shader_parameter("patches", &patches(id.z).to_variant());
                     look
                 })
@@ -340,31 +377,34 @@ impl Terrain {
         }
     }
 
-    /// Grows the nearest square of grass that is missing, one a frame, and drops those left behind.
-    fn show_grass(&mut self, camera: Vector3) {
+    /// Grows the nearest square of grass or of vines that is missing, one a frame, and drops those left behind.
+    fn show_plants(&mut self, camera: Vector3, kind: usize) {
         let step = if self.mesh_step == 1 { 1 } else { 2 };
+        let some = [self.grass, self.detailed_to > 0.0][kind];
+        let spread = &SPREADS[kind];
         let mut nearest: Option<(f32, TileId, TileId)> = None;
         for (&id, tile) in &mut self.tiles {
-            let wanted = self.grass && self.visible.contains(&id) && id.z <= grass::SQUARE;
-            if !wanted && tile.grass.is_empty() {
+            let squares = &mut tile.plants[kind].squares;
+            let wanted = some && self.visible.contains(&id) && id.z <= spread.square;
+            if !wanted && squares.is_empty() {
                 continue;
             }
             let place = tile.node.get_transform();
             // Its corners are at most this far from its middle.
-            let nearby = place.origin.distance_to(camera) < id.width() as f32 * 0.8 + grass::REACH * 1.2;
-            if !nearby && tile.grass.is_empty() {
+            let nearby = place.origin.distance_to(camera) < id.width() as f32 * 0.8 + spread.reach * 1.2;
+            if !nearby && squares.is_empty() {
                 continue;
             }
             let eye = place.affine_inverse() * camera;
-            let distance = |square| {
-                let middle = grass::middle(id, &tile.relief, step, square);
-                (middle.distance_to(eye) - square.width() as f32 * 0.7).max(0.0)
+            let ground = Ground { tile: id, relief: &tile.relief, step };
+            let distance = |square: TileId| {
+                (ground.middle(square).distance_to(eye) - square.width() as f32 * 0.7).max(0.0)
             };
-            tile.grass.retain(|&square, node| {
+            squares.retain(|&square, node| {
                 let far = distance(square);
-                let keep = wanted && far < grass::REACH * 1.2;
+                let keep = wanted && far < spread.reach * 1.2;
                 if let Some(node) = node {
-                    if keep { grass::thin_out(node, far) } else { node.queue_free() }
+                    if keep { spread.thin_out(node, far) } else { node.queue_free() }
                 }
                 keep
             });
@@ -372,41 +412,45 @@ impl Terrain {
                 continue;
             }
             // The squares within reach, by their place in the tile.
-            let n = 1i64 << (grass::SQUARE - id.z);
+            let n = 1i64 << (spread.square - id.z);
             let wide = id.width() as f32 / n as f32;
             let half = id.width() as f32 / 2.0;
             let within = |at: f32| {
-                let first = ((at + half - grass::REACH) / wide).floor() as i64;
-                let last = ((at + half + grass::REACH) / wide).floor() as i64;
+                let first = ((at + half - spread.reach) / wide).floor() as i64;
+                let last = ((at + half + spread.reach) / wide).floor() as i64;
                 first.max(0)..(last + 1).min(n)
             };
             for row in within(eye.z) {
                 for col in within(eye.x) {
                     let (x, y) = (id.x as i64 * n + col, id.y as i64 * n + row);
-                    let square = TileId::new(grass::SQUARE, x as u32, y as u32);
+                    let square = TileId::new(spread.square, x as u32, y as u32);
                     let far = distance(square);
-                    if far < nearest.map_or(grass::REACH, |n| n.0) && !tile.grass.contains_key(&square) {
+                    if far < nearest.map_or(spread.reach, |n| n.0) && !squares.contains_key(&square) {
                         nearest = Some((far, id, square));
                     }
                 }
             }
         }
-        let (Some((far, id, square)), Some(source), Some(tuft)) = (nearest, &self.source, &self.tuft) else {
+        let (plant, look) = [(&self.tuft, &self.grass_look), (&self.vine, &self.vine_look)][kind];
+        let (Some((far, id, square)), Some(source), Some(plant)) = (nearest, &self.source, plant) else {
             return;
         };
         let Some(tile) = self.tiles.get_mut(&id) else { return };
-        let mut node = grass::grow(tuft, &source.cover, id, &tile.relief, step, square);
+        let ground = Ground { tile: id, relief: &tile.relief, step };
+        let grow = [grass::grow, vines::grow][kind];
+        let mut node = plants::stand(plant, grow(&source.cover, &ground, square));
+        let kept = &mut tile.plants[kind];
         if let Some(node) = &mut node {
-            let look = tile.grass_look.get_or_insert_with(|| {
-                let mut look = look_of(&self.grass_look, &tile.image);
-                look.set_shader_parameter("grass_to", &grass::REACH.to_variant());
+            let look = kept.look.get_or_insert_with(|| {
+                let mut look = look_of(look, &tile.image);
+                look.set_shader_parameter("reach", &spread.reach.to_variant());
                 look
             });
             node.set_material_override(&*look);
-            grass::thin_out(node, far);
+            spread.thin_out(node, far);
             tile.node.add_child(&*node);
         }
-        tile.grass.insert(square, node);
+        kept.squares.insert(square, node);
     }
 
     fn drop_unused(&mut self) {

@@ -77,6 +77,8 @@ var _layer_view := LayerView.new()
 ## The layers of cloud far above the thermals, see `update` in layers.rs. Empty without any.
 var layers := {}
 var _shade_shown: Texture2D
+## The wind that makes waves on water, metres per second. Negative before it is known.
+var _wind := -1.0
 ## What lets thunder be heard, if anything does.
 var sound: CockpitAudio
 
@@ -144,6 +146,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_environment.ambient_light_sky_contribution = _blue
 	_sunny = _white_balance(sun.colour) * NOON * dusk
 	_haze(sun, place[2], dusk)
+	_ruffle_water(flight.wind_on_water(place[0], place[1], terrain.ground_height(camera.global_position)))
 
 	var clouds := view.update(flight, terrain, camera.global_position)
 	var lenses := view.wave_clouds(flight, terrain, camera.global_position)
@@ -385,6 +388,15 @@ func _haze(sun: Dictionary, height: float, dusk: float) -> void:
 	# Small things that have no shader of their own: windsocks, cables.
 	var stops: Vector3 = haze.molecules + haze.haze
 	_environment.fog_density = stops.y if height < haze.top else haze.molecules.y
+
+
+## Waves grow and calm down slowly. `wind` is negative if it is not known here.
+func _ruffle_water(wind: float) -> void:
+	const SLOW := 20.0
+	if wind >= 0.0:
+		_wind = wind if _wind < 0.0 else lerpf(_wind, wind, minf(get_process_delta_time() / SLOW, 1.0))
+	# See ground.gdshaderinc.
+	RenderingServer.global_shader_parameter_set("water_slopes", 0.003 + 0.00512 * maxf(_wind, 0.0))
 
 
 ## Takes the shade of layers of cloud and of fog into account in the haze below them. `sun_up` is the sine of the height of

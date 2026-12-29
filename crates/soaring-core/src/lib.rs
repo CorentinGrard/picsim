@@ -37,5 +37,6 @@ pub mod skin;
 pub mod sky;
 pub mod tileset;
 pub mod tug;
+pub mod ways;
 pub mod windsock;
 pub mod yarn;

@@ -3,10 +3,13 @@
 use glam::DVec3;
 use soaring_core::air::StillAir;
 use soaring_core::flight::{Flight, STEP};
-use soaring_core::geo::{Frame, Geodetic};
+use soaring_core::geo::{self, EQUATOR, Frame, Geodetic};
 use soaring_core::glider::twin_iii;
-use soaring_core::ground::{Ground, SHORT_GRASS, Surface};
+use soaring_core::ground::{Ground, SHORT_GRASS, Surface, Terrain};
 use soaring_core::scenery::{Obstacle, Shape};
+use soaring_core::tileset::Tileset;
+use soaring_core::ways::WAYS_ZOOM;
+use std::sync::Arc;
 
 const FIELD: f64 = 180.0;
 
@@ -202,4 +205,92 @@ fn finds_trees_of_both_tiles_across_a_border() {
     let expected = [-536.0, 1000.0].map(|v| v / 65536.0 * east.width());
     assert_eq!(found.len(), 2);
     assert!(found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 0.05), "{found:?} {expected:?}");
+}
+
+/// Terrain at sea level, with a vineyard from 60 to 400 m north of the start. Its rows are 2.25 m apart and go north
+/// after a turn of so many radians to the right.
+fn vineyard(name: &str, turn: f64) -> Terrain {
+    let n = (1u64 << WAYS_ZOOM) as f64;
+    let (x, y) = geo::square(start().lat, start().lon);
+    let (x, y) = (x * n, y * n);
+    let width = EQUATOR * start().lat.cos() / n;
+    let place = |east: f64, north: f64| [x.fract() + east / width, y.fract() - north / width];
+    let mut b = b"SSW1".to_vec();
+    b.extend([0u32, 0, 1].iter().flat_map(|n| n.to_le_bytes()));
+    let often = width / 2.25;
+    b.extend([often * turn.cos(), often * turn.sin(), 0.3].iter().flat_map(|v| (*v as f32).to_le_bytes()));
+    b.push(1);
+    b.extend(4u16.to_le_bytes());
+    for part in
+        [place(-100.0, 60.0), place(100.0, 60.0), place(100.0, 400.0), place(-100.0, 400.0)].as_flattened()
+    {
+        b.extend((((part + 1.0 / 16.0) / (1.0 + 2.0 / 16.0) * 65535.0) as u16).to_le_bytes());
+    }
+    let folder = std::env::temp_dir().join(format!("picsim-test-{}-{name}", std::process::id()));
+    let of_column = folder.join(format!("ways/{WAYS_ZOOM}/{}", x as u32));
+    std::fs::create_dir_all(&of_column).unwrap();
+    std::fs::write(of_column.join(format!("{}.ways", y as u32)), b).unwrap();
+    let terrain =
+        Terrain::new(Arc::new(Tileset::from_index(folder.clone(), b"SSI1\0\0\0\0").unwrap()), vec![]);
+    // It keeps what it has read.
+    assert_eq!(terrain.surface(start(), 0.0, -100.0).name, "the vines");
+    std::fs::remove_dir_all(folder).unwrap();
+    terrain
+}
+
+#[test]
+fn vines_break_and_stop_a_glider_along_their_rows_and_across() {
+    let mut meadow = None;
+    for (name, turn) in [("along", 0.0), ("askew", 0.6), ("across", std::f64::consts::FRAC_PI_2)] {
+        let land = |north: f64| {
+            let ground = vineyard(name, turn);
+            // Beside the field, or into it.
+            let from = Frame::at(start()).to_ecef(DVec3::new(north, 0.0, 0.0));
+            let place = Geodetic { height: 4.0, ..Geodetic::from_ecef(from) };
+            let mut f = Flight::new(twin_iii(), place, 0.0, 95.0 / 3.6, &StillAir);
+            f.ground = Some(Box::new(ground));
+            for _ in 0..(40.0 / STEP) as usize {
+                f.step(&StillAir);
+            }
+            f
+        };
+        let f = land(0.0);
+        let damage = f.damage().expect("nothing broke");
+        println!(
+            "rows {name}: the {} broke against {}, stopped after {:.0} m",
+            damage.part,
+            damage.on,
+            place(&f).z
+        );
+        assert_eq!(damage.on, "the vines");
+        assert!((62.0..200.0).contains(&place(&f).z) && f.readings.ground_speed < 1.0);
+        let beside = meadow.get_or_insert_with(|| land(200.0));
+        assert!(beside.damage().is_none(), "{:?}", beside.damage());
+        println!("  beside them: {:.0} m", place(beside).z);
+    }
+}
+
+#[test]
+fn passes_low_above_vines() {
+    let ground = vineyard("above", 0.0);
+    let over = |height: f64| {
+        let place = Geodetic { height, ..start() };
+        ground.obstacles(place, 15.0).into_iter().filter(|o| o.name == "the vines").count()
+    };
+    // The start is 60 m away from them. Among them, all the rows around are there, and high above none.
+    assert_eq!(over(1.0), 0);
+    let north = |metres: f64, height: f64| {
+        let at = Geodetic::from_ecef(Frame::at(start()).to_ecef(DVec3::new(0.0, 0.0, -metres)));
+        ground.obstacles(Geodetic { height, ..at }, 15.0)
+    };
+    // A circle of 15 m around holds 314 m of rows, in pieces of 4 m. Those at its edge count too.
+    let found = north(200.0, 1.0).len();
+    assert!((79..120).contains(&found), "{found} pieces");
+    assert!(north(200.0, 40.0).is_empty());
+    let shapes = north(200.0, 3.0);
+    let at = |height: f64| {
+        let wing = |side: f64| DVec3::new(side, height - 3.0, 0.0);
+        shapes.iter().any(|o| o.touches(wing(-4.0), wing(4.0)))
+    };
+    assert!(at(1.0) && !at(1.8) && !at(2.5));
 }

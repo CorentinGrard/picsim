@@ -12,12 +12,14 @@ mod layers;
 mod leaving;
 mod lessons;
 mod loader;
+mod plants;
 mod scenery;
 mod sky;
 mod sound;
 mod storm;
 mod terrain;
 mod threads;
+mod vines;
 
 use godot::prelude::*;
 

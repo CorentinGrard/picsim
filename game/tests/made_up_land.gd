@@ -1,7 +1,7 @@
 extends RefCounted
 ## Makes terrain up, for tests on computers that don't have the real one: a flat airfield where the real one is, hills with
-## fields and woods, a ridge 5 km north of it, mountains 25 km north, and the sea 22 km south. In the form that
-## `tools/terrain/README.md` describes.
+## fields and woods, a ridge 5 km north of it, mountains 25 km north, and the sea 22 km south. East of it are a lake, two
+## roads and a vineyard. In the form that `tools/terrain/README.md` describes.
 
 const START := [43.8008, 3.7825]
 const ENDS := [[43.801481, 3.778757], [43.799156, 3.784407]]
@@ -52,6 +52,7 @@ static func write(folder: String) -> void:
 	for x in range(-4, 5):
 		for y in range(-4, 5):
 			_write_land(folder, Vector3i(floori(around.x) + x, floori(around.y) + y, LAND_ZOOM))
+	_write_ways(folder)
 	_store(folder.path_join("landmarks.csv"), ("windsock,%f,%f\nmast,40,43.83,3.80\n" % [ENDS[0][0] + 0.0008, ENDS[0][1]]).to_utf8_buffer())
 	_store(folder.path_join("tileset.json"), JSON.stringify({
 		"name": "made-up", "title": "Made up", "start": {"lat": START[0], "lon": START[1]}, "root_zoom": FIRST_ZOOM,
@@ -138,6 +139,39 @@ static func _write_land(folder: String, tile: Vector3i) -> void:
 		for again in PATCH:
 			all.append_array(line)
 	_store(folder.path_join("land/%d/%d/%d.land" % [LAND_ZOOM, tile.x, tile.y]), all)
+
+
+## Only on the tile that holds the airfield, near its western edge.
+static func _write_ways(folder: String) -> void:
+	const MARGIN := 1.0 / 16.0
+	const PAVED := 0
+	const TRACK := 2
+	## Metres from one row of vines to the next.
+	const APART := 2.25
+	var place := _tile_at(LAND_ZOOM)
+	var wide := _metres(LAND_ZOOM)
+	var out := StreamPeerBuffer.new()
+	# Metres east and north of the airfield.
+	var line := func(points: Array[Vector2]) -> void:
+		out.put_u16(points.size())
+		for p in points:
+			var part := place - place.floor() + Vector2(p.x, -p.y) / wide
+			for at: float in [part.x, part.y]:
+				out.put_u16(clampi(roundi((at + MARGIN) / (1.0 + 2.0 * MARGIN) * 65535.0), 0, 65535))
+	out.put_data("SSW1".to_ascii_buffer())
+	for count: int in [1, 2, 1]:
+		out.put_u32(count)
+	line.call([Vector2(2000, 400), Vector2(2600, 300), Vector2(2500, -400), Vector2(1900, -300)] as Array[Vector2])
+	for road: Array in [[PAVED, 2, 60, -1300.0], [TRACK, 0, 25, 1300.0]]:
+		for number: int in road.slice(0, 3):
+			out.put_u8(number)
+		line.call([Vector2(0, road[3]), Vector2(2000, road[3] + 100.0), Vector2(5000, road[3])] as Array[Vector2])
+	# Its rows go north.
+	for number: float in [wide / APART, 0.0, 0.5]:
+		out.put_float(number)
+	out.put_u8(1)
+	line.call([Vector2(1300, 200), Vector2(1600, 200), Vector2(1600, -200), Vector2(1300, -200)] as Array[Vector2])
+	_store(folder.path_join("ways/%d/%d/%d.ways" % [LAND_ZOOM, floori(place.x), floori(place.y)]), out.data_array)
 
 
 static func _store(path: String, bytes: PackedByteArray) -> void:

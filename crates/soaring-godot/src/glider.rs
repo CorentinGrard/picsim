@@ -952,6 +952,17 @@ impl GliderFlight {
         sock.points().iter().map(|p| Vector3::new(p.x as f32, p.y as f32, p.z as f32)).collect()
     }
 
+    /// How fast the wind blows over a place at `ground` metres above the sea, in metres per second, at the height where
+    /// waves on water are compared with it. Negative if it is not known there.
+    #[func]
+    fn wind_on_water(&self, latitude: f64, longitude: f64, ground: f64) -> f64 {
+        /// Metres.
+        const HEIGHT: f64 = 12.5;
+        let place = Geodetic::from_degrees(latitude, longitude, ground + HEIGHT);
+        let wind = self.air.as_ref().map_or(Some([0.0; 3]), |air| air.wind_at(place, ground));
+        wind.map_or(-1.0, |[east, north, _]| east.hypot(north))
+    }
+
     /// What the instruments show, with their delays and errors: `airspeed` in km/h, `altitude` in metres,
     /// `vane` and electronic `vario` in m/s, its `mean` over 20 s, `compass` in degrees, `ball` from -1 to 1,
     /// `load` with its `least` and `most` in g, outside `temperature` in °C, and `subscale` in hPa.

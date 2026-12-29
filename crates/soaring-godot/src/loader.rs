@@ -20,6 +20,8 @@ pub struct Prepared {
     pub image_size: usize,
     /// RGBA pixels, followed by every smaller version down to 1x1.
     pub pixels: Vec<u8>,
+    /// How far the edges of roads and water are, where there are any: see `Cover::edges`.
+    pub edges: Option<Vec<u8>>,
 }
 
 pub type Loaded<T> = (TileId, Result<T, String>);
@@ -115,8 +117,9 @@ pub fn prepare(tiles: &Tileset, cover: &Cover, id: TileId, step: usize) -> Resul
     let (mut pixels, width) = decode(&tile.jpeg)?;
     add_smaller_versions(&mut pixels, width, width);
     let mesh = mesh::build(id, &tile.relief, step);
+    let edges = cover.edges(id);
     let cover = cover.at(id, &mesh.uvs);
-    Ok(Prepared { mesh, cover, relief: tile.relief, image_size: width, pixels })
+    Ok(Prepared { mesh, cover, relief: tile.relief, image_size: width, pixels, edges })
 }
 
 /// The RGBA pixels of a square image, and those along its side.

@@ -2039,6 +2039,11 @@ msgstr "les arbres"
 
 #: ground.rs
 msgctxt "against"
+msgid "the vines"
+msgstr "les vignes"
+
+#: ground.rs
+msgctxt "against"
 msgid "the water"
 msgstr "l'eau"
 
@@ -2103,6 +2108,10 @@ msgstr "Espèces d'arbres : IGN BD Forêt. Licence ouverte Etalab 2.0."
 #: scenery.py
 msgid "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Etalab 2.0 open licence."
 msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD, BD TOPO et CoSIA. Licence ouverte Etalab 2.0."
+
+#: ways.py
+msgid "Roads, water and vineyards: IGN BD TOPO, CoSIA and BD ORTHO, ASP and IGN RPG. Etalab 2.0 open licence."
+msgstr "Routes, eau et vignes : IGN BD TOPO, CoSIA et BD ORTHO, ASP et IGN RPG. Licence ouverte Etalab 2.0."
 
 #: terrain.py
 msgid "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."

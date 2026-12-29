@@ -5,7 +5,7 @@ render_mode specular_disabled, cull_disabled, fog_disabled;
 
 uniform sampler2D image : source_color, filter_linear_mipmap, repeat_disable;
 // How far there is grass, metres.
-uniform float grass_to = 42.0;
+uniform float reach = 42.0;
 
 varying flat vec3 colour;
 varying vec4 column;
@@ -21,7 +21,7 @@ void vertex() {
 	vec3 away = foot - CAMERA_POSITION_WORLD;
 	float own = INSTANCE_CUSTOM.z;
 	// They go one by one, not all at the same distance.
-	grown *= 1.0 - smoothstep(0.55 + 0.35 * own, 0.65 + 0.35 * own, length(away) / grass_to);
+	grown *= 1.0 - smoothstep(0.55 + 0.35 * own, 0.65 + 0.35 * own, length(away) / reach);
 	grown *= step(0.25, grown);
 	// Flattened by the glider, or it would grow through its floor.
 	float flat_here = 1.0 - smoothstep(0.9, 1.5, length(away.xz));

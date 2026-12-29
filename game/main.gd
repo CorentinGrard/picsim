@@ -157,7 +157,7 @@ func _ready() -> void:
 	runways.append_array(flight.more_runways())
 	for place in flight.windsocks():
 		_add_windsock(place[0], place[1])
-	for key: String in ["credits", "scenery_credits", "woods_credits", "landmark_credits", "land_credits"]:
+	for key: String in ["credits", "scenery_credits", "woods_credits", "ways_credits", "landmark_credits", "land_credits"]:
 		if info.has(key):
 			_credits.append(info[key])
 	_credits.append_array(CREDITS)

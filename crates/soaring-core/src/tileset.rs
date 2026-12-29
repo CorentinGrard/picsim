@@ -3,6 +3,7 @@
 use crate::geo::{Geodetic, TileId};
 use crate::landmarks::Landmarks;
 use crate::scenery::Scenery;
+use crate::ways::{WAYS_ZOOM, Ways};
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
@@ -102,6 +103,15 @@ impl Tileset {
         match std::fs::read(path) {
             Ok(woods) if woods.len() == WOOD_PIXELS * WOOD_PIXELS => Ok(Some(woods)),
             Ok(_) => Err(invalid("damaged map of woods")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Roads, water and vineyards. `None` where there are none, or where they were not added to the terrain.
+    pub fn read_ways(&self, x: u32, y: u32) -> Result<Option<Ways>> {
+        match std::fs::read(self.dir.join(format!("ways/{WAYS_ZOOM}/{x}/{y}.ways"))) {
+            Ok(bytes) => Ways::parse(&bytes).map(Some),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }

@@ -209,3 +209,7 @@ ground_to={
 "type": "float",
 "value": 0.0
 }
+water_slopes={
+"type": "float",
+"value": 0.02
+}
