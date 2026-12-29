@@ -452,6 +452,14 @@ msgstr "Arbres : images d'arbres numérisés de PolyHaven.com, par Rob Tuytel, R
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d'aéronomie."
 
+#: main.gd
+msgid "Letters: Barlow, by The Barlow Project Authors, under the SIL Open Font License 1.1."
+msgstr "Lettres : Barlow, de The Barlow Project Authors, sous licence SIL Open Font License 1.1."
+
+#: main.gd
+msgid "Icons: Lucide, by its contributors, under the ISC licence, and by Cole Bemis as part of Feather, under the MIT licence."
+msgstr "Icônes : Lucide, de ses contributeurs, sous licence ISC, et de Cole Bemis dans le cadre de Feather, sous licence MIT."
+
 #: weather_panel.gd
 msgid "Calm evening"
 msgstr "Soirée calme"

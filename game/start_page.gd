@@ -26,7 +26,7 @@ func build(new_settings: Settings, new_runways: Array) -> void:
 	settings = new_settings
 	runways = new_runways
 	add_theme_constant_override("separation", 14)
-	add_child(Menu._label("Airfield", 19))
+	add_child(Look.label("Airfield", Look.PART))
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_list)
 	for r in runways:
@@ -38,7 +38,7 @@ func build(new_settings: Settings, new_runways: Array) -> void:
 	if not runways.is_empty():
 		_list.select(last)
 	_list.item_selected.connect(func(_i: int) -> void: changed.emit())
-	var row := Menu.row(self, "Begin")
+	var row := Look.row(self, "Begin")
 	for key: String in BEGINNINGS:
 		if runways.is_empty() and not BEGINNINGS[key].has("height"):
 			continue
@@ -48,7 +48,7 @@ func build(new_settings: Settings, new_runways: Array) -> void:
 			_begin.select(_begin.item_count - 1)
 	_begin.item_selected.connect(func(_i: int) -> void: _choose())
 	row.add_child(_begin)
-	_tow = Menu.slider(self, "Towed up to", [300, 1500, 50], settings.value("tow"), func(v: float) -> String: return "%d m" % v, func(_v: float) -> void: changed.emit(), 190.0)
+	_tow = Look.slider(self, "Towed up to", [300, 1500, 50], settings.value("tow"), func(v: float) -> String: return "%d m" % v, func(_v: float) -> void: changed.emit(), 190.0)
 	_choose()
 
 

@@ -394,6 +394,8 @@ It adds, around LFNL: 8 windsocks, 7 runways, 742 masts, 116 water towers, 32 wi
 
 **Decided, 2026-12-24:** a real game menu. Reason: project owner's request. It has pages for the glider with its polar and load, the weather, the airfield and start, settings, controls and credits, and a pause menu. It works with the keyboard or the mouse. It exists in French and English (question 20).
 
+**Changed, 2026-12-29:** its pages are redesigned (question 47).
+
 ## 20. How are languages prepared?
 
 **Decided, 2026-12-24:** prepare the simulator for several languages. Reason: project owner's request.
@@ -1594,3 +1596,59 @@ Fields whose rows don't show clearly get none and stay flat, such as those of yo
 - **Orchards and olive trees.** Those above some 2 m stand already where the survey and the land cover map have a tree. Their rows are not looked for.
 
 Sources: C. Cox and W. Munk, Measurement of the roughness of the sea surface from photographs of the sun's glitter, Journal of the Optical Society of America 44, 1954. To reproduce it: `tools/terrain/scenery.py`, `tools/vines.py` for the picture of a row, then `cargo test --release -p soaring-core --lib -- ways` and `--test obstacles`.
+
+## 47. What does the new interface look like?
+
+**Decided, 2026-12-29:** as below. Reason: the project owner approved the design and its drawings. It is step 4 of the [roadmap](roadmap.md#4-new-interface).
+
+| Question | Decision |
+| --- | --- |
+| The look | "Open sky": the running landscape fills the screen, and a few large words stand on it at one side, which is darkened. Panels are dark grey glass, only where words would be hard to read. Two others were drawn: a solid white panel, which hides 40% of the landscape, and an instrument panel, which has room for few words |
+| The pages | The first page starts the last flight again with one click, any other day with three. The page with three tabs disappears |
+| Waiting for the air | Players may fly at once in still air, if the flight begins in the air. The wind of the prepared air then comes in over some 30 seconds |
+| Air prepared behind the first page | That of the last weather, with a setting to turn it off, because the processor works hard for one to four minutes |
+| Colours | Those of handles in real gliders (CS 22.780), below. Yellow takes the place of orange |
+| Letters and icons | Barlow and Lucide |
+| When players get it | All together, as version 0.4.0 |
+
+| Colour | In a glider | In PicSim |
+| --- | --- | --- |
+| Yellow | Cable release | The one next step on a page, and the frame around what the keyboard is on |
+| Blue | Airbrakes | Airbrakes, and the second of two things that are compared |
+| Green | Trim | Trim, and what went well |
+| Red | Emergency release of the canopy | Danger, limits, and removing something. Nothing else |
+| White | Opening the canopy | Words, and what is chosen |
+
+A word or an icon always says the same as the colour. The threads of wind keep theirs, because they belong to the landscape.
+
+**What was found in version 0.3.0:**
+
+| Finding | Measured |
+| --- | --- |
+| One page made the words of all pages small | The weather page needed 989 pixels of height, and all words shrank to make it fit. In a window of 1280 × 720, they were 12 pixels high instead of 17 |
+| Everything asked for numbers or names | 26 sliders for the weather, 108 gliders and all airfields as lists, 24 settings in one column |
+| Waiting was empty | A percentage, for one to four minutes |
+
+**What was tried before deciding,** on an RTX 3060 laptop:
+
+| Question | Result |
+| --- | --- |
+| What do blurred panels cost? | Twelve of them take 2.3 ms more for each picture at 1920 × 1043 than plain ones, so there are none in flight. The pages of step 1 have one each, which takes some 0.5 ms at 3076 × 1283 |
+| Can one fly while the air is prepared? | Yes. For 80 seconds it stayed at 60 pictures per second. One picture in a hundred took more than 23 ms, and a single one 142 ms |
+| Does the glider jump when the simulated air arrives? | On a calm evening, it gained 3 km/h. In strong wind it lost 22 km/h at once, with a load factor of 0.39, close to its stall. So the wind must come in slowly |
+
+**Order of work.** After each step the game works fully.
+
+1. The look, for all pages of today. Done on 2026-12-29.
+2. The first minute: first page, very first start, "Your flight", the waiting page, flying in still air.
+3. Weather: a section through the sky, cards, all values, a real date.
+4. Gliders in the scene, as pictures by family, and two side by side.
+5. Start, on a map.
+6. In flight: messages, figures, keys, pause, end of the flight.
+7. Lessons, debrief, logbook and replay.
+8. Settings and controls, then television and headset.
+9. A trial with people who have never seen it.
+
+**Still open:** who takes part in the trial, and whether a function is missing from the new pages.
+
+Sources: European Union Aviation Safety Agency, [Certification Specifications for Sailplanes and Powered Sailplanes (CS-22)](https://www.easa.europa.eu/en/downloads/131414/en), paragraph 22.780; [Barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1; [Lucide](https://lucide.dev), ISC licence.

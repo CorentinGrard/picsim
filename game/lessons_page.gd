@@ -29,8 +29,8 @@ func build(new_settings: Settings, new_where: Callable) -> Control:
 		# A page that has never been shown has no width yet, and would seem endlessly tall.
 		text.custom_minimum_size = Vector2(800, 52 if text == _aim else 0)
 		add_child(text)
-	_where.modulate.a = 0.7
-	Menu._button(self, "Take this lesson", _take, true)
+	_where.modulate = Look.SOFT
+	Look.button(self, "Take this lesson", _take, "graduation-cap", true)
 	refresh()
 	return self
 

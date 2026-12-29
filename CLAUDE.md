@@ -15,6 +15,7 @@ An open-source glider simulator, comparable in purpose to Condor. Read `README.m
 - Glider data gives its source, or says "estimated". Behaviour such as adverse yaw must come from the physics, never from a special case.
 - Lift and clouds are never placed by hand: they come from the simulated air in `crates/soaring-core/src/atmosphere`. After changing its physics, raise `SAVED_VERSION` in `live.rs`, or old saved air will be used.
 - Published figures of gliders are in `crates/soaring-core/data/gliders.csv`, their shapes in `shapes.csv`, for both the flight model and the drawing, and what test pilots reported in `handling.csv`. After changing them or the forces on the wing or tail, replace `fitted.csv` with what the `fit` example prints.
+- Colours, letters, icons and spacing of the interface are in `game/look.gd` only, and mean what question 47 of `docs/open-questions.md` says. After changing a page, run `godot --headless --path game -s tests/pages.gd`.
 - Words shown to the player go through `Words.say`, with their translation in `game/languages`. After changing any, run `python3 tools/words.py`: it must find nothing.
 - After changing how controls are read (`rig.gd`, `rig_guide.gd`, `pilot.gd`), run `godot --headless --path game -s tests/controls.gd`.
 - OpenStreetMap data stays in `landmarks.csv`, apart from the rest, because of its licence.

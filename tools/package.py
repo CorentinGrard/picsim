@@ -88,6 +88,9 @@ def package(system, zipped):
     text = START.format(program=program, settings=settings)
     (folder / "READ ME.txt").write_text(text, newline="\r\n" if system == "windows" else "\n")
     shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
+    # Those of the letters and icons must come with every copy.
+    for text in [*ROOT.glob("game/fonts/LICENSE-*.txt"), *ROOT.glob("game/icons/LICENSE-*.txt")]:
+        shutil.copy2(text, folder / text.name)
     terrain = ROOT / "data/terrain/lfnl"
     if terrain.exists():
         # The same files under a second name take no room.

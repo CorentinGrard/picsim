@@ -1,6 +1,6 @@
 extends SceneTree
-## Opens every page of the menu, and reads what the weather page says of each ready-made day, in each language. Needs no
-## display:
+## Opens every page of the menu, and reads what the weather page says of each ready-made day, in each language. Checks
+## that words can be read over the brightest sky. Needs no display:
 ##
 ##   godot --headless --path game -s tests/pages.gd
 ##   godot --headless --path game -s tests/pages.gd -- --show     also prints what the weather page says
@@ -37,6 +37,7 @@ func check(right: bool, what: String) -> void:
 func run() -> void:
 	OS.add_logger(faults)
 	await process_frame
+	_read_over_bright_sky()
 	DirAccess.make_dir_recursive_absolute(folder)
 	for language: String in ["en"] + Array(TranslationServer.get_loaded_locales()):
 		TranslationServer.set_locale(language)
@@ -48,6 +49,24 @@ func run() -> void:
 	OS.remove_logger(faults)
 	print("pages: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))
 	quit(mini(failures, 1))
+
+
+## The contrast that the rules for web pages (WCAG 2.2) want: 4.5 for ordinary words, 3 for large or strong ones.
+func _read_over_bright_sky() -> void:
+	var glass := Color.WHITE.blend(Look.GLASS)
+	var shaded := Color.WHITE.blend(Color(Look.SHADE, 0.70))
+	for pair: Array in [["words", Look.INK, glass, 4.5], ["soft words", Look.SOFT, glass, 4.5], ["faint words", Look.FAINT, glass, 4.5],
+			["words on the landscape", Look.INK, shaded, 4.5], ["soft words on the landscape", Look.SOFT, shaded, 4.5],
+			["the next step", Look.DARK, Look.NEXT, 4.5], ["what is chosen", Look.DARK, Look.INK, 4.5], ["what removes something", Look.DARK, Look.RED, 4.5],
+			["blue", Look.BLUE, glass, 3.0], ["green", Look.GREEN, glass, 3.0], ["yellow", Look.NEXT, glass, 3.0], ["red", Look.RED, glass, 3.0]]:
+		var behind: Color = pair[2]
+		var both := [_light(behind.blend(pair[1])), _light(behind)]
+		var contrast: float = (both.max() + 0.05) / (both.min() + 0.05)
+		check(contrast >= pair[3], "%s: contrast of only %.1f" % [pair[0], contrast])
+
+
+static func _light(color: Color) -> float:
+	return color.srgb_to_linear().get_luminance()
 
 
 func _look_at_all(language: String) -> void:
@@ -71,9 +90,25 @@ func _look_at_all(language: String) -> void:
 		check(takes.x <= ROOM.x and takes.y <= ROOM.y, "%s: the page %s takes %s" % [language, page, takes])
 	for day: String in WeatherPanel.DAYS:
 		_read(menu.weather, day, language)
+	await _read_debrief(menu, language)
 	for made: Node in [menu, weather, rig]:
 		made.queue_free()
 	await process_frame
+
+
+## A lesson that failed has no marks, and leaves no room for them. The keyboard is on the next step.
+func _read_debrief(menu: Menu, language: String) -> void:
+	var mark := {what = "Climb", found = ["%.1f m/s on average", [0.6]], good = true, advice = ""}
+	var heights: Array[float] = []
+	for lesson: Dictionary in [{state = "failed", why = "The glider touched the ground.", marks = []}, {state = "passed", marks = [mark, mark]}]:
+		menu.debrief.tell("Climb in a thermal", lesson, false, false)
+		menu.open("debrief")
+		await process_frame
+		await process_frame
+		heights.append(menu._pages.debrief.get_combined_minimum_size().y)
+		var first := root.gui_get_focus_owner() as Button
+		check(first != null and first.theme_type_variation == Look.NEXT_BUTTON, "%s: after a lesson that %s, the keyboard is not on the next step" % [language, lesson.state])
+	check(heights[0] < heights[1] - 300.0, "%s: the debrief leaves %.0f pixels for no marks" % [language, heights[0]])
 
 
 ## What the weather page says must agree with itself and with the day.

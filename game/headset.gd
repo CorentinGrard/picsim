@@ -82,7 +82,7 @@ func _build_pointer() -> void:
 	_pointer.layer = 100
 	var arrow := Polygon2D.new()
 	arrow.polygon = PackedVector2Array([Vector2(0, 0), Vector2(0, 22), Vector2(5, 17), Vector2(9, 25), Vector2(13, 23), Vector2(9, 15), Vector2(16, 15)])
-	arrow.color = Color(1.0, 0.72, 0.30)
+	arrow.color = Look.INK
 	_pointer.add_child(arrow)
 	add_child(_pointer)
 

@@ -150,14 +150,16 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | C7 | In a VR headset, the pilot sees the cockpit and the landscape in life size, the picture keeps up with the headset, menu and messages can be read, and the flight stops when the headset is taken off. The same flight goes on without a headset. See G9. | 2 |
 | C10 | Head tracking without a headset is supported. | 3 |
 | C11 | Showing the wind doesn't change it. The threads follow the same air that the glider flies in, and tell rising from sinking air. They surround whoever looks, even far from the glider. See G22, G28. | 1 |
-| C12 | At any screen size from 1280 × 720 up, each page of the menu fits, and the player can make words larger or smaller. See G23. | 1 |
+| C12 | At any screen size from 1280 × 720 up, each page of the menu fits, and the player can make words larger or smaller. A long page never makes the words of another one smaller. See G23. | 1 |
+| C13 | Yellow, blue, green, red and white mean the same in the menu as on the handles of real gliders, and no meaning rests on colour alone. Words over the landscape can be read under the brightest sky. See G40. | 2 |
 
 ## Flying sessions
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | S1 | You can pause, restart, and start in the air or on the ground. | 1 |
-| S8 | A menu gives the choice of glider, load, weather, airfield and start, and of settings for picture, sound and controls. It works with keyboard or mouse, and remembers the last choice. See G16. | 1 |
+| S8 | A menu gives the choice of glider, load, weather, airfield and start, and of settings for picture, sound and controls. It works with keyboard or mouse, and remembers the last choice. The last flight starts again with one click, any other day with three. See G16, G40. | 1 |
+| S9 | While the air is prepared, a flight that begins in the air can already be flown, in still air. The simulated wind then comes in little by little. See G40. | 2 |
 | S2 | Flights are saved as IGC files that say they were simulated, and IGC files of real flights can be shown. See G29, G30. | 2 |
 | S3 | Flights can be shown again exactly as they were flown, from any side and at any speed. The player can fly on from any moment. See G29. | 2 |
 | S4 | Lessons cover speed, turns, stalls, thermals, both launches, the circuit, a cable break and an outlanding. Each ends with a debrief that says what was good and what to do better. See G32. | 3 |

@@ -105,17 +105,17 @@ Since 2026-12-28, the weather page and the manual give a range of bases, such as
 
 **Asked:** redesign all of it, to be prettier and more modern.
 
-Today, everything is one dark window full of text, sliders and lists. It can do much, but the player has to read all of it.
+Until version 0.3.0, everything was one dark window full of text, sliders and lists. It could do much, but the player had to read all of it.
 
-**Proposed:**
+**Decided on 2026-12-29,** with drawings of all pages: the look, the pages, and nine steps ([question 47](open-questions.md#47-what-does-the-new-interface-look-like)). The first step, one look for all pages, is done. Players get it once all are.
 
-- **Drawings first.** The main pages are drawn and chosen by the project owner before any code changes.
 - **Flying in three clicks.** The first page offers to fly again, take a lesson, choose a day, or watch a flight. Details come only for those who open them.
 - **Gliders in pictures:** a large model that turns, cards by family, and figures that can be compared side by side.
 - **Weather as cards** for typical days, with a drawing of clouds, wind and thermals. The sliders stay, one level deeper.
 - **A map** to choose the airfield, the start and, later, a task.
+- **While the air is prepared,** something to read, or to fly already in still air.
 - **During the flight,** short messages that don't hide the view, and a pause page that looks the same as the rest.
-- **One look for all pages,** with its own letters, icons, colours and movements, kept in one place instead of in each page.
+- **One look for all pages,** with its own letters, icons, colours and movements, kept in one place instead of in each page. Done on 2026-12-29, except movements.
 
 It must keep what works: French and English, readable words on any screen, keyboard, mouse, buttons of a cockpit, and headset.
 

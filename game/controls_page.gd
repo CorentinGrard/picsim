@@ -2,8 +2,8 @@ class_name ControlsPage
 extends VBoxContainer
 ## Assigns the real stick, pedals, levers and buttons, and shows what each one does now.
 
-const DIM := Color(1, 1, 1, 0.6)
-const MISSING := Color(1.0, 0.55, 0.45)
+## The colours of real handles, for the bars that show where each control is. The others are white.
+const COLOURS := {airbrakes = Look.BLUE, trim = Look.GREEN}
 
 var rig: Rig
 var _list := VBoxContainer.new()
@@ -25,14 +25,12 @@ func build(new_rig: Rig, settings: Settings) -> ControlsPage:
 	add_child(_list)
 	_devices.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list.add_child(_devices)
-	_start = Menu._button(_list, "Set up stick, pedals and airbrakes", func() -> void: rig.ask(Rig.USUAL), true)
+	_start = Look.button(_list, "Set up stick, pedals and airbrakes", func() -> void: rig.ask(Rig.USUAL), "gamepad-2", true)
 	for control: String in Rig.AXES:
 		_add_row(control, Rig.AXES[control].name)
-	Menu.slider(_list, "Slack in the middle", [0.0, 0.15, 0.01], settings.value("slack"),
+	Look.slider(_list, "Slack in the middle", [0.0, 0.15, 0.01], settings.value("slack"),
 		func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: settings.store("slack", v), 230.0)
-	var title := Menu._label("Buttons", 19)
-	title.add_theme_color_override("font_color", Menu.ACCENT)
-	_list.add_child(title)
+	_list.add_child(Look.label("Buttons", Look.PART))
 	for control: String in Rig.BUTTONS:
 		_add_row(control, Rig.BUTTONS[control].name)
 	_build_guide()
@@ -45,11 +43,12 @@ func build(new_rig: Rig, settings: Settings) -> ControlsPage:
 
 
 func _add_row(control: String, words: String) -> void:
-	var line := Menu.row(_list, words, 230)
+	var line := Look.row(_list, words, 230)
 	var row := {}
 	if Rig.AXES.has(control):
 		row.travel = Travel.new()
 		row.travel.lever = Rig.AXES[control].has("lever")
+		row.travel.colour = COLOURS.get(control, Look.INK)
 		line.add_child(row.travel)
 	else:
 		row.lamp = Travel.new()
@@ -68,19 +67,24 @@ func _add_row(control: String, words: String) -> void:
 
 
 static func _small(line: Control, words: String, action: Callable) -> Button:
-	var button := Menu._button(line, words, action)
-	button.custom_minimum_size = Vector2(90, 34)
+	var button := Look.button(line, words, action)
+	button.theme_type_variation = Look.SMALL_BUTTON
+	button.custom_minimum_size = Vector2(90, 36)
 	return button
 
 
 ## Large, to be read from the seat of a cockpit.
 func _build_guide() -> void:
 	_guide.add_theme_constant_override("separation", 22)
-	_guide.custom_minimum_size.y = 500
+	_guide.custom_minimum_size.y = 420
 	_guide.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(_guide)
-	_ask.add_theme_font_size_override("font_size", 40)
-	_count.modulate = DIM
+	# Larger than any title: from the seat of a cockpit, the screen is far away.
+	_ask.theme_type_variation = Look.TITLE
+	_ask.add_theme_font_size_override("font_size", 56)
+	_more.add_theme_font_size_override("font_size", 24)
+	_count.theme_type_variation = Look.HEADING
+	_count.modulate = Look.SOFT
 	for label: Label in [_count, _ask, _more]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -90,15 +94,13 @@ func _build_guide() -> void:
 	_held.step = 0.0
 	_held.custom_minimum_size = Vector2(420, 16)
 	_held.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_held.add_theme_stylebox_override("background", Menu._box(Color(1, 1, 1, 0.12), 6, 0))
-	_held.add_theme_stylebox_override("fill", Menu._box(Menu.ACCENT, 6, 0))
 	_guide.add_child(_held)
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.add_theme_constant_override("separation", 16)
 	_guide.add_child(line)
-	_skip = Menu._button(line, "I don't have this one", func() -> void: rig.guide.skip())
-	Menu._button(line, "Cancel", rig.stop_asking)
+	_skip = Look.button(line, "I don't have this one", func() -> void: rig.guide.skip())
+	Look.button(line, "Cancel", rig.stop_asking)
 
 
 ## Goes back to the list if something was being assigned.
@@ -125,7 +127,7 @@ func refresh() -> void:
 		var row: Dictionary = _rows[control]
 		var given := rig.is_assigned(control)
 		row.shown.text = rig.describe(control) if given else Words.say("not assigned")
-		row.shown.modulate = DIM if not given else Color.WHITE if rig.has(control) else MISSING
+		row.shown.modulate = Look.FAINT if not given else Look.INK if rig.has(control) else Look.RED
 		row.reverse.visible = given and row.has("travel")
 		row.clear.visible = given
 		row.assign.disabled = names.is_empty()
@@ -164,6 +166,7 @@ class Travel:
 
 	## From one end, rather than from the middle.
 	var lever := false
+	var colour := Look.INK
 	var _place := 0.0
 	var _known := false
 
@@ -178,9 +181,10 @@ class Travel:
 			queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.12 if _known else 0.05))
+		draw_style_box(Look.box(Look.EMPTY if _known else Look.LIFT, 6), Rect2(Vector2.ZERO, size))
 		var from := 0.0 if lever else size.x / 2.0
 		var to := size.x * (_place if lever else (_place + 1.0) / 2.0)
-		draw_rect(Rect2(minf(from, to), 0, absf(to - from), size.y), Menu.ACCENT)
+		if absf(to - from) > 0.5:
+			draw_style_box(Look.box(colour, 6), Rect2(minf(from, to), 0, absf(to - from), size.y))
 		if not lever:
-			draw_rect(Rect2(size.x / 2.0 - 1.0, -3, 2, size.y + 6), Color(1, 1, 1, 0.5))
+			draw_rect(Rect2(size.x / 2.0 - 1.0, -3, 2, size.y + 6), Look.FAINT)

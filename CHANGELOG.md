@@ -2,6 +2,14 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
+## Not released yet
+
+Better:
+
+- **A new look for the menu.** The first page lets you see the landscape, and all pages have new letters, icons and switches. Colours mean what they mean on the handles of a real glider: yellow is the next step, red removes something.
+- **Easier with the keyboard.** A yellow frame shows where it is, on sliders too. A question that could remove something starts on the safe answer.
+- **Larger words** in the set-up of the stick and pedals, to read them from the seat of a cockpit.
+
 ## 0.3.0 - 2026-12-29
 
 This version comes with new terrain.

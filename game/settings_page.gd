@@ -16,7 +16,7 @@ func build(settings: Settings) -> SettingsPage:
 		var box := CheckBox.new()
 		box.button_pressed = settings.value(key)
 		box.toggled.connect(func(on: bool) -> void: settings.store(key, on))
-		Menu.row(self, words, 340).add_child(box)
+		Look.row(self, words, 340).add_child(box)
 	var choice := func(words: String, key: String, options: Array) -> void:
 		var button := OptionButton.new()
 		for option: Array in options:
@@ -26,9 +26,9 @@ func build(settings: Settings) -> SettingsPage:
 			if now == option[1] or (now is float and is_equal_approx(option[1], now)):
 				button.select(button.item_count - 1)
 		button.item_selected.connect(func(i: int) -> void: settings.store(key, button.get_item_metadata(i)))
-		Menu.row(self, words, 340).add_child(button)
+		Look.row(self, words, 340).add_child(button)
 	var bar := func(words: String, key: String, limits: Array) -> void:
-		Menu.slider(self, words, limits, settings.value(key), percent, func(v: float) -> void: settings.store(key, v), 340.0)
+		Look.slider(self, words, limits, settings.value(key), percent, func(v: float) -> void: settings.store(key, v), 340.0)
 
 	var languages := [["As the computer", ""]]
 	for code: String in Words.LANGUAGES:
@@ -48,13 +48,13 @@ func build(settings: Settings) -> SettingsPage:
 	_title("View from the cockpit")
 	tick.call("VR headset (starts the game again)", "headset")
 	choice.call("Instruments", "dials", [["In the drawn cockpit", "cockpit"], ["Large, at the bottom, for a real cockpit", "bottom"], ["Large, at the top, for a real cockpit", "top"]])
-	Menu.slider(self, "Screen", [15.0, 120.0, 1.0], settings.value("screen"),
+	Look.slider(self, "Screen", [15.0, 120.0, 1.0], settings.value("screen"),
 		func(v: float) -> String: return Words.say("%d inches", v), func(v: float) -> void: settings.store("screen", v), 340.0)
-	Menu.slider(self, "From your eyes to the screen", [0.3, 5.0, 0.1], settings.value("distance"),
+	Look.slider(self, "From your eyes to the screen", [0.3, 5.0, 0.1], settings.value("distance"),
 		func(v: float) -> String: return Words.say("%.1f m", v), func(v: float) -> void: settings.store("distance", v), 340.0)
-	_tall = Menu.slider(self, "Height of the view (mouse wheel)", [15.0, 85.0, 1.0], settings.value("view"),
+	_tall = Look.slider(self, "Height of the view (mouse wheel)", [15.0, 85.0, 1.0], settings.value("view"),
 		func(v: float) -> String: return "%d°" % roundi(v), func(v: float) -> void: settings.store("view", v), 340.0)
-	Menu.row(self, "", 340).add_child(_life)
+	Look.row(self, "", 340).add_child(_life)
 	# Not a function made here: it would hold the settings, which would hold it, and neither would ever be freed.
 	settings.changed.connect(_follow)
 	_follow("view")
@@ -93,6 +93,5 @@ static func _against_life(settings: Settings) -> String:
 
 
 func _title(words: String) -> void:
-	var label := Menu._label(words, 19)
-	label.add_theme_color_override("font_color", Menu.ACCENT)
-	add_child(label)
+	add_child(Look.gap(6))
+	add_child(Look.label(words, Look.PART))

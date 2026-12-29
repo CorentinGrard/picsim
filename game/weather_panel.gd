@@ -83,7 +83,7 @@ func build(new_settings: Settings) -> void:
 	days.add_theme_constant_override("v_separation", 3)
 	add_child(days)
 	for day: String in DAYS:
-		Menu._button(days, day, func() -> void: _set_day(DAYS[day])).custom_minimum_size.y = 38
+		_small(Look.button(days, day, func() -> void: _set_day(DAYS[day])))
 	_add_date(days)
 	var degrees := func(v: float) -> String: return "%d° (%s)" % [v, Words.say(COMPASS[roundi(v / 45.0) % 8], [], "compass")]
 	var speed := func(v: float) -> String: return "%d km/h" % v
@@ -112,9 +112,8 @@ func build(new_settings: Settings) -> void:
 	_forecast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Without a width, a page that has never been shown would seem endlessly tall.
 	_forecast_label.custom_minimum_size = Vector2(1000, 52)
-	_forecast_label.add_theme_color_override("font_color", Menu.ACCENT)
 	add_child(_forecast_label)
-	var row := Menu.row(self, "Detail of the air", 290.0)
+	var row := Look.row(self, "Detail of the air", 290.0)
 	for text: String in DETAILS:
 		_detail.add_item(text)
 		if DETAILS[text] == settings.value("detail"):
@@ -129,9 +128,14 @@ func build(new_settings: Settings) -> void:
 	_forecast()
 
 
+static func _small(button: Button) -> void:
+	button.theme_type_variation = Look.SMALL_BUTTON
+	button.custom_minimum_size.y = 36
+
+
 ## Heads the two columns: the weather at the start, and that of some hours later.
 func _add_after() -> void:
-	var line := Menu.row(self, "", 290.0)
+	var line := Look.row(self, "", 290.0)
 	var first := Label.new()
 	first.text = "At the start"
 	first.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -200,7 +204,7 @@ func _show_after() -> void:
 
 
 func _add_date(days: Control) -> void:
-	var line := Menu.row(days, "or a real one:", 0.0)
+	var line := Look.row(days, "or a real one:", 0.0)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_theme_constant_override("separation", 8)
 	var now := Time.get_date_dict_from_system()
@@ -214,8 +218,8 @@ func _add_date(days: Control) -> void:
 	for year in range(RealWeather.FIRST, now.year + 2):
 		_date[2].add_item(str(year))
 	_choose_date([now.year, now.month, now.day])
-	_ask = Menu._button(line, "Get its weather", _ask_for_day)
-	_ask.custom_minimum_size.y = 38
+	_ask = Look.button(line, "Get its weather", _ask_for_day)
+	_small(_ask)
 	_said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_said.custom_minimum_size.x = 120
@@ -479,7 +483,7 @@ func _words(w: Dictionary) -> Array:
 
 func _slider(key: String, words: String, limits: Array, shown: Callable) -> void:
 	var last := _last()
-	_sliders[key] = Menu.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _changed(key), 290.0)
+	_sliders[key] = Look.slider(self, words, limits, last.get(key, USUAL[key]), shown, func(_v: float) -> void: _changed(key), 290.0)
 	# The second column.
 	var side := HBoxContainer.new()
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -488,7 +492,7 @@ func _slider(key: String, words: String, limits: Array, shown: Callable) -> void
 	_seconds.append(side)
 	if key in CHANGES:
 		var later := "later_" + key
-		_sliders[later] = Menu.slider_in(side, limits, _last_later().get(key, _sliders[key].value), shown, func(_v: float) -> void: _changed(later))
+		_sliders[later] = Look.slider_in(side, limits, _last_later().get(key, _sliders[key].value), shown, func(_v: float) -> void: _changed(later))
 
 
 ## The hour moves through the real day, and nobody measured how clear its air was. Anything else makes another day of it.

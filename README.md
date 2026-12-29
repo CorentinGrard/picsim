@@ -107,6 +107,8 @@ The terrain is not covered by it and keeps its own licences:
 
 The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG](https://ambientcg.com), in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `tools/ground.py` prepares them. The trees in `game/trees` are pictures of scanned trees from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain too. `tools/trees/trees.py` takes them.
 
+The letters of the menu are [Barlow](https://github.com/jpt/barlow), under the [SIL Open Font License 1.1](game/fonts/LICENSE-Barlow.txt), and its icons are from [Lucide](https://lucide.dev), under the [ISC licence](game/icons/LICENSE-Lucide.txt).
+
 The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`.
 
 The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for uses that earn nothing. Three days of it are in `crates/soaring-core/tests/data`.

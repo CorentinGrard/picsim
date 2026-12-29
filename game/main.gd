@@ -136,6 +136,11 @@ var _clock: Node = null
 
 func _ready() -> void:
 	sky.sound = sound
+	var look := Look.theme()
+	for words: Label in [$Message, $Help, $Info]:
+		words.theme = look
+	$Message.theme_type_variation = Look.HEADING
+	$Info.theme_type_variation = Look.FIGURES
 	settings = Settings.new(option("--settings=", ProjectSettings.globalize_path("user://settings.cfg")))
 	folder = option("--terrain=", usual_terrain())
 	var description := folder.path_join("tileset.json")
@@ -265,6 +270,8 @@ const CREDITS: Array[String] = [
 	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",
 	"Trees: pictures of scanned trees from PolyHaven.com, by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain (CC0 1.0).",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
+	"Letters: Barlow, by The Barlow Project Authors, under the SIL Open Font License 1.1.",
+	"Icons: Lucide, by its contributors, under the ISC licence, and by Cole Bemis as part of Feather, under the MIT licence.",
 ]
 
 

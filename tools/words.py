@@ -14,7 +14,7 @@ LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
 NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment)|Button|(?:\d|%d) km|%d fps|T|X|V|OpenXR|Windows|Linux|Wayland|km/h|m/s|UTC|g|0\.45 l|20 s|× 100 m|%d min|weak link|\*\.igc.*|[a-z_]+=.*|(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
-SILENT = ["benchmark.gd", "flight_benchmark.gd", "photos.gd", "words.gd"]
+SILENT = ["benchmark.gd", "flight_benchmark.gd", "look.gd", "photos.gd", "words.gd"]
 # Words of the simulation, by context: parts that break, and what stands or lies in the way.
 PARTS = ["gear.rs", "glider.rs", "gliders.rs"]
 THINGS = ["ground.rs", "scenery.rs"]

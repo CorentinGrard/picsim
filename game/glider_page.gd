@@ -66,8 +66,8 @@ func build(new_settings: Settings) -> void:
 	_chart.custom_minimum_size = Vector2(380, 200)
 	below.add_child(_chart)
 	var kilos := func(v: float) -> String: return "%d kg" % v
-	_people = Menu.slider(right, "Pilots and luggage", [55, 220, 5], settings.value("people"), kilos, func(_v: float) -> void: _load_changed())
-	_water = Menu.slider(right, "Water", [0, 200, 10], settings.value("water"), kilos, func(_v: float) -> void: _load_changed())
+	_people = Look.slider(right, "Pilots and luggage", [55, 220, 5], settings.value("people"), kilos, func(_v: float) -> void: _load_changed())
+	_water = Look.slider(right, "Water", [0, 200, 10], settings.value("water"), kilos, func(_v: float) -> void: _load_changed())
 	_wait.one_shot = true
 	_wait.wait_time = 0.12
 	_wait.timeout.connect(_describe)

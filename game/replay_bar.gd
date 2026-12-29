@@ -26,10 +26,10 @@ var _speed := 2
 var _heights: PackedFloat32Array
 var _frame := PanelContainer.new()
 var _play: Button
-var _clock := Label.new()
+var _clock := Look.label("", Look.FIGURES)
 var _rate: Button
 var _curve := Control.new()
-var _lift := Label.new()
+var _lift := Look.label("", Look.FIGURES)
 var _air: Button
 ## Averages of the lift that was recorded and of that which is simulated.
 var _lifts := Vector2.ZERO
@@ -43,7 +43,7 @@ func build(new_flight: GliderFlight, theme: Theme) -> void:
 	_frame.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_frame.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_frame)
-	var rows := Menu._rows(_frame, 10, 6)
+	var rows := Look.rows(_frame, 10, 6)
 	_lift.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_lift)
 	var line := HBoxContainer.new()
@@ -66,7 +66,7 @@ func build(new_flight: GliderFlight, theme: Theme) -> void:
 
 ## Space and arrows must keep moving the flight, not the buttons.
 func _button(parent: Control, words: String, action: Callable, width: float) -> Button:
-	var button := Menu._button(parent, words, action)
+	var button := Look.button(parent, words, action)
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size.x = width
 	return button
@@ -165,7 +165,7 @@ func _compare(step: float) -> void:
 
 func _draw_curve() -> void:
 	var room := _curve.size
-	_curve.draw_style_box(Menu._box(Color(1, 1, 1, 0.06), 4, 0), Rect2(Vector2.ZERO, room))
+	_curve.draw_style_box(Look.box(Look.LIFT, 6), Rect2(Vector2.ZERO, room))
 	if _heights.size() < 2:
 		return
 	var low := INF
@@ -184,9 +184,9 @@ func _draw_curve() -> void:
 	var now := flight.replay_time() / maxf(flight.replay_length(), 1.0)
 	var below := line.duplicate()
 	below.append_array([Vector2(room.x, room.y), Vector2(0, room.y)])
-	_curve.draw_colored_polygon(below, Color(1, 1, 1, 0.10))
-	_curve.draw_polyline(line, Color(1, 1, 1, 0.75), 1.5, true)
-	_curve.draw_line(Vector2(now * room.x, 0), Vector2(now * room.x, room.y), Menu.ACCENT, 2.5)
+	_curve.draw_colored_polygon(below, Look.LINE)
+	_curve.draw_polyline(line, Look.INK, 1.5, true)
+	_curve.draw_line(Vector2(now * room.x, 0), Vector2(now * room.x, room.y), Look.NEXT, 3.0)
 
 
 ## Goes where the mouse clicks or pulls.

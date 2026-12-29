@@ -20,6 +20,7 @@ var _go: Button
 var _delete: Button
 var _flights: Array[Dictionary] = []
 var _asked := AcceptDialog.new()
+var _keep: Button
 
 
 func build(new_logbook: Logbook, new_flight: GliderFlight, new_gliders: GliderPage, new_weather: WeatherPanel) -> Control:
@@ -41,20 +42,20 @@ func build(new_logbook: Logbook, new_flight: GliderFlight, new_gliders: GliderPa
 		_glider.add_item(known.name)
 		_glider.set_item_metadata(-1, known.id)
 	_glider.fit_to_longest_item = false
-	Menu.row(_choices, "Shown as", 240.0).add_child(_glider)
+	Look.row(_choices, "Shown as", 240.0).add_child(_glider)
 	_air.add_item("The weather of that day, from the internet")
 	_air.add_item("The weather chosen for the next flight")
-	Menu.row(_choices, "Air around it", 240.0).add_child(_air)
+	Look.row(_choices, "Air around it", 240.0).add_child(_air)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	add_child(buttons)
-	_go = Menu._button(buttons, "Watch", _watch, true)
-	_go.custom_minimum_size.x = 180
-	Menu._button(buttons, "Bring in an IGC file…", _choose_file)
-	Menu._button(buttons, "Open the folder", _open_folder)
-	_delete = Menu._button(buttons, "Delete", _ask_to_delete)
+	_go = Look.button(buttons, "Watch", _watch, "eye", true)
+	Look.button(buttons, "Bring in an IGC file…", _choose_file, "file-up")
+	Look.button(buttons, "Open the folder", _open_folder, "folder-open")
+	_delete = Look.button(buttons, "Delete", _ask_to_delete, "trash-2")
 	_asked.ok_button_text = "Move to the bin"
-	_asked.add_cancel_button("Keep it")
+	_asked.get_ok_button().theme_type_variation = Look.DANGER_BUTTON
+	_keep = _asked.add_cancel_button("Keep it")
 	_asked.confirmed.connect(_throw_away)
 	add_child(_asked)
 	return self
@@ -186,6 +187,8 @@ func _ask_to_delete() -> void:
 	_asked.title = Words.say("Delete")
 	_asked.dialog_text = Words.say("Move this flight to the bin of the computer?") + "\n" + _line(_chosen())
 	_asked.popup_centered()
+	# The answer that changes nothing comes first.
+	_keep.grab_focus()
 
 
 func _throw_away() -> void:
