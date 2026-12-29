@@ -1527,7 +1527,7 @@ Version 0.2.0, without the stirring, takes 112 s for the usual day.
 
 Three fifths of the time goes to moving wind, warmth and water from cell to cell. Smaller or larger blocks of cells for each thread make no difference, and arrays aligned with the lines of the processor's fast memory save 4%, which is not worth the unsafe code.
 
-**Measured, 2026-12-29:** days with strong wind take longer. With cells of 40 m, "Wave and rotor", with 115 km/h aloft, needs 107 s where "Cumulus" needs 65. A step may not be longer than the wind takes to cross a cell, so there are 2.5 times as many. Nothing was changed: players may choose wider cells.
+**Measured, 2026-12-29:** days with strong wind take longer. With cells of 40 m, "Wave and rotor", with 115 km/h aloft, needs 107 s where "Cumulus" needs 65. A step may not be longer than the wind takes to cross a cell, so there are 2.5 times as many. Late starts take longer too: the country around is simulated from the morning on, which took 1.6 times as long for 18:18 UTC as for 13:00 on "Grey sky", whatever the width of the cells. Nothing was changed: players may choose wider cells.
 
 To reproduce it: the `prepare` example of `soaring-core`.
 
