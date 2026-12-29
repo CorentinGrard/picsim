@@ -107,7 +107,7 @@ Since 2026-12-28, the weather page and the manual give a range of bases, such as
 
 Until version 0.3.0, everything was one dark window full of text, sliders and lists. It could do much, but the player had to read all of it.
 
-**Decided on 2026-12-29,** with drawings of all pages: the look, the pages, and nine steps ([question 47](open-questions.md#47-what-does-the-new-interface-look-like)). The first eight are done. The last is a trial with people who have never seen it, and then players get it.
+**Decided on 2026-12-29,** with drawings of all pages: the look, the pages, and nine steps ([question 47](open-questions.md#47-what-does-the-new-interface-look-like)). The first eight are done. The last is a trial with people who have never seen it. Players get it as version 0.4.0, together with more features that are still to be chosen: the project owner said on 2026-12-29 not to rush it.
 
 - **Flying in three clicks.** The first page offers to fly again, take a lesson, choose a day, or watch a flight. Details come only for those who open them.
 - **Gliders in pictures:** a large model that turns, cards by family, and figures that can be compared side by side.

@@ -1609,7 +1609,7 @@ Sources: C. Cox and W. Munk, Measurement of the roughness of the sea surface fro
 | Air prepared behind the first page | That of the last weather, with a setting to turn it off, because the processor works hard for one to four minutes |
 | Colours | Those of handles in real gliders (CS 22.780), below. Yellow takes the place of orange |
 | Letters and icons | Barlow and Lucide |
-| When players get it | All together, as version 0.4.0 |
+| When players get it | All together, as version 0.4.0. Since later on 2026-12-29, that version waits for more features, still to be chosen, because the project owner doesn't want to rush it |
 
 | Colour | In a glider | In PicSim |
 | --- | --- | --- |
