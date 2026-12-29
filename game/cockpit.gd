@@ -17,7 +17,14 @@ const OUTLINE: Array[Vector2] = [
 	Vector2(0.0, 0.196), Vector2(0.09, 0.192), Vector2(0.150, 0.178), Vector2(0.182, 0.150), Vector2(0.190, 0.105),
 	Vector2(0.186, 0.040), Vector2(0.165, -0.030), Vector2(0.130, -0.075), Vector2(0.105, -0.115), Vector2(0.100, -0.215)]
 
-var panel := InstrumentPanel.new()
+## What is on the board: middle of each instrument, to the right and up, and half its width, metres. Main dials are 100 mm wide
+## instead of the usual 80, because a screen shows less than an eye sees.
+const DIALS := {
+	airspeed = Vector3(-0.118, 0.105, 0.050), vane = Vector3(0.0, 0.105, 0.050), altimeter = Vector3(0.118, 0.105, 0.050),
+	load = Vector3(-0.100, -0.010, 0.036), electronic = Vector3(0.0, -0.012, 0.043), clock = Vector3(0.100, -0.010, 0.036),
+	ball = Vector3(0.0, -0.083, 0.021), logger = Vector3(-0.047, -0.150, 0.043), plate = Vector3(0.047, -0.150, 0.043)}
+
+var panel := Instruments.new()
 var _view := SubViewport.new()
 ## Whether only the dials are used, elsewhere on the screen.
 var _dials_only := false
@@ -30,24 +37,14 @@ var _wheel: Node3D
 var _card: Node3D
 var _settings: PackedFloat64Array
 var _folds := false
-var _began := NAN
 var _model: GliderModel
 
 
 func build(flight: GliderFlight, model: GliderModel) -> void:
 	_model = model
 	var eye := model.seat()
-	_settings = flight.flap_settings()
-	_folds = flight.wheel_folds()
-	_view.size = InstrumentPanel.SIZE
-	_view.msaa_2d = Viewport.MSAA_4X
-	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_view.add_child(panel)
-	add_child(_view)
-	var shape := flight.shape()
-	for known in GliderFlight.gliders():
-		if known.id == shape.id:
-			panel.describe(flight.speed_marks(), known.name, known.most)
+	_prepare(flight)
+	panel.used.assign(DIALS.keys())
 	_add_board(eye, model.board_from_eye())
 	_add_compass(eye, model.board_from_eye())
 	_add_rail(model)
@@ -60,13 +57,28 @@ func build(flight: GliderFlight, model: GliderModel) -> void:
 	_add_seat(eye, floor_at)
 
 
+## What every cockpit needs: the picture with the faces of its instruments.
+func _prepare(flight: GliderFlight) -> void:
+	_settings = flight.flap_settings()
+	_folds = flight.wheel_folds()
+	_view.size = Instruments.SIZE
+	_view.msaa_2d = Viewport.MSAA_4X
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_view.add_child(panel)
+	add_child(_view)
+	var shape := flight.shape()
+	for known in GliderFlight.gliders():
+		if known.id == shape.id:
+			panel.describe(flight.speed_marks(), known.name, known.most)
+
+
 ## Saves the drawing of the dials when nobody sees them. For `dials_only`, they are twice as fine.
 func set_shown(shown: bool, dials_only := false) -> void:
 	visible = shown and not dials_only
 	_dials_only = shown and dials_only
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
-	_view.size = InstrumentPanel.SIZE * (2 if _dials_only else 1)
-	_view.size_2d_override = InstrumentPanel.SIZE
+	_view.size = Instruments.SIZE * (2 if _dials_only else 1)
+	_view.size_2d_override = Instruments.SIZE
 	_view.size_2d_override_stretch = true
 
 
@@ -77,13 +89,8 @@ func dials() -> Texture2D:
 func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight) -> void:
 	if not visible and not _dials_only:
 		return
-	if is_nan(_began):
-		_began = readings.time
-	var words: PackedStringArray = []
-	if not _settings.is_empty():
-		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps)))
-	words.append(Words.say("WHEEL FIXED" if not _folds else "WHEEL UP" if flight.wheel_up else "WHEEL DOWN"))
-	panel.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "     ".join(words)})
+	_show_dials(readings, instruments, flight)
+	_card.rotation.y = deg_to_rad(instruments.compass)
 	_stick.rotation = Vector3(deg_to_rad(14.0 * flight.elevator), 0, deg_to_rad(-15.0 * flight.aileron))
 	for i in 2:
 		_pedals[i].position.z = _pedals[i].get_meta("rest") + (0.05 if i == 0 else -0.05) * flight.rudder
@@ -93,7 +100,14 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight)
 		_flaps.position.z = _flaps.get_meta("rest") + 0.16 * inverse_lerp(_settings[0], _settings[-1], flight.flaps)
 	if _wheel:
 		_wheel.position.z = move_toward(_wheel.position.z, _wheel.get_meta("rest") + (0.0 if flight.wheel_up else -0.16), 0.004)
-	_card.rotation.y = deg_to_rad(instruments.compass)
+
+
+func _show_dials(readings: Dictionary, instruments: Dictionary, flight: GliderFlight) -> void:
+	var words: PackedStringArray = []
+	if not _settings.is_empty():
+		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps)))
+	words.append(Words.say("WHEEL FIXED" if not _folds else "WHEEL UP" if flight.wheel_up else "WHEEL DOWN"))
+	panel.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "  ".join(words)})
 
 
 ## `from_eye`: how far the board is, forwards, and how far below the eye its middle lies, metres.
@@ -111,33 +125,13 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 	for i in edge.size():
 		for p: Vector2 in [Vector2.ZERO, edge[i], edge[(i + 1) % edge.size()]]:
 			tool.set_normal(Vector3.BACK)
-			tool.set_uv(InstrumentPanel.pixels(p.x, p.y) / Vector2(InstrumentPanel.SIZE))
-			tool.add_vertex(Vector3(p.x, p.y, 0))
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = _view.get_texture()
-	material.roughness = 0.7
-	# Eyes adapt to the shade of the board better than a screen does.
-	material.emission_enabled = true
-	material.emission_texture = _view.get_texture()
-	material.emission_energy_multiplier = 0.35
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_mesh(tool.commit(), material, Vector3.ZERO, board)
-	# Glass and rims of the dials.
-	var glass := _paint(Color(0.8, 0.85, 0.9, 0.035), 0.04)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for dial in InstrumentPanel.DIALS:
-		var rim := TorusMesh.new()
-		rim.inner_radius = dial.z * 0.99
-		rim.outer_radius = dial.z * 1.13
-		rim.rings = 48
-		rim.ring_segments = 8
-		var ring := _mesh(rim, _paint(Color(0.05, 0.05, 0.052), 0.35), Vector3(dial.x, dial.y, 0.001), board)
-		ring.rotation.x = PI / 2
-		var pane := CylinderMesh.new()
-		pane.top_radius = dial.z
-		pane.bottom_radius = dial.z
-		pane.height = 0.001
-		_mesh(pane, glass, Vector3(dial.x, dial.y, 0.004), board).rotation.x = PI / 2
+			# Behind the faces of the dials, which have no holes to sit in.
+			tool.add_vertex(Vector3(p.x, p.y, -0.0075))
+	_mesh(tool.commit(), _paint(Color(0.215, 0.22, 0.225), 0.6), Vector3.ZERO, board)
+	for id: String in DIALS:
+		var dial := Dial.new(id, 2.0 * DIALS[id].z, _view.get_texture(), 0.6)
+		dial.position = Vector3(DIALS[id].x, DIALS[id].y, 0.0)
+		board.add_child(dial)
 	# A lip keeps the sun off the dials.
 	var lip := SurfaceTool.new()
 	lip.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -168,16 +162,25 @@ static func _plank(tool: SurfaceTool, a: Vector3, b: Vector3, near: float, far: 
 ## A card that floats in liquid. Its far side carries the heading, so numbers run backwards.
 func _add_compass(eye: Vector3, from_eye: Vector2) -> void:
 	var at := eye + Vector3(0, -from_eye.y + 0.228, -from_eye.x - 0.075)
-	const RADIUS := 0.031
-	const TALL := 0.026
+	_card = _compass_card(0.031, 0.026)
+	_card.position = at
+	add_child(_card)
+	# Its case, open towards the pilot.
+	for part: Array in [[Vector3(0.082, 0.010, 0.070), Vector3(0, 0.022, 0)], [Vector3(0.082, 0.022, 0.070), Vector3(0, -0.028, 0)],
+			[Vector3(0.012, 0.050, 0.070), Vector3(-0.036, 0, 0)], [Vector3(0.012, 0.050, 0.070), Vector3(0.036, 0, 0)],
+			[Vector3(0.082, 0.050, 0.008), Vector3(0, 0, -0.036)]]:
+		_box(part[0], BLACK, at + part[1])
+	_box(Vector3(0.0012, 0.030, 0.0012), Color(0.9, 0.35, 0.05), at + Vector3(0, 0, 0.034))
+
+
+## The card alone: how far its numbers are from its middle, and how tall they are, metres.
+func _compass_card(radius: float, tall: float) -> Node3D:
 	var strip := SubViewport.new()
 	strip.size = Vector2i(1440, 180)
 	strip.render_target_update_mode = SubViewport.UPDATE_ONCE
 	strip.add_child(CompassCard.new())
 	add_child(strip)
-	_card = Node3D.new()
-	_card.position = at
-	add_child(_card)
+	var card := Node3D.new()
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const SIDES := 48
@@ -188,7 +191,7 @@ func _add_compass(eye: Vector3, from_eye: Vector2) -> void:
 			# With the card at rest, the side towards the pilot says north, and smaller numbers lie to its right.
 			var turn: float = TAU * k / SIDES
 			for up in [0.5, -0.5]:
-				points.append(Vector3(-sin(turn) * RADIUS, up * TALL, cos(turn) * RADIUS))
+				points.append(Vector3(-sin(turn) * radius, up * tall, cos(turn) * radius))
 				places.append(Vector2(1.0 - float(k) / SIDES, 0.5 - up))
 		for index in [0, 2, 1, 1, 2, 3]:
 			tool.set_uv(places[index])
@@ -200,18 +203,13 @@ func _add_compass(eye: Vector3, from_eye: Vector2) -> void:
 	paper.emission_enabled = true
 	paper.emission_texture = strip.get_texture()
 	paper.emission_energy_multiplier = 0.3
-	_mesh(tool.commit(), paper, Vector3.ZERO, _card)
+	_mesh(tool.commit(), paper, Vector3.ZERO, card)
 	var core := CylinderMesh.new()
-	core.top_radius = RADIUS * 0.96
-	core.bottom_radius = RADIUS * 0.96
-	core.height = TALL
-	_mesh(core, _paint(BLACK, 0.9), Vector3.ZERO, _card)
-	# Its case, open towards the pilot.
-	for part: Array in [[Vector3(0.082, 0.010, 0.070), Vector3(0, 0.022, 0)], [Vector3(0.082, 0.022, 0.070), Vector3(0, -0.028, 0)],
-			[Vector3(0.012, 0.050, 0.070), Vector3(-0.036, 0, 0)], [Vector3(0.012, 0.050, 0.070), Vector3(0.036, 0, 0)],
-			[Vector3(0.082, 0.050, 0.008), Vector3(0, 0, -0.036)]]:
-		_box(part[0], BLACK, at + part[1])
-	_box(Vector3(0.0012, 0.030, 0.0012), Color(0.9, 0.35, 0.05), at + Vector3(0, 0, 0.034))
+	core.top_radius = radius * 0.96
+	core.bottom_radius = radius * 0.96
+	core.height = tall
+	_mesh(core, _paint(BLACK, 0.9), Vector3.ZERO, card)
+	return card
 
 
 ## The frame that the canopy closes on.

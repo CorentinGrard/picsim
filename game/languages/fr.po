@@ -689,12 +689,15 @@ msgid "%s, up to %s"
 msgstr "%s, jusqu’à %s"
 
 #: instrument_panel.gd
-msgid "Never exceed %d   Rough air %d km/h   Max %d kg"
-msgstr "VNE %d   Air agité %d km/h   Max %d kg"
+msgid "Never exceed %d km/h"
+msgstr "VNE %d km/h"
+
+msgid "Rough air %d km/h   Max %d kg"
+msgstr "Air agité %d km/h   Max %d kg"
 
 #: instrument_panel.gd
-msgid "OUTSIDE %+d °C     FLIGHT %d:%02d:%02d"
-msgstr "DEHORS %+d °C     VOL %d:%02d:%02d"
+msgid "FLIGHT %d:%02d:%02d"
+msgstr "VOL %d:%02d:%02d"
 
 #: key_help.gd
 msgid "nose down, up"

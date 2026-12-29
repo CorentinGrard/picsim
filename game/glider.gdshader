@@ -15,6 +15,9 @@ uniform float nose_to = -1000.0;
 uniform float nose_top = 0.0;
 uniform float tips_from = 1000.0;
 uniform bool stripe = false;
+// A stripe on the side of a detailed hull, that gets wider: its lower and upper edge, metres, where it starts and where it ends aft.
+uniform vec3 band_from = vec3(0.0);
+uniform vec3 band_to = vec3(0.0);
 // Width of the dark line at the edge given by UV2.x, and how far it is from it, metres.
 uniform float seam_at = 0.0;
 
@@ -70,6 +73,10 @@ void fragment() {
 		// Along the hull at half its height, thinner to the rear. UV holds distance aft and height from 0 to 1.
 		float wide = mix(0.05, 0.03, UV.x);
 		trimmed = max(trimmed, (1.0 - beyond(wide, abs(UV.y - 0.52))) * (1.0 - beyond(0.93, UV.x)));
+	}
+	if (band_to.x > band_from.x) {
+		vec2 edges = mix(band_from.yz, band_to.yz, (place.z - band_from.x) / (band_to.x - band_from.x));
+		trimmed = max(trimmed, beyond(edges.x, place.y) * (1.0 - beyond(edges.y, place.y)) * beyond(band_from.x, place.z) * (1.0 - beyond(band_to.x, place.z - 1.6 * (place.y - band_to.y))));
 	}
 	vec3 colour = mix(paint, trim, trimmed);
 	float dark = line(UV2.x - seam_at, 0.005);

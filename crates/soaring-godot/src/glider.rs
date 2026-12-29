@@ -930,6 +930,7 @@ impl GliderFlight {
             "strut" => &l.strut.into_iter().flatten().collect::<PackedFloat64Array>(),
             "rises" => &rises,
             "round_tips" => l.tip == Tip::Round,
+            "tips_down" => l.tip == Tip::Down,
             "winglet" => if let Tip::Winglet(height) = l.tip { height } else { 0.0 },
             "paint" => &l.paint.iter().map(|p| GString::from(*p)).collect::<PackedStringArray>(),
             "trim" => l.trim,

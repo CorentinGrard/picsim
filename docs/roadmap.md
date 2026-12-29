@@ -132,7 +132,7 @@ This is because they are: each one is computed from a few outlines, a ball, some
 
 **Proposed:**
 
-- **A few very good ones first:** the Twin III, then for example the ASK 21, the LS4 and the Discus. The other types keep their computed shape, with better paint, seams and glass, until somebody makes theirs.
+- **A few very good ones first:** the Twin III, built on 2026-12-29 and still to be judged by its pilots ([question 49](open-questions.md#49-how-do-gliders-and-cockpits-come-to-look-real)), then for example the ASK 21, the LS4 and the Discus. The other types keep their computed shape, with better paint, seams and glass, until somebody makes theirs.
 - **Photographs, in three ways:** as a reference to model from, for details such as labels, fabric, seats and worn paint, and beside the game's picture to compare. Building a model from photographs alone works badly on shiny white hulls, so drawings and measurements stay the base.
 - **Our own photographs** are the safest. Clubs could take them, by following a list of views, without people or registrations. Others need a licence that allows it: those of makers usually don't.
 - **Models that exist.** FlightGear has an [ASK 21](https://wiki.flightgear.org/Schleicher_ASK_21) and an [ASK 13](https://wiki.flightgear.org/ASK13) under the GPL. The licence of each file has to be checked.
@@ -152,6 +152,8 @@ This is because they are: each one is computed from a few outlines, a ball, some
 - **The same everywhere:** in the cockpit, in a headset, and as the row of large dials in front of a real cockpit.
 - **Instruments that exist:** airspeed, two variometers, altimeter, compass, load factor, slip ball, clock, outside temperature.
 - **New ones,** by usefulness: final glide and speed to fly, a second altimeter, a flight computer with a map, a radio, a traffic display, a turn indicator.
+
+The ground is laid: since the new Twin III, each instrument is an object that fits into any hole of its size, for all gliders. This editor is the next milestone.
 
 Each new instrument measures what a real one does, with its delays and errors (requirement C8).
 

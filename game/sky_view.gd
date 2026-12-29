@@ -27,6 +27,8 @@ const CARE := {0.0: [0, 1.4], 0.5: [2, 1.1], 0.75: [3, 0.9], 1.0: [5, 0.7]}
 const SHINES := 12500.0
 ## Clouds are soft: on screens with more lines than this, their picture grows no more. By eye.
 const LINES := 1800.0
+## How far shadows reach in the cockpit, metres. Fine ones need a short way.
+const SHADOWS_INSIDE := 3.5
 
 ## Size of the picture of the clouds, compared with the screen. Larger ones are also drawn with more care.
 var cloud_scale := 0.5:
@@ -129,6 +131,9 @@ func _ready() -> void:
 ## Call it once everything has moved for this frame. `lens` is half the size of the view at one metre, and
 ## `pixels` its size on the screen.
 func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vector2, pixels: Vector2, glider: Vector3) -> void:
+	# Shadows of the glider on itself: fine ones around the seat, or the whole glider for whoever looks from outside.
+	var away := camera.global_position.distance_to(glider)
+	_glider_sun.directional_shadow_max_distance = SHADOWS_INSIDE if away < 2.5 else minf(away + 10.0, 60.0)
 	var place := terrain.to_geographic(camera.global_position)
 	var sun := flight.sun(terrain, place[0], place[1])
 	var direction: Vector3 = sun.direction

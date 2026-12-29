@@ -28,6 +28,10 @@ const STREAMS := 0.05
 const PIECE := 0.15
 
 var cockpit: Cockpit
+## Hull and cockpit of its own, if this glider has them: see `Detail`.
+var detailed: Node3D
+## Draws every glider from its outlines alone. For the tool that makes the detailed models from them.
+static var only_outlines := false
 var _eye := Vector3.ZERO
 var _yarn: Array[ShaderMaterial] = []
 ## Everything except the wings and the yaw string: what a real cockpit replaces.
@@ -76,6 +80,7 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 	for list: Array in [_yarn, _wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
 		list.clear()
 	cockpit = null
+	detailed = null
 	_wet_glass = null
 	_doors = null
 	_shape = flight.shape()
@@ -86,13 +91,17 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 	add_child(_body)
 	_place_eye()
 	_canopy = null
-	_add_hull()
+	if Detail.exists(_shape.id) and not only_outlines:
+		_add_detailed_hull()
+	else:
+		_add_hull()
 	var before := _body.get_child_count()
 	_add_wings(flight)
 	var wings := _body.get_children().slice(before)
 	_add_tail()
 	_add_wheels(flight)
-	_add_people()
+	if not detailed:
+		_add_people()
 	_hull.clear()
 	for part in _body.get_children():
 		if not wings.has(part):
@@ -100,7 +109,7 @@ func build(flight: GliderFlight, with_cockpit := true) -> void:
 			if part is GeometryInstance3D:
 				_hull.append(part)
 	if with_cockpit:
-		cockpit = Cockpit.new()
+		cockpit = ModelCockpit.new() if detailed else Cockpit.new()
 		_body.add_child(cockpit)
 		cockpit.position.x = _eye.x
 		cockpit.build(flight, self)
@@ -145,7 +154,8 @@ func board_from_eye() -> Vector2:
 ## Whether the camera is in the pilot's head, and whether that head sits in a real cockpit, which needs no other
 ## around it. The hull then only throws its shadow.
 func set_inside(is_inside: bool, real_cockpit := false) -> void:
-	_pilot.visible = not is_inside
+	if _pilot:
+		_pilot.visible = not is_inside
 	# Seen from inside, it is perfectly clear. A head in a headset may go through it.
 	if _canopy:
 		_canopy.visible = not is_inside
@@ -154,6 +164,8 @@ func set_inside(is_inside: bool, real_cockpit := false) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if cockpit:
 		cockpit.set_shown(is_inside, real_cockpit)
+		if cockpit is ModelCockpit:
+			cockpit.set_inside(is_inside)
 
 
 ## Middle, half width and half height of the hull at a distance aft of the datum.
@@ -294,6 +306,24 @@ func _side_by_side() -> float:
 
 
 # --- Hull -----------------------------------------------------------------------------------------------
+
+func _add_detailed_hull() -> void:
+	var paint := _painted(_look.paint[0])
+	paint.set_shader_parameter("seam_at", -1.0)
+	if "s" in _look.trim:
+		# From the tip of the nose to the wing, as on many of them.
+		paint.set_shader_parameter("band_from", Vector3(-2.45, -0.166, -0.156))
+		paint.set_shader_parameter("band_to", Vector3(0.02, -0.100, -0.038))
+	var trim := _painted(_look.paint[2])
+	trim.set_shader_parameter("seam_at", -1.0)
+	var clear := _plain(Color(0.10, 0.14, 0.18, 0.30), 0.04)
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	detailed = Detail.open(_shape.id, {paint = paint, trim = trim, glass = clear})
+	_body.add_child(detailed)
+	_canopy = detailed.find_child("glass")
+	_canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glazing = (_canopy as MeshInstance3D).mesh
+
 
 ## Distance aft, top, bottom and half width.
 func _ring(aft: float) -> Vector4:
@@ -494,6 +524,9 @@ func _add_wings(flight: GliderFlight) -> void:
 	var root := 0.0 if over else 0.86 * _ring(wing[0].y).w
 	var side := 0.0 if over else _ring(0.25 * wing[0].y).w
 	var tip := _half * (0.955 if _look.round_tips else 0.992)
+	# How far the ends are turned down, and from where on.
+	const DROOP := 0.10
+	var droops := _half - 0.42
 
 	# Sections at every place where something starts or ends, and enough others to bend smoothly.
 	var ailerons: Vector2 = _shape.ailerons
@@ -510,6 +543,9 @@ func _add_wings(flight: GliderFlight) -> void:
 			places.append(side + 0.03 * i)
 	for i in 7:
 		places.append(lerpf(tip, _half, sin(i / 6.0 * PI / 2.0)))
+	if _look.tips_down:
+		for i in 9:
+			places.append(lerpf(droops, tip, i / 9.0))
 	places.sort()
 
 	for hand: float in [-1.0, 1.0]:
@@ -536,10 +572,14 @@ func _add_wings(flight: GliderFlight) -> void:
 				var kept := lerpf(0.10 if _look.round_tips else 0.80, 1.0, left)
 				edge += 0.45 * s.chord * (1.0 - kept)
 				s.chord *= kept
-				s.thick *= lerpf(0.25, 1.0, left)
+				s.thick *= lerpf(0.55 if _look.tips_down else 0.25, 1.0, left)
 			s.at = Vector3(hand * out, height.call(out), edge)
 			s.up = Vector3.UP
 			s.pitch = deg_to_rad(w.w)
+			if _look.tips_down and out > droops:
+				var down := (out - droops) / (_half - droops)
+				s.at.y -= DROOP * pow(down, 2.4)
+				s.up = Vector3(-hand * -1.0 * sin(0.62 * pow(down, 1.4)), cos(0.62 * pow(down, 1.4)), 0)
 			return s
 		var paint := func(cut: bool) -> ShaderMaterial:
 			var material := _painted(_look.paint[1])
@@ -568,6 +608,8 @@ func _add_wings(flight: GliderFlight) -> void:
 		if _look.winglet > 0.0:
 			_add_foil(skin, _winglet(section.call(_half), hand), 0.0, 1.0)
 		_add(skin.commit(), fixed)
+		if _look.tips_down:
+			_add_tip_wheel(section.call(_half - 0.075), hand)
 		var moving := [[ailerons.x + 0.004, ailerons.y - 0.004, _ailerons, hand]]
 		if flapped:
 			moving.append([flaps_from + 0.004, ailerons.x - 0.004, _flaps, 1.0])
@@ -582,6 +624,30 @@ func _add_wings(flight: GliderFlight) -> void:
 		_add_airbrake(between.call(brakes.x, brakes.y), paint)
 		if braced:
 			_add_strut(section, hand)
+
+
+## A small wheel on which a wing rests on the ground.
+func _add_tip_wheel(tip: Section, hand: float) -> void:
+	var tyre := CylinderMesh.new()
+	tyre.top_radius = 0.036
+	tyre.bottom_radius = 0.036
+	tyre.height = 0.022
+	tyre.radial_segments = 24
+	tyre.rings = 1
+	# In the mesh itself, because the wing bends in the shader.
+	var turned := ArrayMesh.new()
+	var parts := tyre.get_mesh_arrays()
+	var place := Transform3D(Basis(Vector3.BACK, PI / 2.0), tip.point(0.50, 0.0) + Vector3(0, -0.008, 0))
+	parts[Mesh.ARRAY_VERTEX] = place * (parts[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	parts[Mesh.ARRAY_NORMAL] = Transform3D(place.basis, Vector3.ZERO) * (parts[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+	parts[Mesh.ARRAY_TANGENT] = null
+	turned.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	var material := _painted("white")
+	material.set_shader_parameter("half_span", _half)
+	material.set_shader_parameter("seam_at", -1.0)
+	material.set_shader_parameter("paint", Color(0.55, 0.55, 0.53))
+	_bending.append(material)
+	_add(turned, material)
 
 
 func _winglet(tip: Section, hand: float) -> Array[Section]:
@@ -702,12 +768,14 @@ func _add_tail() -> void:
 	var foot := _hinge_foot()
 	var hinge_top := fin[2].lerp(fin[1], _look.rudder)
 	var top := fin[1].y
+	# A hull of its own already has a round foot there, longer than the usual one.
+	var curve := 0.24 if detailed else 0.16
 	# Front, hinge and rear of the fin at this height.
 	var across := func(up: float) -> Vector3:
 		var t := inverse_lerp(fin[0].y, maxf(top, fin[2].y), up)
 		var lead := lerpf(fin[0].x, fin[1].x, inverse_lerp(fin[0].y, top, up))
 		# Runs smoothly into the hull.
-		lead -= 0.16 * pow(clampf(1.0 - (up - fin[0].y) / 0.16, 0.0, 1.0), 2.0) if up >= fin[0].y else 0.16
+		lead -= curve * pow(clampf(1.0 - (up - fin[0].y) / curve, 0.0, 1.0), 2.0) if up >= fin[0].y else curve
 		var line := lerpf(foot.x, hinge_top.x, inverse_lerp(foot.y, hinge_top.y, up))
 		var rear := lerpf(fin[3].x, fin[2].x, inverse_lerp(fin[3].y, fin[2].y, up))
 		var bend := 0.80 if old else 0.93

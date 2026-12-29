@@ -1686,3 +1686,34 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Does the picture jump when the game takes over from the engine? | No. Photographed from outside at 1600 × 900, only the line differs |
 | Does the icon show on the window? | On GNOME, only once the launcher is there: that desktop takes icons from launchers, and doesn't let a program set one |
 | Do launchers work in any folder? | GNOME refused one with a percent sign in the name of the folder. It then starts through `env`. Spaces, quotes and other signs are tested too |
+
+## 49. How do gliders and cockpits come to look real?
+
+**Decided, 2026-12-29:** the Twin III first, outside and inside, made in Blender without photographs of our own. Reason: the project owner asked for it as the next step, and chose Blender from the ways proposed. Blender is only needed to change a model, not to play or to build the game.
+
+**Decided, 2026-12-29:** players will replace instruments by others in the milestone after this one. So each instrument is an object of its own from the start, and holes have the usual sizes. Reason: project owner's request.
+
+| Question | Decision |
+| --- | --- |
+| How a model is made | A script, `tools/models/twin3.py`, takes the hull that the simulation flies and builds the rest around it. So anybody can see where each size comes from, and change it. See [its README](../tools/models/README.md) |
+| What is measured and what is estimated | The two boards and their holes are from drawings to scale in the flight manual of the Twin II, colours and canopies from photographs. Seats, side walls and depths are estimated |
+| Instruments | All faces are drawn in one picture, each in a place of its own. A `Dial` shows one of them in a hole, a little behind its glass. A table says which one is in which hole |
+| Which are in the holes | Those of the manual. Where it leaves a hole open, or puts the control unit of a variometer, one that the game already has |
+| Light | How much of the sky each place sees, with what the other surfaces send back, is worked out in advance in Blender. The sun is not: it comes through the canopy, and frames and pilot throw shadows that move |
+| The pilots | Both have hands on the stick and feet on the pedals, which move with them. The first pilot's left hand takes the airbrakes, and goes back to the knee 2.5 seconds after they are closed |
+| Wings and tail | Still drawn from the outlines, as for all gliders, because they bend and turn. The Twin III has got its tips, which are turned down and have a small wheel |
+| The other 107 gliders | Keep their computed hull and cockpit, now with the same separate instruments |
+
+**What was found while building it:**
+
+| Question | Answer |
+| --- | --- |
+| Does it need the heavier renderer of the engine? | No. Pictures of the same cockpit from both could not be told apart, so the lighter one stays |
+| Does the model stay what flies (F11)? | Yes: `tests/cockpits.gd` compares them, and fails beyond 2.5 cm. The build stops if a part from inside sticks out. It found a fist and a shoe that did |
+| Do shadows in the cockpit spoil those on the ground? | No. Both share one picture of shadows, but the ground with and without them differs by less than half a percent, and nothing of it can be seen |
+| How far do they reach? | 3.5 m around the seat, so that they are fine enough for a hand. From outside, as far as the whole glider |
+| Do both eyes agree? | Yes, tried with the engine's simple stereo, looking at the board, the hands and the side walls |
+| Does it make the game slower? | A little. With the Twin III and the new pages, each picture takes 0.45 ms more on the graphics card than in version 0.3.0 and 0.25 ms more on the processor, of the 16.7 ms that 60 pictures a second allow. The model and its shadows take most of it. Every 8 seconds a few pictures come late, up to 20 ms, as they already did in 0.3.0: that is still to be looked into |
+| In front of a real cockpit? | Nothing of the drawn one shows, only the dials that were chosen, and the shadow of the hull stays |
+
+**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Reflections in the canopy, worn paint and labels beside the levers are not made yet. Photographs of a real one would help with the side walls and the seats.

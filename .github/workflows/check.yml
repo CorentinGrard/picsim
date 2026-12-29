@@ -64,6 +64,8 @@ jobs:
           grep -q "real days: ok" real_days.log
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/damaged.gd | tee damaged.log
           grep -q "damaged: ok" damaged.log
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/cockpits.gd | tee cockpits.log
+          grep -q "cockpits: ok" cockpits.log
 
   # The game plays itself over made-up terrain. Apart from the rest, which is done sooner.
   play:

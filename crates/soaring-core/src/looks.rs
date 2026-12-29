@@ -60,6 +60,8 @@ pub enum Tip {
     Round,
     /// Its height, metres.
     Winglet(f64),
+    /// Turned down, with a small wheel under it.
+    Down,
 }
 
 impl Stabiliser {
@@ -169,6 +171,7 @@ impl Look {
             tip: match g[5] {
                 "-" => Tip::Plain,
                 "round" => Tip::Round,
+                "down" => Tip::Down,
                 height => Tip::Winglet(height.parse().expect("height of a winglet")),
             },
             paint: [trim[0], trim[1], trim[2]],
