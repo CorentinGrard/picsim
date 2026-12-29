@@ -80,6 +80,7 @@ script = ExtResource("camera")
 
 [node name="Glider" type="Node3D" parent="."]
 script = ExtResource("glider")
+studio = false
 
 [node name="Pilot" type="Node" parent="."]
 script = ExtResource("pilot")

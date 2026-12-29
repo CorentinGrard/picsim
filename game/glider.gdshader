@@ -2,10 +2,14 @@ shader_type spatial;
 // Paint of a glider. Also moves what moves: wings bend under load, rudders and ailerons turn on their hinges,
 // airbrakes rise. Doing it here keeps every part on the bent wing.
 
+#include "res://around.gdshaderinc"
+
 group_uniforms paint;
 uniform vec3 paint : source_color = vec3(0.86);
 uniform vec3 trim : source_color = vec3(0.6, 0.05, 0.04);
 uniform float rough = 0.3;
+// How far the surface waves, as a slope: moulds, spars and fillers show in what it reflects.
+uniform float waves = 0.0035;
 uniform float metal = 0.0;
 // 0 for glass fibre, 1 for fabric over ribs, 2 for sheets of metal.
 uniform int skin = 0;
@@ -33,6 +37,7 @@ uniform float turned = 0.0;
 uniform vec3 moved = vec3(0.0);
 
 varying vec3 place;
+varying vec3 at_world;
 
 vec3 turn(vec3 v, vec3 axis, float angle) {
 	return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
@@ -53,6 +58,14 @@ void vertex() {
 		VERTEX.y += dot(bent, powers) * u;
 		NORMAL = normalize(vec3(NORMAL.x - slope * NORMAL.y, NORMAL.y + slope * NORMAL.x, NORMAL.z));
 	}
+	at_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// Slopes of long, irregular waves in the surface.
+vec3 uneven(vec3 p) {
+	vec3 a = sin(p.yzx * vec3(17.0, 23.0, 5.1) + p.zxy * vec3(9.0, 3.7, 13.0));
+	vec3 b = sin(p.zxy * vec3(31.0, 11.0, 41.0) + p * vec3(7.3, 6.1, 19.0) + 1.7);
+	return a * 0.65 + b * 0.35;
 }
 
 // 1 where `x` is above `edge`, without jagged edges.
@@ -92,4 +105,10 @@ void fragment() {
 	ALBEDO = colour * (1.0 - 0.75 * dark);
 	ROUGHNESS = rough;
 	METALLIC = metal * (1.0 - trimmed);
+	// What the polished surface reflects, and the light from the sky above and from the ground below.
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * uneven(place) * waves, 0.0)).xyz);
+	vec3 outwards = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 ray = normalize(at_world - CAMERA_POSITION_WORLD);
+	RADIANCE = vec4(world_seen(at_world, reflect(ray, outwards), rough * rough), 1.0);
+	IRRADIANCE = vec4(light_around(outwards), 1.0);
 }

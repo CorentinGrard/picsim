@@ -1716,7 +1716,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Does it make the game slower? | A little. With the Twin III and the new pages, each picture takes 0.45 ms more on the graphics card than in version 0.3.0 and 0.25 ms more on the processor, of the 16.7 ms that 60 pictures a second allow. The model and its shadows take most of it. Every 8 seconds a few pictures come late, up to 20 ms, as they already did in 0.3.0: that is still to be looked into |
 | In front of a real cockpit? | Nothing of the drawn one shows, only the dials that were chosen, and the shadow of the hull stays |
 
-**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Reflections in the canopy, worn paint and labels beside the levers are not made yet. Photographs of a real one would help with the side walls and the seats.
+**Decided, 2026-12-29, after the project owner had tried it:** all gliders must look real, not only the Twin III. The people looked like dummies, with hats instead of a bob, the interior was sparse, nothing was mirrored in the canopy, and only one type had a board of its own. This comes before all of France.
+
+| Question | Decision |
+| --- | --- |
+| What paint and glass mirror | The sky that is drawn, the simulated clouds, the haze and the ground, worked out in the shader for each point (`around.gdshaderinc`). The engine's own reflections knew no clouds and no ground. On a page, which has no sky, they see a plain studio |
+| Why it looked like a toy | Mostly because white paint in the sun was drawn as pure white, which has no shape. It is darker now, waves a little, as real skins do, and gets blue light from above and brown from below |
+| The canopy from the seat | Has a picture of its own: a weak mirror of shirt, legs and lining, and fine scratches that light up around the sun |
+
+**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Worn paint and labels beside the levers are not made yet. Photographs of a real one would help with the side walls and the seats.
 
 ## 50. How do players choose their instruments, and which flight computer is there?
 

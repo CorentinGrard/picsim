@@ -6,13 +6,16 @@ extends Node3D
 ## Built around the datum (wing leading edge at the root): x to the right, y up, z to the rear.
 
 const AIRBRAKE_HEIGHT := 0.127
+## As dark as leaves room for the sun: a screen shows nothing brighter than white, and real white paint is never flat.
 const COLOURS := {
-	white = Color(0.87, 0.87, 0.86), cream = Color(0.83, 0.76, 0.58), red = Color(0.60, 0.045, 0.035), blue = Color(0.035, 0.10, 0.36),
+	white = Color(0.805, 0.805, 0.795), cream = Color(0.83, 0.76, 0.58), red = Color(0.60, 0.045, 0.035), blue = Color(0.035, 0.10, 0.36),
 	yellow = Color(0.90, 0.62, 0.02), orange = Color(0.86, 0.27, 0.015), silver = Color(0.70, 0.71, 0.73), grey = Color(0.50, 0.51, 0.51),
 	wood = Color(0.50, 0.29, 0.12),
 }
 ## How dull the paint is.
-const ROUGH := {wood = 0.45, metal = 0.38, glass = 0.24, late = 0.18}
+const ROUGH := {wood = 0.36, metal = 0.30, glass = 0.15, late = 0.09}
+## How far its surface waves, as a slope.
+const WAVES := {wood = 0.012, metal = 0.010, glass = 0.0045, late = 0.0022}
 ## Thickness of the wing compared with its chord.
 const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
 ## Where ailerons, flaps and elevators start, compared with the chord.
@@ -27,6 +30,8 @@ const STREAMS := 0.05
 ## Metres, as in drops.gdshader.
 const PIECE := 0.15
 
+## Whether it stands on a page, which has a light of its own, instead of flying below the sky.
+@export var studio := true
 var cockpit: Cockpit
 ## Hull and cockpit of its own, if this glider has them: see `Detail`.
 var detailed: Node3D
@@ -40,6 +45,8 @@ var _hull: Array[GeometryInstance3D] = []
 var _canopy: GeometryInstance3D
 ## The same glass from inside, or the windshield, with the drops on it.
 var _wet_glass: GeometryInstance3D
+## The same from inside, with what it reflects.
+var _clear_glass: GeometryInstance3D
 var _glazing: Mesh
 var _drops := ShaderMaterial.new()
 ## Whether the camera is behind that glass, and how much rain and frost there is on it, from 0 to 1.
@@ -83,6 +90,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	cockpit = null
 	detailed = null
 	_wet_glass = null
+	_clear_glass = null
 	_doors = null
 	_shape = flight.shape()
 	_look = flight.look()
@@ -125,6 +133,17 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 		_setting_off.fill(0.0)
 		var glass := _wet_glass.get_aabb()
 		_drops.set_shader_parameter("glass", Vector2(glass.position.z, glass.size.z))
+		if not _look.open:
+			var inner := ShaderMaterial.new()
+			inner.shader = preload("res://perspex_inside.gdshader")
+			inner.render_priority = 9
+			var edges: PackedVector2Array = _look.glass
+			inner.set_shader_parameter("sill", Vector4(edges[0].y, edges[-1].y, edges[0].x, edges[-1].x))
+			inner.set_shader_parameter("eyes", _eye)
+			inner.set_shader_parameter("worn", {wood = 0.8, metal = 0.8, glass = 0.6, late = 0.35}[_shape.build])
+			_clear_glass = _add(_glazing, inner)
+			_clear_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_clear_glass.visible = false
 		_add_yarn(flight)
 	# Lit by its own sun, which clouds dim where the glider is.
 	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
@@ -157,10 +176,12 @@ func board_from_eye() -> Vector2:
 func set_inside(is_inside: bool, real_cockpit := false) -> void:
 	if _pilot:
 		_pilot.visible = not is_inside
-	# Seen from inside, it is perfectly clear. A head in a headset may go through it.
+	# Seen from inside, it is another one. A head in a headset may go through it.
 	if _canopy:
 		_canopy.visible = not is_inside
 	_behind_glass = is_inside and not real_cockpit
+	if _clear_glass:
+		_clear_glass.visible = _behind_glass
 	for part in _hull:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if cockpit:
@@ -317,8 +338,7 @@ func _add_detailed_hull() -> void:
 		paint.set_shader_parameter("band_to", Vector3(0.02, -0.100, -0.038))
 	var trim := _painted(_look.paint[2])
 	trim.set_shader_parameter("seam_at", -1.0)
-	var clear := _plain(Color(0.10, 0.14, 0.18, 0.30), 0.04)
-	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var clear := _perspex()
 	detailed = Detail.open(_shape.id, {paint = paint, trim = trim, glass = clear})
 	_body.add_child(detailed)
 	_canopy = detailed.find_child("glass")
@@ -431,9 +451,7 @@ func _add_hull() -> void:
 	var inside := _plain(Color(0.20, 0.205, 0.21) if _shape.build != "wood" else Color(0.30, 0.22, 0.13), 0.95)
 	inside.cull_mode = BaseMaterial3D.CULL_FRONT
 	_add(mesh, inside)
-	# Only its outer face is drawn, so the pilot sees through it perfectly.
-	var clear := _plain(Color(0.10, 0.14, 0.18, 0.42), 0.04)
-	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var clear := _perspex()
 	if _look.open:
 		_add_windshield(clear)
 	else:
@@ -482,6 +500,14 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 		skin.add(Vector3(c * wide, height, aft), normal.normalized(), Vector2(along, (height - r.z) / maxf(r.y - r.z, 0.01)), Vector2(below, 0))
 
 
+## Clear acrylic glass, seen from outside.
+func _perspex() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://perspex.gdshader")
+	material.set_shader_parameter("studio", studio)
+	return material
+
+
 func _add_windshield(material: Material) -> void:
 	var glass: PackedVector2Array = _look.glass
 	var skin := Shell.new()
@@ -498,11 +524,8 @@ func _add_windshield(material: Material) -> void:
 				Vector3(sin(turn), 0.5, -cos(turn)).normalized(), Vector2.ZERO, Vector2.ONE)
 		if row > 0:
 			skin.join_last_two()
-	var pane: StandardMaterial3D = material.duplicate()
-	pane.albedo_color.a = 0.10
-	pane.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var glazing := skin.commit()
-	_add(glazing, pane)
+	_add(glazing, material)
 	_glazing = glazing
 
 
@@ -991,7 +1014,9 @@ func _painted(colour: String) -> ShaderMaterial:
 	material.shader = SHADER
 	material.set_shader_parameter("paint", COLOURS[colour])
 	material.set_shader_parameter("trim", COLOURS[_look.paint[2]])
+	material.set_shader_parameter("studio", studio)
 	material.set_shader_parameter("rough", ROUGH[_shape.build])
+	material.set_shader_parameter("waves", WAVES[_shape.build])
 	material.set_shader_parameter("metal", 0.65 if colour == "silver" else 0.0)
 	material.set_shader_parameter("skin", {wood = 1, metal = 2}.get(_shape.build, 0))
 	return material

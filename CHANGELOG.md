@@ -30,6 +30,7 @@ Better:
 
 - **Instruments of all gliders** lie behind glass, one by one, with clearer figures and needles.
 - **Gliders throw shadows on themselves,** from the wing on the hull, and from the canopy into the cockpit.
+- **Paint and canopies mirror what is around them:** the sky, the clouds that are really there, the sun and the ground. From the seat, the canopy shows a faint picture of your shirt and legs, and its fine scratches light up towards the sun.
 - **A new look for all pages.** They let you see the landscape, and have new letters, icons and switches. Red only removes something or warns.
 - **Easier with the keyboard.** A yellow frame shows where it is, on sliders too, and Enter presses what is in it. Escape always leads one page back. A question that could remove something starts on the safe answer.
 - **A panel without an electric variometer is silent,** as in life: the beeping comes from that instrument.

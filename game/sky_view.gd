@@ -29,6 +29,8 @@ const SHINES := 12500.0
 const LINES := 1800.0
 ## How far shadows reach in the cockpit, metres. Fine ones need a short way.
 const SHADOWS_INSIDE := 3.5
+## Part of the light that land sends back, for its reflection on the glider. Estimated from the aerial images around LFNL.
+const LAND := Color(0.19, 0.185, 0.135)
 
 ## Size of the picture of the clouds, compared with the screen. Larger ones are also drawn with more care.
 var cloud_scale := 0.5:
@@ -70,6 +72,10 @@ var _shadows: Texture2D
 ## Where cumulus stand over the country, the same way.
 var _country: Texture2D
 var _storms_shown := []
+## The picture of the sky that every shader has now, the vertical, and how far above the camera cumulus begin, metres.
+var _sky_shown: Texture2D
+var _upwards := Vector3.UP
+var _ceiling := 0.0
 var _lightning := LightningView.new()
 var _fog_view := FogView.new()
 ## Fog and low cloud, see `update` in fog.rs. Empty without any.
@@ -131,12 +137,35 @@ func _ready() -> void:
 ## Call it once everything has moved for this frame. `lens` is half the size of the view at one metre, and
 ## `pixels` its size on the screen.
 func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vector2, pixels: Vector2, glider: Vector3) -> void:
+	_ceiling = 0.0
+	_show_sky(flight, terrain, camera, lens, pixels, glider)
+	_light_glider(terrain, glider)
+
+
+## Tells the paint and the glass of the glider what they reflect: see around.gdshaderinc.
+func _light_glider(terrain: Terrain, glider: Vector3) -> void:
+	var set_global := RenderingServer.global_shader_parameter_set
+	if _light.picture() != _sky_shown:
+		_sky_shown = _light.picture()
+		set_global.call("sky_picture", _sky_shown)
+	var sunlight := _glider_sun.light_color.srgb_to_linear() * _glider_sun.light_energy
+	var around := _environment.ambient_light_color.srgb_to_linear() * _environment.ambient_light_energy
+	var up := terrain.to_geographic(glider)
+	set_global.call("glider_sunlight", Vector3(sunlight.r, sunlight.g, sunlight.b))
+	set_global.call("glider_around", Vector3(around.r, around.g, around.b))
+	var on_ground := _sunny * maxf(_glider_sun.global_basis.z.dot(_upwards), 0.0) + around
+	set_global.call("glider_ground", Vector4(LAND.r * on_ground.r, LAND.g * on_ground.g, LAND.b * on_ground.b, maxf(up[2] - terrain.ground_height(glider), 1.0)))
+	set_global.call("glider_ceiling", _ceiling)
+
+
+func _show_sky(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vector2, pixels: Vector2, glider: Vector3) -> void:
 	# Shadows of the glider on itself: fine ones around the seat, or the whole glider for whoever looks from outside.
 	var away := camera.global_position.distance_to(glider)
 	_glider_sun.directional_shadow_max_distance = SHADOWS_INSIDE if away < 2.5 else minf(away + 10.0, 60.0)
 	var place := terrain.to_geographic(camera.global_position)
 	var sun := flight.sun(terrain, place[0], place[1])
 	var direction: Vector3 = sun.direction
+	_upwards = sun.up
 	var up := Vector3.UP if absf(direction.y) < 0.99 else Vector3.RIGHT
 	# Just after sunset, the sky still lights the ground.
 	sun.strength = maxf(sun.strength, 1.1 * _light.daylight(sun.height))
@@ -216,6 +245,7 @@ func update(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: Vect
 	_layer.set_shader_parameter("mist", (clouds.here if cumulus else 0.0) + storms.get("here", 0.0))
 	if not cumulus:
 		return
+	_ceiling = maxf(lerpf(clouds.blocks.x, clouds.blocks.z, clouds.part) - clouds.eye.z, 0.0)
 
 	# The ground works in the terrain's coordinates, straight from their origin.
 	var east: Vector3 = clouds.east / clouds.width / clouds.cells

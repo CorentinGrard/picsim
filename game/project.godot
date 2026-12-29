@@ -77,6 +77,26 @@ haze_shaded={
 "type": "vec3",
 "value": Vector3(1, 1, 0)
 }
+sky_picture={
+"type": "sampler2D",
+"value": ""
+}
+glider_sunlight={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+glider_around={
+"type": "vec3",
+"value": Vector3(0.5, 0.5, 0.5)
+}
+glider_ground={
+"type": "vec4",
+"value": Vector4(0.2, 0.2, 0.15, 1000)
+}
+glider_ceiling={
+"type": "float",
+"value": 0.0
+}
 cloud_map={
 "type": "sampler2D",
 "value": ""
