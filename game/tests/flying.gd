@@ -7,6 +7,7 @@ extends SceneTree
 ##   godot --headless --path game -s tests/flying.gd -- --all         in all the ready-made days, which takes longer
 ##   godot --headless --path game -s tests/flying.gd -- --made-up     over made-up terrain in any case
 ##   godot --headless --path game -s tests/flying.gd -- --patience=4  waits four times as long for everything, on a slow computer
+##   godot --headless --path game -s tests/flying.gd -- --part=1/3    only the first third: the others can run at the same time
 
 const MadeUpLand := preload("res://tests/made_up_land.gd")
 ## Wide cells, so that the air is soon ready.
@@ -30,7 +31,11 @@ var main: Node3D
 var flight: GliderFlight
 var failures := 0
 var patience := 1.0
+## Which part of all there is to try, from 0 on, and how many parts there are.
+var part := 0
+var parts := 1
 var _faults_before := 0
+var _done_at := 0
 
 
 func _initialize() -> void:
@@ -115,11 +120,13 @@ func ready(what: String, kept := false) -> bool:
 	return all_right or kept and await ready(what)
 
 
-## Says what has been tried, and whether scripts complained meanwhile.
+## Says what has been tried, for how long, and whether scripts complained meanwhile.
 func done(what: String) -> void:
 	check(faults.count == _faults_before, "%s: %d errors in scripts, see above" % [what, faults.count - _faults_before])
 	_faults_before = faults.count
-	print("tried: ", what)
+	var now := Time.get_ticks_msec()
+	print("tried: %s, %.0f s" % [what, (now - _done_at) / 1000.0])
+	_done_at = now
 
 
 func run() -> void:
@@ -127,6 +134,14 @@ func run() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--patience="):
 			patience = argument.trim_prefix("--patience=").to_float()
+		elif argument.begins_with("--part="):
+			var numbers := argument.trim_prefix("--part=").split_floats("/")
+			if numbers.size() != 2 or numbers[0] < 1.0 or numbers[0] > numbers[1]:
+				printerr("FAILED: %s is not a part, such as --part=1/3" % argument)
+				quit(1)
+				return
+			part = int(numbers[0]) - 1
+			parts = int(numbers[1])
 	# Lessons take the cells of the weather page: the widest ones.
 	Settings.new(main_options()[0].trim_prefix("--settings=")).store("detail", 60.0)
 	main = load("res://main.tscn").instantiate()
@@ -138,14 +153,21 @@ func run() -> void:
 		quit(0)
 		return
 	if await ready(DAYS[0]):
-		await _views()
-		await _again()
-		await _beginnings()
-		await _days()
-		await _lessons()
+		done("air for " + DAYS[0])
+		var all: Array[Callable] = [_flight, _beginnings, _lessons]
+		var days: Array = WeatherPanel.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
+		for day: String in days:
+			all.append(_day.bind(day))
+		for i in range(part, all.size(), parts):
+			await all[i].call()
 	OS.remove_logger(faults)
 	print("flying: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))
 	quit(mini(failures, 1))
+
+
+func _flight() -> void:
+	await _views()
+	await _again()
 
 
 func _views() -> void:
@@ -237,26 +259,24 @@ func _beginnings() -> void:
 		done("start: " + from)
 
 
-func _days() -> void:
+func _day(day: String) -> void:
 	main.begin = "high"
-	var days: Array = WeatherPanel.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
-	for day: String in days:
-		var chosen := WeatherPanel.of(day)
-		# What the day would bring after hours is there from the start.
-		if chosen.has("later"):
-			chosen = chosen.later[0]
-		chosen.day = chosen.month * 30.4 - 15.0
-		main._prepare_air(chosen, DETAIL)
-		if not await ready(day):
-			continue
-		check(flight.readings().droplets == 0.0, "%s: the flight begins in a cloud" % day)
-		Engine.time_scale = FAST
-		await fly(20.0)
-		main._show(main.View.FREE)
-		await create_timer(2.0).timeout
-		main._show(main.View.COCKPIT)
-		Engine.time_scale = 1.0
-		done("day: " + day)
+	var chosen := WeatherPanel.of(day)
+	# What the day would bring after hours is there from the start.
+	if chosen.has("later"):
+		chosen = chosen.later[0]
+	chosen.day = chosen.month * 30.4 - 15.0
+	main._prepare_air(chosen, DETAIL)
+	if not await ready(day):
+		return
+	check(flight.readings().droplets == 0.0, "%s: the flight begins in a cloud" % day)
+	Engine.time_scale = FAST
+	await fly(20.0)
+	main._show(main.View.FREE)
+	await create_timer(2.0).timeout
+	main._show(main.View.COCKPIT)
+	Engine.time_scale = 1.0
+	done("day: " + day)
 
 
 func _lessons() -> void:

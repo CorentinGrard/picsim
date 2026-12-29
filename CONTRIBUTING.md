@@ -48,6 +48,8 @@ Also let the game play itself. In some ten minutes, it flies in several kinds of
 godot --headless --path game -s tests/flying.gd
 ```
 
+It takes less than half as long in three parts at the same time: `-- --part=1/3`, `-- --part=2/3` and `-- --part=3/3`.
+
 By contributing, you agree that your work is published under the licence of the project.
 
 VR can be tried without a headset, with [Monado](https://monado.freedesktop.org) and its simulated one: start `monado-service` with `SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`, then the game with `XR_RUNTIME_JSON` set to Monado's `openxr_monado.json`.
