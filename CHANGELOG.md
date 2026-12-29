@@ -22,6 +22,7 @@ Better:
 - **Low clouds get the light of their own place.** Before, all of them turned brown when a high cloud stood between you and the sun.
 - **No more smooth grey banks among cumulus** in the afternoon. There are cumulus there now, or lumps with gaps between them.
 - **Broken low cloud is ragged**, no longer like pebbles.
+- **Under a grey sky, cumulus have the light of that sky**, no longer that of a clear one.
 - **Tall cumulus keep their tops.** Some were cut flat, which showed from above.
 - **Far land melts into the sky** when you fly above the haze. It used to end in a flat grey band.
 - **Far clouds melt into the sky** at the horizon, without the pink band that was there. Seen from above or from the side, fields of small puffs have light and dark sides, and hide the gaps between them.

@@ -17,7 +17,7 @@ uniform sampler2D low_clouds : repeat_disable, filter_linear;
 /// Sunlight at sea level and at heights each `SHINE_STEP` above the last.
 uniform vec3 sunshine[6];
 const float SHINE_STEP = 2500.0;
-/// Under a grey sky, eyes adapt: fog looks brighter by this much.
+/// Under a grey sky, eyes adapt: fog and clouds look brighter by this much.
 uniform float fog_adapts = 1.0;
 uniform vec3 skylight = vec3(0.4);
 /// Right, up and back of the camera for which the clouds were drawn, and half the size of its view at one metre.
@@ -135,7 +135,10 @@ void fragment() {
 		float far = cloud_distance(c.b / hidden);
 		// In front of the cloud there is only the mist the camera is in, if any.
 		float share = seen < far ? min((1.0 - exp(-mist * seen)) / hidden, 1.0) : 1.0;
-		vec3 colour = shine(straight, far) * c.r + skylight * c.g;
+		// Below a sheet of low cloud, less light gets there, but eyes are used to that.
+		vec3 lights = fog_lights(CAMERA_POSITION_WORLD + straight * far);
+		float sunny = c.r * lights.x + c.g * lights.y * max(dot(haze_to_sun, haze_up.xyz), 0.0);
+		vec3 colour = (shine(straight, far) * sunny + skylight * c.g * lights.z) * fog_adapts;
 		Veil veil = look_through_haze(straight * far);
 		vec3 hazy = softened((colour * veil.left + veil.added * hidden) / hidden) * hidden;
 		float melts = smoothstep(MELTS.x, MELTS.y, far);

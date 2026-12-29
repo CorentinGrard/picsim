@@ -289,6 +289,7 @@ func _show_fog(flight: GliderFlight, terrain: Terrain, eye: Vector3, glider: Vec
 	var longer := 1.0 / maxf(sun_up, 0.1)
 	set_global.call("fog_heights", Vector4(fog.low, fog.high + 50.0, 1.0, longer) if some else Vector4(0, 0, 0, 1))
 	if not some:
+		_layer.set_shader_parameter("fog_adapts", 1.0)
 		return
 	if _fog_shown != fog.map:
 		_fog_shown = fog.map

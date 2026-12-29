@@ -83,6 +83,21 @@ float fog_light(vec3 world) {
 	return exp(-bank.b * max(bank.g - max(bank.r, height), 0.0) * fog_heights.w);
 }
 
+/// Light on other clouds there, on average around that place: sunlight that comes straight, then the part of it that comes from
+/// all sides, and how much of the light of the sky is left. As `_show_fog` in sky_view.gd does it for the land.
+vec3 fog_lights(vec3 world) {
+	if (fog_heights.z <= 0.0) {
+		return vec3(1.0, 0.0, 1.0);
+	}
+	float height;
+	vec2 away;
+	vec4 bank = fog_at(world, away, height);
+	float over = bank.b * max(bank.g - max(bank.r, height), 0.0);
+	float straight = mix(1.0, exp(-over * fog_heights.w), bank.a);
+	float passes = mix(1.0, 2.0 / (2.0 + 0.15 * over), bank.a);
+	return vec3(straight, passes - straight, passes);
+}
+
 /// How much of something small and near is left behind the fog, for what is drawn after it.
 float fog_left(vec3 world, float distant) {
 	if (fog_heights.z <= 0.0) {
