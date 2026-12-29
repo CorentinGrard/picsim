@@ -22,9 +22,11 @@ const float FOG_FAR = 0.02;
 const int FOG_HALVES = 2;
 const float FOG_GROWS = 1.6;
 const int FOG_LOOKS = 24;
-/// How far the sides of its lumps are frayed near the eye, as a part of its thickness, and from which distance on they are not.
-const float FOG_FRAYED = 0.16;
-const float FOG_FRAYED_TO = 12000.0;
+/// How far the sides of its lumps are frayed near the eye: as a part of its thickness, and at most, metres, since tufts are as
+/// wide in thick sheets as in thin ones. And from which distance on they are not.
+const float FOG_FRAYED = 0.35;
+const float FOG_FRAYED_MOST = 60.0;
+const float FOG_FRAYED_TO = 18000.0;
 /// Part of the light that comes back from thick fog in sunlight. By eye, compared with cumulus.
 const float FOG_SHINES = 0.85;
 /// See `FORWARD` in clouds.rs.
@@ -108,7 +110,8 @@ vec4 fog_deep(FogStep here, vec2 flat_way, float far, float finest) {
 	finest = max(finest * length(flat_way), 0.0015 * far);
 	bank = fog_torn(bank, fog_lumps(flat_way * far, bank.a, finest));
 	if (here.sheet && far < FOG_FRAYED_TO) {
-		bank.rg += FOG_FRAYED * (1.0 - far / FOG_FRAYED_TO) * whole * fog_frays(flat_way * far, height, max(0.003 * far, 0.7 * finest));
+		float near = far / FOG_FRAYED_TO;
+		bank.rg += (1.0 - near * near) * min(FOG_FRAYED * whole, FOG_FRAYED_MOST) * fog_frays(flat_way * far, height, max(0.003 * far, 0.7 * finest));
 	}
 	float high = here.wave * min(0.25 * (bank.g - max(bank.r, bank.g - 200.0)), FOG_WAVES);
 	// Thin fog is torn.

@@ -1470,6 +1470,10 @@ What it does not do yet, or not well:
 
 Sources: [Open-Meteo](https://open-meteo.com), CC BY 4.0, with the model AROME of Météo-France; E. Zipser and K. Lutz, The vertical profile of radar reflectivity of convective cells: a strong indicator of storm intensity and lightning probability?, Monthly Weather Review 122, 1994. To reproduce it: `tools/rain.py`; `cargo test --release -p soaring-core front -- --nocapture`; and the `storm` example with `RAIN=1`.
 
+### Broken lumps of low cloud
+
+**Found and corrected, 2026-12-29:** from above, lumps of low cloud with wide gaps between them looked like pebbles. Real ones that break up are ragged, and closed sheets are smoother. So the outline now depends on how much of the sky they cover: the smallest shapes count four times as much as before where there are few, and a little less in a closed sheet. The tufts on their sides are larger too, but at most about 60 m, or thick sheets look like torn paper. All by eye, compared on "A front comes near" and "Grey sky", from above, inside and below. Lumps cover as much of the sky as they should, as before, and take as long to draw (4.7 ms at 3440×1440, for all clouds of "Grey sky").
+
 ### Tops of cumulus that were cut
 
 **Found and corrected, 2026-12-29:** from above, some large cumulus had smooth flat patches on their tops. Clouds were only looked for up to 400 m above the highest thermals that the country is expected to have, because the levels of the simulated air are equally thick up to there. Some cumulus shoot higher. On "Cumulus", in the half hours after 12:30 and 15:00 UTC, up to 614 of the 65,536 columns had cloud in the last level that was looked at.

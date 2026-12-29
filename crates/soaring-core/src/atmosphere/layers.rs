@@ -576,12 +576,16 @@ fn puffs(at: [f32; 2], cover: f32, fine: f32) -> f32 {
 pub fn lumps(at: [f32; 2], cover: f32, fine: f32) -> [f32; 2] {
     /// How soft the sides of lumps are.
     const SOFT: f32 = 0.24;
+    /// How ragged their outline is where they are few, and in a closed sheet. By eye: with 0.07 everywhere, few of them looked
+    /// like pebbles from above, and with 0.18, closed sheets looked like torn paper.
+    const RAGGED: [f32; 2] = [0.3, 0.06];
     if cover > LUMPED {
         return [1.0; 2];
     }
     let [most, more] = lumpy(at, fine);
-    let field = most + 0.07 * SHAPES.look(at, [17.0; 2], fine)[0];
     let cover = cover + more * cover.min(1.0 - cover);
+    let ragged = mix(RAGGED[0], RAGGED[1], step(0.3, 0.9, cover));
+    let field = most + 0.035 + ragged * (SHAPES.look(at, [17.0; 2], fine)[0] - 0.5);
     // The sum of two numbers that are each as often low as high.
     let least = if cover < 0.5 { 1.0 - (0.5 * cover).sqrt() } else { (0.5 * (1.0 - cover)).sqrt() };
     let lower = least - SOFT * (0.1 + 0.9 * cover.powi(12));

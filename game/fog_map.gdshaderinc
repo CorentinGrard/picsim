@@ -40,7 +40,7 @@ vec2 fog_lumps(vec2 metres, float cover, float finest) {
 	cover += seen.g * min(cover, 1.0 - cover);
 	// The smallest shapes, as long as they are larger than that.
 	float tufts = detail < 1.5 ? textureLod(fog_tufts, at * 17.0, detail + 3.41).r : 0.5;
-	float field = seen.r + 0.07 * tufts;
+	float field = seen.r + 0.035 + mix(0.3, 0.06, smoothstep(0.3, 0.9, cover)) * (tufts - 0.5);
 	float least = cover < 0.5 ? 1.0 - sqrt(0.5 * cover) : sqrt(0.5 * (1.0 - cover));
 	least -= 0.24 * (0.1 + 0.9 * pow(cover, 12.0));
 	// Lumps that are too small to be seen are a thinner sheet.
