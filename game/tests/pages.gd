@@ -45,6 +45,11 @@ func run() -> void:
 	for file in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file))
 	DirAccess.remove_absolute(folder)
+	# What belongs to nothing is never freed, and Godot complains about it at the end.
+	await process_frame
+	for id in Node.get_orphan_node_ids():
+		var left: Node = instance_from_id(id)
+		check(left.get_parent() != null, "a %s belongs to no page: %s" % [left.get_class(), left.get("text")])
 	check(faults.count == 0, "%d errors in scripts, see above" % faults.count)
 	OS.remove_logger(faults)
 	print("pages: %s" % ("ok" if failures == 0 else "%d FAILED" % failures))

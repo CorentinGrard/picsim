@@ -43,6 +43,7 @@ func build() -> void:
 	scroll.add_child(space)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	space.add_child(_list)
+	_list.add_child(_none)
 	_side.custom_minimum_size.x = 520
 	both.add_child(_side)
 	var rows := Look.column(0)
@@ -108,9 +109,7 @@ func _fill(select: String) -> void:
 		if _flights[i].path == select:
 			_chosen = i
 	_under.text = "" if _flights.is_empty() else Words.say("1 flight, %s", Words.time(seconds)) if _flights.size() == 1 else Words.say("%d flights, %s", [_flights.size(), Words.time(seconds)])
-	if _none.get_parent() == _list:
-		_list.remove_child(_none)
-	for old in _list.get_children():
+	for old in _cards:
 		_list.remove_child(old)
 		old.queue_free()
 	_cards.clear()
@@ -119,8 +118,7 @@ func _fill(select: String) -> void:
 		_list.add_child(_cards[i])
 	_waiting.assign(range(_flights.size()))
 	set_process(not _waiting.is_empty())
-	if _flights.is_empty():
-		_list.add_child(_none)
+	_none.visible = _flights.is_empty()
 	_describe()
 
 

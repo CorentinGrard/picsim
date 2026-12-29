@@ -41,9 +41,6 @@ func build() -> void:
 	_map.moves = true
 	_map.chosen.connect(_choose)
 	both.add_child(_map)
-	var ground := PanelContainer.new()
-	ground.add_theme_stylebox_override("panel", Look.box(Look.MAP.sea, 0))
-	ground.show_behind_parent = true
 	var signs := MarginContainer.new()
 	signs.set_anchors_preset(Control.PRESET_FULL_RECT)
 	signs.mouse_filter = Control.MOUSE_FILTER_IGNORE
