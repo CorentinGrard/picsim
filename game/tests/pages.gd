@@ -86,6 +86,12 @@ func _look_at_all(language: String) -> void:
 	root.add_child(menu)
 	var runways := [{name = "13/31", ends = [[43.8035, 3.7790], [43.7990, 3.7870]], surface = "grass", width = 40.0}]
 	menu.build(settings, GliderFlight.new(), PLACE, STATION, runways, rig, Logbook.new(folder), weather)
+	# Also before the page of the controls was ever open.
+	var cancelled := []
+	menu.waiting.cancelled.connect(func() -> void: cancelled.append(true))
+	menu.open("waiting")
+	menu.escape()
+	check(cancelled.size() == 1, "%s: Escape doesn't stop the wait for the air" % language)
 	for page: String in menu._pages:
 		menu.open(page)
 		await process_frame
@@ -132,6 +138,14 @@ func _go_and_back(menu: Menu, language: String) -> void:
 		check(menu.page() == page, "%s: back leads to '%s' instead of %s" % [language, menu.page(), page])
 	menu.escape()
 	check(menu.page() == "home", "%s: Escape leaves the first page for '%s'" % [language, menu.page()])
+	# Enter presses the button with the frame, and does the next step after a click of the mouse.
+	menu.open("flight")
+	menu.go("glider")
+	var compare: Button = menu._pages.glider.find_children("*", "Button", true, false).filter(func(one: Button) -> bool: return one.text == "Compare with another")[0]
+	compare.grab_focus()
+	check(not menu.go_on() and menu.page() == "glider", "%s: Enter does the next step while the keyboard is on another button" % language)
+	compare.grab_focus(true)
+	check(menu.go_on() and menu.page() == "flight", "%s: after a click, Enter doesn't do the next step" % language)
 	# What was changed and not taken is forgotten.
 	menu.open("weather")
 	var before := menu.plan.weather.kind()

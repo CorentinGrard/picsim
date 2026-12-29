@@ -188,6 +188,11 @@ func _test_buttons() -> void:
 	press.call(0, 3, true)
 	check(not Input.is_physical_key_pressed(KEY_T), "does nothing in the menu")
 	press.call(0, 3, false)
+	for one: Array in [[0, KEY_ENTER, "chooses"], [1, KEY_ESCAPE, "goes back"]]:
+		press.call(0, one[0], true)
+		check(Input.is_physical_key_pressed(one[1]), "a button %s in the menu" % one[2])
+		press.call(0, one[0], false)
+		check(not Input.is_physical_key_pressed(one[1]), "and is let go")
 	rig.playing = true
 	press.call(0, 3, true)
 	check(Input.is_physical_key_pressed(KEY_T), "does what the key does")

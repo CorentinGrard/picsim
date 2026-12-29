@@ -66,7 +66,12 @@ func kind_in(place: String, hole: String) -> String:
 
 ## The face of what is in a place (see `Instruments`).
 func face_in(place: String, hole: String) -> String:
-	return kind_in(place, hole)
+	return Instruments.face_of(kind_in(place, hole), str(places.get(place, {}).get("unit", "")))
+
+
+## Whether one of its instruments beeps. `holes` are those of the cockpit, with the `size` of each.
+func has_sound(holes: Dictionary) -> bool:
+	return holes.keys().any(func(place: String) -> bool: return Instruments.KINDS.get(kind_in(place, holes[place].size), {}).has("sound"))
 
 
 ## A smaller round instrument goes into a wider hole with a ring around it.

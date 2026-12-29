@@ -1,0 +1,55 @@
+{
+	"format": "picsim-panel-1",
+	"name": "School",
+	"board": "twin3",
+	"places": {
+		"front_2": {
+			"kind": "vane"
+		},
+		"front_3": {
+			"kind": "airspeed"
+		},
+		"front_4": {
+			"kind": "averager"
+		},
+		"front_5": {
+			"kind": "altimeter"
+		},
+		"front_6": {
+			"kind": "blank"
+		},
+		"front_7": {
+			"kind": "blank"
+		},
+		"front_8": {
+			"kind": "ball"
+		},
+		"front_9": {
+			"kind": "clock"
+		},
+		"front_10": {
+			"kind": "blank"
+		},
+		"front_arm": {
+			"kind": "blank"
+		},
+		"back_1": {
+			"kind": "altimeter"
+		},
+		"back_2": {
+			"kind": "airspeed"
+		},
+		"back_3": {
+			"kind": "vane"
+		},
+		"back_4": {
+			"kind": "averager"
+		},
+		"back_5": {
+			"kind": "ball"
+		},
+		"back_6": {
+			"kind": "blank"
+		}
+	}
+}

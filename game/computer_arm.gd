@@ -15,7 +15,7 @@ var _size: Vector2
 func _init(kind: String, hand: float, sky := 0.55) -> void:
 	name = "computer"
 	_size = FlightComputer.SCREENS[kind].size
-	var case := _size + 2.0 * Vector2(CASE.x, CASE.y)
+	var case := outline(kind)
 	Dial._put(self, _case(case), Dial._plastic(sky * 1.1))
 	var quad := QuadMesh.new()
 	quad.size = _size
@@ -45,6 +45,11 @@ func _init(kind: String, hand: float, sky := 0.55) -> void:
 		tube.radial_segments = 16
 		var piece := Dial._put(self, tube, Dial._metal(sky * 0.5))
 		piece.transform = Transform3D(Basis(Quaternion(Vector3.UP, (ends[1] - ends[0]).normalized())), (ends[0] + ends[1]) / 2.0)
+
+
+## How wide and tall its case is, metres.
+static func outline(kind: String) -> Vector2:
+	return FlightComputer.SCREENS[kind].size + 2.0 * Vector2(CASE.x, CASE.y)
 
 
 ## Where a line from the eye meets the glass, from 0 to 1, right and down. Nothing if it misses.

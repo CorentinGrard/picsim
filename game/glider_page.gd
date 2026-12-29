@@ -102,6 +102,12 @@ func build() -> void:
 	inside.add_child(_strip)
 	scroll.add_child(inside)
 	back()
+	other("Compare with another", func() -> void:
+		menu.compare.start(_glider, _people, _water)
+		menu.go("compare"), "scale")
+	other("Instrument panel", func() -> void:
+		menu.panel.start(_glider)
+		menu.go("panel"), "gauge")
 	next("Take this glider", _take)
 	_wait.one_shot = true
 	_wait.wait_time = 0.1
@@ -141,12 +147,6 @@ func _figures() -> PanelContainer:
 		_water = v
 		_wait.start())
 	rows.add_child(_mass)
-	var compare := Look.button(rows, "Compare with another", func() -> void:
-		menu.compare.start(_glider, _people, _water)
-		menu.go("compare"), "scale")
-	compare.size_flags_horizontal = Control.SIZE_FILL
-	(compare as KeyButton).centred = true
-	compare.custom_minimum_size.y = 42
 	return frame
 
 
@@ -245,6 +245,9 @@ func _fill() -> void:
 
 
 func _look_at_chosen() -> void:
+	# The page may be left by now.
+	if _glider.is_empty():
+		return
 	var card: Card = _cards.get(_glider.id)
 	if card and card.is_visible_in_tree():
 		var scroll: ScrollContainer = _strip.get_parent().get_parent()

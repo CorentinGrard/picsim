@@ -39,7 +39,7 @@ func build(flight: GliderFlight, model: GliderModel, fitted: InstrumentPanel) ->
 		var spot := Node3D.new()
 		spot.transform = holes.front_2.at.transform
 		holes.front_2.at.get_parent().add_child(spot)
-		holes.front_arm = {size = "arm", at = spot, out = ARM.x}
+		holes.front_arm = {size = "arm", at = spot, out = ARM.x, arm = ARM}
 	if _parts.has("plate"):
 		_plate = {wide = 0.105, at = _parts.plate}
 	fit(fitted)
@@ -96,6 +96,16 @@ func _seat_people() -> void:
 			legs = [Limb.new(body.thigh_left, body.shin_left, body.shoe_left.position), Limb.new(body.thigh_right, body.shin_right, body.shoe_right.position)],
 			lays = body.left_hand.transform, holds = body.left_fist.transform, brakes = seat == 0})
 	set_inside(false)
+
+
+func behind(seat: String) -> Vector3:
+	return BEHIND if seat == "back" else Vector3.ZERO
+
+
+func show_board_alone() -> void:
+	for person in _limbs:
+		for part: Node3D in person.body.values():
+			part.visible = false
 
 
 ## Whether the eyes are those of the first pilot, who then has no head.

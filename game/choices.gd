@@ -23,6 +23,12 @@ func offer(options: Array, value: Variant, action: Callable) -> void:
 	choose(value)
 
 
+## Other words for the same choices.
+func reword(words: Array) -> void:
+	for i in _buttons.size():
+		_buttons[i].text = words[i]
+
+
 func choose(value: Variant) -> void:
 	now = value
 	for i in _buttons.size():

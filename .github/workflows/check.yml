@@ -68,6 +68,8 @@ jobs:
           grep -q "cockpits: ok" cockpits.log
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/computer.gd | tee computer.log
           grep -q "computer: ok" computer.log
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/panels.gd | tee panels.log
+          grep -q "panels: ok" panels.log
 
   # The game plays itself over made-up terrain. Apart from the rest, which is done sooner.
   play:

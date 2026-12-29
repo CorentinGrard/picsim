@@ -1756,3 +1756,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Which units | Those of the dials, metres and km/h, until the player changes them there. By itself, it would take those of the country |
 | What the altimeter says before the weather is ready | The still air at the start now has the pressure and the warmth of the day. It had those of the standard atmosphere before, and XCSoar was 40 m too high |
 | Its map | 5 MB around LFNL. Its hills, lakes, rivers, roads and towns come from the terrain of the game and from the same sources. The airfields are in a file apart, because of their licence |
+
+**How the page to choose instruments came out, 2026-12-29:**
+
+| Question | Decision |
+| --- | --- |
+| How the board is shown | From the eyes of the pilot, with the picture moved aside instead of the head turned. Nothing hides the board, and dials stay round |
+| Where the computer is at the ordinary board | Under the last of the upper dials. Beside them, as in the Twin III, it covered the altimeter in all of the other 107 gliders, whose cockpits are too narrow for it |
+| When a change counts | Once the player says that they are done. Leaving earlier asks first, because changes may have taken a while |
+| What a change to a ready-made panel does | It starts the player's own, one for each glider. If there is one already, the game asks before replacing it |
+| A panel without airspeed indicator or altimeter in front | A note says that a real glider must carry both. It still flies |
+| Setting up XCSoar without a flight | It opens over the menu, with the same menus as in flight, and keeps what the player changes |
+| Where the button to this page is | At the bottom of the page of the glider, beside "Compare with another". Among the figures, both were out of sight on usual screens |

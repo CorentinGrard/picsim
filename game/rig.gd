@@ -23,6 +23,8 @@ const AXES := {
 ## Those that most cockpits have, for setting them all up at once.
 const USUAL: Array[String] = ["roll", "pitch", "pedals", "airbrakes"]
 ## Buttons do what a key does.
+## What the first two buttons of any device do in the menu, where its hat or cross goes from one thing to the next.
+const IN_MENU := {JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE}
 const BUTTONS := {
 	launch = {name = "Ready for the launch, then let the cable go", key = KEY_L},
 	trim_now = {name = "Trim for this speed", key = KEY_T},
@@ -327,9 +329,17 @@ func _use_button(event: InputEventJoypadButton) -> void:
 			continue
 		# In the menu, buttons choose, except the one that closes it.
 		if playing or control == "menu":
-			_held[button] = BUTTONS[control].key
-			_press_key(_held[button], true)
-			get_viewport().set_input_as_handled()
+			_hold_key(button, BUTTONS[control].key)
+			return
+	if not playing and IN_MENU.has(event.button_index):
+		_hold_key(button, IN_MENU[event.button_index])
+
+
+## Until the button is let go.
+func _hold_key(button: Vector2i, key: Key) -> void:
+	_held[button] = key
+	_press_key(key, true)
+	get_viewport().set_input_as_handled()
 
 
 static func _press_key(key: Key, pressed: bool) -> void:

@@ -91,17 +91,34 @@ msgstr "Prendre le %s"
 msgid "one mark for each metre"
 msgstr "un trait par mètre"
 
-#: computer_window.gd
-msgid "Back in the cockpit"
-msgstr "Retour au poste"
-
-#: computer_window.gd
+#: computer_glass.gd
 msgid "The flight computer starts"
 msgstr "Le calculateur de vol démarre"
 
-#: computer_window.gd
+#: computer_glass.gd
 msgid "This version of the game comes without XCSoar."
 msgstr "Cette version du jeu est livrée sans XCSoar."
+
+#: panel_page.gd
+msgid "XCSoar"
+msgstr "XCSoar"
+
+#: computer_setup.gd
+msgid "Touch its map twice for its menu. What you change there stays."
+msgstr "Touchez deux fois sa carte pour ouvrir son menu. Vos changements y restent."
+
+#: panel_page.gd
+msgid "Done"
+msgstr "Terminé"
+
+#: waiting_page.gd
+msgctxt "key"
+msgid "Esc"
+msgstr "Échap"
+
+#: computer_window.gd
+msgid "Back in the cockpit"
+msgstr "Retour au poste"
 
 #: controls_page.gd
 msgid "Bank"
@@ -186,11 +203,6 @@ msgstr "Je n’ai pas cette commande"
 #: waiting_page.gd
 msgid "Cancel"
 msgstr "Annuler"
-
-#: waiting_page.gd
-msgctxt "key"
-msgid "Esc"
-msgstr "Échap"
 
 #: controls_page.gd
 msgid "1 device plugged in"
@@ -560,7 +572,7 @@ msgstr "Le garder"
 msgid "The flight could not be moved to the bin."
 msgstr "Le vol n’a pas pu être mis à la corbeille."
 
-#: glider_page.gd
+#: panel_page.gd
 msgid "All"
 msgstr "Tous"
 
@@ -597,6 +609,14 @@ msgid "Search"
 msgstr "Recherche"
 
 #: glider_page.gd
+msgid "Compare with another"
+msgstr "Comparer avec un autre"
+
+#: panel_page.gd
+msgid "Instrument panel"
+msgstr "Planche de bord"
+
+#: glider_page.gd
 msgid "Take this glider"
 msgstr "Prendre ce planeur"
 
@@ -611,10 +631,6 @@ msgstr "Pilotes et bagages"
 #: glider_page.gd
 msgid "Water"
 msgstr "Eau"
-
-#: glider_page.gd
-msgid "Compare with another"
-msgstr "Comparer avec un autre"
 
 #: glider_page.gd
 msgid "%d m · glide %d"
@@ -705,48 +721,112 @@ msgid "Airspeed"
 msgstr "Anémomètre"
 
 #: instruments.gd
+msgid "The speed that the wing feels. High up, the true speed is higher."
+msgstr "La vitesse que l’aile ressent. En altitude, la vitesse vraie est plus élevée."
+
+#: instruments.gd
 msgid "Altimeter"
 msgstr "Altimètre"
+
+#: instruments.gd
+msgid "Height by the pressure of the air. Page up and Page down set that of today."
+msgstr "La hauteur d’après la pression de l’air. Page haut et Page bas règlent celle du jour."
 
 #: instruments.gd
 msgid "Vane variometer"
 msgstr "Variomètre à palette"
 
 #: instruments.gd
+msgid "Rising and sinking air, some 3 s late. Works without electricity."
+msgstr "L’air qui monte et descend, avec 3 s de retard environ. Marche sans électricité."
+
+#: instruments.gd
 msgid "Electric vario"
 msgstr "Vario électrique"
+
+#: instruments.gd
+msgid "Rising and sinking air, almost at once, with sound."
+msgstr "L’air qui monte et descend, presque aussitôt, avec le son."
 
 #: instruments.gd
 msgid "Electric vario with mean"
 msgstr "Vario électrique avec moyenne"
 
 #: instruments.gd
+msgid "Rising and sinking air, almost at once, with sound. In the middle, its mean over 20 s."
+msgstr "L’air qui monte et descend, presque aussitôt, avec le son. Au milieu, sa moyenne sur 20 s."
+
+#: instruments.gd
 msgid "Digital vario"
 msgstr "Vario numérique"
+
+#: instruments.gd
+msgid "The mean over 20 s, which tells what a thermal is worth. With sound."
+msgstr "La moyenne sur 20 s, qui dit ce que vaut une ascendance. Avec le son."
 
 #: instruments.gd
 msgid "Slip ball"
 msgstr "Bille"
 
 #: instruments.gd
+msgid "Shows whether you slip. Step on the pedal at the side of the ball."
+msgstr "Montre si vous dérapez. Poussez le palonnier du côté de la bille."
+
+#: instruments.gd
 msgid "Load factor"
 msgstr "Accéléromètre"
+
+#: instruments.gd
+msgid "How many times your weight you feel now, and the most and the least so far."
+msgstr "Combien de fois votre poids vous ressentez, avec le plus et le moins jusqu’ici."
 
 #: instruments.gd
 msgid "Clock"
 msgstr "Montre"
 
 #: instruments.gd
+msgid "The time of the day, UTC."
+msgstr "L’heure du jour, UTC."
+
+#: instruments.gd
 msgid "Thermometer"
 msgstr "Thermomètre"
+
+#: instruments.gd
+msgid "The air outside. Below 0 °C, drops freeze on the wing."
+msgstr "L’air du dehors. Sous 0 °C, les gouttes gèlent sur l’aile."
 
 #: instruments.gd
 msgid "Flight recorder"
 msgstr "Enregistreur de vol"
 
 #: instruments.gd
+msgid "Records the flight. It shows how long you have flown, the flaps and the wheel."
+msgstr "Enregistre le vol. Il montre depuis quand vous volez, les volets et la roue."
+
+#: panel_page.gd
 msgid "Flight computer"
 msgstr "Calculateur de vol"
+
+#: instruments.gd
+msgid "The real program that glider pilots use. It knows only what instruments measure."
+msgstr "Le vrai programme des pilotes de planeur. Il ne connaît que ce que les instruments mesurent."
+
+#: instruments.gd
+msgid "Nothing"
+msgstr "Rien"
+
+#: instruments.gd
+msgid "Blank plate"
+msgstr "Cache"
+
+#: instruments.gd
+msgid "Room for a flight computer. Without one, you see more of the land."
+msgstr "De la place pour un calculateur de vol. Sans lui, on voit mieux le paysage."
+
+#: instruments.gd
+msgid "Closes the hole."
+msgstr "Ferme le trou."
 
 #: instruments.gd
 msgid "Never exceed %d km/h"
@@ -1146,6 +1226,10 @@ msgid "The wind and the lift are coming"
 msgstr "Le vent et les ascendances arrivent"
 
 #: main.gd
+msgid "This panel has no electric vario"
+msgstr "Cette planche de bord n’a pas de vario électrique"
+
+#: main.gd
 msgid "There is no flight computer on this panel"
 msgstr "Il n’y a pas de calculateur de vol sur cette planche de bord"
 
@@ -1249,13 +1333,225 @@ msgstr "caméra (molette)"
 msgid "Back"
 msgstr "Retour"
 
+#: panel_page.gd
+msgid "5″ wide"
+msgstr "5″ large"
+
+#: panel_page.gd
+msgid "5″ upright"
+msgstr "5″ vertical"
+
+#: panel_page.gd
+msgid "7″ wide"
+msgstr "7″ large"
+
+#: panel_page.gd
+msgid "Front seat"
+msgstr "Place avant"
+
+#: panel_page.gd
+msgid "Back seat"
+msgstr "Place arrière"
+
+#: panel_page.gd
+msgid "Put here instead"
+msgstr "Mettre à la place"
+
+#: panel_page.gd
+msgid "Fits"
+msgstr "Possibles"
+
+#: panel_page.gd
+msgid "Undo"
+msgstr "Annuler"
+
+#: panel_page.gd
+msgid "Arm beside the board"
+msgstr "Bras à côté de la planche"
+
+#: panel_page.gd
+msgid "Replace your own panel?"
+msgstr "Remplacer votre propre planche ?"
+
+#: panel_page.gd
+msgid "You already have one for this glider. This one, with your change, takes its place."
+msgstr "Vous en avez déjà une pour ce planeur. Celle-ci, avec votre changement, prendra sa place."
+
+#: panel_page.gd
+msgid "Keep mine"
+msgstr "Garder la mienne"
+
+#: panel_page.gd
+msgid "Replace it"
+msgstr "La remplacer"
+
+#: panel_page.gd
+msgid "The panel could not be saved"
+msgstr "La planche de bord n’a pas pu être enregistrée"
+
+#: panel_page.gd
+msgid "The computer says: %s"
+msgstr "L’ordinateur répond : %s"
+
+#: panel_page.gd
+msgid "Leave without your changes?"
+msgstr "Partir sans vos changements ?"
+
+#: panel_page.gd
+msgid "The panel then stays as it was before you opened this page."
+msgstr "La planche de bord reste alors comme elle était avant l’ouverture de cette page."
+
+#: panel_page.gd
+msgid "Stay here"
+msgstr "Rester ici"
+
+#: panel_page.gd
+msgid "Leave"
+msgstr "Partir"
+
+#: panel_page.gd
+msgid "This is no instrument panel"
+msgstr "Ceci n’est pas une planche de bord"
+
+#: panel_page.gd
+msgid "The panel is there"
+msgstr "La planche de bord est là"
+
+#: panel_page.gd
+msgid "Choose it for a glider with the same board, on the page “Instrument panel”."
+msgstr "Choisissez-la pour un planeur qui a la même planche, sur la page « Planche de bord »."
+
+#: panel_page.gd
+msgid "This panel is for another board"
+msgstr "Cette planche de bord ne va pas à ce planeur"
+
+#: panel_page.gd
+msgid "Gliders with the same board can have it."
+msgstr "Les planeurs qui ont le même tableau peuvent la recevoir."
+
+#: panel_page.gd
+msgid "Show its file"
+msgstr "Montrer son fichier"
+
+#: panel_page.gd
+msgid "Add a panel"
+msgstr "Ajouter une planche"
+
+#: panel_page.gd
+msgid "A real glider must carry an airspeed indicator and an altimeter. This one still flies."
+msgstr "Un vrai planeur doit avoir un anémomètre et un altimètre. Celui-ci vole quand même."
+
+#: panel_page.gd
+msgid "A real glider must carry an airspeed indicator. This one still flies."
+msgstr "Un vrai planeur doit avoir un anémomètre. Celui-ci vole quand même."
+
+#: panel_page.gd
+msgid "A real glider must carry an altimeter. This one still flies."
+msgstr "Un vrai planeur doit avoir un altimètre. Celui-ci vole quand même."
+
+#: panel_page.gd
+msgid "Place %d"
+msgstr "Emplacement %d"
+
+#: panel_page.gd
+msgid "on the arm"
+msgstr "sur le bras"
+
+#: panel_page.gd
+msgid "hole of %s mm"
+msgstr "trou de %s mm"
+
+#: panel_page.gd
+msgid "Take out"
+msgstr "Retirer"
+
+#: settings_page.gd
+msgid "Screen"
+msgstr "Écran"
+
+#: panel_page.gd
+msgid "Where"
+msgstr "Où"
+
+#: panel_page.gd
+msgid "Arm, left"
+msgstr "Bras gauche"
+
+#: panel_page.gd
+msgid "Arm, right"
+msgstr "Bras droit"
+
+#: panel_page.gd
+msgid "Brightness"
+msgstr "Luminosité"
+
+#: panel_page.gd
+msgid "Map"
+msgstr "Carte"
+
+#: panel_page.gd
+msgid "from the game"
+msgstr "du jeu"
+
+#: panel_page.gd
+msgid "Airspace"
+msgstr "Espaces aériens"
+
+#: panel_page.gd
+msgid "Add a file"
+msgstr "Ajouter un fichier"
+
+#: panel_page.gd
+msgid "Remove"
+msgstr "Enlever"
+
+#: panel_page.gd
+msgid "Buttons of the stick"
+msgstr "Boutons du manche"
+
+#: panel_page.gd
+msgid "Choose"
+msgstr "Choisir"
+
+#: panel_page.gd
+msgid "Set up XCSoar"
+msgstr "Régler XCSoar"
+
+#: panel_page.gd
+msgid "This is no airspace file"
+msgstr "Ce fichier ne contient pas d’espaces aériens"
+
+#: panel_page.gd
+msgid "Fits %d"
+msgstr "Possibles %d"
+
+#: panel_page.gd
+msgid "All %d"
+msgstr "Tous %d"
+
+#: panel_page.gd
+msgid "%s mm"
+msgstr "%s mm"
+
 #: panels.gd
 msgid "As delivered"
 msgstr "D’origine"
 
 #: panels.gd
+msgid "School"
+msgstr "École"
+
+#: panels.gd
 msgid "Cross-country"
 msgstr "Vol de distance"
+
+#: panels.gd
+msgid "Vintage"
+msgstr "Ancienne"
+
+#: panels.gd
+msgid "Mine"
+msgstr "La mienne"
 
 #: pause_page.gd
 msgid "Watch this flight"
@@ -1673,10 +1969,6 @@ msgstr "Grands, en haut"
 #: settings_page.gd
 msgid "The large ones are for a real cockpit without its own"
 msgstr "Les grands sont pour un vrai cockpit qui n’a pas les siens"
-
-#: settings_page.gd
-msgid "Screen"
-msgstr "Écran"
 
 #: settings_page.gd
 msgid "%d inches"
@@ -2463,7 +2755,7 @@ msgstr "vue plus large, plus serrée"
 
 #: messages.gd, keyboard_view.gd, story_bar.gd
 msgid "“%s”"
-msgstr "« %s »"
+msgstr "« %s »"
 
 #: messages.gd, keyboard_view.gd, story_bar.gd
 msgid "%s: %s"

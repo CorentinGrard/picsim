@@ -38,8 +38,15 @@ const WISHED := {
 	# Its numbers for km, km/h, m/s, m, °C, hPa, kg/m² and kg, as on the dials. Else it takes those of the country.
 	"DistanceUnit" = "1", "SpeedUnit" = "4", "TaskSpeedUnit" = "4", "LiftUnit" = "7", "AltitudeUnit" = "9", "TemperatureUnit" = "13",
 	"Pressure" = "15", "WingLoadingUnit" = "19", "MassUnit" = "21"}
+## How files with airspaces end, and what one of their lines begins with: those of OpenAir and of Tim Newport-Peace.
+const AIRSPACES := ["txt", "openair", "air", "sua"]
+const SIGNS := ["AC ", "TYPE=", "TITLE=", "INCLUDE="]
 ## Its languages by those of the game. "none" is English.
 const LANGUAGES := {en = "none", fr = "fr.mo"}
+
+## What it shows where it doesn't run: a flight over the terrain around LFNL.
+const EXAMPLE: Texture2D = preload("res://panels/xcsoar_wide.webp")
+const EXAMPLE_UPRIGHT: Texture2D = preload("res://panels/xcsoar_upright.webp")
 
 ## What its screens show, wherever they are.
 static var picture := ImageTexture.create_from_image(Image.create_empty(8, 8, false, Image.FORMAT_RGBA8))
@@ -65,6 +72,8 @@ var _silent := 0.0
 var _starts_in := -1.0
 var _tried := false
 var _finger := Vector2i(-1, -1)
+## The example on its glass, see `show_example`.
+var _example := {}
 
 
 static func _new_glass() -> ShaderMaterial:
@@ -121,6 +130,26 @@ func stop() -> void:
 	_show()
 
 
+## Starts it without a flight, for its settings: it then hears nothing.
+func set_up(panel: InstrumentPanel, load: Dictionary, home: Vector2) -> void:
+	fitted = on_panel(panel)
+	_load = load
+	_home = home
+	var now := Time.get_date_dict_from_system()
+	_moment = {date = PackedInt64Array([now.year, now.month, now.day]), hour = 12.0, sea_level = 1013.25}
+	_start()
+
+
+## Takes its picture over. `follow` does so in flight.
+func look() -> void:
+	_link.draw(picture)
+	_show()
+
+
+func has_ended() -> bool:
+	return _link.state() == "ended"
+
+
 func runs() -> bool:
 	return _link.state() == "runs"
 
@@ -152,7 +181,19 @@ func follow(flight: GliderFlight, seen: bool, delta: float) -> void:
 
 
 func _show() -> void:
-	glass.set_shader_parameter("light", fitted.get("light", 0.0) if runs() else 0.0)
+	var seen: Dictionary = _example if _example else fitted if runs() else {}
+	glass.set_shader_parameter("light", seen.get("light", 0.0))
+
+
+static func example(screen: String) -> Texture2D:
+	return EXAMPLE_UPRIGHT if screen == "5 upright" else EXAMPLE
+
+
+## Shows an example on the screen that a panel describes, or with nothing again what really is there.
+func show_example(of: Dictionary) -> void:
+	_example = of
+	glass.set_shader_parameter("picture", example(of.screen) if of else picture)
+	_show()
 
 
 func _start() -> void:
@@ -177,12 +218,46 @@ func _start() -> void:
 	always["HomeWaypoint"] = "-1"
 	always["HomeLocation"] = "%.6f %.6f" % [_home.y, _home.x]
 	var wished := WISHED.duplicate()
+	wished["AirspaceFileList"] = "|".join(Array(airspaces()).map(func(file: String) -> String: return "%LOCAL_PATH%\\airspace/" + file))
 	wished["LanguageFile"] = LANGUAGES.get(TranslationServer.get_locale().left(2), "auto")
 	_link.start(path, folder, pixels, roundi(DOTS * pixels.x / SCREENS[fitted.screen].pixels.x), always, wished)
 	_link.plug_in(_moment.date, _moment.hour, _moment.sea_level)
 
 
-## The airfields of these runways, each once, with its longest one. `height_of` gives the height of a place, metres.
+## The files with airspaces that the player has added.
+func airspaces() -> PackedStringArray:
+	var there := folder.path_join("airspace")
+	if not DirAccess.dir_exists_absolute(there):
+		return []
+	return Array(DirAccess.get_files_at(there)).filter(func(file: String) -> bool: return file.get_extension().to_lower() in AIRSPACES)
+
+
+## Copies one to the others. Returns false if it is none, or cannot be copied.
+func add_airspace(path: String) -> bool:
+	if not path.get_extension().to_lower() in AIRSPACES or not _has_airspace(FileAccess.get_file_as_bytes(path)):
+		return false
+	var there := folder.path_join("airspace")
+	DirAccess.make_dir_recursive_absolute(there)
+	# It takes all of them as one text, which must not become too long.
+	var called := path.get_file().get_basename().validate_filename().replace("|", "_").left(40).strip_edges()
+	return DirAccess.copy_absolute(path, there.path_join("%s.%s" % [called, path.get_extension().to_lower()])) == OK
+
+
+static func _has_airspace(bytes: PackedByteArray) -> bool:
+	return Array(bytes.get_string_from_ascii().split("\n")).any(func(line: String) -> bool:
+		var words := line.strip_edges().to_upper()
+		return SIGNS.any(func(one: String) -> bool: return words.begins_with(one)))
+
+
+func drop_airspace(file: String) -> void:
+	DirAccess.remove_absolute(folder.path_join("airspace").path_join(file.get_file()))
+
+
+## Runways of two names that are closer than this belong to one airfield, metres.
+const SAME_FIELD := 800.0
+
+
+## The airfields of these runways, each once, with its longest one and the first name that it has. `height_of` gives the height of a place, metres.
 static func airfields_of(runways: Array, height_of: Callable) -> Array[Dictionary]:
 	var found := {}
 	for runway: Dictionary in runways:
@@ -194,6 +269,11 @@ static func airfields_of(runways: Array, height_of: Callable) -> Array[Dictionar
 		var way := (to - from) * Vector2(1.0, cos(deg_to_rad(middle.x))) * 111_200.0
 		# The number of the runway is the last word.
 		var called: String = str(runway.name).rsplit(" ", false, 1)[0]
+		for known: String in found:
+			var apart := (middle - Vector2(found[known].latitude, found[known].longitude)) * Vector2(1.0, cos(deg_to_rad(middle.x))) * 111_200.0
+			if apart.length() < SAME_FIELD:
+				called = known
+				break
 		if not found.has(called) or found[called].length < way.length():
 			found[called] = {
 				name = called, latitude = middle.x, longitude = middle.y, height = height_of.call(middle.x, middle.y),

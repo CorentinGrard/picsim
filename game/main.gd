@@ -18,6 +18,7 @@ extends Node3D
 ##   --weather=<folder>  keep the weather of real days elsewhere
 ##   --settings=<file>   keep settings elsewhere
 ##   --computer=<folder> let the flight computer keep its files elsewhere
+##   --panels=<folder>   keep the player's own panels elsewhere
 ##   --panel=<name>      one of the panels that come with the game, see `NAMES` in panels.gd
 
 enum View { COCKPIT, OUTSIDE, FREE }
@@ -191,6 +192,9 @@ func _ready() -> void:
 	work.tiles = folder
 	work.saved = option("--air=", ProjectSettings.globalize_path("user://air"))
 	menu.on_panel = headset.on
+	panels = Panels.new(settings, option("--panels=", ProjectSettings.globalize_path("user://panels")))
+	menu.panels = panels
+	menu.computer = computer
 	menu.build(settings, flight, [start.lat, start.lon], flight.ground_height(start.lat, start.lon), runways, rig, logbook, real_weather, work)
 	add_child(messages)
 	messages.build(settings, rig, menu.theme())
@@ -198,7 +202,6 @@ func _ready() -> void:
 	replay.build(flight, menu.theme())
 	replay.taken_over.connect(_take_over)
 	replay.air_wanted.connect(_air_of_now)
-	panels = Panels.new(settings, ProjectSettings.globalize_path("user://panels"))
 	computer.folder = option("--computer=", ProjectSettings.globalize_path("user://xcsoar"))
 	computer.map = folder.path_join("map.xcm")
 	computer.airfields = FlightComputer.airfields_of(runways, flight.ground_height)
@@ -320,7 +323,8 @@ func _apply(key: String) -> void:
 		"trees": scenery.show_trees_to(value)
 		"wind": wind.visible = value
 		"volume": AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value, 0.0001)))
-		"vario_sound": sound.vario_on = value
+		"vario_sound": _hear_vario()
+		"panels": _change_panel()
 		"automatic_pedals": pilot.automatic_pedals = value
 		"automatic_flaps": flight.automatic_flaps = value
 		"mouse": pilot.mouse = value
@@ -438,8 +442,8 @@ func _resume() -> void:
 
 ## Another page is shown, or none.
 func _follow_page(page: String) -> void:
-	# That page shows a glider of its own.
-	model.visible = page != "glider" or headset.on
+	# These pages show a glider of their own.
+	model.visible = not page in ["glider", "panel"] or headset.on
 	_size_words.call_deferred()
 	# Once more when everything has found its place: lines that break get their height from their width.
 	await get_tree().process_frame
@@ -680,8 +684,13 @@ func _take_over() -> void:
 func _bring_in(files: PackedStringArray) -> void:
 	if not menu.is_open():
 		_open_menu("pause" if flying else "home")
-	menu.show_flights()
-	menu.flights.bring_in(files)
+	var panels_there := Array(files).filter(func(file: String) -> bool: return file.ends_with(Panels.ENDING))
+	menu.panel.add_panels(panels_there)
+	if menu.page() == "panel" and panels_there.is_empty():
+		menu.panel.add_airspaces(files)
+	elif panels_there.is_empty():
+		menu.show_flights()
+		menu.flights.bring_in(files)
 
 
 ## The game ends.
@@ -805,7 +814,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_show(View.COCKPIT if view == View.OUTSIDE else View.OUTSIDE)
 			KEY_F: _show(View.COCKPIT if view == View.FREE else View.FREE)
 			KEY_V: settings.store("wind", not settings.value("wind"))
-			KEY_M: settings.store("vario_sound", not sound.vario_on)
+			KEY_M:
+				if model.cockpit.panel.has_sound(model.cockpit.holes):
+					settings.store("vario_sound", not settings.value("vario_sound"))
+				else:
+					_note(Words.say("This panel has no electric vario"), flight.readings().time)
 			KEY_P: settings.store("automatic_pedals", not pilot.automatic_pedals)
 			KEY_H: messages.show_all(not messages.shows_all())
 			KEY_HOME: headset.centre()
@@ -894,6 +907,30 @@ func _build_model() -> void:
 	var asked := option("--panel=", "")
 	var id: String = flight.shape().id
 	model.build(flight, true, Panels.ready_made(Panels.board_of(id), asked) if Panels.NAMES.has(asked) else panels.chosen(id))
+	_hear_vario()
+
+
+## The beeping belongs to the electric variometers: a panel without one is silent.
+func _hear_vario() -> void:
+	sound.vario_on = settings.value("vario_sound") and (model.cockpit == null or model.cockpit.panel.has_sound(model.cockpit.holes))
+
+
+## The player has chosen another panel, perhaps for the glider that hangs here.
+func _change_panel() -> void:
+	if model.cockpit == null:
+		return
+	var wanted := panels.chosen(flight.shape().id)
+	if wanted.places == model.cockpit.panel.places:
+		return
+	model.cockpit.fit(wanted)
+	_hear_vario()
+	if flying:
+		_start_computer()
+
+
+func _start_computer() -> void:
+	var home := _home()
+	computer.begin(flight, model.cockpit.panel, _load, _date(), _began, weather.get("pressure", 1013.0), Vector2(home[0], home[1]))
 
 
 ## Shows the flight computer larger, for the mouse, or only in the cockpit.
@@ -956,8 +993,7 @@ func _restart() -> void:
 	_put_glider()
 	logbook.begin()
 	_began = flight.readings().hour
-	var home := _home()
-	computer.begin(flight, model.cockpit.panel, _load, _date(), _began, weather.get("pressure", 1013.0), Vector2(home[0], home[1]))
+	_start_computer()
 	_highest = 0.0
 	_landed_for = 0.0
 	_flew = false

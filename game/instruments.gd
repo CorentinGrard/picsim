@@ -13,19 +13,20 @@ const ACROSS := 4
 const ROUND := 184.0
 ## Every instrument there is: what the player reads, and the holes that it is made for (millimetres). The flight computer is on an
 ## arm beside the board, and draws its picture by itself (see `FlightComputer`).
+## `about` says what it is good for. Those that `sound` hold the beeping of an electric variometer.
 const KINDS := {
-	airspeed = {name = "Airspeed", made = ["80"]},
-	altimeter = {name = "Altimeter", made = ["80"]},
-	vane = {name = "Vane variometer", made = ["80"]},
-	indicator = {name = "Electric vario", made = ["80"]},
-	electronic = {name = "Electric vario with mean", made = ["80"]},
-	averager = {name = "Digital vario", made = ["80"]},
-	ball = {name = "Slip ball", made = ["57"]},
-	load = {name = "Load factor", made = ["57", "52"]},
-	clock = {name = "Clock", made = ["57", "52"]},
-	thermometer = {name = "Thermometer", made = ["57", "52"]},
-	logger = {name = "Flight recorder", made = ["80x59"]},
-	computer = {name = "Flight computer", made = ["arm"]},
+	airspeed = {name = "Airspeed", made = ["80"], about = "The speed that the wing feels. High up, the true speed is higher."},
+	altimeter = {name = "Altimeter", made = ["80"], about = "Height by the pressure of the air. Page up and Page down set that of today."},
+	vane = {name = "Vane variometer", made = ["80"], about = "Rising and sinking air, some 3 s late. Works without electricity."},
+	indicator = {name = "Electric vario", made = ["80"], sound = true, about = "Rising and sinking air, almost at once, with sound."},
+	electronic = {name = "Electric vario with mean", made = ["80"], sound = true, about = "Rising and sinking air, almost at once, with sound. In the middle, its mean over 20 s."},
+	averager = {name = "Digital vario", made = ["80"], sound = true, about = "The mean over 20 s, which tells what a thermal is worth. With sound."},
+	ball = {name = "Slip ball", made = ["57"], about = "Shows whether you slip. Step on the pedal at the side of the ball."},
+	load = {name = "Load factor", made = ["57", "52"], about = "How many times your weight you feel now, and the most and the least so far."},
+	clock = {name = "Clock", made = ["57", "52"], about = "The time of the day, UTC."},
+	thermometer = {name = "Thermometer", made = ["57", "52"], about = "The air outside. Below 0 °C, drops freeze on the wing."},
+	logger = {name = "Flight recorder", made = ["80x59"], about = "Records the flight. It shows how long you have flown, the flaps and the wheel."},
+	computer = {name = "Flight computer", made = ["arm"], about = "The real program that glider pilots use. It knows only what instruments measure."},
 }
 ## Those that are square, with their height compared with their width. The plate with the speeds is not an instrument: every
 ## glider must carry it, so no panel can leave it out.
@@ -77,6 +78,25 @@ func picture_size() -> Vector2i:
 
 static func kind_of(face: String) -> String:
 	return face.get_slice("@", 0)
+
+
+## The units that an instrument can have, the usual one first. Only an empty one if there is no choice.
+static func units_of(kind: String) -> Array:
+	return KINDS.get(kind, {}).get("units", [""])
+
+
+static func face_of(kind: String, unit: String) -> String:
+	var units := units_of(kind)
+	return kind if not unit in units or unit == units[0] else kind + "@" + unit
+
+
+## `hole` is where it is: where there is nothing, a hole needs a plate, and an arm goes.
+static func name_of(kind: String, hole := "") -> String:
+	return KINDS[kind].name if KINDS.has(kind) else "Nothing" if hole == "arm" else "Blank plate"
+
+
+static func about(kind: String, hole := "") -> String:
+	return KINDS[kind].about if KINDS.has(kind) else "Room for a flight computer. Without one, you see more of the land." if hole == "arm" else "Closes the hole."
 
 
 ## The language has changed.

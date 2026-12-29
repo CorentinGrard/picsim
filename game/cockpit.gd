@@ -26,6 +26,9 @@ const HOLES := {
 ## Where the middle of the flight computer is, from the middle of the uppermost hole, metres, how far it turns towards the pilot,
 ## degrees, and the room that it leaves to the wall.
 const ARM := Vector3(0.226, 0.020, 0.040)
+## The same at the ordinary board, whose upper dials reach too far to the side: under the last of them, in front of the end of
+## the lip.
+const ARM_BELOW := Vector3(0.226, -0.080, 0.086)
 const ARM_TURNS := 22.0
 const ARM_LEAVES := 0.10
 ## The plate with the speeds, in the same way.
@@ -123,10 +126,25 @@ func _made_for(place: String) -> Node3D:
 ## The flight computer, at the side that the panel says.
 func _computer_on(hole: Dictionary) -> ComputerArm:
 	var fitted := FlightComputer.on_panel(panel)
-	var hand := -1.0 if fitted.side == "left" else 1.0
-	var made := ComputerArm.new(fitted.screen, hand, _sky)
-	made.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-ARM_TURNS * hand)), Vector3(hole.out * hand, ARM.y, ARM.z))
+	var made := ComputerArm.new(fitted.screen, -1.0 if fitted.side == "left" else 1.0, _sky)
+	made.transform = arm_place(hole, fitted.side)
 	return made
+
+
+## Where the middle of its glass is, from its place in `holes`.
+func arm_place(hole: Dictionary, side: String) -> Transform3D:
+	var hand := -1.0 if side == "left" else 1.0
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(-ARM_TURNS * hand)), Vector3(hole.out * hand, hole.arm.y, hole.arm.z))
+
+
+## How far the pilot of this seat, "front" or "back", sits from the one whose eyes are used in flight.
+func behind(_seat: String) -> Vector3:
+	return Vector3.ZERO
+
+
+## Without the people, who would sit before the boards of others.
+func show_board_alone() -> void:
+	pass
 
 
 ## The arm of the flight computer, if there is one.
@@ -179,11 +197,16 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight)
 
 
 func _show_dials(readings: Dictionary, instruments: Dictionary, flight: GliderFlight) -> void:
+	faces.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = settings_of(flight)})
+
+
+## What the flight recorder says of the flaps and the wheel.
+func settings_of(flight: GliderFlight) -> String:
 	var words: PackedStringArray = []
 	if not _settings.is_empty():
 		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps)))
 	words.append(Words.say("WHEEL FIXED" if not _folds else "WHEEL UP" if flight.wheel_up else "WHEEL DOWN"))
-	faces.show_values(instruments, {hour = readings.hour, flown = readings.time, settings = "  ".join(words)})
+	return "  ".join(words)
 
 
 ## `from_eye`: how far the board is, forwards, and how far below the eye its middle lies, metres.
@@ -206,7 +229,7 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 	_mesh(tool.commit(), _paint(Color(0.215, 0.22, 0.225), 0.6), Vector3.ZERO, board)
 	for place: String in HOLES:
 		holes[place] = {size = HOLES[place][0], wide = 2.0 * HOLES[place][2], at = _spot(HOLES[place][1], board)}
-	holes.front_arm = {size = "arm", at = _spot(HOLES.front_2[1], board), out = _arm_out(board.position + Vector3(0, HOLES.front_2[1].y + ARM.y, ARM.z))}
+	holes.front_arm = {size = "arm", at = _spot(HOLES.front_2[1], board), out = _arm_out(board.position + Vector3(0, HOLES.front_2[1].y + ARM_BELOW.y, ARM_BELOW.z)), arm = ARM_BELOW}
 	_plate = {wide = 2.0 * PLATE.z, at = _spot(Vector2(PLATE.x, PLATE.y), board)}
 	# A lip keeps the sun off the dials.
 	var lip := SurfaceTool.new()
@@ -226,7 +249,7 @@ func _add_board(eye: Vector3, from_eye: Vector2) -> void:
 
 ## How far from the middle a computer fits at this place of the cockpit: not into the wall, nor out of the canopy.
 func _arm_out(at: Vector3) -> float:
-	return clampf(_model.half_width_at(at.z, at.y) - absf(position.x) - ARM_LEAVES, 0.200, ARM.x + 0.03)
+	return clampf(_model.half_width_at(at.z, at.y) - absf(position.x) - ARM_LEAVES, 0.206, ARM_BELOW.x)
 
 
 static func _spot(where: Vector2, board: Node3D) -> Node3D:

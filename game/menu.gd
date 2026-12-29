@@ -24,6 +24,8 @@ var settings: Settings
 var flight: GliderFlight
 var rig: Rig
 var logbook: Logbook
+var panels: Panels
+var computer: FlightComputer
 var land: Land
 var pictures := GliderPictures.new()
 ## Knows whether air is ready, and how long it takes.
@@ -33,6 +35,7 @@ var last := Plan.new()
 var plan := Plan.new()
 var weather := WeatherPage.new()
 var gliders := GliderPage.new()
+var panel := PanelPage.new()
 var compare := ComparePage.new()
 var starts := StartPage.new()
 var rig_page := ControlsPage.new()
@@ -69,6 +72,11 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 	rig = new_rig
 	logbook = new_logbook
 	work = new_work if new_work else AirWork.new(settings, flight)
+	if panels == null:
+		panels = Panels.new(settings, ProjectSettings.globalize_path("user://panels"))
+	if computer == null:
+		computer = FlightComputer.new()
+		add_child(computer)
 	land = Land.of(flight)
 	last.use(settings, flight, service, place, station, runways)
 	plan = last.copy()
@@ -82,7 +90,7 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 	_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_backing.visible = on_panel
 	_root.add_child(_backing)
-	_pages = {home = HomePage.new(), first = FirstPage.new(), flight = FlightPage.new(), glider = gliders, compare = compare, weather = weather, values = ValuesPage.new(), date = DatePage.new(),
+	_pages = {home = HomePage.new(), first = FirstPage.new(), flight = FlightPage.new(), glider = gliders, panel = panel, compare = compare, weather = weather, values = ValuesPage.new(), date = DatePage.new(),
 		start = starts, waiting = waiting, lessons = lessons, debrief = debrief, flights = flights, settings = SettingsPage.new(), controls = rig_page, credits = credits, pause = PausePage.new(), landed = landed}
 	for page: Page in _pages.values():
 		page.menu = self
@@ -154,11 +162,17 @@ func back() -> bool:
 
 ## What Escape does. Returns false if nothing.
 func escape() -> bool:
-	return _question == null and rig_page.rig != null and rig_page.rig.guide == null and not _trail.is_empty() and _pages[_trail[-1]].escape() or back()
+	return _question == null and rig.guide == null and not _trail.is_empty() and _pages[_trail[-1]].escape() or back()
 
 
-## Enter does the one next step, unless something else takes it.
+## Enter does the one next step, unless the keyboard is on another button: then it presses that. A button that the mouse has
+## clicked keeps the keyboard too, but shows no frame, so nobody means it.
 func go_on() -> bool:
+	var held := _root.get_viewport().gui_get_focus_owner() as BaseButton
+	if held:
+		if held.has_focus(true):
+			return false
+		held.release_focus()
 	return _question == null and not _trail.is_empty() and _pages[_trail[-1]].go_on()
 
 

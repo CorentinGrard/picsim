@@ -62,6 +62,10 @@ The altimeter is a pressure gauge, so it is also wrong when the air is warmer or
 
 **The flight computer.** Panels for cross-country flights have one on an arm beside the board: the real [XCSoar](https://xcsoar.org), as pilots use it on their phones and tablets. It shows where you are on a map of the same landscape, the airfields within reach and how high you would arrive there, and works out the wind while you circle. Click on its screen, or press N to see it larger: the mouse is then your finger, and the wheel zooms. It knows only what the instruments of a glider measure, so it can be wrong like a real one, and says nothing about the wind until you have circled. What you set in it stays for the next flight. Its [manual](https://xcsoar.org/docs/#manual) explains the rest.
 
+**Your own panel.** Choose a glider, then "Instrument panel" at the bottom of its page. Click on a place of the board, and the shelf beside it shows what fits its hole. Or drag an instrument: where it fits lights up, and what was there changes places with it. With the keyboard, the arrows go from place to place, and Enter opens the shelf. The round buttons below hold ready-made panels, from "Vintage" with three dials to "Cross-country" with the flight computer. Your first change starts a panel of your own for this glider. "Show its file" finds it on your computer: send it to a friend, who drops it on the window of the game. A panel without an electric variometer does not beep.
+
+Click on the flight computer there to choose its screen and its side, or to add a file with airspaces, in the OpenAir format for instance. "Set up XCSoar" opens it without a flight, to change its own settings in peace.
+
 To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, water, vines or a hard touch will break the glider, and so will any tree, building or cable that it touches on the way.
 
 Vineyards are easy to take for good fields: from far away, they are flat, green and often long. Look for their rows from above, some 2 m apart, while you are still high enough to choose another field.
@@ -96,7 +100,7 @@ Vineyards are easy to take for good fields: from far away, they are flat, green 
 
 While you watch a flight: Space stops it and goes on, left and right arrows move by 10 seconds, up and down change its speed, and T gives you the controls.
 
-**Stick, pedals and levers.** Plug them in, open Controls on the first page and choose "Set up from the seat". The screen asks for one movement after another, and goes on by itself once you hold each still, so you can stay in the cockpit. They may be on several devices and wired either way round. A trim lever, a flap lever and buttons can be added one by one, among them one for the launch. The same page shows what each control does now. "Buttons, reversing and slack" changes the rest. The setup is kept for next time.
+**Stick, pedals and levers.** Plug them in, open Controls on the first page and choose "Set up from the seat". The screen asks for one movement after another, and goes on by itself once you hold each still, so you can stay in the cockpit. They may be on several devices and wired either way round. A trim lever, a flap lever and buttons can be added one by one, among them one for the launch. The same page shows what each control does now. "Buttons, reversing and slack" changes the rest. In the menu, the hat or cross goes from one thing to the next, the first button of a device chooses, and the second goes back. The setup is kept for next time.
 
 - With real pedals, turns are no longer coordinated for you.
 - An airbrake lever counts as closed until it first moves, because it says nothing before.

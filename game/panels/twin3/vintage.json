@@ -1,0 +1,55 @@
+{
+	"format": "picsim-panel-1",
+	"name": "Vintage",
+	"board": "twin3",
+	"places": {
+		"front_2": {
+			"kind": "vane"
+		},
+		"front_3": {
+			"kind": "airspeed"
+		},
+		"front_4": {
+			"kind": "altimeter"
+		},
+		"front_5": {
+			"kind": "blank"
+		},
+		"front_6": {
+			"kind": "blank"
+		},
+		"front_7": {
+			"kind": "blank"
+		},
+		"front_8": {
+			"kind": "ball"
+		},
+		"front_9": {
+			"kind": "blank"
+		},
+		"front_10": {
+			"kind": "blank"
+		},
+		"front_arm": {
+			"kind": "blank"
+		},
+		"back_1": {
+			"kind": "altimeter"
+		},
+		"back_2": {
+			"kind": "airspeed"
+		},
+		"back_3": {
+			"kind": "vane"
+		},
+		"back_4": {
+			"kind": "blank"
+		},
+		"back_5": {
+			"kind": "ball"
+		},
+		"back_6": {
+			"kind": "blank"
+		}
+	}
+}
