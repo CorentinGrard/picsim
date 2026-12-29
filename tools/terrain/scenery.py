@@ -4,6 +4,7 @@
     scenery.py download areas/lfnl.json            fetch what is missing into data/raw
     scenery.py build    areas/lfnl.json            write it next to the tiles of terrain.py
     scenery.py woods    areas/lfnl.json            only the map of which trees grow where, part of `build`
+    scenery.py ways     areas/lfnl.json            only roads, water and vineyards, part of `build` (see ways.py)
 
 Every tree is where the LiDAR HD survey found one, with its height and width, and every roof has the shape that the
 survey measured. Run `terrain.py build` first: trees and roofs take their colours from its images. The file format is
@@ -13,6 +14,9 @@ import argparse, gzip, io, json, math, os, struct, sys, time, urllib.parse, urll
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+# There is a process for each core already. With threads of their own, they would mostly wait for each other.
+for library in ("OMP", "OPENBLAS"):
+    os.environ.setdefault(f"{library}_NUM_THREADS", "1")
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -36,7 +40,14 @@ TOPO = {"bati": ("BDTOPO_V3:batiment", "nature,usage_1,construction_legere,haute
                      "materiaux_des_murs,materiaux_de_la_toiture,geometrie", "cleabs"),
         "ligne_electrique": ("BDTOPO_V3:ligne_electrique", "voltage,geometrie", "cleabs"),
         "pylone": ("BDTOPO_V3:pylone", "hauteur,geometrie", "cleabs"),
-        "foret": ("LANDCOVER.FORESTINVENTORY.V2:formation_vegetale", "essence,tfv,geom", "id")}
+        "foret": ("LANDCOVER.FORESTINVENTORY.V2:formation_vegetale", "essence,tfv,geom", "id"),
+        "haie": ("BDTOPO_V3:haie", "geometrie", "cleabs"),
+        "route": ("BDTOPO_V3:troncon_de_route", "nature,largeur_de_chaussee,nombre_de_voies,position_par_rapport_au_sol,"
+                  "etat_de_l_objet,geometrie", "cleabs"),
+        "eau": ("BDTOPO_V3:surface_hydrographique", "nature,persistance,position_par_rapport_au_sol,geometrie", "cleabs"),
+        "champ": ("RPG.LATEST:parcelles_graphiques", "code_cultu,geom", "num_parcel")}
+# Water shines from much further away than anything else shows.
+WIDE = ("eau",)
 BLOCK = 2048                # pixels per side of one request for heights
 # Height samples per tile: 1.7 m apart at LFNL, or 0.9 m where the relief has finer tiles too.
 COARSE, FINE = 256, 512
@@ -212,8 +223,16 @@ def topo_tiles(area):
     return [(x, y) for y in range(y0, y1) for x in range(x0, x1)]
 
 
+def wide_tiles(area):
+    """The same squares as `topo_tiles`, for all of the land that one sees."""
+    ends = [[v * 2.0 ** (TOPO_ZOOM - r["zoom"]) for v in region_tiles(area, r)] for r in area["regions"]]
+    x0, y0 = (math.floor(min(e[i] for e in ends)) for i in (0, 1))
+    x1, y1 = (math.ceil(max(e[i] for e in ends)) for i in (2, 3))
+    return [(x, y) for y in range(y0, y1) for x in range(x0, x1)]
+
+
 def download(area, workers):
-    get([(download_topo, (kind, x, y)) for kind in TOPO for x, y in topo_tiles(area)
+    get([(download_topo, (kind, x, y)) for kind in TOPO for x, y in (wide_tiles if kind in WIDE else topo_tiles)(area)
          if not topo_path(kind, x, y).exists()], workers)
     get([(download_heights, b) for b in blocks(area) if not heights_path(*b).exists()]
         + [(download_cover, b) for b in blocks(area) if not cover_path(*b).exists()], workers)
@@ -255,6 +274,13 @@ BOXY, LARGE_BOXY = 0.5, 0.7
 # On a cliff, the height above the ground is partly that of the cliff. Slopes (metres up per metre) and the
 # tallest tree to believe there.
 CLIFFS = ([0.7, 1.0, 2.0], [TALLEST_TREE, 15.0, 5.0])
+# Hedges. The map only has a line for each, some 3 m from the real one: how far beside it to look, and the lowest leaves
+# that count, metres. Bushes stand on every other square of so many to a tile each way, 2.4 m apart in France, and are so
+# wide. Those below tall trees have this part of their height, up to so much. Where the survey has nothing, but both the
+# map and the images have a hedge, it is so high. The last four are estimated.
+HEDGE_REACH, LOWEST_HEDGE, USUAL_HEDGE = 5.0, 0.6, 2.0
+BUSHES, BUSH_RADIUS = 256, 1.6
+BELOW_TREES = (0.45, 3.0)
 SAG = 1500.0                # metres: a cable hangs like a curve of this radius at its lowest point. Estimated.
 CABLE_GAP = 4.0             # metres between the three cables. Estimated.
 
@@ -484,6 +510,38 @@ def load_topo(kind, x, y, n):
     return found.values()
 
 
+def topo_around(kind, x, y):
+    """Everything of a kind on a tile of `TOPO_ZOOM` and those around it."""
+    f = 2 ** (ZOOM - TOPO_ZOOM)
+    return load_topo(kind, x * f, y * f, f)
+
+
+def hedge_bushes(lines, heights, green, sure, samples, metre, seed):
+    """Fills the hedges of a block with bushes that reach the ground, from their lines in pixels. `green` tells where
+    leaves may be, and `sure` where the images show some. Returns their places in pixels, then their heights and radii in metres."""
+    if not lines:
+        return np.zeros((4, 0))
+    zone = Image.new("1", (BLOCK, BLOCK))
+    draw = ImageDraw.Draw(zone)
+    for line in lines:
+        draw.line(line, fill=1, width=max(1, round(2 * HEDGE_REACH * metre)), joint="curve")
+    k = samples // BUSHES       # pixels between two bushes
+    n = BLOCK // k
+    seen = heights >= LOWEST_HEDGE
+    there = np.where(np.asarray(zone) & green & (seen | sure), np.where(seen, heights, USUAL_HEDGE), 0)
+    high = there.reshape(n, k, n, k).max((1, 3))
+    # Nobody sees what is below the middle of a wide row of trees.
+    tall = np.pad(high > BELOW_TREES[1], 1)
+    inside = np.all([tall[1 + j:n + 1 + j, 1 + i:n + 1 + i] for j in (-1, 0, 1) for i in (-1, 0, 1)], 0)
+    rows, cols = np.nonzero((high > 0) & ~inside & (np.indices(high.shape).sum(0) % 2 == 0))
+    high = high[rows, cols]
+    random = np.random.default_rng(seed).random((3, n, n))[:, rows, cols]
+    below = np.minimum(high * BELOW_TREES[0], BELOW_TREES[1])
+    return np.stack([(cols + 0.2 + 0.6 * random[0]) * k, (rows + 0.2 + 0.6 * random[1]) * k,
+                     np.where(high > BELOW_TREES[1], below, high) * (0.85 + 0.3 * random[2]),
+                     BUSH_RADIUS * (0.85 + 0.3 * random[2])])
+
+
 def build_block(args):
     out, samples, x, y, skip = args
     n = BLOCK // samples
@@ -570,6 +628,19 @@ def build_block(args):
     at = slope[(fy / samples * 128).astype(int).clip(0, n * 128 - 1), (fx / samples * 128).astype(int).clip(0, n * 128 - 1)]
     real = (record["height"] / 4 <= np.interp(at, *CLIFFS)) & (green >= GREEN_PART)
     record, tx, ty = record[real], tx[real], ty[real]
+
+    lines = [[((a - x) * samples, (c - y) * samples) for a, c in (tile_at(q[1], q[0], ZOOM) for q in h["geometry"]["coordinates"])]
+             for h in load_topo("haie", x, y, n)]
+    sure = np.isin(classes, [CLASS[name] for name in GREEN])
+    leafy = (sure | (classes == 0)) & ~np.asarray(roofs) & (heights <= TALLEST_TREE)
+    fx, fy, high, wide = hedge_bushes(lines, heights, leafy, sure, samples, metre, (x, y))
+    bushes = np.zeros(len(fx), record.dtype)
+    bx, by = (f // samples for f in (fx, fy))
+    bushes["x"], bushes["y"] = ((f / samples - t).clip(0, 0.99999) * 65536 for f, t in ((fx, bx), (fy, by)))
+    bushes["height"], bushes["radius"] = np.round(high * 4).clip(1, 255), np.round(wide * 10)
+    bushes["colour"] = pack_colour(pixels[fy.astype(int), fx.astype(int)])
+    bushes["leaves"] = SHRUB
+    record, tx, ty = np.r_[record, bushes], np.r_[tx, bx.astype(int)], np.r_[ty, by.astype(int)]
     owner = ty * n + tx
     order = np.argsort(owner, kind="stable")
     ends = np.searchsorted(owner[order], np.arange(n * n + 1))
@@ -674,8 +745,19 @@ def woods(area, workers):
     print(made, "maps of woods")
 
 
+def lines(area, workers):
+    import ways     # which needs this file
+    out = ROOT / "data" / "terrain" / area["name"]
+    near = set(topo_tiles(area))
+    with ProcessPoolExecutor(workers) as pool:
+        made = np.array(list(pool.map(ways.build_tile, [(out, x, y, (x, y) in near) for x, y in wide_tiles(area)], chunksize=4)))
+    describe(area, ways_credits=ways.CREDITS)
+    print("{:,} outlines of water, {:,} roads and tracks, {:,} vineyards".format(*made.sum(0)))
+
+
 def build(area, workers):
     woods(area, workers)
+    lines(area, workers)
     out = ROOT / "data" / "terrain" / area["name"]
     fine = set()
     for samples, x, y in blocks(area):
@@ -694,7 +776,7 @@ def build(area, workers):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["download", "build", "woods"])
+    parser.add_argument("command", choices=["download", "build", "woods", "ways"])
     parser.add_argument("area", type=Path)
     parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
     args = parser.parse_args()
@@ -702,7 +784,7 @@ def main():
     if args.command == "download":
         download(area, args.workers or 8)
     else:
-        make = build if args.command == "build" else woods
+        make = {"build": build, "woods": woods, "ways": lines}[args.command]
         make(area, args.workers or max(1, (os.cpu_count() or 4) - 2))
 
 

@@ -26,8 +26,11 @@ python3 tools/terrain/scenery.py build    tools/terrain/areas/lfnl.json
 ```
 
 - `download` fetches the height of everything above the ground, what covers it, the outlines of buildings, and power lines, for the regions of zoom 16 and above. It can be stopped and run again. Around LFNL it receives about 9 GB and keeps 1 GB. Finer heights for roofs, 3.6 GB of these, are only fetched where the map has buildings. What covers the ground comes slowly: about half an hour.
-- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. A tree must be green on the map of land cover, and buildings that are missing from BD TOPO are added from it. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees. Around LFNL it takes about a quarter of an hour with ten processes, mostly in the towns.
+- `build` finds each tree, shapes the roofs and writes one file per tile of zoom 16. A tree must be green on the map of land cover, and buildings that are missing from BD TOPO are added from it. It takes colours from the images, so run `terrain.py build` first. It also maps which woods are pines, firs or leafy trees. Around LFNL it took 40 minutes with eight processes, beside other work, mostly in the towns and on the rows of vines.
 - `woods` only makes that map, for terrain that has none yet. Run `download` first: it only fetches what is missing, about 55 MB around LFNL.
+- `ways` only makes the files of roads, water and vineyards, described below. For terrain that has none yet, run `download` first here too: about 135 MB around LFNL. Terrain without them still works: roads and water are then as on the images, and vineyards are flat.
+
+Hedges come from BD TOPO as lines, and are filled with bushes as high as the survey says. Where it shows nothing, but the images show leaves, bushes get a usual height of 2 m.
 
 Buildings take three steps, each in a file of its own:
 
@@ -36,6 +39,12 @@ Buildings take three steps, each in a file of its own:
 3. `buildings.py` finds which walls touch other buildings, and chooses kinds and materials from the register in BD TOPO, or from the colour of the roof where it says nothing.
 
 The images of the roofs are not copied: the game cuts them out of the tiles of `terrain.py`.
+
+`ways.py` draws roads, water and vineyards as lines, so that the game can show sharp edges from any distance:
+
+1. **Roads** come from BD TOPO. They are moved sideways onto the asphalt of the land cover map, some 0.7 m on average.
+2. **Water** comes from BD TOPO too, but is only kept where the land cover map has some, or where trees hide it: many rivers of the south are dry beds of stones for most of the year.
+3. **Vineyards** are where farmers declared them, or where the land cover map has vines. Which way their rows go, how far apart they are and where each stands is measured on the images. A field whose rows don't show clearly gets none, such as one of young plants.
 
 Last, what IGN does not have, with `landmarks.py`:
 
@@ -87,6 +96,8 @@ The [OurAirports](https://ourairports.com/data/) list (public domain) helps to f
 | Leaves or needles, what is no tree, buildings missing from BD TOPO | IGN CoSIA, land cover in cells of 20 cm | Etalab 2.0 |
 | Buildings, power lines | IGN BD TOPO; roof heights from LiDAR HD | Etalab 2.0 |
 | Kinds of woods | IGN BD Forêt | Etalab 2.0 |
+| Hedges, roads, water | IGN BD TOPO, corrected with CoSIA | Etalab 2.0 |
+| Vineyards | [Register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique) (RPG) of ASP and IGN, CoSIA; their rows from BD ORTHO | Etalab 2.0 |
 | Windsocks, other runways, masts and towers, small power lines | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | ODbL 1.0 |
 | Land cover | [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221), 10 m | CC BY 4.0 |
 
@@ -119,6 +130,14 @@ Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 `land/12/<x>/<y>.land`: 256 rows of 256 bytes from the north-west corner, each a WorldCover class (10 trees, 20 shrubs, 30 grass, 40 crops, 50 buildings, 60 bare ground, 80 water, and so on).
 
 `woods/12/<x>/<y>.woods`: 512 rows of 512 bytes from the north-west corner. 1 broadleaved, 2 mixed with more broadleaved trees, 3 mixed with more conifers, 4 pines, 5 firs, spruces and larches, 0 for anything else.
+
+`ways/12/<x>/<y>.ways`: `SSW1`, then the number of outlines of water, of roads and of blocks of vines (u32 each), then all of them in that order. A tile without any has no file. Each file also knows what lies up to 1/16 of a tile beyond its own. Places are pairs of u16, east then south, from 0 at 1/16 of a tile before the north-west corner to 65535 at 1/16 after the south-east one.
+
+| Thing | Content |
+| --- | --- |
+| Outline | number of corners (u16), corners (places). The line is closed. What an odd number of outlines surrounds is inside, so an island is an outline within another |
+| Road | kind (u8: 0 paved, 1 gravel, 2 track), lanes (u8, 0 not known), width (u8, 1/10 m), number of points (u16), points of its middle (places) |
+| Block of vines whose rows go one way | rows in a tile eastwards, then southwards, and the part of a row at its north-west corner (f32 each): rows stand where `u × east + v × south + part` is a whole number, `u` and `v` being parts of the tile. Then the number of outlines (u8), and the outlines |
 
 `scenery/16/<x>/<y>.scenery`: `SSO3`, then the number of trees, buildings, pieces of cable and pylons (u32 each), then all of them in that order. Heights are in metres above the ground at that place. Colours have 5 bits of red, 6 of green and 5 of blue. Places are pairs of i16, east then south from the north-west corner, in 1/8192 of the tile; they may lie outside it.
 
