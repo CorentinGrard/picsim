@@ -109,7 +109,7 @@ Everything below is **proposed**.
 | W2 | Aerial images on the ground, good enough to choose a field to land in. | 2 |
 | W3 | All data may be redistributed, and its sources are credited. | 1 |
 | W4 | Adding an area is a documented process that anyone can repeat. | 2 |
-| W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. Nothing built is shown as a tree, and bushes are shown as bushes. Roofs have their real slopes, and look as they do from the air. See G12 and G41. | 2 |
+| W5 | Trees, buildings and high-voltage lines stand where they really are, at their real size, and the glider can hit them. Nothing built is shown as a tree, and bushes are shown as bushes. Roofs have their real slopes, and look as they do from the air. Hedges are closed and reach the ground. See G12 and G41. | 2 |
 | W6 | Windsocks, other airfields, masts, water towers, wind turbines and small power lines stand where OpenStreetMap has them. See G17. | 2 |
 | W7 | The brightness of the sky, the haze and its top follow from the height of the sun, the visibility and the inversion. See G27. | 2 |
 | W8 | Cumulus have flat bases, round tops, and shade of their own that follows the sun. Whatever the quality chosen, clouds stand in the same places with the same shapes. See G34. | 2 |
@@ -119,6 +119,8 @@ Everything below is **proposed**.
 | W12 | Storms can be seen from afar: their towers, their tops spread by the wind, their rain and their lightning. Lightning never makes the whole view flicker fast. See G39. | 2 |
 | W13 | Fog hides the ground, the trees and the cables as much as its water says. Hills stand out of it, and the light under it is grey and without shadows. See G39. | 2 |
 | W14 | Under a closed sky, the ground, the haze and the clouds all get the grey light that comes through, with no glow where the sun is hidden. Eyes get used to it, so everything can still be seen well. See G45. | 2 |
+| W15 | The edges of roads, rivers and lakes are sharp from any height. Water mirrors the sky and the sun, ruffled by the wind, and shows from afar as in life. Beds that are dry on the images stay dry. See G41. | 2 |
+| W16 | Vines stand in rows, each where the images show it, and wreck a glider that lands among them. So a pilot must tell them from fields to land in. See G41. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 
@@ -128,6 +130,8 @@ Sources for France, from IGN under the Etalab 2.0 open licence:
 - **Buildings and high-voltage lines:** [BD TOPO](https://geoservices.ign.fr/bdtopo).
 - **What covers the ground,** and buildings missing from BD TOPO: [CoSIA](https://www.data.gouv.fr/datasets/cosia), cells of 20 cm.
 - **Kinds of woods:** [BD Forêt](https://geoservices.ign.fr/bdforet).
+- **Hedges, roads and water:** BD TOPO, corrected with CoSIA.
+- **Vineyards:** the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique) that farmers declare, and CoSIA. Their rows are found on BD ORTHO.
 
 What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), under the Open Database Licence.
 

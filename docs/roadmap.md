@@ -41,12 +41,11 @@ What was found around LFNL on 2026-12-26:
 
 So removing trees at random would not help.
 
-**Started on 2026-12-26** ([question 41](open-questions.md#41-how-do-trees-come-closer-to-real-ones)): no more trees on buildings, 9,621 missing buildings added, woods as one surface, bushes, and trees from scans. It also turned out that crowns were split into several trees close to the airfield. **Buildings followed on 2026-12-27** ([question 42](open-questions.md#42-how-do-buildings-come-closer-to-real-ones)): real roof shapes, with the aerial images on them. What remains is below, with trees of the south of France among the shapes:
+**Started on 2026-12-26** ([question 41](open-questions.md#41-how-do-trees-come-closer-to-real-ones)): no more trees on buildings, 9,621 missing buildings added, woods as one surface, bushes, and trees from scans. It also turned out that crowns were split into several trees close to the airfield. **Buildings followed on 2026-12-27** ([question 42](open-questions.md#42-how-do-buildings-come-closer-to-real-ones)): real roof shapes, with the aerial images on them. **Hedges, roads, water and vineyards followed on 2026-12-29** ([question 46](open-questions.md#46-how-do-hedges-roads-water-and-fields-come-closer-to-real-ones)). What remains is below. Of these, the shapes of trees can wait: the project owner said so on 2026-12-29.
 
-- **Hedges as lines,** from BD TOPO.
 - **Real shapes of trees.** Several models for each common kind: holm and downy oak, Aleppo pine, cypress, plane tree, poplar, fir, beech. The free scans found so far are of other trees.
 - **Buildings.** Church towers and other shapes that the survey shows badly. Solar farms. Real walls would need photographs taken from the street.
-- **Ground.** Roads, rivers and lakes drawn sharply from BD TOPO, water that shines, rows of vines and orchards that stand up. The kind of crop of each field from the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique), so that a student learns to choose one to land in.
+- **Fields.** Orchards that stand in rows, as vines do now. How high other crops stand, from the [register of fields](https://www.data.gouv.fr/datasets/rpg-2022-registre-parcellaire-graphique), so that a student learns to choose one to land in. It depends on the season, which the images don't follow.
 - **Images without their old shadows,** and colours that follow the season.
 
 The same land cover would tell the air how fast the ground warms, and the wheels what they roll on.

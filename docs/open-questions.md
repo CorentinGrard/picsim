@@ -1558,3 +1558,39 @@ Sources: S. de Roode, P. Duynkerke and H. Jonker, Large-eddy simulation: how lar
 **Found and corrected, 2026-12-28:** the wind far above the thermals could reach twice that at 5,000 m only 1,000 m higher, if the thermals went up to 4,000 m. Now it reaches that at the height of jets, 9,500 m, at the earliest. Trying weathers at random found it. Since then, 36 of them were flown through for five minutes each, up to 6,000 m, and all were fine: at most 67 m/s of wind, and 12 of lift.
 
 To reproduce it: `crates/soaring-core/tests/damaged.rs` and `game/tests/damaged.gd` for the files, and `crates/soaring-core/tests/weathers.rs`, which sets the sliders of the weather at random, half of the time at one of their ends, and flies through the air that comes out.
+
+## 46. How do hedges, roads, water and fields come closer to real ones?
+
+**Decided, 2026-12-29:** hedges, roads and water are drawn from the lines of the map. Reason: the project owner asked for it. They left it open whether crops should follow. Of these, **only vineyards** are done, because they matter most to a glider here: 22,000 hectares were declared in the area, some of them right beside the runway, and until now one could land on them as on a stubble field. How it is done was proposed, and is still to be tried by the project owner.
+
+**Hedges.** BD TOPO has them as lines. The survey shows how high they are, so bushes fill them down to the ground. Where the survey shows nothing but both the map and the images have a hedge, it gets a usual height of 2 m, which is estimated. A few gaps remain where neither survey nor images show more than grass.
+
+**Roads and water** come from BD TOPO as lines, and each tile gets a small picture of how far every place is from their edges. Between two points of such a picture the distance changes evenly, so the edge is sharp from any height, where the images are blurred. The land cover map corrects two things:
+
+| Finding | What is done |
+| --- | --- |
+| Roads on the images lie some 0.7 m beside those of the map | Each is moved onto its asphalt |
+| Many rivers of the map are dry beds of stones on the images | Water is only drawn where the land cover map has some, or where trees hide it |
+
+**Water** mirrors the sky and the sun. How much depends on the angle, and how wide the glitter is on the wind near the ground, as measured from the air by C. Cox and W. Munk. It does not mirror hills, trees and single clouds.
+
+**Rows of vines** are found on the images: for each field, which way they go, how far apart they are and where they stand.
+
+| Check | Result |
+| --- | --- |
+| Rows found on images of 86 cm and of 20 cm | The same in 99% of fields or more, so the coarse ones, which cover the whole area, are enough |
+| Rows found, against those seen on the images | Half of them within 3 cm, 95% within 11 cm |
+| Laser survey, which was not used for it | 0.62 to 0.64 m high on the rows, 0.55 m between them |
+
+Fields whose rows don't show clearly get none and stay flat, such as those of young plants.
+
+**What a pilot sees and feels.** Up to 170 m around, each row stands where it is, some 1.6 m high. Further away, the ground takes the colour of the leaves, the more the lower one looks at it: seen from above, there is soil between the rows, and seen from the side there is none. A glider that lands among them breaks, and stops within some 20 m. The height of the rows and how they hold a glider back are estimated.
+
+**What it costs.** At 3440 × 1440 on an RTX 3060 laptop, in turns: 0.7 to 0.9 ms more for each picture right above vineyards, and 0.2 to 0.4 ms over a village, a lake and the coast. The files of roads, water and vineyards hold 15 MB. Hedges add 3.1 million bushes to the 15.4 million trees and shrubs, and 27 MB to their files.
+
+**What was left out:**
+
+- **Other crops.** Wheat or sunflowers may be bare soil, stubble or 2 m high, depending on the month. The images show one day of one summer, so crops that stand would seldom fit what one sees.
+- **Orchards and olive trees.** Those above some 2 m stand already where the survey and the land cover map have a tree. Their rows are not looked for.
+
+Sources: C. Cox and W. Munk, Measurement of the roughness of the sea surface from photographs of the sun's glitter, Journal of the Optical Society of America 44, 1954. To reproduce it: `tools/terrain/scenery.py`, `tools/vines.py` for the picture of a row, then `cargo test --release -p soaring-core --lib -- ways` and `--test obstacles`.
