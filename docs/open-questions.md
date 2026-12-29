@@ -1346,7 +1346,7 @@ At 16:30 on such a day, 191 of the 16,384 columns of the country still have a lo
 | Low cloud from the sea | 7,100 to 7,800 | 150 m |
 | Clouds at the top of thermals | 1 to 67 | 400 to 2,000 m |
 
-So low clouds that begin more than 250 to 600 m above the ground are now lumps with gaps between them, as under grey skies: the more gaps, the stronger the thermals are and the less such cloud there is within 7 km. Those that would cover less than a twentieth of the sky are left to the cumulus of the other picture, which used to be missing there. The edges of real layers fray in the same way. It takes no more time: 136 and 138 pictures per second instead of 137 and 139.
+So low clouds that begin more than 250 to 600 m above the ground are now lumps with gaps between them, as under grey skies: the more gaps, the stronger the thermals are and the less such cloud there is within 7 km. Where they would cover less than 40% of the sky, there are only the cumulus of the other picture, which used to be missing there. Both in the same place would stick out of each other. The edges of real layers fray in the same way. It takes no more time: 136 and 138 pictures per second instead of 137 and 139.
 
 To reproduce it: `godot --path game -- --photos=<folder> --only=at_1,at_2 --fly --start=high --day=Storms --set=hour:16.5 --at=43.80,2.80,6000,270,-3/43.80,2.80,3000,275,3`. A test makes a stormy afternoon and looks for fog in storms.
 
@@ -1470,6 +1470,12 @@ What it does not do yet, or not well:
 
 Sources: [Open-Meteo](https://open-meteo.com), CC BY 4.0, with the model AROME of Météo-France; E. Zipser and K. Lutz, The vertical profile of radar reflectivity of convective cells: a strong indicator of storm intensity and lightning probability?, Monthly Weather Review 122, 1994. To reproduce it: `tools/rain.py`; `cargo test --release -p soaring-core front -- --nocapture`; and the `storm` example with `RAIN=1`.
 
+### Tops of cumulus that were cut
+
+**Found and corrected, 2026-12-29:** from above, some large cumulus had smooth flat patches on their tops. Clouds were only looked for up to 400 m above the highest thermals that the country is expected to have, because the levels of the simulated air are equally thick up to there. Some cumulus shoot higher. On "Cumulus", in the half hours after 12:30 and 15:00 UTC, up to 614 of the 65,536 columns had cloud in the last level that was looked at.
+
+The simulated air goes on for another 2,200 m, in thicker levels. Clouds are now looked for up to 1,500 m higher, as far as there are any. They went 30 to 90 m higher on that day. It takes 54 ms instead of 51 every few seconds, away from the display. The test `a_cumulus_that_shoots_up_is_not_cut` keeps it so.
+
 ### The horizon seen from above the haze
 
 **Found and corrected, 2026-12-29:** from above the top of the haze, for example at 1,700 m on "Calm evening", far land was a flat grey band with a sharp edge under a bluer sky. The haze in front of things was worked out as if all the air on the way were mixed. In truth the clear air near the eye covers the grey air further away, and the sun shines brighter and bluer there. The picture of the sky takes that into account, so land and sky did not meet.
@@ -1512,6 +1518,8 @@ Version 0.2.0, without the stirring, takes 112 s for the usual day.
 - **Published versions are compiled as a whole,** by `tools/package.py`. The air is then simulated 15% faster, in flight too. While developing, that would make each change take 80 s instead of 24.
 
 Three fifths of the time goes to moving wind, warmth and water from cell to cell. Smaller or larger blocks of cells for each thread make no difference, and arrays aligned with the lines of the processor's fast memory save 4%, which is not worth the unsafe code.
+
+**Measured, 2026-12-29:** days with strong wind take longer. With cells of 40 m, "Wave and rotor", with 115 km/h aloft, needs 107 s where "Cumulus" needs 65. A step may not be longer than the wind takes to cross a cell, so there are 2.5 times as many. Nothing was changed: players may choose wider cells.
 
 To reproduce it: the `prepare` example of `soaring-core`.
 

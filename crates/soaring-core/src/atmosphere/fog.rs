@@ -37,8 +37,9 @@ const FLAT: (f32, f32) = (1000.0, 1500.0);
 const LIFTED: (f32, f32) = (250.0, 600.0);
 /// Cells each way in which one looks for others of them.
 const AROUND: usize = 3;
-/// Cumulus stand there too. Lumps that cover less of the sky than this are left to them.
-const FEWEST: f32 = 0.05;
+/// Where they would cover less of the sky than this, there are cumulus instead, and the more above it, the more lumps: both
+/// in the same place would stick out of each other. Estimated.
+const FEWEST: f32 = 0.4;
 /// Part of a cloud from which on a storm has all of it. A dense cloud hides as much with a quarter of its droplets.
 const TAKEN: f32 = 0.25;
 /// Droplets that make a cloud, kg per kg.
@@ -205,8 +206,10 @@ impl Fog {
                 let [i, j] = [c % n, c / n].map(|a| a.saturating_sub(AROUND)..(a + AROUND + 1).min(n));
                 let all = (i.len() * j.len()) as f32;
                 let with = j.flat_map(|j| i.clone().map(move |i| j * n + i)).filter(|c| there[*c]).count();
-                bank.cover *= 1.0 + (with as f32 / all - 1.0) * *lifted;
-                if bank.cover < FEWEST {
+                let cover = bank.cover * (1.0 + (with as f32 / all - 1.0) * *lifted);
+                let lumps = ((cover - FEWEST) / (1.0 - FEWEST)).clamp(0.0, LUMPED);
+                bank.cover = cover + (lumps - cover) * *lifted;
+                if bank.cover < 0.01 {
                     bank.stops = 0.0;
                 }
             });

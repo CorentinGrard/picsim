@@ -1422,7 +1422,7 @@ const WARM_UP: (f64, f64) = (20.0, 2.5);
 /// How far the glider has to move from where the wind was cut for it to be of no use, metres. A quarter of its width.
 const ELSEWHERE: f64 = 1500.0;
 /// Change it when saved air is no longer valid, because the physics or the file has changed.
-const SAVED_VERSION: u32 = 21;
+const SAVED_VERSION: u32 = 22;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
 /// Prepared skies kept on disk, about 160 MB each.
@@ -1907,6 +1907,7 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
 
 #[cfg(test)]
 mod tests {
+    use super::super::clouds::{DRIEST, WETTEST};
     use super::*;
 
     /// Air under the waves of a ridge upwind, over flat grass. Returns the pressure of the waves on the low air
@@ -2045,6 +2046,40 @@ mod tests {
             println!("up to {even} m: {warmth:.3} K and {lift:.3} m/s from what was kept");
             assert!(warmth < 0.2 && lift < 0.2);
         }
+    }
+
+    /// Thermals were expected to end lower: the levels are thicker where the top of the cloud is.
+    #[test]
+    fn a_cumulus_that_shoots_up_is_not_cut() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = Geodetic::from_degrees(44.0, 3.8, 0.0);
+        let weather = Weather { station: 0.0, ..Weather::default() };
+        let waves = Arc::new(Swell::steady(Arc::new(Waves::new(&nowhere, &weather, place))));
+        let of = |even: f64| {
+            let region = Region::new(nowhere.clone(), place, 64, 100.0);
+            let clock = (began(weather.hour), 0.0);
+            let mut air =
+                Atmosphere::below(Some(even), region, weather.clone(), 50.0, clock, waves.clone(), None);
+            let (n, nz) = (air.region.n, air.flow.grid.nz);
+            for c in (0..n * n).filter(|c| (c % n).abs_diff(n / 2) < 6 && (c / n).abs_diff(n / 2) < 6) {
+                for k in (0..nz).filter(|k| (1300.0..2500.0).contains(&air.flow.grid.centres[*k])) {
+                    let a = c * nz + k;
+                    air.flow.now.q[a] = air.flow.vapour.holds(k, air.flow.now.t[a]) + 1e-3;
+                }
+            }
+            let clouds = air.clouds();
+            let middle = n / 2 * n + n / 2;
+            let water = (0..clouds.levels).map(|k| clouds.water[k * n * n + middle].max(0.0)).sum::<f32>();
+            let picture = clouds.picture().expect("there is a cloud");
+            // Dry above, so that its edges fade.
+            let last = &picture.cells[(picture.levels - 1) * n * n..picture.levels * n * n];
+            assert!(last.iter().all(|cell| (cell[0] as f32) < 255.0 * DRIEST / (DRIEST + WETTEST)));
+            (clouds.extent().unwrap().1, water * clouds.thickness)
+        };
+        let [(low, less), (high, more)] = [1500.0, 3700.0].map(of);
+        println!("up to {low:.0} m with {less:.3} kg/m² of droplets, or up to {high:.0} m with {more:.3}");
+        assert!((2450.0..2650.0).contains(&high) && (low - high).abs() < 160.0);
+        assert!((less / more - 1.0).abs() < 0.1);
     }
 
     #[test]

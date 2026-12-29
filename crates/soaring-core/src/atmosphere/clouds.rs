@@ -45,7 +45,11 @@ pub fn opens(depth: f32) -> f32 {
     LEFT + (1.0 - LEFT) * (-ABSORBS / EXTINCTION * depth).exp()
 }
 
-/// The levels between which clouds are looked for. They all have the same thickness.
+/// How far above the levels of the same thickness clouds are looked for too, metres: some cumulus shoot higher than thermals
+/// are expected to go.
+const HIGHER: f32 = 1500.0;
+
+/// The levels between which clouds are looked for. They all have the same thickness. Those above get thicker and thicker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layer {
     pub from: usize,
@@ -109,23 +113,40 @@ impl<'a> Shifted<'a> {
 impl Clouds {
     pub fn new(flow: &Flow, region: &Region, layer: Layer, sun: [f64; 3]) -> Self {
         let (g, n) = (&flow.grid, flow.grid.n);
-        let (nz, levels) = (g.nz, layer.to - layer.from);
+        let (nz, even, thickness) = (g.nz, layer.to - layer.from, g.dz[layer.from]);
+        // Further levels of the same thickness, between two of the air: the lower one and how close they are to the other.
+        let further: Vec<(usize, f32)> = (0..(HIGHER / thickness) as usize)
+            .map(|a| g.faces[layer.to] + (a as f32 + 0.5) * thickness)
+            .map_while(|z| {
+                let k = g.centres.partition_point(|c| *c <= z);
+                (k < nz).then(|| (k - 1, (z - g.centres[k - 1]) / (g.centres[k] - g.centres[k - 1])))
+            })
+            .collect();
+        let most = even + further.len();
         // One column after the other, like the air, then turned around: light goes from level to level.
-        let mut columns = vec![0.0f32; n * n * levels];
-        columns.par_chunks_mut(levels).enumerate().for_each_init(
+        let mut columns = vec![0.0f32; n * n * most];
+        let highest = columns.par_chunks_mut(most).enumerate().map_init(
             || vec![0.0; nz],
             |room, (c, column)| {
                 let own = c * nz..(c + 1) * nz;
                 flow.vapour.excess(&flow.now.t[own.clone()], &flow.now.q[own], room);
-                for (k, water) in (layer.from..layer.to).zip(column) {
+                let (evenly, above) = column.split_at_mut(even);
+                for (k, water) in (layer.from..layer.to).zip(evenly) {
                     // Cells inside a mountain hold no cloud.
                     *water = if k < flow.open.first[c] as usize { -DRIEST } else { room[k] * g.rho[k] };
                 }
+                for ((k, part), water) in further.iter().zip(above) {
+                    let [low, high] = [*k, k + 1].map(|k| room[k] * g.rho[k]);
+                    *water = low + (high - low) * part;
+                }
+                column.iter().rposition(|w| *w > 0.0).unwrap_or(0)
             },
         );
+        // One level more than there are clouds, where their edges fade.
+        let levels = (highest.max().unwrap_or(0) + 2).clamp(even, most);
         let mut water = vec![0.0f32; n * n * levels];
         water.par_chunks_mut(n * n).enumerate().for_each(|(k, level)| {
-            for (value, column) in level.iter_mut().zip(columns.chunks_exact(levels)) {
+            for (value, column) in level.iter_mut().zip(columns.chunks_exact(most)) {
                 *value = column[k];
             }
         });
@@ -139,14 +160,17 @@ impl Clouds {
             around: region.around(),
             width: g.dx,
             base: g.faces[layer.from],
-            thickness: g.dz[layer.from],
+            thickness,
             sun: sun.map(|s| s as f32),
             water,
-            gains: (layer.from..layer.to)
-                .map(|k| {
-                    let (below, above) = (k.saturating_sub(1).max(layer.from), (k + 1).min(layer.to - 1));
+            gains: (0..levels)
+                .map(|a| {
+                    let k = if a < even { layer.from + a } else { further[a - even].0 };
+                    let (below, above) = (k.saturating_sub(1).max(layer.from), (k + 1).min(nz - 1));
                     let [low, high] = flow.vapour.lifted(k, below, above);
-                    high * g.rho[above] - low * g.rho[below]
+                    // There is none below the first.
+                    let apart = if a == 0 { thickness } else { 2.0 * thickness };
+                    (high * g.rho[above] - low * g.rho[below]) * apart / (g.centres[above] - g.centres[below])
                 })
                 .collect(),
             cloudy: (low, high),
