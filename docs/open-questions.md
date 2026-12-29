@@ -1337,7 +1337,16 @@ To reproduce it: set `STEPS` in `clouds.gdshader` to 160, and photograph the sam
 
 **Measured,** on the same laptop, for clouds at 2146 × 1069, twice each in turns, before and after: 1.4 → 1.9, 2.2 → 2.6, 1.7 → 2.3, 3.6 → 3.8, 2.7 → 3.0 and 2.4 → 2.7 ms with storms in view, and the same as before in a flight without them. Fewer points flicker than before (0.36% instead of 0.45%), and both eyes of a headset agree.
 
-At 16:30 on such a day, 191 of the 16,384 columns of the country still have a low layer, instead of 1,235. They are where old cold air lifts cloud further from the storms, and they still look smooth and flat.
+At 16:30 on such a day, 191 of the 16,384 columns of the country still have a low layer, instead of 1,235. They are where old cold air lifts cloud further from the storms.
+
+**Found and corrected, 2026-12-29:** the same smooth banks lay over the country on days without storms, such as "Cumulus" and "Sea breeze" in the afternoon. From below, they looked like huge grey lenses. The map of low layers made them of clouds at the top of thermals, thinner where these are stronger, but a dense cloud hides as much with a third of its droplets. Fog and low cloud from the sea are very different in the simulated country:
+
+| | Connected columns of 2 km | Lower side above the ground |
+| --- | --- | --- |
+| Low cloud from the sea | 7,100 to 7,800 | 150 m |
+| Clouds at the top of thermals | 1 to 67 | 400 to 2,000 m |
+
+So low clouds that begin more than 250 to 600 m above the ground are now lumps with gaps between them, as under grey skies: the more gaps, the stronger the thermals are and the less such cloud there is within 7 km. Those that would cover less than a twentieth of the sky are left to the cumulus of the other picture, which used to be missing there. The edges of real layers fray in the same way. It takes no more time: 136 and 138 pictures per second instead of 137 and 139.
 
 To reproduce it: `godot --path game -- --photos=<folder> --only=at_1,at_2 --fly --start=high --day=Storms --set=hour:16.5 --at=43.80,2.80,6000,270,-3/43.80,2.80,3000,275,3`. A test makes a stormy afternoon and looks for fog in storms.
 

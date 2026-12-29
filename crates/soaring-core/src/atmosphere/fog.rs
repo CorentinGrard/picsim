@@ -29,6 +29,16 @@ const LOW: f32 = 2500.0;
 /// built, metres. Layers of simulated days with fog or low cloud from the sea are up to some 800 m thick, clouds around
 /// storms 1,000 m and more. Sheets that the weather has may be thicker.
 const FLAT: (f32, f32) = (1000.0, 1500.0);
+/// How high above the ground the lower side of a cloud is, metres, for it to be fog or a layer that lies on the land, and
+/// from which on it is one of those that the air makes at the top of thermals. The layers of simulated days with fog or low
+/// cloud from the sea begin 100 to 250 m above the ground, and their patches go on over hundreds of kilometres. Clouds at the
+/// top of thermals begin above 1,000 m, in patches of some kilometres. These are lumps with gaps between them, not sheets:
+/// the more, the stronger the thermals are and the less cloud there is around.
+const LIFTED: (f32, f32) = (250.0, 600.0);
+/// Cells each way in which one looks for others of them.
+const AROUND: usize = 3;
+/// Cumulus stand there too. Lumps that cover less of the sky than this are left to them.
+const FEWEST: f32 = 0.05;
 /// Part of a cloud from which on a storm has all of it. A dense cloud hides as much with a quarter of its droplets.
 const TAKEN: f32 = 0.25;
 /// Droplets that make a cloud, kg per kg.
@@ -123,14 +133,14 @@ impl Fog {
             banks: vec![],
         };
         let ground: Vec<f32> = (0..n * n).map(|c| flow.open.height[square.index([c % n, c / n])]).collect();
-        let banks: Vec<Bank> = (0..n * n)
+        let mut banks: Vec<(Bank, f32)> = (0..n * n)
             .into_par_iter()
             .map_init(
                 || vec![0.0; nz],
                 |drops, c| {
                     // At the sides, the picture ends.
                     if [c % n, c / n].iter().any(|a| *a == 0 || *a == n - 1) {
-                        return Bank::default();
+                        return Default::default();
                     }
                     let ground = ground[c];
                     let left = (1.0 - storms.get(c).copied().unwrap_or(0.0) / TAKEN).max(0.0);
@@ -139,19 +149,20 @@ impl Fog {
                     let first = flow.open.first[c] as usize;
                     let last = (first..nz).find(|k| g.faces[*k] > ground + LOW).unwrap_or(nz);
                     if first + 1 >= last {
-                        return Bank::default();
+                        return Default::default();
                     }
                     flow.vapour.cloud(t, q, drops);
                     let whole = whole(country.mixing().thermals[c]);
                     let Some(low) = (first..last).find(|k| drops[*k] > CLOUD) else {
                         let full = |k: usize| q[k] / flow.vapour.holds(k, t[k]);
                         let moist = (first..last).take_while(|k| full(*k) > SWELLS).last();
-                        return moist.map_or(Bank::default(), |k| Bank {
+                        let mist = moist.map_or(Bank::default(), |k| Bank {
                             base: UNDER,
                             top: g.faces[k + 1],
                             stops: mist(full(first)) * whole,
                             cover: 1.0,
                         });
+                        return (mist, 0.0);
                     };
                     let high = (low..nz).find(|k| drops[*k] <= CLOUD).unwrap_or(nz) - 1;
                     // The lowest and highest cells are partly filled: the more droplets, the more.
@@ -168,17 +179,39 @@ impl Fog {
                     // Thermals don't break a sheet that the weather has, as they do with others.
                     let sheet = country.sheets()[c];
                     let its = (low..=high).any(|k| sheet.has(k));
-                    let cover = if its { sheet.left.min(LUMPED) } else { 1.0 };
+                    let lifted = if its || on_ground {
+                        0.0
+                    } else {
+                        ((base - ground - LIFTED.0) / (LIFTED.1 - LIFTED.0)).clamp(0.0, 1.0)
+                    };
+                    // Thermals open gaps in those, and thin out fog.
+                    let thinner = whole + (1.0 - whole) * lifted;
+                    let cover = if its { sheet.left.min(LUMPED) } else { 1.0 + (whole - 1.0) * lifted };
                     let flat = ((FLAT.1 - (top - base)) / (FLAT.1 - FLAT.0)).clamp(0.0, 1.0);
-                    Bank {
+                    let bank = Bank {
                         base: if on_ground { UNDER } else { base },
                         top,
-                        stops: left * if its { stops / cover } else { stops * whole * flat },
+                        stops: left * if its { stops / cover } else { stops * thinner * flat },
                         cover,
-                    }
+                    };
+                    (bank, lifted)
                 },
             )
             .collect();
+        if banks.iter().any(|(_, lifted)| *lifted > 0.0) {
+            let there: Vec<bool> = banks.iter().map(|(b, _)| b.stops > 0.0 && b.cover > 0.0).collect();
+            let lifted = banks.par_iter_mut().enumerate().filter(|(_, (_, lifted))| *lifted > 0.0);
+            lifted.for_each(|(c, (bank, lifted))| {
+                let [i, j] = [c % n, c / n].map(|a| a.saturating_sub(AROUND)..(a + AROUND + 1).min(n));
+                let all = (i.len() * j.len()) as f32;
+                let with = j.flat_map(|j| i.clone().map(move |i| j * n + i)).filter(|c| there[*c]).count();
+                bank.cover *= 1.0 + (with as f32 / all - 1.0) * *lifted;
+                if bank.cover < FEWEST {
+                    bank.stops = 0.0;
+                }
+            });
+        }
+        let banks: Vec<Bank> = banks.into_iter().map(|(bank, _)| bank).collect();
         if banks.iter().any(|b| b.stops > 0.0) {
             fog.banks = into_hills(banks, &ground, n);
         }

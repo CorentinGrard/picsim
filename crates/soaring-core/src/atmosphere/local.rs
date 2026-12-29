@@ -564,7 +564,9 @@ impl Around {
             let top =
                 known.mixed_to as f32 + mix(a.ground + a.top, b.ground + b.top) - there.ground - there.top;
             // Fog keeps the sun from the ground: no thermals, no cumulus.
-            let [fog, next] = fogs.map(|of| of.get(c).map_or(0.0, |bank| bank.stops));
+            let [fog, next] = fogs.map(|of| {
+                of.get(c).map_or(0.0, |bank| bank.stops * ((bank.cover - GAPS.0) / GAPS.1).clamp(0.0, 1.0))
+            });
             let foggy = (mix(fog, next) / FOGGY.0).min(1.0);
             [base, top - base - foggy * FOGGY.1]
         });
@@ -617,6 +619,8 @@ fn between(centres: &[f32], of: &[[f32; 4]], z: f32) -> [f32; 4] {
 /// Light that fog stops per metre where it leaves no cumulus, and how much is then taken from the second number of
 /// `Sky`, metres, for the pictures to know.
 const FOGGY: (f32, f32) = (0.005, 5000.0);
+/// How much of the sky it has to cover for that to begin, and how much more for all of it. Estimated.
+const GAPS: (f32, f32) = (0.4, 0.4);
 
 /// Where cumulus stand over the country, to draw those far away.
 pub struct Sky {
@@ -697,6 +701,7 @@ fn next(mut work: Inside, before: Arc<Storms>) -> Option<(Inside, View)> {
 #[cfg(test)]
 mod tests {
     use super::super::country::Land;
+    use super::super::layers::LUMPED;
     use super::super::live::Atmosphere;
     use super::super::swell::Swell;
     use super::super::wave::Waves;
@@ -915,6 +920,8 @@ mod tests {
             for (c, bank) in view.fog.banks.iter().enumerate().filter(|(_, bank)| bank.stops > 0.0) {
                 assert!(storms.own.get(c).is_none_or(|own| *own < 1.0), "fog in a storm");
                 tallest = tallest.max(bank.top - bank.base.max(0.0));
+                // Clouds that the air makes at the top of thermals are lumps, not sheets.
+                assert!(bank.base < 600.0 || bank.cover < LUMPED, "a smooth sheet {:.0} m high", bank.base);
             }
         }
         println!("{stormy} columns of storms, the thickest low layer has {tallest:.0} m");
