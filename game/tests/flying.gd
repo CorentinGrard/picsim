@@ -289,6 +289,23 @@ func _day(day: String) -> void:
 
 
 ## The flight begins before the air is ready. The wind comes later.
+## A flight can be watched, and flown on, while its air is still being prepared: that goes on meanwhile.
+func _watch_in_still_air() -> void:
+	await fly(12.0)
+	var before: float = main.work.progress()
+	main._open_menu("pause")
+	main.menu.watched.emit()
+	check(main.work.progress() >= before, "the air is prepared from the beginning again")
+	if main.waiting:
+		check(await until(func() -> bool: return main.menu.page() == "waiting", 20.0), "nothing says that the air is being prepared")
+		main.menu.waiting.hurried.emit()
+	check(main.flying and flight.is_replay() and not main.menu.is_open(), "a flight cannot be watched without clouds")
+	await create_timer(1.0).timeout
+	main.replay.taken_over.emit()
+	check(not flight.is_replay() and main.flying, "the player cannot fly on in still air")
+	await fly(3.0)
+
+
 func _still_air() -> void:
 	main.begin = "high"
 	main._prepare_air(Weather.called("Strong wind on the ridges").for_air(), DETAIL)
@@ -297,6 +314,7 @@ func _still_air() -> void:
 	check(main.flying and not main.waiting and not main.menu.is_open(), "the flight does not begin in still air")
 	await fly(3.0)
 	check(flight.readings().wind_speed < 1.0 and main.messages.is_saying(), "still air blows at %.0f km/h" % flight.readings().wind_speed)
+	await _watch_in_still_air()
 	if not await until(func() -> bool: return not main._still_air, 600.0):
 		check(false, "the air never comes")
 		return

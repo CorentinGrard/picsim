@@ -9,7 +9,7 @@ The whole interface is new.
 New:
 
 - **Your last flight starts again with one click.** The first page shows its sky, and prepares its air while you look at it. That keeps the processor busy for one to four minutes: turn it off in the settings, under "Flying", if it disturbs you.
-- **Fly while the air is prepared.** If the flight begins in the air, you can start at once in still air. Its wind and its lift come a little later, within half a minute. Or read what to expect of the day and of the glider while you wait.
+- **Fly while the air is prepared.** If the flight begins in the air, you can start at once in still air. Its wind and its lift come a little later, within half a minute. Or read what to expect of the day and of the glider while you wait. A flight that you watch again can begin before its clouds, too.
 - **The very first start** asks one question, whether you have flown a glider before, and then takes you to the first lesson or into the air.
 - **The weather in pictures.** Each ready-made day is a card with its clouds, its wind and its thermals, drawn over the hills between the sea and the mountains. The words say what a pilot wants to know. The sliders are still there, under "All values".
 - **A calendar for real days.** It marks those that are already on your computer, and shows how high thermals go at each hour.

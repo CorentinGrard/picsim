@@ -1661,6 +1661,7 @@ Steps 1 to 8 were done on 2026-12-29. Each page was compared with its drawing, a
 | What did the figures of a glider cost? | 223 ms each time a page asked for them. They are kept now, and worked out by several cores at once. Pages that show a glider open in 130 to 230 ms, the others in less than 15 ms |
 | Can the pages be read in a headset? | Not those through which the landscape shows: soft words vanished before a bright sky. There, all pages have a dark background, and the panel has room for whole pages. Both eyes agree, seen with Godot's simple stereo; Monado was not available |
 | What happens if a glider hits a tree in the air? | The page about the landing failed, because there was no landing. It now says what broke, and a test covers it |
+| What if one watches a flight, or leaves it, before its air is ready? | The air began from nothing again, which took minutes. Now its preparation goes on, and a flight can be watched at once, without clouds until they are there |
 
 **Still open:** who takes part in the trial, and whether a function is missing from the new pages. Reading a map with the headset, or with a cockpit's buttons only, has not been tried.
 

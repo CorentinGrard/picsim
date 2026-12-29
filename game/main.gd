@@ -706,7 +706,12 @@ func _wait(delta: float) -> void:
 		_free_mouse()
 		var from: Dictionary = StartPage.BEGINNINGS.get(begin, IN_COUNTRY)
 		var forecast := Weather.words_of(Weather.USUAL.merged({station = 0.0}).merged(weather, true), flight) if not weather.is_empty() else []
-		menu.waiting.tell(forecast, _load, lesson.is_empty() and replayed.is_empty() and not from.has("by"), KeyHelp.first())
+		var hurry := ""
+		if not replayed.is_empty():
+			hurry = Words.say("Watch now, without clouds")
+		elif lesson.is_empty() and not from.has("by"):
+			hurry = Words.say("Fly now, in still air")
+		menu.waiting.tell(forecast, _load, hurry, KeyHelp.first() if replayed.is_empty() else KeyHelp.watching())
 		menu.open("waiting")
 		_show(view)
 	menu.waiting.show_progress(done, -1.0 if asking else work.left(), Words.say("Asking Open-Meteo.com for the weather of that day") if asking else "")
@@ -720,12 +725,17 @@ func _fly_in_still_air() -> void:
 	menu.close()
 	_restart()
 	_still_air = true
+	# Whatever comes next can still have this air, as it was going to be at the start.
+	work.used = false
 
 
 ## The air is ready while the glider already flies: its wind comes little by little.
 func _let_air_come() -> void:
 	if _still_air and work.progress() >= 1.0:
 		_still_air = false
+		work.used = true
+		if flight.is_replay():
+			return
 		flight.let_wind_come()
 		_note(Words.say("The wind and the lift are coming"), flight.readings().time)
 

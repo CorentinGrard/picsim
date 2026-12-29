@@ -63,8 +63,9 @@ func build() -> void:
 	_hurry = next("Fly now, in still air", func() -> void: hurried.emit())
 
 
-## Tells about a flight, with the first sentences of the forecast. `can_hurry`: it may begin before the air is ready.
-func tell(forecast: Array, load_of: Dictionary, can_hurry: bool, keys: Array) -> void:
+## Tells about a flight, with the first sentences of the forecast. `hurry`: what the button says if it may begin before the
+## air is ready.
+func tell(forecast: Array, load_of: Dictionary, hurry: String, keys: Array) -> void:
 	_today.text = " ".join(forecast.slice(0, 2))
 	_name.text = Words.say("Your %s", Plan.short(load_of.name))
 	var can := GliderFlight.performance(load_of.glider, load_of.people, load_of.water)
@@ -77,7 +78,9 @@ func tell(forecast: Array, load_of: Dictionary, can_hurry: bool, keys: Array) ->
 		old.queue_free()
 	for line: Array in keys:
 		_keys.add_child(KeyHelp.line(line))
-	_hurry.visible = can_hurry
+	_hurry.visible = hurry != ""
+	if hurry != "":
+		_hurry.text = hurry
 
 
 ## How far the work is, from 0 to 1, and how many seconds are left, or less than 0 if nobody knows yet.

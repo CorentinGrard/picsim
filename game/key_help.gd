@@ -37,3 +37,11 @@ static func first() -> Array:
 		[[[letter(KEY_LEFT), letter(KEY_RIGHT)], Words.say("bank")], [[letter(KEY_UP), letter(KEY_DOWN)], Words.say("nose down, up")]],
 		[[[letter(KEY_S), letter(KEY_W)], Words.say("airbrakes"), Look.BLUE], [[letter(KEY_C)], Words.say("outside view")]],
 	]
+
+
+## The first ones for whoever watches a flight again.
+static func watching() -> Array:
+	return [
+		[[[Words.say("Space", [], "key")], Words.say("stop and go on")]],
+		[[[letter(KEY_T)], Words.say("fly on from here")], [[letter(KEY_F)], Words.say("free view")]],
+	]

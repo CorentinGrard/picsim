@@ -704,15 +704,27 @@ msgstr "piquer, cabrer"
 msgid "outside view"
 msgstr "vue extérieure"
 
-#: start_page.gd
-msgctxt "key"
-msgid "Enter"
-msgstr "Entrée"
-
 #: main.gd
 msgctxt "key"
 msgid "Space"
 msgstr "Espace"
+
+#: keyboard_view.gd
+msgid "stop and go on"
+msgstr "arrêter, reprendre"
+
+#: keyboard_view.gd
+msgid "fly on from here"
+msgstr "reprendre le vol ici"
+
+#: key_help.gd
+msgid "free view"
+msgstr "vue libre"
+
+#: start_page.gd
+msgctxt "key"
+msgid "Enter"
+msgstr "Entrée"
 
 #: keyboard_view.gd
 msgid "airbrakes open, close"
@@ -802,10 +814,6 @@ msgid "Escape"
 msgstr "Échap"
 
 #: keyboard_view.gd
-msgid "stop and go on"
-msgstr "arrêter, reprendre"
-
-#: keyboard_view.gd
 msgctxt "key"
 msgid "Left, right"
 msgstr "Gauche, droite"
@@ -822,10 +830,6 @@ msgstr "Haut, bas"
 #: keyboard_view.gd
 msgid "faster or slower"
 msgstr "plus vite ou moins vite"
-
-#: keyboard_view.gd
-msgid "fly on from here"
-msgstr "reprendre le vol ici"
 
 #: landed_page.gd
 msgid "Look around"
@@ -1028,6 +1032,14 @@ msgstr "Le vol est montré dans la météo que vous avez choisie."
 #: main.gd
 msgid "You fly"
 msgstr "Vous pilotez"
+
+#: main.gd
+msgid "Watch now, without clouds"
+msgstr "Revoir déjà, sans nuages"
+
+#: waiting_page.gd
+msgid "Fly now, in still air"
+msgstr "Voler déjà, en air immobile"
 
 #: main.gd
 msgid "Asking Open-Meteo.com for the weather of that day"
@@ -1892,10 +1904,6 @@ msgstr "Aujourd’hui"
 #: waiting_page.gd
 msgid "Your first keys"
 msgstr "Vos premières touches"
-
-#: waiting_page.gd
-msgid "Fly now, in still air"
-msgstr "Voler déjà, en air immobile"
 
 #: waiting_page.gd
 msgid "Your %s"

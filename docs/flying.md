@@ -2,7 +2,7 @@
 
 The first time, the simulator asks whether you have flown a glider before. If not, it begins with a lesson. Later, "Fly again" starts your last flight again, and "Another flight" lets you change the glider, the weather and where to start: on the ground behind a winch or an aeroplane, high above an airfield, in the circuit, or on the final approach facing the wind.
 
-**Preparing the air** takes one to four minutes for new weather, the longest in a strong wind; the same weather then starts in a few seconds. The air of your last flight is prepared while you look at the first page. If the flight begins in the air, "Fly now, in still air" starts at once, and the wind and the lift come as soon as they are ready.
+**Preparing the air** takes one to four minutes for new weather, the longest in a strong wind; the same weather then starts in a few seconds. The air of your last flight is prepared while you look at the first page. If the flight begins in the air, "Fly now, in still air" starts at once, and the wind and the lift come as soon as they are ready. A flight that you watch again can start at once too, before its clouds.
 
 **Gliders.** From the Grunau Baby to the eta, each with its polar as the simulator flies it. Load water in those that carry some. "Compare with another" shows two of them side by side. Flaps follow the speed by themselves until you move them. Each has its own shape and colours. The page says whether the shape was measured on a drawing or estimated from photographs. Press C to look at it from outside.
 
