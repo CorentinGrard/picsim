@@ -83,18 +83,20 @@ impl SkyLight {
     }
 
     /// What the shaders need to put haze in front of things: light that `molecules` and `haze` stop for each metre at
-    /// sea level, the `top` of the haze, and in it, `sunlight` and light that comes from `around`.
+    /// sea level, the `top` of the haze, and in it, `sunlight` and light that comes from `around`. Then both `above` it.
     #[func]
     fn haze(&self) -> VarDictionary {
         let Some(air) = &self.air else { return VarDictionary::new() };
         let [height, sun] = self.seen;
-        let [direct, around] = air.light(height.clamp(0.0, air.haze.top), sun);
+        let [[direct, around], [direct_above, around_above]] = air.lights(height, sun);
         vdict! {
             "molecules" => vector(molecules()),
             "haze" => vector(air.haze.stops),
             "top" => air.haze.top,
             "sunlight" => vector(direct),
             "around" => vector(around),
+            "sunlight_above" => vector(direct_above),
+            "around_above" => vector(around_above),
         }
     }
 }

@@ -50,7 +50,7 @@ var _reflected := Vector2.INF
 var _dusk := 1.0
 ## Light in the haze below a clear sky: straight from the sun, and from around. Then the parts of the sunlight that clouds
 ## above the eye leave: what comes straight from the sun, and all of it.
-var _hazy := [Vector3.ZERO, Vector3.ZERO]
+var _hazy := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var _left := Vector2.ONE
 ## The light of the sun on a surface that faces it, and the part of the light around that comes from the picture of the sky.
 var _sunny := Color.WHITE
@@ -374,7 +374,7 @@ func _haze(sun: Dictionary, height: float, dusk: float) -> void:
 	var haze := _light.haze()
 	set_global.call("haze_molecules", haze.molecules)
 	set_global.call("haze_particles", Vector4(haze.haze.x, haze.haze.y, haze.haze.z, haze.top))
-	_hazy = [haze.sunlight * light, haze.around * light]
+	_hazy = [haze.sunlight * light, haze.around * light, haze.sunlight_above * light, haze.around_above * light]
 	# Drawing the reflections takes the graphics card some time, and they hardly change.
 	var now := Vector2(height / 500.0, sun.strength / 0.03 + log(dusk) / 0.1)
 	if now.distance_to(_reflected) > 1.0:
@@ -397,6 +397,8 @@ func _shade_haze(sun_up: float) -> void:
 	var set_global := RenderingServer.global_shader_parameter_set
 	set_global.call("haze_sunlight", sunlight)
 	set_global.call("haze_around", around)
+	set_global.call("haze_sunlight_above", _hazy[2] * _left.x)
+	set_global.call("haze_around_above", _hazy[3] * _left.y + _hazy[2] * aside)
 	set_global.call("haze_shaded", Vector3(_left.x, _left.y, aside))
 	var colour := sunlight * 0.25 + around
 	_environment.fog_light_color = Color(colour.x, colour.y, colour.z).linear_to_srgb()

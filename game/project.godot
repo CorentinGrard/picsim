@@ -57,6 +57,14 @@ haze_around={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+haze_sunlight_above={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+haze_around_above={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 haze_light={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

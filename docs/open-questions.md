@@ -1470,6 +1470,19 @@ What it does not do yet, or not well:
 
 Sources: [Open-Meteo](https://open-meteo.com), CC BY 4.0, with the model AROME of Météo-France; E. Zipser and K. Lutz, The vertical profile of radar reflectivity of convective cells: a strong indicator of storm intensity and lightning probability?, Monthly Weather Review 122, 1994. To reproduce it: `tools/rain.py`; `cargo test --release -p soaring-core front -- --nocapture`; and the `storm` example with `RAIN=1`.
 
+### The horizon seen from above the haze
+
+**Found and corrected, 2026-12-29:** from above the top of the haze, for example at 1,700 m on "Calm evening", far land was a flat grey band with a sharp edge under a bluer sky. The haze in front of things was worked out as if all the air on the way were mixed. In truth the clear air near the eye covers the grey air further away, and the sun shines brighter and bluer there. The picture of the sky takes that into account, so land and sky did not meet.
+
+Now the air above the top of the haze and that below it are worked out one after the other, each with a light of its own. Compared with following each ray exactly, for places 5 to 130 km away, with the sun low and high, in five kinds of haze, in steps of a screen that has 255:
+
+| | Before | Now |
+| --- | --- | --- |
+| Eye above the haze | 6.5 on average, 75 at most | 2.0, 32 |
+| Eye in the haze | 3.1, 47 | 2.7, 38 |
+
+The largest differences are close to the sun, away from it 9 at most. It takes no measurable time, and both eyes of a headset agree as before. A test compares the two ways: `cargo test --release -p soaring-core --lib sky`.
+
 ### Light under a closed sky
 
 **Found and corrected, 2026-12-28.** Three things were wrong under grey skies, and showed most in rain:

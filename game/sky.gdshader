@@ -38,6 +38,7 @@ void sky() {
 		// The sun, half a degree wide.
 		float apart = acos(min(towards, 1.0));
 		// The clouds are drawn over it: they must not weaken it twice.
-		COLOR += haze_sunlight / max(haze_shaded.x, 0.01) * 30.0 * (1.0 - smoothstep(0.0042, 0.0052, apart));
+		vec3 sunlight = haze_up.w > haze_particles.a ? haze_sunlight_above : haze_sunlight;
+		COLOR += sunlight / max(haze_shaded.x, 0.01) * 30.0 * (1.0 - smoothstep(0.0042, 0.0052, apart));
 	}
 }

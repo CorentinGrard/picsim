@@ -166,7 +166,7 @@ impl Atmosphere {
             if shown == 0.0 {
                 return [0.0; 3];
             }
-            air.follow::<40>(z, sun.max(hidden.sin() + 1e-6), 0.0, 0.0).left.map(|l| l * shown)
+            air.follow::<40>(z, sun.max(hidden.sin() + 1e-6), 0.0, 0.0, f64::MAX).left.map(|l| l * shown)
         });
         air.bounced = Table::new(24, 32, |z, sun| {
             const RAYS: usize = 64;
@@ -176,7 +176,7 @@ impl Atmosphere {
                 let up = 1.0 - (2 * i + 1) as f64 / RAYS as f64;
                 let round = i as f64 * PI * (3.0 - 5f64.sqrt());
                 let flat = ((1.0 - up * up) * (1.0 - sun * sun)).sqrt();
-                let met = air.follow::<20>(z, up, sun, up * sun + flat * round.cos());
+                let met = air.follow::<20>(z, up, sun, up * sun + flat * round.cos(), f64::MAX);
                 let ground = air.ground(&met);
                 for c in 0..3 {
                     once[c] += ((met.molecules[c] + met.haze[c]) / 4.0 + ground[c]) / RAYS as f64;
@@ -230,8 +230,8 @@ impl Atmosphere {
     }
 
     /// Follows a ray from a height. `up` is the sine of its angle with the ground there, `sun` that of the sun, and
-    /// `towards` the cosine of the angle between them.
-    fn follow<const STEPS: usize>(&self, height: f64, up: f64, sun: f64, towards: f64) -> Met {
+    /// `towards` the cosine of the angle between them. It ends at the ground, above the air, or so `far` away, metres.
+    fn follow<const STEPS: usize>(&self, height: f64, up: f64, sun: f64, towards: f64, far: f64) -> Met {
         let from = EARTH + height.max(1.0);
         // Distance to a height, from inside or from outside.
         let cross = |r: f64, side: f64| {
@@ -239,7 +239,7 @@ impl Atmosphere {
             (inside >= 0.0).then(|| -from * up + side * inside.sqrt()).filter(|d| *d > 0.0)
         };
         let hit = if up < 0.0 { cross(EARTH, -1.0) } else { None };
-        let length = hit.or_else(|| cross(EARTH + TOP, 1.0)).unwrap_or(0.0);
+        let length = hit.or_else(|| cross(EARTH + TOP, 1.0)).unwrap_or(0.0).min(far);
         let place = |s: f64| {
             let r = (from * from + s * s + 2.0 * from * up * s).sqrt();
             (r - EARTH, (from * sun + s * towards) / r)
@@ -285,7 +285,7 @@ impl Atmosphere {
     /// with the ground at that height, `round` the one with the sun along the ground, and `sun` the sine of its height.
     fn direction(&self, height: f64, up: f64, round: f64, sun: f64) -> [Rgb; 2] {
         let towards = up.sin() * sun + up.cos() * (1.0 - sun * sun).max(0.0).sqrt() * round.cos();
-        let met = self.follow::<32>(height, up.sin(), sun, towards);
+        let met = self.follow::<32>(height, up.sin(), sun, towards, f64::MAX);
         let ground = self.ground(&met);
         let phase = phases(towards)[0];
         [each(|c| met.molecules[c] * phase + met.bounced[c] + ground[c]), met.haze]
@@ -313,6 +313,14 @@ impl Atmosphere {
     /// Sunlight in the air around a height, and light that has bounced.
     pub fn light(&self, height: f64, sun: f64) -> [Rgb; 2] {
         [self.sunlight.at(height, sun), self.bounced.at(height, sun)]
+    }
+
+    /// The same for the air between an eye at a `height` and what it sees: all that lies below the top of the haze, then all
+    /// that lies above it. Shaders have one light for each. Both heights are those that come closest to following each ray:
+    /// see the test `air_in_front_of_things_is_as_bright_as_it_should`.
+    pub fn lights(&self, height: f64, sun: f64) -> [[Rgb; 2]; 2] {
+        let top = self.haze.top;
+        [height.clamp(0.0, 0.8 * top), top + 0.5 * (height - top).max(0.0)].map(|z| self.light(z, sun))
     }
 }
 
@@ -391,26 +399,92 @@ mod tests {
         }
     }
 
-    /// Far hills must melt into the sky: what the shaders add in front of them, with one light for the whole way, must
-    /// come close to the sky just above the horizon.
+    /// Light that the shaders add in front of something `there` high and so `far` away, for an eye that is `here`, all in
+    /// metres: `look_through_haze` of `haze.gdshaderinc`.
+    fn added(air: &Atmosphere, [here, there]: [f64; 2], far: f64, towards: f64, sun: f64) -> Rgb {
+        let top = air.haze.top;
+        let climb = if (there - here).abs() < 5.0 { 5.0 } else { there - here };
+        let there = here + climb;
+        let phases = phases(towards);
+        let part = |[from, to]: [f64; 2], [direct, around]: [Rgb; 2]| {
+            let long = far / climb;
+            let thin = THINS * ((-from / THINS).exp() - (-to / THINS).exp()) * long;
+            let hazy = (air.haze.below(to) - air.haze.below(from)) * long;
+            let of = |c: usize| {
+                let (molecules, particles) = (molecules()[c] * thin, air.haze.stops[c] * hazy);
+                let stopped = (molecules + particles).max(1e-7);
+                let sent = direct[c] * (molecules * phases[0] + SCATTERED * particles * phases[1])
+                    + around[c] * (molecules + SCATTERED * particles);
+                (sent * (1.0 - (-stopped).exp()) / stopped, (-stopped).exp())
+            };
+            [each(|c| of(c).0), each(|c| of(c).1)]
+        };
+        let [low, high] = air.lights(here, sun);
+        let below = part([here, there].map(|z| z.min(top)), low);
+        let above = part([here, there].map(|z| z.max(top)), high);
+        let [front, back] = if here > top { [above, below] } else { [below, above] };
+        each(|c| front[0][c] + front[1][c] * back[0][c])
+    }
+
+    /// What the shaders add in front of things, with only two lights for the whole way, must come close to what is found by
+    /// following the ray. Else far hills don't melt into the sky, which is made in that way.
+    #[test]
+    fn air_in_front_of_things_is_as_bright_as_it_should() {
+        // In the 255 steps of a screen, on which light of 0.5 is white at noon.
+        const SHOWN: f64 = 2.0 * 255.0;
+        let (mut sum, mut many, mut worst, mut worst_aside) = (0.0, 0.0, 0.0f64, 0.0f64);
+        for (sees, top) in [(25e3, 1000.0), (30e3, 1800.0), (60e3, 1900.0), (110e3, 1300.0), (40e3, 3400.0)] {
+            let air = Atmosphere::new(Haze::new(sees, top));
+            for eye in [400.0, 900.0, 1700.0, 2500.0, 4000.0] {
+                for (degrees, round) in
+                    [8.0f64, 40.0].into_iter().flat_map(|s| [20.0f64, 90.0, 180.0].map(|r| (s, r)))
+                {
+                    let (sun, round) = (degrees.to_radians().sin(), round.to_radians());
+                    for (far, there) in
+                        [5e3, 15e3, 40e3, 80e3, 130e3].into_iter().flat_map(|f| [(f, 200.0), (f, 1200.0)])
+                    {
+                        // The ground curves away.
+                        let up = (there - eye) / far - far / (2.0 * EARTH);
+                        if -up * EARTH < far && eye < 0.5 * up * up * EARTH {
+                            // The sea hides it.
+                            continue;
+                        }
+                        let towards = up * sun + ((1.0 - up * up) * (1.0 - sun * sun)).sqrt() * round.cos();
+                        let met = air.follow::<300>(eye, up, sun, towards, far);
+                        let phases = phases(towards);
+                        let exact =
+                            each(|c| met.molecules[c] * phases[0] + met.haze[c] * phases[1] + met.bounced[c]);
+                        let ours = added(&air, [eye, there], far, towards, sun);
+                        let off = (0..3).map(|c| (ours[c] - exact[c]).abs()).sum::<f64>() / 3.0 * SHOWN;
+                        (sum, many, worst) = (sum + off, many + 1.0, worst.max(off));
+                        if round > 0.5 {
+                            worst_aside = worst_aside.max(off);
+                        }
+                    }
+                }
+            }
+        }
+        println!("{:.1} of 255 apart, {worst:.0} at most, {worst_aside:.0} away from the sun", sum / many);
+        assert!(sum / many < 3.0 && worst < 45.0 && worst_aside < 10.0);
+    }
+
+    /// From above the haze too: with one light for the whole way, there was a line between grey hills and a blue sky.
     #[test]
     fn far_hills_melt_into_the_sky() {
-        let haze = Haze::new(50_000.0, 1900.0);
-        let air = Atmosphere::new(haze);
-        for degrees in [15.0f64, 50.0] {
-            let sun = degrees.to_radians().sin();
-            for round in [0.0f64, 90.0, 180.0] {
-                let sky = all(&air, 800.0, 0.0, round.to_radians(), sun);
-                let [direct, around] = air.light(800.0, sun);
-                let phases = phases((1.0 - sun * sun).sqrt() * round.to_radians().cos());
-                let hill = each(|c| {
-                    let (air, haze) = (molecules()[c] * (-800.0 / THINS).exp(), haze.stops[c]);
-                    let scattered = air + SCATTERED * haze;
-                    (direct[c] * (air * phases[0] + SCATTERED * haze * phases[1]) + around[c] * scattered)
-                        / (air + haze)
-                });
-                println!("sun at {degrees}°, {round}° from it: sky {sky:.3?}, hill {hill:.3?}");
-                assert!((bright(hill) / bright(sky) - 1.0).abs() < 0.3);
+        for (sees, top, eye) in [(50e3, 1900.0, 800.0), (25e3, 1000.0, 1700.0), (40e3, 1300.0, 2600.0)] {
+            let air = Atmosphere::new(Haze::new(sees, top));
+            for (degrees, round) in
+                [10.0f64, 50.0].into_iter().flat_map(|s| [30.0f64, 90.0, 180.0].map(|r| (s, r)))
+            {
+                let sun = degrees.to_radians().sin();
+                // A hill 130 km away, and the sky just above.
+                let up = (600.0 - eye) / 130e3 - 130e3 / (2.0 * EARTH);
+                let towards =
+                    up * sun + ((1.0 - up * up) * (1.0 - sun * sun)).sqrt() * round.to_radians().cos();
+                let hill = added(&air, [eye, 600.0], 130e3, towards, sun);
+                let sky = all(&air, eye, up.asin() + 0.001, round.to_radians(), sun);
+                println!("{eye} m, sun at {degrees}°, {round}° from it: sky {sky:.3?}, hill {hill:.3?}");
+                assert!((0..3).all(|c| (hill[c] / sky[c] - 1.0).abs() < 0.2));
             }
         }
     }
