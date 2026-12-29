@@ -1666,3 +1666,23 @@ Steps 1 to 8 were done on 2026-12-29. Each page was compared with its drawing, a
 **Still open:** who takes part in the trial, and whether a function is missing from the new pages. Reading a map with the headset, or with a cockpit's buttons only, has not been tried.
 
 Sources: European Union Aviation Safety Agency, [Certification Specifications for Sailplanes and Powered Sailplanes (CS-22)](https://www.easa.europa.eu/en/downloads/131414/en), paragraph 22.780; [Barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1; [Lucide](https://lucide.dev), ISC licence.
+
+## 48. What shows before the first page?
+
+**Decided, 2026-12-29:** an icon and a start screen of its own, and on Linux a launcher. Reason: the project owner asked for them, before more features. Until then the game had no icon, and showed the grey screen of the engine for some three seconds, then empty haze for two more, until the ground was there.
+
+| Question | Decision |
+| --- | --- |
+| The picture | Pic Saint-Loup and the cliff of Hortus from the east, with the Twin III. The skyline is worked out from the relief of the game, and drawn 1.65 times steeper than it is. `tools/pictures/pictures.py` draws it |
+| Until when it stays | Until no tile of the landscape is missing, six seconds at most. Any key or click ends it. A line under the name fills meanwhile |
+| In a headset | It doesn't show: there, the first page opens at once |
+| The icon | The same mountain, and the Twin III with half its span, so that it can still be told at 16 pixels |
+| The launcher | A switch in the settings, under "General", which was called "Language and words". It is off until the player wants it, because a game that comes as a folder should not write elsewhere by itself. When the folder has moved, the launcher follows at the next start |
+
+**What was found while building it:**
+
+| Question | Answer |
+| --- | --- |
+| Does the picture jump when the game takes over from the engine? | No. Photographed from outside at 1600 × 900, only the line differs |
+| Does the icon show on the window? | On GNOME, only once the launcher is there: that desktop takes icons from launchers, and doesn't let a program set one |
+| Do launchers work in any folder? | GNOME refused one with a percent sign in the name of the folder. It then starts through `env`. Spaces, quotes and other signs are tested too |

@@ -52,6 +52,10 @@ jobs:
           "$RUNNER_TEMP/godot/godot" --headless --path game --import
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/controls.gd | tee controls.log
           grep -q "controls: ok" controls.log
+      - name: Among the applications of a desktop
+        run: |
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/launcher.gd | tee launcher.log
+          grep -q "launcher: ok" launcher.log
       - name: Pages of the menu
         run: |
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/pages.gd | tee pages.log

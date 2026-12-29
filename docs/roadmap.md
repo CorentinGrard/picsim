@@ -115,6 +115,7 @@ Until version 0.3.0, everything was one dark window full of text, sliders and li
 - **A map** to choose the airfield, the start and, later, a task.
 - **While the air is prepared,** something to read, or to fly already in still air.
 - **During the flight,** short messages that don't hide the view, and a pause page that looks the same as the rest.
+- **An icon and a start screen** of its own, instead of those of the engine. Done on 2026-12-29 ([question 48](open-questions.md#48-what-shows-before-the-first-page)).
 - **One look for all pages,** with its own letters, icons, colours and movements, kept in one place instead of in each page.
 
 It must keep what works: French and English, readable words on any screen, keyboard, mouse, buttons of a cockpit, and headset.

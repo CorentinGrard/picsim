@@ -2,7 +2,7 @@ class_name SettingsPage
 extends Page
 ## Lets the player change `Settings`, in six short groups. Everything applies at once, and shows in the picture behind.
 
-const GROUPS := [["Picture", "image"], ["View and headset", "eye"], ["Sound", "volume-2"], ["Flying", "gauge"], ["Controls", "gamepad-2"], ["Language and words", "languages"]]
+const GROUPS := [["Picture", "image"], ["View and headset", "eye"], ["Sound", "volume-2"], ["Flying", "gauge"], ["Controls", "gamepad-2"], ["General", "languages"]]
 ## Ready-made levels of what costs most on the graphics card.
 const QUALITY := {
 	"Light": {clouds = 0.33, ground = 0, trees = 1000.0, shadows = 250.0, msaa = 0, render_scale = 0.8, blur = false},
@@ -87,13 +87,15 @@ func _open(group: String) -> void:
 			_bar("Volume", "", "volume", [0.0, 1.0, 0.05])
 			_switch("Variometer beeps", "They rise as the glider does", "vario_sound")
 		"Flying": _flying()
-		"Language and words":
+		"General":
 			var languages := [["As the computer", ""]]
 			for code: String in Words.LANGUAGES:
 				languages.append([Words.LANGUAGES[code], code])
 			_choice("Language", "", "language", languages)
 			_bar("Size of words", "Pages that get too full can be scrolled", "interface", [0.7, 2.0, 0.05])
 			_switch("Pages move", "They slide and fade when they open", "movement")
+			if Launcher.is_possible():
+				_launcher()
 
 
 func _picture() -> void:
@@ -170,6 +172,16 @@ func _flying() -> void:
 	_switch("Stick and pedals in the corner", "How far they are moved", "display")
 	_switch("Show the wind", "Red air rises, blue air sinks", "wind")
 	_switch("Keep each flight", "To see it again", "keep_flights")
+
+
+func _launcher() -> void:
+	var box := CheckBox.new()
+	box.button_pressed = Launcher.is_there()
+	box.toggled.connect(func(on: bool) -> void:
+		if not (Launcher.add() if on else Launcher.remove()):
+			menu.tell(Words.say("Not possible"), Words.say("The game cannot change %s", Launcher.file))
+		box.set_pressed_no_signal(Launcher.is_there()))
+	_row("Among your applications", "PicSim is in their list, with its icon", box)
 
 
 ## A row: what it is, some words about it, and what changes it.

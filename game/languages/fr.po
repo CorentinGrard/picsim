@@ -859,6 +859,18 @@ msgstr "Toucher à %d km/h, chute de %.1f m/s, %.1f g au plus"
 msgid "Rolled %d m, stopped on %s"
 msgstr "Arrêt après %d m, sur %s"
 
+#: launcher.gd
+msgid "Fly gliders over real landscapes, in simulated air"
+msgstr "Pilotez des planeurs au-dessus de vrais paysages, dans un air simulé"
+
+#: launcher.gd
+msgid "Glider simulator"
+msgstr "Simulateur de vol à voile"
+
+#: launcher.gd
+msgid "glider;sailplane;soaring;flight;"
+msgstr "planeur;vol à voile;vol;simulateur;"
+
 #: main.gd
 msgid "Lessons"
 msgstr "Leçons"
@@ -1371,8 +1383,8 @@ msgid "Flying"
 msgstr "Pilotage"
 
 #: settings_page.gd
-msgid "Language and words"
-msgstr "Langue et textes"
+msgid "General"
+msgstr "Général"
 
 #: settings_page.gd
 msgid "Light"
@@ -1633,6 +1645,22 @@ msgstr "Garder chaque vol"
 #: settings_page.gd
 msgid "To see it again"
 msgstr "Pour le revoir"
+
+#: settings_page.gd
+msgid "Not possible"
+msgstr "Impossible"
+
+#: settings_page.gd
+msgid "The game cannot change %s"
+msgstr "Le jeu ne peut pas modifier %s"
+
+#: settings_page.gd
+msgid "Among your applications"
+msgstr "Parmi vos applications"
+
+#: settings_page.gd
+msgid "PicSim is in their list, with its icon"
+msgstr "PicSim figure dans leur liste, avec son icône"
 
 #: settings_page.gd
 msgid "%d pictures per second now"

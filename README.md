@@ -1,3 +1,5 @@
+<img src="game/icon.png" alt="" width="96">
+
 # PicSim
 
 An open-source soaring simulator: fly gliders over real terrain, in air that behaves like the real thing.
@@ -36,7 +38,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 
 1. Download the file for your system from the [latest version](https://github.com/CorentinGrard/picsim/releases/latest), about 1.8 GB with its terrain.
 2. Unpack it. Nothing needs installing.
-3. Start `picsim.exe` on Windows, or `picsim` on Linux.
+3. Start `picsim.exe` on Windows, or `picsim` on Linux. There, the settings can put it among your applications: "General".
 
 Windows may warn that it doesn't know the program: choose "More info", then "Run anyway". On Linux, it needs a system from 2022 or later. The graphics card must support Vulkan. The first time, preparing the air takes one to four minutes, the longest in a strong wind; the same weather then starts in a few seconds.
 
@@ -81,11 +83,12 @@ godot --path game
 | `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
-| `game/tests` | Tests the controls with a simulated cockpit, opens every page of the menu, and reads real days: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd`, `tests/real_days.gd`, and `tests/damaged.gd`, which reads damaged files. `tests/flying.gd` plays the game: weather, starts, replay and lessons. It needs no terrain |
+| `game/tests` | Tests the controls with a simulated cockpit, opens every page of the menu, and reads real days: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd`, `tests/real_days.gd`, `tests/damaged.gd`, which reads damaged files, and `tests/launcher.gd`, which puts the game among the applications of a Linux desktop. `tests/flying.gd` plays the game: weather, starts, replay and lessons. It needs no terrain |
 | `tools/terrain` | [Terrain preparation](tools/terrain/README.md), and what stands on it |
 | `tools/words.py` | Checks the translations in `game/languages`, and starts new ones: `python3 tools/words.py new de` |
 | `tools/package.py` | Makes the versions for Windows and Linux |
 | `tools/version.py` | Changes and checks the version |
+| `tools/pictures` | Draws the icon and the start picture, from the relief and the Twin III of the game |
 
 ## Taking part
 

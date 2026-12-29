@@ -55,6 +55,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G43 | Players choose the instruments on their panel. |
 | G44 | The whole of France can be flown. |
 | G45 | Clouds and weather feel as natural as possible. The bases of cumulus are not the same everywhere, and there are other clouds, such as stratus and cirrus, in more than one layer. |
+| G46 | It has an icon and a start screen of its own. On Linux, it can be put among the applications of the desktop. |
 
 Everything below is **proposed**.
 

@@ -25,8 +25,8 @@ START = """PicSim
 
 Start {program}. Everything it needs is in this folder; keep them together.
 Settings and prepared air go to {settings}.
-Real stick, pedals and levers: menu, Controls.
-With a television in front of a real cockpit: menu, Settings, View from the cockpit.
+{more}Real stick, pedals and levers: menu, Controls.
+With a television in front of a real cockpit: menu, Settings, View and headset.
 
 Free software under the GNU General Public License, version 3 or later: see LICENSE.
 Sources of the terrain and of other data: menu, Credits.
@@ -85,7 +85,8 @@ def package(system, zipped):
         sys.exit("Godot made nothing: are its export templates installed?")
     settings = r"%APPDATA%\Godot\app_userdata" if system == "windows" else "~/.local/share/godot/app_userdata"
     # Notepad has long known this end of line only.
-    text = START.format(program=program, settings=settings)
+    more = "" if system == "windows" else "To find it among your applications: menu, Settings, General.\n"
+    text = START.format(program=program, settings=settings, more=more)
     (folder / "READ ME.txt").write_text(text, newline="\r\n" if system == "windows" else "\n")
     shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
     # Those of the letters and icons must come with every copy.

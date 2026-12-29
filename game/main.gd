@@ -260,6 +260,10 @@ func _ready() -> void:
 				_teach(wanted[0])
 		else:
 			_open_first_page()
+			if DisplayServer.get_name() != "headless":
+				Launcher.follow()
+				if not headset.on:
+					add_child(StartScreen.new(terrain, settings.value("movement")))
 	if settings.value("headset") and not headset.on:
 		menu.tell("No headset", NO_HEADSET)
 
