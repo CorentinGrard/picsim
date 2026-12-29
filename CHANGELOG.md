@@ -17,6 +17,7 @@ Better:
 - **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. The soil is as wet as it was, too: after rain, thermals are weaker. Days that you asked for before keep their one place and the usual soil: ask for them again.
 - **The pressure differs from place to place,** as the wind and the weather service tell. So on a long flight, the altimeter slowly goes wrong, as it really does.
 - **No more sudden blasts on the edge of a cliff.** In a few places on the sharpest edges, the wind and the lift were up to three times as strong as around.
+- **Cumulus as far as you can see.** From the height of the clouds, the distant ones just above the horizon were missing.
 - **Far clouds melt into the sky** at the horizon, without the pink band that was there. Seen from above or from the side, fields of small puffs have light and dark sides, and hide the gaps between them.
 - **No flight begins inside a cloud** any more. If clouds are low, you start below them, and the game tells you how high.
 - **It no longer turns black at sunset.** High clouds glow red from below, and one still sees well for about half an hour, as outside.

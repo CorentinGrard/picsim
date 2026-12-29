@@ -265,33 +265,11 @@ impl Clouds {
                     .map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
             }
         });
-        // How far each column is from the nearest that may hold cloud, counting diagonals as one.
         let wet = 255.0 / (DRIEST + WETTEST);
-        let mut empty: Vec<u8> = (0..columns)
-            .into_par_iter()
-            .map(|c| {
-                let may = (0..to - from).any(|a| {
-                    let [own, spread, ..] = cells[a * columns + c].map(|x| x as f32);
-                    own / wet - DRIEST + (spread + 1.0) / 255.0 * SPREAD > 0.0
-                });
-                if may { 0 } else { FARTHEST }
-            })
-            .collect();
-        // Twice around, because the square has no beginning.
-        for a in 0..2 * columns {
-            let (i, j) = (a % n, a / n % n);
-            let (west, east, south) = ((i + n - 1) % n, (i + 1) % n, (j + n - 1) % n * n);
-            let near = [j * n + west, south + west, south + i, south + east].map(|c| empty[c]);
-            let near = near.into_iter().min().unwrap().saturating_add(1);
-            empty[j * n + i] = empty[j * n + i].min(near);
-        }
-        for a in (0..2 * columns).rev() {
-            let (i, j) = (a % n, a / n % n);
-            let (west, east, north) = ((i + n - 1) % n, (i + 1) % n, (j + 1) % n * n);
-            let near = [j * n + east, north + west, north + i, north + east].map(|c| empty[c]);
-            let near = near.into_iter().min().unwrap().saturating_add(1);
-            empty[j * n + i] = empty[j * n + i].min(near);
-        }
+        let clear = clearance(&cells, n, |[own, spread, ..]| {
+            own as f32 / wet - DRIEST + (spread as f32 + 1.0) / 255.0 * SPREAD > 0.0
+        });
+        cells.extend(packed(&clear, n));
         Some(Picture {
             time: self.time,
             n,
@@ -302,10 +280,74 @@ impl Clouds {
             thickness: self.thickness,
             cells,
             shade: self.shade.iter().map(|s| (s * 255.0).round() as u8).collect(),
-            empty,
         })
     }
 }
+
+/// How far the blocks of 2 × 2 × 2 cells are from the nearest that `may` hold cloud, in blocks, counting diagonals as one.
+/// Level by level. Each level has `n` × `n` cells, wraps around, and `n` is even.
+fn clearance(cells: &[[u8; 4]], n: usize, may: impl Fn([u8; 4]) -> bool + Sync) -> Vec<u8> {
+    let (side, levels) = (n / 2, cells.len() / (n * n));
+    let blocks = side * side;
+    let mut level_by_level = vec![FARTHEST; blocks * levels.div_ceil(2)];
+    level_by_level.par_chunks_mut(blocks).enumerate().for_each(|(level, far)| {
+        for k in 2 * level..(2 * level + 2).min(levels) {
+            for (c, cell) in cells[k * n * n..(k + 1) * n * n].iter().enumerate() {
+                if may(*cell) {
+                    far[c / n / 2 * side + c % n / 2] = 0;
+                }
+            }
+        }
+        // Twice around, because the square has no beginning.
+        for a in 0..2 * blocks {
+            let (i, j) = (a % side, a / side % side);
+            let (west, east, south) = ((i + side - 1) % side, (i + 1) % side, (j + side - 1) % side * side);
+            let near = [j * side + west, south + west, south + i, south + east].map(|c| far[c]);
+            let near = near.into_iter().min().unwrap().saturating_add(1);
+            far[j * side + i] = far[j * side + i].min(near);
+        }
+        for a in (0..2 * blocks).rev() {
+            let (i, j) = (a % side, a / side % side);
+            let (west, east, north) = ((i + side - 1) % side, (i + 1) % side, (j + 1) % side * side);
+            let near = [j * side + east, north + west, north + i, north + east].map(|c| far[c]);
+            let near = near.into_iter().min().unwrap().saturating_add(1);
+            far[j * side + i] = far[j * side + i].min(near);
+        }
+    });
+    // The nearest may be on another level.
+    let mut all = level_by_level.clone();
+    all.par_chunks_mut(blocks).enumerate().for_each(|(level, far)| {
+        for (other, there) in level_by_level.chunks_exact(blocks).enumerate() {
+            let away = level.abs_diff(other) as u8;
+            for (far, there) in far.iter_mut().zip(there) {
+                *far = (*far).min(away.max(*there));
+            }
+        }
+    });
+    all
+}
+
+/// These distances in the form of further levels of cells. Each holds 16 levels of blocks: four side by side, in each of the
+/// four numbers of a cell.
+fn packed(clear: &[u8], n: usize) -> Vec<[u8; 4]> {
+    let side = n / 2;
+    let levels = clear.len() / (side * side);
+    let mut cells = vec![[0u8; 4]; n * n * levels.div_ceil(BLOCKS_IN_CELLS)];
+    cells.par_chunks_mut(n * n).zip(clear.par_chunks(BLOCKS_IN_CELLS * side * side)).for_each(
+        |(cells, clear)| {
+            for (level, far) in clear.chunks_exact(side * side).enumerate() {
+                let (east, north) = (level / 4 % 2 * side, level / 8 * side);
+                for (c, far) in far.iter().enumerate() {
+                    cells[(north + c / side) * n + east + c % side][level % 4] = *far;
+                }
+            }
+        },
+    );
+    cells
+}
+
+/// Levels of blocks that a level of cells has room for.
+const BLOCKS_IN_CELLS: usize = 16;
 
 /// Range of droplets that pictures keep, kg/m³: beyond, air is simply dry, or cloud simply opaque.
 pub const DRIEST: f32 = 0.7e-3;
@@ -337,17 +379,22 @@ pub struct Picture {
     /// Eddies too small for the grid mix the air of neighbouring cells, so the variation inside a
     /// cell follows the differences around it (Sommeria and Deardorff 1977). What air gains by rising is not
     /// one of them: without mixing, all of it condenses at the same height. That makes the bases flat.
+    ///
+    /// After the last level comes how far away clouds are, see `packed`.
     pub cells: Vec<[u8; 4]>,
     /// Sunlight that reaches the ground of each column.
     pub shade: Vec<u8>,
-    /// Columns to cross, at least, before the next cloud.
-    pub empty: Vec<u8>,
 }
 
 /// After so many squares, those of `Picture::square_at` are the same again.
 pub const SQUARES: f64 = 64.0;
 
 impl Picture {
+    /// Levels to send to the graphics card: those of the clouds, and those with the distances to them.
+    pub fn slices(&self) -> usize {
+        self.cells.len() / (self.n * self.n)
+    }
+
     /// Where a place is in the picture, in cells eastwards and northwards.
     pub fn cells_at(&self, place: Geodetic) -> [f64; 2] {
         let (x, y) = geo::square(place.lat, place.lon);
@@ -438,6 +485,41 @@ pub fn billows(side: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rays_never_jump_over_a_cloud() {
+        // Few clouds scattered at random, in more levels than one slice has room for.
+        let (n, levels) = (24, 37);
+        let mut x = 1u64;
+        let mut cells: Vec<[u8; 4]> = (0..n * n * levels)
+            .map(|_| {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                [u8::from((x >> 33).is_multiple_of(4000)); 4]
+            })
+            .collect();
+        let known: Vec<[usize; 3]> = (0..cells.len())
+            .filter(|&c| cells[c][0] > 0)
+            .map(|c| [c % n / 2, c / n % n / 2, c / n / n / 2])
+            .collect();
+        assert!((3..30).contains(&known.len()), "{}", known.len());
+        let clear = clearance(&cells, n, |[own, ..]| own > 0);
+        cells.extend(packed(&clear, n));
+        // The same way to read them as in clouds.gdshader.
+        let side = n / 2;
+        let read = |[i, j, k]: [usize; 3]| {
+            let part = k % 16 / 4;
+            let slice = levels + k / 16;
+            cells[(slice * n + j + part / 2 * side) * n + i + part % 2 * side][k % 4]
+        };
+        for c in 0..clear.len() {
+            let block = [c % side, c / side % side, c / side / side];
+            let away = |other: &[usize; 3]| {
+                let around = |a: usize| block[a].abs_diff(other[a]).min(side - block[a].abs_diff(other[a]));
+                around(0).max(around(1)).max(block[2].abs_diff(other[2]))
+            };
+            assert_eq!(read(block) as usize, known.iter().map(away).min().unwrap(), "{block:?}");
+        }
+    }
 
     #[test]
     fn billows_repeat_without_a_seam() {

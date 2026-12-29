@@ -1303,6 +1303,27 @@ It costs nothing that could be measured. How thick puffs are compared with their
 
 **Found and corrected, 2026-12-28:** a layer disappeared for eyes less than 2.5 km above or below it, so whoever climbed in a wave below a closed sky suddenly saw blue. That was the only way to cross something flat. Now the eye divides the layer in two. The part above it and the part below it are drawn on two surfaces, which it never reaches, and each has as much cloud as is left on its side. Around the eye there is mist as dense as the cloud is there. In a thick grey layer nothing can be seen. It gets brighter with height, until one comes out above it. In a veil of ice, one still sees some kilometres. Clouds of droplets now wet the wing, or put ice on it below 0 °C: 0.03 g/m³ in the middle of the usual closed layer. The colder they are, the more of them is ice, which does not stick.
 
+### Cumulus at the horizon
+
+**Found and corrected, 2026-12-29:** whole rows of distant cumulus were missing just above the horizon, most of all for eyes at the height of the clouds, where one usually flies. A band of empty haze was there instead. Pictures drawn with steps five times as short showed it.
+
+To draw cumulus, each point of the picture follows a ray through them, in 160 steps at most. Most steps went through clear air: a ray only knew how far away the nearest cloud was on a map, so it crept along wherever a cloud was above or below it. Rays that stay level with the clouds had used up their steps long before the horizon.
+
+Now a ray knows how far away the nearest cloud is in any direction. The simulation works this out for blocks of 2 × 2 × 2 cells, and it goes to the graphics card with the clouds, in one or two more levels of them. A ray may take 320 steps, which is enough for all of them. Far away, steps are half as long again, which can't be seen. Times of the graphics card for the clouds, on the same laptop at 3076 × 1283, twice each in turns:
+
+| Seen from | Before | After |
+| --- | --- | --- |
+| The ground | 4.3 ms | 2.8 ms |
+| 900 m, below the clouds | 3.4 ms | 3.2 ms |
+| 1,380 and 1,500 m, level with them | 3.7 and 4.1 ms | 4.5 and 5.0 ms |
+| 3,000 m, above them | 4.0 ms | 3.1 ms |
+| A flight of 25 s, "Cumulus" | 3.0 and 3.4 ms | 3.3 and 3.5 ms |
+| A flight of 25 s, "Grey sky" | 4.6 and 4.8 ms | 4.7 and 4.9 ms |
+
+So it only costs more where clouds were missing. With the finest setting for clouds, it costs up to half as much again there. Clouds flicker as little as before, and both eyes of a headset agree.
+
+To reproduce it: set `STEPS` in `clouds.gdshader` to 160, and photograph the same place twice with `--photos=<folder> --only=at_1 --at=43.80,3.78,1380,45,8`.
+
 ### Does lift repeat every 10 km?
 
 **Measured, 2026-12-28.** The simulated square is 10.2 km wide, and the air that a glider leaves behind comes back in front of it. Flights of 60 km straight ahead at 28 m/s, 900 m above the ground, tell how much the lift is like that of one square earlier. 1 is the same lift, 0 has nothing to do with it:

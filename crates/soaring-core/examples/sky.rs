@@ -73,7 +73,6 @@ fn main() {
     save("shade.f32", &|c| clouds.shade[c]);
     if let Some(picture) = picture {
         println!("picture of {} levels from {:.0} m", picture.levels, picture.base);
-        save("empty.f32", &|c| picture.empty[c] as f32);
         save("lowest.f32", &|c| {
             (0..picture.levels).map(|k| picture.cells[k * n * n + c][0]).max().unwrap() as f32
         });

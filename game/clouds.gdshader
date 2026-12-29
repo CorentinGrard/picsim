@@ -13,7 +13,6 @@ render_mode unshaded, blend_disabled;
 uniform sampler3D before : filter_linear, repeat_enable;
 uniform sampler3D after : filter_linear, repeat_enable;
 // Blue: columns to the nearest cloud.
-uniform sampler2D map : filter_nearest, repeat_enable;
 uniform sampler3D billows : filter_linear_mipmap, repeat_enable;
 
 uniform float part;
@@ -117,7 +116,10 @@ const vec2 ANVIL = vec2(8500.0, 11000.0);
 /// aside in both: cosines of 0.85 in droplets and about 0.95 in drops.
 const float RAIN_SHOWS = 0.35;
 const float LENS_FAR = 90000.0;
-const int STEPS = 160;
+/// Enough for every ray to arrive: with 160, those that stay level with the clouds never reached the ones at the horizon.
+const int STEPS = 320;
+/// Length of a step through the edge of a cumulus, metres, and for each metre of distance.
+const vec2 STEP = vec2(12.0, 0.006);
 const int LENS_STEPS = 72;
 /// Part of the light that keeps going once it has bounced often enough to come from everywhere.
 const float BOUNCED = 0.88;
@@ -191,6 +193,20 @@ vec4 state(sampler3D from, vec3 at, vec2 shift, vec2 block, float levels) {
 	}
 	float edge = 0.5 / levels;
 	return textureLod(from, vec3((at.xy + shift) / cells, clamp(level, edge, 1.0 - edge) * levels / float(textureSize(from, 0).z)), 0.0);
+}
+
+/// How far one can go from here before a cloud may be near, in cells: see `clearance` and `packed` in clouds.rs. Less than 0
+/// where one is. The two moments are a few seconds apart: one is enough to know that no cloud is near.
+float clearance(vec3 at) {
+	ivec2 side = textureSize(after, 0).xy / 2;
+	ivec2 column = min(ivec2(fract((at.xy + moved.zw) / cells) * vec2(side)), side - 1);
+	float height = (at.z - blocks.z) / blocks.w * filled.y;
+	int level = int(clamp(height, 0.0, filled.y - 1.0)) / 2;
+	ivec2 part_of_slice = ivec2(level / 4 % 2, level / 8 % 2);
+	vec4 four = texelFetch(after, ivec3(column + part_of_slice * side, int(filled.y) + level / 16), 0);
+	float far = dot(four, vec4(equal(ivec4(level % 4), ivec4(0, 1, 2, 3)))) * 255.0;
+	// Cells reach half a cell into those beside them.
+	return max(2.0 * far - 2.0, max(-height, height - filled.y)) - 0.5;
 }
 
 vec4 cloud(vec3 at) {
@@ -615,7 +631,7 @@ void fragment() {
 	vec2 light = vec2(0.0);
 	float through = 1.0;
 	float near = 0.0;
-	t += jitter * stride * max(12.0, t * 0.004);
+	t += jitter * stride * max(STEP.x, t * STEP.y);
 	// Length of the last step through clear air, and how far from a cloud it began.
 	float last = 0.0;
 	float clear = 0.0;
@@ -638,6 +654,9 @@ void fragment() {
 	// Metres along the ray to cross one column, and where that is no longer true.
 	float crossing = sideways;
 	float leg_end = squares > 0.0 ? BEND_FROM / squares : end;
+	// The height of a level, metres, and how much clouds rise or sink for each metre along the ray.
+	float thick_level = blocks.w / filled.y;
+	float slope = 0.0;
 	for (int i = 0; i < STEPS && t < end && through > 0.01; i++) {
 		vec3 at = vec3(eye.xy + ray.xy * t / width, eye.z + ray.z * t + (1.0 - ray.z * ray.z) * t * t / (2.0 * EARTH));
 		float lacking = 0.0;
@@ -658,6 +677,7 @@ void fragment() {
 				vec2 speed = abs(heading + (leg_to.xy - leg_from.xy) / LEG);
 				crossing = 1.0 / (squares * cells * max(max(speed.x, speed.y), 1e-3));
 				leg_end = (ends + LEG) / squares;
+				slope = abs(there_to.y - there_from.y) * squares / LEG;
 			}
 			vec3 bent = mix(leg_from, leg_to, fract(out_there));
 			at.xy += bent.xy * cells;
@@ -671,14 +691,16 @@ void fragment() {
 				continue;
 			}
 		}
-		float free = textureLod(map, at.xy / cells, 0.0).b * 255.0;
-		if (free > 2.5) {
+		float fine = stride * max(STEP.x, t * STEP.y);
+		float steep = abs(ray.z + (1.0 - ray.z * ray.z) * t / EARTH) + slope;
+		float jump = clearance(at) * min(crossing, thick_level / max(steep, 1e-4));
+		// Far away, usual steps are longer.
+		if (jump > 3.0 * fine) {
 			// Never far into the next leg, where clouds are moved in another way.
-			t = min(t + (free - 2.0) * crossing, max(leg_end, t) + width);
+			t = min(t + jump, max(leg_end, t) + width);
 			last = 0.0;
 			continue;
 		}
-		float fine = stride * max(12.0, t * 0.004);
 		vec4 c = state(after, at, moved.zw, blocks.zw, filled.y);
 		vec2 m = mixture(c, lacking);
 		if (m.x + m.y <= CLEAR) {

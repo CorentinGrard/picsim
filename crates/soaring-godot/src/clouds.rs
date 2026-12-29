@@ -303,7 +303,7 @@ impl CloudView {
         }
         let coming = self.coming.take().filter(|(picture, _)| Arc::ptr_eq(picture, &next));
         let (picture, coming) = coming.unwrap_or_else(|| {
-            let coming = self.blocks.begin(next.n, next.levels);
+            let coming = self.blocks.begin(next.n, next.slices());
             (next, coming)
         });
         match self.blocks.send(coming, &picture.cells, SOME) {
@@ -326,17 +326,15 @@ impl CloudView {
         for (i, picture) in pictures.iter().enumerate() {
             let known = old.iter().chain(&self.states).find(|s| same(s, picture)).cloned().flatten();
             self.states[i] = known.or_else(|| {
-                let block = self.blocks.whole(picture.n, picture.levels, &picture.cells);
+                let block = self.blocks.whole(picture.n, picture.slices(), &picture.cells);
                 Some(State { picture: picture.clone(), block })
             });
         }
         let [a, b] = &pictures;
-        let bytes: Vec<u8> = (0..b.shade.len())
-            .flat_map(|c| [a.shade[c], b.shade[c], a.empty[c].min(b.empty[c]), 255])
-            .collect();
+        let bytes: Vec<u8> = a.shade.iter().zip(&b.shade).flat_map(|(a, b)| [*a, *b]).collect();
         let size = b.n as i32;
         let bytes = PackedByteArray::from(bytes);
-        let Some(image) = Image::create_from_data(size, size, false, Format::RGBA8, &bytes) else {
+        let Some(image) = Image::create_from_data(size, size, false, Format::RG8, &bytes) else {
             return false;
         };
         match &mut self.map {
