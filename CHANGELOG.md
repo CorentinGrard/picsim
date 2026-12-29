@@ -2,20 +2,32 @@
 
 What changed for players, by version. Versions follow [Semantic Versioning](https://semver.org). Until 1.0.0, a new middle number means that something may no longer work as before, such as saved settings.
 
-## Not released yet
+## 0.3.0 - 2026-12-29
 
-Better:
+This version comes with new terrain.
 
-- **A sky above the cumulus.** Nine of the ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes.
+New:
+
+- **Trees look like trees.** They are pictures of real, scanned ones, with depth close up. Bushes are bushes. Woods far away are one uneven surface in the colours of the aerial images.
+- **No more trees on houses, roads and rocks,** and no more several trees for one crown near the airfield. Some 9,600 huts, garden houses and cabins that were missing now stand there.
+- **Buildings have the roofs of the real ones,** with their slopes, ridges and heights as surveyed, and each roof as the aerial images show it: its tiles, its skylights, its solar panels. Houses of a village join without gaps, walls between them have no windows, and courtyards are open. Churches, castles, halls, greenhouses and sheds each look their own way. Walls, windows and shutters are still made up.
+- **Hedges are hedges:** closed rows of bushes down to the ground, along the lines that the map has. Before, there were only their tallest trees.
+- **Sharp roads and rivers.** The edges of roads, tracks, rivers and lakes stay sharp when you come near, also far from the airfield, where the images are coarse. Beside a paved road there is asphalt, and tracks are of earth and stones.
+- **Water that shines.** Rivers, lakes and the sea mirror the sky and the sun, more or less ruffled by the wind. You see them from far away, as one does in real flights. Beds of rivers that are dry on the images stay dry.
+- **Vines stand in rows,** each row where it really is. **Don't land among them:** posts and wires stop a glider hard and break it. Until now you could land there as on a stubble field.
 - **Several layers of cloud,** up to four far above the thermals, each at its own height and with its own wind. They are where the air is moist: on real days, at the heights that the weather service tells.
+- **A sky above the cumulus.** Nine of the ready-made days now have other clouds far above, as often as in real skies: streaks of ice, or fields of small puffs. On "The wind gets up", they go away as the wind comes.
 - **Grey skies.** On days with sheets of low cloud, the sky was blue. Now real days have them, with bright gaps and dark lumps that the wind carries, and the thermals below are weaker. Try the new day "Grey sky", or choose them for your own days. Days that you asked for before guess them from the moisture: ask for them again.
 - **The rain of fronts.** Until now, only storms brought rain. Now thick grey clouds can bring steady rain for hours, heavier in some places than in others, as real fronts do. It ends the thermals. "A front comes near" now ends in it, there is a slider for your own days, and real days have it where the weather service says so. Days that you asked for before don't: ask for them again.
-- **You can fly through the layers far above,** in a mountain wave for example. Before, they faded away when you came near. Now you see nothing inside thick ones, and ice grows on the wing if it is cold.
-- **Grey light under grey skies.** The haze no longer glows around a sun that is hidden by clouds, and the ground is no longer violet.
 - **Shade that moves.** Patches of higher cloud pass over the ground. Thermals below them weaken, and come back with the sun. You see the shade on the land, on lower clouds and in the cockpit.
 - **Fronts come from one side.** The sky changes there first, then the change crosses the land, on "A front comes near", "The wind gets up" and days of your own with a second column.
 - **Real days are known at nine places,** 100 km apart, instead of one. So the wind, the clouds and the storms on the way are nearer to what they were. The soil is as wet as it was, too: after rain, thermals are weaker. Days that you asked for before keep their one place and the usual soil: ask for them again.
 - **The pressure differs from place to place,** as the wind and the weather service tell. So on a long flight, the altimeter slowly goes wrong, as it really does.
+- **You can fly through the layers far above,** in a mountain wave for example. Before, they faded away when you came near. Now you see nothing inside thick ones, and ice grows on the wing if it is cold.
+
+Better:
+
+- **Grey light under grey skies.** The haze no longer glows around a sun that is hidden by clouds, and the ground is no longer violet.
 - **No more sudden blasts on the edge of a cliff.** In a few places on the sharpest edges, the wind and the lift were up to three times as strong as around.
 - **Cumulus as far as you can see.** From the height of the clouds, the distant ones just above the horizon were missing.
 - **Storms look like storms from afar.** No more dark slabs among them, brown mounds at their feet, straight walls, or dark dots all over them. Their shapes go with them instead of changing every five minutes, and where their cold air spreads, it lifts real clouds.
@@ -34,13 +46,6 @@ Better:
 - **Cloud bases are no longer all at the same height.** Where the air is drier or warmer, inland or over high ground, cumulus start higher, by about as much as in real skies. The weather page gives a range of bases, and the height of each layer above. Two days have deeper cumulus: "The wind gets up" and "A front comes near".
 - **The underside of cumulus** is uneven and misty from close by, no longer a smooth ceiling.
 - **High clouds look more like real ones.** Streaks are thin, bent by the wind and let the blue through, and puffs differ in size and have ragged edges. Those far away no longer make the cumulus in front of them look hazy.
-- **Trees look like trees.** They are pictures of real, scanned ones, with depth close up. Bushes are bushes. Woods far away are one uneven surface in the colours of the aerial images.
-- **No more trees on houses, roads and rocks,** and no more several trees for one crown near the airfield. Some 9,600 huts, garden houses and cabins that were missing now stand there. All this needs the new terrain.
-- **Buildings have the roofs of the real ones,** with their slopes, ridges and heights as surveyed, and each roof as the aerial images show it: its tiles, its skylights, its solar panels. Houses of a village join without gaps, walls between them have no windows, and courtyards are open. Churches, castles, halls, greenhouses and sheds each look their own way. Walls, windows and shutters are still made up. This needs the new terrain too.
-- **Hedges are hedges:** closed rows of bushes down to the ground, along the lines that the map has. Before, there were only their tallest trees.
-- **Sharp roads and rivers.** The edges of roads, tracks, rivers and lakes stay sharp when you come near, also far from the airfield, where the images are coarse. Beside a paved road there is asphalt, and tracks are of earth and stones.
-- **Water that shines.** Rivers, lakes and the sea mirror the sky and the sun, more or less ruffled by the wind. You see them from far away, as one does in real flights. Beds of rivers that are dry on the images stay dry.
-- **Vines stand in rows,** each row where it really is. **Don't land among them:** posts and wires stop a glider hard and break it. Until now you could land there as on a stubble field. These four need the new terrain.
 - **Slower spins.** Gliders that keep spinning were too fast in it, almost in a dive. Now they are slower, and a few types, such as the Arcus or the ASH 25, settle in a slow spin if you hold it for long. Those need more time to come out: press the opposite pedal fully, wait a moment, then move the stick forward until it no longer turns. Most types still make a spiral dive of it, as their manuals say.
 - **Crashes that look like crashes.** A wreck could bounce 25 m high, a glider that stood on its wing tip could be flung away, and lowering the wheel after a landing on the belly threw it 3 m up. The hull now gives way, and the wheel stays in until there is room for it.
 - **A damaged file no longer spoils everything.** One wrong value in the settings could keep the menu from opening, and one damaged flight hid all the others. Now only what is wrong is left out.
@@ -49,6 +54,8 @@ Better:
 - Landscapes with many trees are more fluid.
 - **No more small hitches every two seconds,** each time that new clouds went to the graphics card, or that the simulated air did its next step.
 - **Much more fluid on many Linux desktops.** With a dense screen, or with a dense and an ordinary one side by side, some desktops made the game draw up to four times as many pixels as the screen has, and then shrank the picture. Now it draws exactly those of the screen: on a laptop with a wide screen beside it, 116 pictures per second instead of 25. For this, it uses Wayland where there is one. VR headsets work as before.
+
+Known limits: air prepared by an older version is prepared again, which takes one to four minutes for each weather. There is still a single area, and trees and buildings stand up to 15 km from the airfield only, unless you add the `lfnl-fine` files of the terrain. If you had added those of an older version, take the new ones.
 
 ## 0.2.0 - 2026-12-26
 
