@@ -200,7 +200,7 @@ func _only_downloads() -> void:
 	check(main.land.is_empty() and main.menu.page() == "start" and DirAccess.get_files_at(main.shelf.own).is_empty(), "deleting all land leaves %s" % [main.land.get("paths")])
 	await press(KEY_ESCAPE)
 	check(main.menu.page() == "start", "Escape leads out of the page without any land")
-	main.menu.starts._land.keep_in(elsewhere)
+	main.menu._pages.settings.keep_in(elsewhere)
 	await process_frame
 	check(main.shelf.holds(field.at), "land in another folder is not found")
 	await _fly_from(field)

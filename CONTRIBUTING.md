@@ -42,6 +42,7 @@ godot --headless --path game -s tests/launcher.gd
 godot --headless --path game -s tests/cockpits.gd
 godot --headless --path game -s tests/computer.gd
 godot --headless --path game -s tests/downloads.gd
+godot --headless --path game -s tests/finer.gd
 ```
 
 The same checks run by themselves on each pull request, on Linux and Windows.

@@ -58,6 +58,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G46 | It has an icon and a start screen of its own. On Linux, it can be put among the applications of the desktop. |
 | G47 | There are flight computers in the cockpit, ideally XCSoar itself, as if it belonged to the game. |
 | G48 | A flight can start anywhere in the sky, and at an airfield also on the ground. All of that is chosen on one map, which reaches from a runway to other places of the world. |
+| G49 | Gliders are the most important part. They are as good as the real ones, in look and in flight. |
 
 Everything below is **proposed**.
 

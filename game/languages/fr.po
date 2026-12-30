@@ -389,7 +389,7 @@ msgid "The server cannot be reached."
 msgstr "Le serveur est injoignable."
 
 #: fetcher.gd
-msgid "The server does not have this land any more."
+msgid "The server does not have this scenery any more."
 msgstr "Le serveur n’a plus ce paysage."
 
 #: fetcher.gd
@@ -399,6 +399,22 @@ msgstr "Le disque est plein."
 #: fetcher.gd
 msgid "What arrives is not what the catalogue says."
 msgstr "Ce qui arrive ne correspond pas au catalogue."
+
+#: finer.gd
+msgid "Sharper ground while you fly"
+msgstr "Sol plus net pendant le vol"
+
+#: finer.gd
+msgid "Close to the ground, finer images come from the internet"
+msgstr "Près du sol, des images plus fines viennent d’internet"
+
+#: finer.gd
+msgid "Another game that is open uses them."
+msgstr "Un autre jeu ouvert s’en sert."
+
+#: finer.gd
+msgid "This folder cannot be used."
+msgstr "Ce dossier ne peut pas servir."
 
 #: home_page.gd
 msgid "PicSim"
@@ -500,7 +516,7 @@ msgstr "Vols"
 msgid "Bring in an IGC file"
 msgstr "Importer un fichier IGC"
 
-#: land_part.gd
+#: settings_page.gd
 msgid "Folder"
 msgstr "Dossier"
 
@@ -849,7 +865,7 @@ msgid "Blank plate"
 msgstr "Cache"
 
 #: instruments.gd
-msgid "Room for a flight computer. Without one, you see more of the land."
+msgid "Room for a flight computer. Without one, you see more of the landscape."
 msgstr "De la place pour un calculateur de vol. Sans lui, on voit mieux le paysage."
 
 #: instruments.gd
@@ -1028,10 +1044,14 @@ msgid "faster or slower"
 msgstr "plus vite ou moins vite"
 
 #: land_part.gd
-msgid "How much land around it"
-msgstr "Étendue du paysage autour"
+msgid "The ground, trees and buildings that you see from the air. Once downloaded, they need no internet."
+msgstr "Le sol, les arbres et les bâtiments que l’on voit d’en haut. Une fois téléchargés, ils se passent d’internet."
 
 #: land_part.gd
+msgid "How far around"
+msgstr "Jusqu’où autour"
+
+#: settings_page.gd
 msgid "Delete"
 msgstr "Supprimer"
 
@@ -1056,39 +1076,35 @@ msgid "Download %s"
 msgstr "Télécharger %s"
 
 #: land_part.gd
-msgid "Downloaded land: %s"
-msgstr "Téléchargé : %s"
-
-#: land_part.gd
-msgid "There is no better land for the game here yet."
+msgid "There is no better scenery for the game here yet."
 msgstr "Le jeu n’a pas encore de meilleur paysage ici."
 
 #: land_part.gd
-msgid "There is no land for the game here yet."
+msgid "There is no scenery for the game here yet."
 msgstr "Le jeu n’a pas encore de paysage ici."
 
 #: land_part.gd
-msgid "1 square of land"
+msgid "1 square"
 msgstr "1 carré"
 
 #: land_part.gd
-msgid "%d squares of land"
+msgid "%d squares"
 msgstr "%d carrés"
 
 #: land_part.gd
-msgid "all here"
-msgstr "tout est là"
+msgid "all on this computer"
+msgstr "tout est sur cet ordinateur"
 
 #: land_part.gd
-msgid "none here yet"
-msgstr "rien n’est encore là"
+msgid "none on this computer yet"
+msgstr "rien encore sur cet ordinateur"
 
 #: land_part.gd
-msgid "%d here"
-msgstr "%d déjà là"
+msgid "%d on this computer"
+msgstr "%d sur cet ordinateur"
 
 #: land_part.gd
-msgid "This land is known, but nobody offers it for download yet."
+msgid "This scenery is known, but nobody offers it for download yet."
 msgstr "Ce paysage est connu, mais personne ne le propose encore au téléchargement."
 
 #: land_part.gd
@@ -1124,20 +1140,12 @@ msgid "%d MB"
 msgstr "%d Mo"
 
 #: land_part.gd
-msgid "Delete this land?"
-msgstr "Supprimer ce paysage ?"
+msgid "Delete this scenery?"
+msgstr "Supprimer ce paysage ?"
 
 #: land_part.gd
 msgid "This frees %s. You can download it again."
 msgstr "Cela libère %s. Vous pourrez le télécharger à nouveau."
-
-#: land_part.gd
-msgid "Where to keep downloaded land"
-msgstr "Où garder les paysages téléchargés"
-
-#: land_part.gd
-msgid "This folder cannot be used."
-msgstr "Ce dossier ne peut pas servir."
 
 #: land_part.gd
 msgid "%s of %s"
@@ -1155,13 +1163,13 @@ msgstr "%.1f Mo/s"
 msgid "Paused"
 msgstr "Pause"
 
-#: main.gd
-msgid "Land"
-msgstr "Paysages"
+#: start_page.gd
+msgid "Scenery"
+msgstr "Paysage"
 
 #: land_part.gd
-msgid "You know of all the land there is."
-msgstr "Vous connaissez déjà tous les paysages qui existent."
+msgid "There is no other scenery yet."
+msgstr "Il n’y a pas encore d’autre paysage."
 
 #: landed_page.gd
 msgid "Look around"
@@ -1374,7 +1382,7 @@ msgid "Another program uses port %d of this computer."
 msgstr "Un autre programme utilise le port %d de cet ordinateur."
 
 #: main.gd
-msgid "This land cannot be read. Delete it, and download it again."
+msgid "This scenery cannot be read. Delete it, and download it again."
 msgstr "Ce paysage est illisible. Supprimez-le et téléchargez-le à nouveau."
 
 #: main.gd
@@ -2171,6 +2179,58 @@ msgid "The landscape shows through pages like through frosted glass"
 msgstr "Le paysage se voit à travers les pages comme à travers du verre dépoli"
 
 #: settings_page.gd
+msgid "Room for them on the disk"
+msgstr "Leur place sur le disque"
+
+#: settings_page.gd
+msgid "When it is full, the oldest places go first"
+msgstr "Quand elle est pleine, les lieux les plus anciens partent d’abord"
+
+#: settings_page.gd
+msgid "%d GB"
+msgstr "%d Go"
+
+#: settings_page.gd
+msgid "Finer images on this computer"
+msgstr "Images fines sur cet ordinateur"
+
+#: settings_page.gd
+msgid "They also show without internet"
+msgstr "Elles se voient aussi sans internet"
+
+#: settings_page.gd
+msgid "Downloaded scenery"
+msgstr "Paysage téléchargé"
+
+#: settings_page.gd
+msgid "There is more on the map where you start"
+msgstr "Il y en a d’autres sur la carte du départ"
+
+#: settings_page.gd
+msgid "Nobody has finer images of the scenery on this computer."
+msgstr "Personne n’a d’images plus fines du paysage de cet ordinateur."
+
+#: settings_page.gd
+msgid "Whoever sends them then sees the internet address of this computer and where you fly: %s."
+msgstr "Qui les envoie voit alors l’adresse internet de cet ordinateur et où vous volez : %s."
+
+#: settings_page.gd
+msgid "Delete the finer images?"
+msgstr "Supprimer les images fines ?"
+
+#: settings_page.gd
+msgid "This frees %s. They come again when you fly there."
+msgstr "Cela libère %s. Elles reviendront quand vous volerez là-bas."
+
+#: settings_page.gd
+msgid "Keep them"
+msgstr "Les garder"
+
+#: settings_page.gd
+msgid "Where to keep downloaded scenery"
+msgstr "Où garder les paysages téléchargés"
+
+#: settings_page.gd
 msgid "VR headset"
 msgstr "Casque de réalité virtuelle"
 
@@ -2415,10 +2475,6 @@ msgid "How you begin"
 msgstr "Comment vous commencez"
 
 #: start_page.gd
-msgid "Land around it"
-msgstr "Paysage autour"
-
-#: start_page.gd
 msgid "Towed up to"
 msgstr "Remorqué jusqu’à"
 
@@ -2439,8 +2495,12 @@ msgid "Nothing of that name"
 msgstr "Rien de ce nom"
 
 #: start_page.gd
-msgid "The land here is only good from afar: from low down, it is blurred."
-msgstr "Ici, le paysage n’est bon que vu de loin : près du sol, il est flou."
+msgid "The scenery here is only good from afar: from low down, it is blurred."
+msgstr "Ici, le paysage n’est bon que vu de loin : près du sol, il est flou."
+
+#: start_page.gd
+msgid "The scenery of this place is not on this computer yet. Download it to fly here."
+msgstr "Le paysage de ce lieu n’est pas encore sur cet ordinateur. Téléchargez-le pour voler ici."
 
 #: start_page.gd
 msgid "On its way"

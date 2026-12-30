@@ -36,6 +36,8 @@ const USUAL := {
 	# Where the land lies that is opened, latitude and longitude, the folder for more of it, if not the usual one, and the squares
 	# that were asked for but have not arrived yet (see `Fetcher`).
 	home = [], land = "", wanted = [],
+	# Whether services may send finer images of the ground during the flight, and how much room those may take, GB.
+	finer = false, finer_room = 10.0,
 	# The panel of each glider, by its name (see `Panels`), unless it is the one that it was delivered with.
 	panels = {},
 	# Lessons that were passed: how many marks were good, and how many there were.
@@ -46,6 +48,7 @@ const LIMITS := {
 	interface = [0.5, 3.0], render_scale = [0.25, 2.0], msaa = [0, 3], clouds = [0.1, 1.0], ground = [0, 2], shadows = [0.0, 5000.0], trees = [0.0, 10000.0],
 	view = [15.0, 85.0], screen = [5.0, 200.0], distance = [0.1, 20.0], volume = [0.0, 1.0], slack = [0.0, 0.5], mouse = [0.05, 20.0],
 	people = [0.0, 500.0], water = [0.0, 1000.0], detail = [16.0, 200.0], tow = [100.0, 5000.0], above = [200.0, 4000.0],
+	finer_room = [1.0, 100.0],
 }
 
 var _file := ConfigFile.new()

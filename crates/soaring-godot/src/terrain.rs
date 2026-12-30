@@ -11,13 +11,17 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use soaring_core::cover::Cover;
+use soaring_core::finer::{Finer, of_quarters};
 use soaring_core::geo::{self, Frame, Geodetic, TileId};
 use soaring_core::ground::{ASPHALT, Runway};
 use soaring_core::mesh;
 use soaring_core::select::{Narrow, View, select};
+use soaring_core::squares;
 use soaring_core::tileset::{Relief, Tileset};
 use soaring_core::ways::POINTS;
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -33,6 +37,8 @@ struct Shown {
     relief: Relief,
     last_used: u64,
     image: Option<Gd<ImageTexture>>,
+    /// The tile that the image was made for: this one, or one around it.
+    image_of: TileId,
     /// How far the edges of roads and water are, where there are any.
     edges: Option<Gd<ImageTexture>>,
     look: Gd<ShaderMaterial>,
@@ -105,6 +111,11 @@ pub struct Terrain {
     tiles: HashMap<TileId, Shown>,
     visible: HashSet<TileId>,
     failed: HashSet<TileId>,
+    /// Images from a service, and those that one should send, most visible first.
+    finer: Option<Arc<Finer>>,
+    wishes: Vec<TileId>,
+    /// Tiles with a coarser image than has come since.
+    renewed: Vec<TileId>,
     indices: PackedInt32Array,
     tick: u64,
     missing: usize,
@@ -165,7 +176,12 @@ impl Terrain {
     /// that somebody measured (see `strips`).
     #[func]
     fn open(&mut self, land: PackedStringArray, latitude: f64, longitude: f64, runways: VarArray) -> bool {
-        let tiles = match tiles_of(&land) {
+        let finer = self.finer.clone();
+        let with_finer = |tiles: Tileset| match finer {
+            Some(finer) => tiles.with_finer(finer),
+            None => tiles,
+        };
+        let tiles = match tiles_of(&land).map(with_finer) {
             Ok(tiles) => Arc::new(tiles),
             Err(e) => {
                 godot_error!("Cannot open the terrain {:?}: {e}", land.get(0));
@@ -177,6 +193,8 @@ impl Terrain {
         }
         self.visible.clear();
         self.failed.clear();
+        self.wishes.clear();
+        self.renewed.clear();
         self.missing = 0;
         let step = if self.mesh_step == 1 { 1 } else { 2 };
         self.indices = PackedInt32Array::from(mesh::indices(128 / step));
@@ -196,6 +214,82 @@ impl Terrain {
         self.source = Some(Source { loader, tiles, cover, strips });
         self.frame = Frame::at(Geodetic::from_degrees(latitude, longitude, 0.0));
         true
+    }
+
+    /// Also shows finer images of the ground that services sent, and keeps them in a folder, at most so many bytes. Call it
+    /// before `open`. If it cannot, it says why: "used" if another game has the folder.
+    #[func]
+    fn keep_finer(&mut self, folder: GString, most: i64) -> GString {
+        self.finer = None;
+        match Finer::open(Path::new(&folder.to_string()), most.max(0) as u64) {
+            Ok(finer) => self.finer = Some(Arc::new(finer)),
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return "used".into(),
+            Err(e) => return e.to_string().as_str().into(),
+        }
+        GString::new()
+    }
+
+    /// Which squares a service has finer images of, by name, and down to which zoom of the tiles here. Without any, the
+    /// images that are there still show, and `finer_wishes` stays empty.
+    #[func]
+    fn serve_finer(&mut self, squares: VarDictionary) {
+        let one = |(name, zoom): (Variant, Variant)| {
+            let (id, _) = squares::name(&name.to_string())?;
+            Some((id, zoom.try_to::<i64>().ok()?.clamp(0, 20) as u32))
+        };
+        if let Some(finer) = &self.finer {
+            finer.serve(squares.iter_shared().filter_map(one).collect());
+        }
+    }
+
+    /// The tiles whose finer images should come, most visible first: column, row and zoom. At most so many.
+    #[func]
+    fn finer_wishes(&self, most: i64) -> Array<Vector3i> {
+        let place = |id: &TileId| Vector3i::new(id.x as i32, id.y as i32, id.z as i32);
+        self.wishes.iter().take(most.max(0) as usize).map(place).collect()
+    }
+
+    /// A service sent the quarters of an image: north-west, north-east, south-west and south-east. Or none, if it has none.
+    #[func]
+    fn take_finer(&mut self, tile: Vector3i, quarters: Array<PackedByteArray>) {
+        let (Some(finer), Ok(z)) = (&self.finer, u32::try_from(tile.z)) else { return };
+        let id = TileId::new(z, tile.x as u32, tile.y as u32);
+        if z > 20 || id.x >> z != 0 || id.y >> z != 0 {
+            return;
+        }
+        let four: Vec<Vec<u8>> = quarters.iter_shared().map(|q| q.to_vec()).collect();
+        match &four[..] {
+            // Four times the same is how a service shows that it has nothing.
+            [a, b, c, d] if !(a == b && b == c && c == d) => finer.keep(id, of_quarters([a, b, c, d])),
+            _ => finer.give_up(id),
+        }
+    }
+
+    /// Keeps at most so many bytes of finer images from now on.
+    #[func]
+    fn limit_finer(&mut self, most: i64) {
+        if let Some(finer) = &self.finer {
+            finer.limit(most.max(0) as u64);
+        }
+    }
+
+    /// Deletes all finer images.
+    #[func]
+    fn clear_finer(&mut self) {
+        if let Some(finer) = &self.finer {
+            finer.clear();
+        }
+    }
+
+    /// About finer images: how many `bytes` they take, `why` the last one could not be kept, and how many are `wished` for.
+    #[func]
+    fn finer_stats(&self) -> VarDictionary {
+        let (bytes, why) = self.finer.as_ref().map_or((0, None), |finer| (finer.bytes(), finer.why()));
+        vdict! {
+            "bytes" => bytes as i64,
+            "why" => why.unwrap_or_default().as_str(),
+            "wished" => self.wishes.len() as i64,
+        }
     }
 
     /// How carefully to draw the ground close up: 0 as photographed, 1 with what is too small for the image and with rows
@@ -246,9 +340,17 @@ impl Terrain {
             }
         }
         self.visible = show;
+        self.wishes = chosen.wish;
 
-        let load: Vec<TileId> = chosen.load.into_iter().filter(|t| !self.failed.contains(t)).collect();
+        let mut load: Vec<TileId> = chosen.load.into_iter().filter(|t| !self.failed.contains(t)).collect();
         self.missing = load.len();
+        /// Pictures between two looks at what has come. This also tells which finer images are still looked at.
+        const LOOK: u64 = 16;
+        if self.finer.is_some() && self.tick.is_multiple_of(LOOK) {
+            let came = |id: &TileId| tiles.has_finer(*id) && self.tiles[id].image_of != *id;
+            self.renewed = chosen.used.iter().copied().filter(came).collect();
+        }
+        load.extend(self.renewed.iter().filter(|id| self.tiles.contains_key(id)));
         self.source.as_ref().unwrap().loader.request(&load);
         self.drop_unused();
         self.show_detail(moved * camera.origin);
@@ -316,6 +418,11 @@ impl Terrain {
         self.frame
     }
 
+    /// The land that is open.
+    pub fn land(&self) -> Option<Arc<Tileset>> {
+        self.source.as_ref().map(|source| source.tiles.clone())
+    }
+
     /// The image of a tile, or of the smallest loaded one around it, and how many zooms coarser that is.
     pub fn image_around(&self, id: TileId) -> Option<(Gd<ImageTexture>, u32)> {
         let around = std::iter::successors(Some(id), |t| t.parent());
@@ -341,6 +448,7 @@ impl Terrain {
         while start.elapsed() < limit {
             let Some((id, result)) = self.source.as_ref().and_then(|s| s.loader.collect()) else { break };
             match result {
+                Ok(prepared) if self.tiles.contains_key(&id) => self.renew(id, prepared),
                 Ok(prepared) => self.add_tile(id, prepared),
                 Err(e) => {
                     godot_error!("Cannot load terrain tile {id:?}: {e}");
@@ -366,10 +474,7 @@ impl Terrain {
         let mut array_mesh = ArrayMesh::new_gd();
         array_mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
 
-        let size = tile.image_size as i32;
-        let pixels = PackedByteArray::from(tile.pixels);
-        let texture = Image::create_from_data(size, size, true, Format::RGBA8, &pixels)
-            .and_then(|image| ImageTexture::create_from_image(&image));
+        let texture = texture_of(tile.image_size, tile.pixels);
         let edges = tile.edges.and_then(|edges| {
             let (size, pixels) = (POINTS as i32, PackedByteArray::from(edges));
             let image = Image::create_from_data(size, size, false, Format::RGBA8, &pixels)?;
@@ -393,6 +498,7 @@ impl Terrain {
             relief: tile.relief,
             last_used: self.tick,
             image: texture,
+            image_of: tile.image_of,
             edges,
             look,
             close_look: None,
@@ -400,6 +506,21 @@ impl Terrain {
             plants: Default::default(),
         };
         self.tiles.insert(id, shown);
+    }
+
+    /// Gives a tile the finer image that has come since. Everything else on it stays.
+    fn renew(&mut self, id: TileId, prepared: Prepared) {
+        self.renewed.retain(|t| *t != id);
+        let Some(tile) = self.tiles.get_mut(&id) else { return };
+        if prepared.image_of.z <= tile.image_of.z {
+            return;
+        }
+        tile.image_of = prepared.image_of;
+        tile.image = texture_of(prepared.image_size, prepared.pixels);
+        let plants = tile.plants.iter_mut().filter_map(|p| p.look.as_mut());
+        for look in [&mut tile.look].into_iter().chain(&mut tile.close_look).chain(plants) {
+            look.set_shader_parameter("image", &tile.image.to_variant());
+        }
     }
 
     /// Gives the tiles close to the camera the look that shows what their image is too coarse for.
@@ -523,6 +644,13 @@ impl Terrain {
             self.tiles.remove(&id).unwrap().node.queue_free();
         }
     }
+}
+
+/// An image with its smaller versions, so many pixels wide.
+fn texture_of(side: usize, pixels: Vec<u8>) -> Option<Gd<ImageTexture>> {
+    let (side, pixels) = (side as i32, PackedByteArray::from(pixels));
+    let image = Image::create_from_data(side, side, true, Format::RGBA8, &pixels)?;
+    ImageTexture::create_from_image(&image)
 }
 
 /// How many patches of ground, as wide as a tile of this zoom, a tile is wide. Whole numbers for coarser tiles, so

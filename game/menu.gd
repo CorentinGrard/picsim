@@ -37,6 +37,7 @@ var land: Land
 var shelf: Shelf
 var catalogue: Catalogue
 var fetcher: Fetcher
+var finer: FinerImages
 ## The names of the squares that are open, none for loose tiles, and who made what their charts show.
 var squares := {}
 var chart_credits := []
@@ -97,6 +98,9 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 	if fetcher == null:
 		fetcher = Fetcher.new(shelf)
 		add_child(fetcher)
+	if finer == null:
+		finer = FinerImages.new(null, new_settings)
+		add_child(finer)
 	land = Land.of(flight)
 	last.is_land = is_open_land
 	last.use(settings, flight, service, place, station, runways)

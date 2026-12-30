@@ -26,7 +26,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 - **Real instruments**, with the delays and errors of real ones.
 - **Real terrain** from French open data, with each tree, building and power line where it stands.
 - **At home or in a real cockpit:** keyboard and mouse, sticks, pedals and levers, a television in front of a cockpit, or a VR headset (new, not yet tried on a real one).
-- **Linux and Windows**, in English and French. No account, no tracking. The only thing it ever asks the internet is the weather of a real day, when you want it: [Open-Meteo.com](https://open-meteo.com) then learns a place, to the nearest kilometre, points around it to know the weather there and to find the sea, and a date.
+- **Linux and Windows**, in English and French. No account, no tracking. It only asks the internet for something when you want it. For the weather of a real day, [Open-Meteo.com](https://open-meteo.com) learns a place, to the nearest kilometre, points around it to know the weather there and to find the sea, and a date. If you turn on sharper ground during the flight, the map service of the country ([IGN](https://geoservices.ign.fr) or [swisstopo](https://www.swisstopo.admin.ch)) learns roughly where you fly close to the ground.
 
 | | |
 | --- | --- |

@@ -23,7 +23,7 @@ const CHUNK := 1 << 18
 const SPARE := 500_000_000
 
 const UNREACHABLE := "The server cannot be reached."
-const MISSING := "The server does not have this land any more."
+const MISSING := "The server does not have this scenery any more."
 const FULL := "The disk is full."
 const DAMAGED := "What arrives is not what the catalogue says."
 

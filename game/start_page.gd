@@ -158,7 +158,7 @@ func _build_details() -> void:
 	_details.add_child(_about)
 	_runways.add_theme_constant_override("h_separation", 8)
 	_details.add_child(_runways)
-	_parts = Look.choices(_details, [["How you begin", false], ["Land around it", true]], false, func(land: bool) -> void:
+	_parts = Look.choices(_details, [["How you begin", false], ["Scenery", true]], false, func(land: bool) -> void:
 		_shows_land = land
 		_show())
 	_parts.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -389,7 +389,11 @@ func _show() -> void:
 	_tell_wind(menu.is_open_land(_place))
 	_map.refresh()
 	_name.text = _field.title if not _field.is_empty() else Plan.large_first(Plan.said_of(_place, _map.fields))
-	_about.text = _tell_runway() if on_ground else Words.say("The land here is only good from afar: from low down, it is blurred.") if here and not menu.is_fine_land(_place) and not with_land else ""
+	_about.text = _tell_runway() if on_ground else ""
+	if here and not menu.is_fine_land(_place) and not with_land:
+		_about.text = Words.say("The scenery here is only good from afar: from low down, it is blurred.")
+	elif not here and _land.offered and not _land.comes:
+		_about.text = Words.say("The scenery of this place is not on this computer yet. Download it to fly here.")
 	_about.visible = _about.text != ""
 	_show_runways()
 	_parts.visible = here

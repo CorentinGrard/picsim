@@ -8,6 +8,7 @@ use soaring_core::atmosphere::course::Course;
 use soaring_core::atmosphere::live::{Detail, LiveAir, Weather};
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::tileset::Tileset;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -128,7 +129,7 @@ fn strange_weathers_can_be_flown_in() {
         let later = (dice.next() < 0.5).then_some(then);
         let course = Course::new(first.clone(), later.clone());
         let began = Instant::now();
-        let flown = std::panic::catch_unwind(|| fly(course, &tiles, ground));
+        let flown = std::panic::catch_unwind(AssertUnwindSafe(|| fly(course, &tiles, ground)));
         let took = began.elapsed().as_secs_f64();
         let good = match &flown {
             // The strongest wind measured in storms at these heights is about 70 m/s, and the strongest lift 50 m/s.

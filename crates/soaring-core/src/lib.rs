@@ -14,6 +14,7 @@ pub mod computer;
 pub mod cover;
 pub mod daylight;
 pub mod fields;
+pub mod finer;
 pub mod flight;
 pub mod gear;
 pub mod geo;

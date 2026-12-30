@@ -165,7 +165,7 @@ impl Squares {
 }
 
 /// The square that a name is of, such as `9-261-186`, and whether it is the coarse form.
-fn name(name: &str) -> Option<(TileId, bool)> {
+pub fn name(name: &str) -> Option<(TileId, bool)> {
     let square = name.strip_suffix(".far");
     let numbers: Vec<u32> =
         square.unwrap_or(name).split('-').map(|n| n.parse().ok()).collect::<Option<_>>()?;

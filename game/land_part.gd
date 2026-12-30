@@ -1,7 +1,8 @@
 class_name LandPart
 extends VBoxContainer
 ## The part of the page of the start that tells how much land there is around the chosen place, downloads more, and deletes
-## it. Nothing is downloaded before a button says how much, and it was pressed.
+## it. Nothing is downloaded before a button says how much, and it was pressed. For the player, land is called scenery: as a
+## word on a page about starts, "land" reads like the end of a flight.
 
 ## Something else is there, on its way, or chosen now.
 signal changed
@@ -25,15 +26,19 @@ var fits := false
 ## Shows how a download gets on. The page keeps it in sight.
 var way := Look.column(7)
 var _place := []
+var _what := Look.soft_text("The ground, trees and buildings that you see from the air. Once downloaded, they need no internet.", Look.SMALL)
 var _about := Look.soft_text("")
-var _how_much := Look.soft("How much land around it")
+var _how_much := Look.soft("How far around")
 var _chips := HFlowContainer.new()
 var _size := Look.label("", Look.PART)
 var _says := Look.soft_text("", Look.SMALL)
 var _more: Button
 var _delete: Button
-var _kept := Look.soft("", Look.SMALL)
 var _newer: Button
+## The switch for finer images during the flight.
+var _finer := Look.column(4)
+var _finer_box := CheckBox.new()
+var _finer_says := Look.soft_text("", Look.SMALL)
 var _bar := ProgressBar.new()
 var _come := Look.label("")
 var _left := Look.soft("", Look.SMALL)
@@ -54,8 +59,9 @@ static func folders(settings: Settings) -> Array[String]:
 func _init() -> void:
 	add_theme_constant_override("separation", 8)
 	# With their width known from the start, their height is too, and with it the size of all words.
-	for words: Label in [_about, _says]:
+	for words: Label in [_what, _about, _says]:
 		words.custom_minimum_size.x = WIDE
+	add_child(_what)
 	add_child(_about)
 	add_child(_how_much)
 	for side: String in ["h_separation", "v_separation"]:
@@ -67,12 +73,8 @@ func _init() -> void:
 	var line := _flow()
 	_more = Look.button(line, "", fetch, "download")
 	_delete = Look.button(line, "Delete", _ask_to_delete, "trash-2")
-	add_child(Look.rule())
-	add_child(_kept)
-	line = _flow()
 	_newer = Look.button(line, "Look for more", _look_for_newer, "rotate-ccw")
-	for one: Button in [_newer, Look.button(line, "Folder", _choose_folder, "folder-open")]:
-		one.custom_minimum_size.y = 38
+	_build_finer()
 	_build_way()
 	_clock.wait_time = 0.25
 	_clock.timeout.connect(_follow)
@@ -85,6 +87,21 @@ func _flow() -> HFlowContainer:
 		made.add_theme_constant_override(side, 10)
 	add_child(made)
 	return made
+
+
+func _build_finer() -> void:
+	_finer.add_child(Look.rule())
+	var line := Look.line(16)
+	_finer.add_child(line)
+	var words := Look.label(FinerImages.TITLE, Look.STRONG_WORDS)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(words)
+	_finer_box.toggled.connect(func(on: bool) -> void: menu.settings.store("finer", on))
+	line.add_child(_finer_box)
+	for more: Label in [Look.soft_text(FinerImages.ABOUT, Look.SMALL), _finer_says]:
+		more.custom_minimum_size.x = WIDE
+		_finer.add_child(more)
+	add_child(_finer)
 
 
 func _build_way() -> void:
@@ -154,7 +171,9 @@ func tell(place: Array) -> void:
 	_more.disabled = not fits
 	_delete.visible = not names.is_empty() and shelf.taken(names) > 0 and menu.fetcher.state != Fetcher.State.WORKING
 	_newer.visible = catalogue.newer != "" and shelf.own != "" and not offered and not here
-	_kept.text = Words.say("Downloaded land: %s", size_words(shelf.taken()))
+	_finer.visible = here and menu.finer.serves(home)
+	_finer_says.text = menu.finer.says()
+	_finer_box.set_pressed_no_signal(menu.settings.value("finer"))
 	_follow()
 
 
@@ -166,15 +185,15 @@ func about(place: Array) -> String:
 	if country:
 		said.append(Words.say(country.name))
 	if names.is_empty():
-		return Words.say("There is no better land for the game here yet." if menu.is_land(place) else "There is no land for the game here yet.")
-	said.append(Words.say("1 square of land") if names.size() == 1 else Words.say("%d squares of land", names.size()))
-	said.append(Words.say("all here") if there == names.size() or menu.squares.is_empty() and menu.is_open_land(place) else Words.say("none here yet") if there == 0 else Words.say("%d here", there))
+		return Words.say("There is no better scenery for the game here yet." if menu.is_land(place) else "There is no scenery for the game here yet.")
+	said.append(Words.say("1 square") if names.size() == 1 else Words.say("%d squares", names.size()))
+	said.append(Words.say("all on this computer") if there == names.size() or menu.squares.is_empty() and menu.is_open_land(place) else Words.say("none on this computer yet") if there == 0 else Words.say("%d on this computer", there))
 	return " · ".join(said)
 
 
 func _explain(bytes: int, room: int, here: bool) -> String:
 	if bytes == 0:
-		return Words.say("This land is known, but nobody offers it for download yet.") if offered and not here and not comes else ""
+		return Words.say("This scenery is known, but nobody offers it for download yet.") if offered and not here and not comes else ""
 	if not fits:
 		return Words.say("There is not enough room: only %s are free on this disk.", size_words(room))
 	var host := Catalogue.host_of(jobs[0].files[0].address)
@@ -213,43 +232,11 @@ func fetch() -> void:
 
 func _ask_to_delete() -> void:
 	var gone := names.duplicate()
-	menu.ask("Delete this land?", Words.say("This frees %s. You can download it again.", size_words(menu.shelf.taken(gone))), "Keep it", "Delete", func() -> void:
+	menu.ask("Delete this scenery?", Words.say("This frees %s. You can download it again.", size_words(menu.shelf.taken(gone))), "Keep it", "Delete", func() -> void:
 		menu.shelf.remove(gone)
 		menu.land_changed.emit()
 		if menu.page() == "start":
 			menu.refresh(), "trash-2")
-
-
-func _choose_folder() -> void:
-	var ask := FileDialog.new()
-	ask.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	ask.access = FileDialog.ACCESS_FILESYSTEM
-	ask.use_native_dialog = true
-	ask.title = Words.say("Where to keep downloaded land")
-	ask.current_dir = menu.shelf.own
-	ask.dir_selected.connect(keep_in)
-	ask.visibility_changed.connect(func() -> void:
-		if not ask.visible:
-			ask.queue_free())
-	add_child(ask)
-	ask.popup_centered_ratio(0.7)
-
-
-## Downloads go into this folder from now on. What is in the old one stays, and stays known.
-func keep_in(folder: String) -> void:
-	if folder == menu.shelf.own:
-		return
-	if not DirAccess.dir_exists_absolute(folder) or DirAccess.open(folder) == null:
-		menu.tell("Folder", "This folder cannot be used.")
-		return
-	var wanted := menu.fetcher.names()
-	menu.fetcher.give_up()
-	menu.settings.store("land", folder)
-	menu.shelf.use(folders(menu.settings))
-	menu.shelf.read()
-	menu.fetcher.keep(menu.catalogue.wanted(wanted, menu.shelf))
-	menu.land_changed.emit()
-	menu.refresh()
 
 
 func _follow_fetcher() -> void:
@@ -283,7 +270,7 @@ func _look_for_newer() -> void:
 	_newer.disabled = false
 	var found := Catalogue.read(list.get_string_from_utf8(), fields.get_string_from_utf8()) if fields is PackedByteArray else null
 	if found == null:
-		menu.tell("Land", Fetcher.UNREACHABLE)
+		menu.tell("Scenery", Fetcher.UNREACHABLE)
 		return
 	if found.made > menu.catalogue.made:
 		DirAccess.make_dir_recursive_absolute(menu.shelf.own)
@@ -294,7 +281,7 @@ func _look_for_newer() -> void:
 		menu.catalogue = found
 		menu.refresh()
 	else:
-		menu.tell("Land", "You know of all the land there is.")
+		menu.tell("Scenery", "There is no other scenery yet.")
 
 
 ## The bytes at an address, or nothing.

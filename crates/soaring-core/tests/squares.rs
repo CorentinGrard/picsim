@@ -1,12 +1,14 @@
 //! Land in squares: what a tile lacks comes from around it, nothing has a hole, and damaged files do no harm.
 
 use flate2::{Compression, write::GzEncoder};
+use soaring_core::finer::Finer;
 use soaring_core::geo::{Geodetic, TileId};
 use soaring_core::pack::{Pack, number};
 use soaring_core::select::{View, select};
 use soaring_core::tileset::{LAND_PIXELS, Relief, Tileset};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 fn zip(bytes: &[u8]) -> Vec<u8> {
     let mut out = GzEncoder::new(Vec::new(), Compression::fast());
@@ -262,6 +264,76 @@ fn finer_tiles_leave_no_hole() {
         assert_eq!(finest, wanted, "at {u} {v}");
         assert!(chosen.used.iter().all(|id| tiles.read(*id).is_ok()));
     }
+    remove(&folder);
+}
+
+/// Images from a service show where those on the disk are sharp already, and only once nothing gets coarser by it.
+#[test]
+fn finer_images_come_on_top() {
+    let folder = write("on-top");
+    let first = |z: u32| TileId::new(z, square().x << (z - 9), square().y << (z - 9));
+    // Sharp images in the north-west only.
+    let images = (9..=15).map(|z| (first(z), format!("{:?}", first(z)).into_bytes())).collect();
+    std::fs::write(folder.join("9-261-186.images.pmtiles"), pack(images, "{}", 10)).unwrap();
+    let finer = Arc::new(Finer::open(&folder.join("finer"), 1 << 20).unwrap());
+    let tiles = Tileset::open(&folder).unwrap().with_finer(finer.clone());
+    let look = |tiles: &Tileset, place: TileId| {
+        let (lat, lon) = place.point(0.4, 0.4);
+        let eye = Geodetic { lat, lon, height: 2200.0 }.to_ecef();
+        let view = View { eye, pixels_per_radian: 1200.0, max_error: 0.5, narrow: None };
+        let chosen = select(tiles, &view, |_| true);
+        let covered: f64 = chosen.show.iter().map(|t| 0.25f64.powi(t.z as i32 - 9)).sum();
+        assert!((covered - 1.0).abs() < 1e-12, "{covered}");
+        (chosen.show.iter().map(|t| t.z).max().unwrap(), chosen.wish)
+    };
+    let keep = |id: TileId| {
+        finer.keep(id, format!("finer {id:?}").into_bytes());
+        while !tiles.has_finer(id) {
+            std::thread::yield_now();
+        }
+    };
+    let alone = look(&Tileset::open(&folder).unwrap(), first(17));
+    assert_eq!(look(&tiles, first(17)), alone);
+    assert_eq!(alone, (15, vec![]), "nothing to wish for without a service");
+    finer.serve([(square(), 17)].into());
+    let (finest, wishes) = look(&tiles, first(17));
+    assert_eq!((finest, wishes.len()), (15, 4));
+    assert!(wishes.iter().all(|id| id.parent() == Some(first(15))));
+    assert!(look(&tiles, TileId::new(17, first(17).x + 200, first(17).y + 200)).1.is_empty(), "coarse there");
+
+    // Three of four are not enough yet.
+    let four = first(15).children();
+    four[..3].iter().for_each(|id| keep(*id));
+    assert_eq!(look(&tiles, first(17)), (15, vec![four[3]]));
+    assert!(tiles.children(first(15)).is_none());
+    // The service has no fourth one: that part shows what is on the disk.
+    finer.give_up(four[3]);
+    assert_eq!(tiles.children(first(15)), Some(four));
+    let (finest, wishes) = look(&tiles, first(17));
+    assert_eq!((finest, wishes.len()), (16, 4 * 4));
+    assert!(wishes.iter().all(|id| id.z == 17), "no deeper than the service goes");
+    let shown = |id: TileId| {
+        let tile = tiles.read(id).unwrap();
+        (tile.image_of, String::from_utf8(tile.image).unwrap())
+    };
+    assert_eq!(shown(four[0]), (four[0], format!("finer {:?}", four[0])));
+    assert_eq!(shown(four[0].children()[1]).0, four[0]);
+    assert_eq!(shown(four[3]), (first(15), format!("{:?}", first(15))));
+    assert_eq!(tiles.image_on_disk(four[0]).unwrap().1, first(15));
+    // The relief stays that of the square, and so does what the disk is said to have.
+    assert_eq!(tiles.heights_around(four[0]), Some((100.0, 2148.0)));
+    assert!(!tiles.has_image(four[0]) && tiles.relief(four[0]).is_err());
+    // One that makes no sense goes, and nobody asks for it again.
+    tiles.give_up(four[1]);
+    assert_eq!(shown(four[1]).0, first(15));
+    assert!(!tiles.wants(four[1]));
+    // Once all have gone, the ground is what it was, and may be asked for again.
+    finer.clear();
+    while finer.bytes() > 0 {
+        std::thread::yield_now();
+    }
+    assert_eq!(look(&tiles, first(17)), (15, vec![four[0], four[2]]));
+    drop((tiles, finer));
     remove(&folder);
 }
 

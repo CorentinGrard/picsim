@@ -130,18 +130,39 @@ It must keep what works: French and English, readable words on any screen, keybo
 
 This was because they were: each one was computed from a few outlines, a ball, some cylinders and boxes, and plain paint. 12 of the 108 have a hull measured on a drawing, their own or that of a close relative.
 
-**Built so far, on 2026-12-29 and 30:** the hull of the Twin III, then people, cockpits, boards and light in all 108 ([question 49](open-questions.md#49-how-do-gliders-and-cockpits-come-to-look-real)). 25 boards follow a manual or photographs, 83 are estimated, mostly after a relative. Registration, names, seams, wheels with doors, tape and dirt came on 2026-12-30. Still to come: hulls after drawings for more types, and the judgement of pilots.
+**Built so far, on 2026-12-29 and 30:** the hull of the Twin III, then people, cockpits, boards and light in all 108 ([question 49](open-questions.md#49-how-do-gliders-and-cockpits-come-to-look-real)). 25 boards follow a manual or photographs, 83 are estimated, mostly after a relative. Registration, names, seams, wheels with doors, tape and dirt came on 2026-12-30.
+
+**Asked, 2026-12-30:** gliders are the most important part of the game, so they must be as good as the real ones, for look and for physics.
+
+What was found on the same day:
+
+| Finding | Measured |
+| --- | --- |
+| Most hulls are estimated | 96 of 108, by eye from photographs. This is a larger difference from the real ones than the way they are drawn: the computed ASK 21 holds up well beside the Twin III, whose hull is a model of its own |
+| Slow flight is right | Up to 110 km/h, the sink of 79 types differs from the polars that XCSoar has for them by 4%, in the middle |
+| Fast flight is not | At the highest speed of those polars, 34 of the 79 are within 10%, and 13 are more than 25% off. Most sink too much. The worst are the Discus-2 (84%), the ASK 18 (61%) and the DG-400 (52%). Only the best glide, the lowest sink and the slowest speed were ever fitted. Some of those polars are wrong themselves, so a difference says what to check, not who is right |
+| Too much is shared | All but the Twin III have the same twist of the wing, the same lift for each angle, and ailerons and airbrakes at the same place. The areas of their tails follow from those of the Twin III, not from their own shape |
+| How they handle is mostly unknown | Nothing was found for 71 types |
+
+**Agreed on 2026-12-30, in this order:**
+
+1. **Say what "as good as the real one" means.** Each type gets a sheet: its outline over a drawing or a photograph, its polar beside measured ones at all speeds, and the source of each figure. A test compares the polars, and this step sets how far they may be off.
+2. **Repair what all types share.** Physics: drag at high speed, tails of their real size, and ailerons, airbrakes and flaps of each type. Look: the fairings of wheels and wing roots and the smoother hull of the Twin III, made by the game for every type instead of in a model for each.
+3. **Finish six types completely:** ASK 21, Ka 6, LS4, Discus, ASW 27 and Duo Discus. The project owner compares them with photographs before it goes on.
+4. **The others by family,** about ten at a time, the most flown first.
+5. **Ask pilots of each type** how it looks and feels. No table can replace that.
+
+Measured polars are published by [Idaflieg](https://idaflieg.de), for example those of [2002 and 2003](https://idaflieg.de/wp-content/uploads/2022/11/Ergebnisse-der-Flugleistungsvermessung-2002_2003.pdf) and of the [ASW 27 and the ASG 29](https://idaflieg.de/wp-content/uploads/2022/01/Vergleich-der-gemessenen-Idafliegpolaren-aus-verschiedenen-Epochen.pdf). For some rare types there will never be enough: they stay marked "estimated".
 
 **Proposed:**
 
-- **A few very good ones first:** the Twin III, built on 2026-12-29 and still to be judged by its pilots ([question 49](open-questions.md#49-how-do-gliders-and-cockpits-come-to-look-real)), then for example the ASK 21, the LS4 and the Discus. The other types keep their computed shape, with better paint, seams and glass, until somebody makes theirs.
 - **Photographs, in three ways:** as a reference to model from, for details such as labels, fabric, seats and worn paint, and beside the game's picture to compare. Building a model from photographs alone works badly on shiny white hulls, so drawings and measurements stay the base.
 - **Our own photographs** are the safest. Clubs could take them, by following a list of views, without people or registrations. Others need a licence that allows it: those of makers usually don't.
 - **Models that exist.** FlightGear has an [ASK 21](https://wiki.flightgear.org/Schleicher_ASK_21) and an [ASK 13](https://wiki.flightgear.org/ASK13) under the GPL. The licence of each file has to be checked.
 - **Cockpits** with thickness, stitching, screws, reflections in the canopy, moving shadows, hands and the real layout of each type.
 - **What is drawn stays what flies** (requirement F11): a test compares each new model with the wing, hull and tail of the simulation.
 
-**Done when** a pilot of the type recognises it from the seat and from outside, without reading its name.
+**Done when** a pilot of the type recognises it from the seat and from outside, without reading its name, and finds that it flies like the real one.
 
 ### Panel editor
 
@@ -172,7 +193,7 @@ The simulation is ready: nothing in it is tied to one area. The size of the data
 1. **LFNL in the new form,** with images of 1.6 m. Done: the project owner finds it sharp enough (2026-12-30).
 2. **Two squares elsewhere:** one in the Swiss Alps, with images of another country, and one in the southern hemisphere, with nothing but the free data of the whole world. Neither may need a change of the game. The Swiss one is built (2026-12-30). It did need changes: the ready-made days were told for an airfield near sea level, and clouds that touch a mountain were drawn wrongly. Two in Namibia are built too (2026-12-30). There, the ready-made days had the season and the hours of France.
 3. **Choosing a region** on the map, with its size, and downloading it. Built (2026-12-30), and tried with a server on the same computer: nothing is published yet. The same map now also chooses the start, anywhere in the sky or at an airfield, as the project owner asked.
-4. **Finer images during the flight,** with a limit on the disk.
+4. **Finer images during the flight,** with a limit on the disk. Built (2026-12-30) for France and Switzerland, and tried with the services of both. Off until the player turns it on.
 5. **Better ground close up,** drawn by the game.
 6. **France, region by region,** for example: around LFNL, the southern Alps, the Cévennes and Causses, the Pyrenees, then the plains.
 

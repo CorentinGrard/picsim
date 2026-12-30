@@ -1,6 +1,7 @@
 //! Terrain tiles on disk: either in squares, as written by `tools/terrain/pack.py`, or each in a file of its own, as
 //! written by `tools/terrain/terrain.py`.
 
+use crate::finer::{Finer, There};
 use crate::geo::{EQUATOR, Geodetic, TileId, square};
 use crate::landmarks::Landmarks;
 use crate::scenery::Scenery;
@@ -9,6 +10,7 @@ use crate::ways::{WAYS_ZOOM, Ways};
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub(crate) fn invalid(what: &str) -> Error {
     Error::new(ErrorKind::InvalidData, what)
@@ -32,6 +34,9 @@ pub const TILE_PIXELS: usize = 512;
 /// Down to this zoom, ground whose relief ends is still cut into smaller tiles, because the triangles of a tile only
 /// reach every second point of its relief.
 const CUT_TO: u32 = 16;
+/// Finer images are only wanted where those on the disk reach this zoom: 1.7 m per pixel in France. Elsewhere, services
+/// have nothing finer either, although some send it blown up.
+const SHARP: u32 = 15;
 
 enum Store {
     /// Each tile in a file of its own, with the lowest and highest point of each.
@@ -47,6 +52,8 @@ pub struct Tileset {
     store: Store,
     roots: Vec<TileId>,
     pub landmarks: Landmarks,
+    /// Images from a service, where those of the squares are coarser.
+    finer: Option<Arc<Finer>>,
 }
 
 impl Tileset {
@@ -71,8 +78,15 @@ impl Tileset {
             whole.push(".landmarks.csv");
             PathBuf::from(whole)
         });
-        Ok(Self { store: Store::Squares(squares), roots, landmarks: Landmarks::default() }
-            .with_landmarks(texts))
+        let tiles =
+            Self { store: Store::Squares(squares), roots, landmarks: Landmarks::default(), finer: None };
+        Ok(tiles.with_landmarks(texts))
+    }
+
+    /// Also shows these images, which are finer than those of the squares. Land that is not in squares stays as it is.
+    pub fn with_finer(mut self, finer: Arc<Finer>) -> Self {
+        self.finer = matches!(self.store, Store::Squares(_)).then_some(finer);
+        self
     }
 
     fn with_landmarks(mut self, files: impl IntoIterator<Item = PathBuf>) -> Self {
@@ -101,7 +115,7 @@ impl Tileset {
         let mut roots: Vec<_> =
             tiles.keys().copied().filter(|t| t.parent().is_none_or(|p| !tiles.contains_key(&p))).collect();
         roots.sort();
-        Ok(Self { store: Store::Folder { dir, tiles }, roots, landmarks: Landmarks::default() })
+        Ok(Self { store: Store::Folder { dir, tiles }, roots, landmarks: Landmarks::default(), finer: None })
     }
 
     /// Tells the land within so many metres of a place from any other, and from what it was before some of it was
@@ -146,7 +160,34 @@ impl Tileset {
         std::iter::successors(Some(id), |t| t.parent()).find_map(|t| self.height_range(t))
     }
 
-    /// Whether a tile has an image of its own.
+    /// Whether the image of a tile came from a service.
+    pub fn has_finer(&self, id: TileId) -> bool {
+        self.finer.as_ref().is_some_and(|finer| finer.has(id) == There::Yes)
+    }
+
+    /// Whether to ask a service for the image of a tile, because only coarser ones are there.
+    pub fn wants(&self, id: TileId) -> bool {
+        id.z > SHARP
+            && self.finer.as_ref().is_some_and(|finer| finer.wants(id))
+            && self.has_image(id.up(id.z - SHARP))
+            && !self.has_image(id)
+    }
+
+    /// The image of a tile that came from a service is of no use.
+    pub fn give_up(&self, id: TileId) {
+        if let Some(finer) = &self.finer {
+            finer.give_up(id);
+        }
+    }
+
+    /// Whether these tiles show more than the one around them thanks to a service. Not before all have come that will.
+    fn are_finer(&self, tiles: [TileId; 4]) -> bool {
+        let Some(finer) = self.finer.as_ref().filter(|_| tiles[0].z > SHARP) else { return false };
+        let there = tiles.map(|id| finer.has(id));
+        there.contains(&There::Yes) && there.iter().all(|t| matches!(t, There::Yes | There::Never))
+    }
+
+    /// Whether a tile has an image of its own on the disk, for good.
     pub fn has_image(&self, id: TileId) -> bool {
         match &self.store {
             Store::Folder { tiles, .. } => tiles.contains_key(&id),
@@ -178,7 +219,9 @@ impl Tileset {
             Store::Folder { tiles, .. } => children.iter().all(|c| tiles.contains_key(c)),
             Store::Squares(squares) => {
                 let has = |id| squares.has(Kind::Relief, id) || squares.has(Kind::Images, id);
-                children.into_iter().any(has) || id.z < CUT_TO && squares.has(Kind::Relief, id)
+                children.into_iter().any(has)
+                    || id.z < CUT_TO && squares.has(Kind::Relief, id)
+                    || self.are_finer(children)
             }
         };
         better.then_some(children)
@@ -259,18 +302,42 @@ impl Tileset {
             }
             Store::Squares(squares) => squares,
         };
-        let around = |kind: Kind| {
-            let found = std::iter::successors(Some(id), |t| t.parent()).find(|t| squares.has(kind, *t));
-            // Nobody has it, or the file is damaged: reading it tells.
-            found.unwrap_or(id)
-        };
-        let (relief_of, image_of) = (around(Kind::Relief), around(Kind::Images));
+        let relief_of = around(squares, Kind::Relief, id);
         let mut relief = self.relief(relief_of)?;
         if relief_of != id {
             relief = relief.part(id.part_of(relief_of));
         }
-        Ok(Tile { id, relief, image: squares.read(Kind::Images, image_of)?, image_of })
+        let (image, image_of) = match self.finer_image(id) {
+            Some(found) => found,
+            None => self.image_on_disk(id)?,
+        };
+        Ok(Tile { id, relief, image, image_of })
     }
+
+    /// The image of a tile, or of the smallest one around it, from a service if that is finer than what the squares have.
+    fn finer_image(&self, id: TileId) -> Option<(Vec<u8>, TileId)> {
+        let finer = self.finer.as_ref()?;
+        let around = std::iter::successors(Some(id), |t| t.parent()).take_while(|t| t.z > SHARP);
+        around.take_while(|t| !self.has_image(*t)).find_map(|t| Some((finer.read(t).ok()?, t)))
+    }
+
+    /// The image of a tile, or of the smallest one around it, without those from a service.
+    pub fn image_on_disk(&self, id: TileId) -> Result<(Vec<u8>, TileId)> {
+        match &self.store {
+            Store::Folder { .. } => Ok((self.read(id)?.image, id)),
+            Store::Squares(squares) => {
+                let image_of = around(squares, Kind::Images, id);
+                Ok((squares.read(Kind::Images, image_of)?, image_of))
+            }
+        }
+    }
+}
+
+/// The smallest tile around one, or itself, that has something of a kind.
+fn around(squares: &Squares, kind: Kind, id: TileId) -> TileId {
+    let found = std::iter::successors(Some(id), |t| t.parent()).find(|t| squares.has(kind, *t));
+    // Nobody has it, or the file is damaged: reading it tells.
+    found.unwrap_or(id)
 }
 
 /// One of three parts, each after its length. An empty one means that there is none.

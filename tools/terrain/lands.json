@@ -1,8 +1,12 @@
 {
   "newer": "",
   "countries": [
-    { "name": "France", "from": "", "folders": ["lfnl-squares"] },
-    { "name": "Switzerland", "from": "", "folders": ["lspu-squares"] },
+    { "name": "France", "from": "", "folders": ["lfnl-squares"],
+      "finer": { "by": "IGN", "address": "https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+                 "to": 19, "credit": "Images during the flight: IGN, HR ORTHO, Licence Ouverte 2.0" } },
+    { "name": "Switzerland", "from": "", "folders": ["lspu-squares"],
+      "finer": { "by": "swisstopo", "address": "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg",
+                 "to": 19, "credit": "Images during the flight: © Data: swisstopo" } },
     { "name": "Namibia", "from": "", "folders": ["fybj-squares"] }
   ]
 }

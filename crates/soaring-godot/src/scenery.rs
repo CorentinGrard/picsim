@@ -1,5 +1,4 @@
-use crate::glider::tiles_of;
-use crate::loader::{Loader, add_smaller_versions, image_of};
+use crate::loader::{self, Loader, add_smaller_versions, enlarge};
 use crate::terrain::{Terrain, placement};
 use glam::DVec3;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -16,7 +15,7 @@ use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::models::{self, Material as Stuff, Plot, Solid};
 use soaring_core::paint::{Sheet, paint};
 use soaring_core::scenery::{Outline, SCENERY_ZOOM, Tree, Wood};
-use soaring_core::tileset::{LAND_ZOOM, TILE_PIXELS, Tile, Tileset, WOOD_PIXELS};
+use soaring_core::tileset::{LAND_ZOOM, TILE_PIXELS, Tileset, WOOD_PIXELS};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -28,6 +27,10 @@ const CASTERS: u32 = 4;
 const STRIDE: f32 = 12.0;
 /// The finest images of roofs are of this many zooms more than their tile: 0.2 m per pixel in France.
 const FINER: u32 = 2;
+/// Roofs are only made again for finer images that have come this close to the camera, metres, and after so many pictures
+/// without another one.
+const RENEWED_TO: f32 = 700.0;
+const SETTLED: u32 = 40;
 
 /// One tile, ready to show.
 struct Prepared {
@@ -41,6 +44,8 @@ struct Prepared {
     triangles: Vec<i32>,
     /// The images of its roofs, followed by every smaller version.
     roofs: Option<Sheet>,
+    /// How many images from a service they are made from.
+    finer: usize,
     /// Highest and lowest point of the trees above the frame.
     heights: (f32, f32),
 }
@@ -59,6 +64,9 @@ struct Shown {
     /// The same trees, seen by the sun only.
     shade: Option<Gd<MultiMeshInstance3D>>,
     solid: Option<Gd<MeshInstance3D>>,
+    /// How many images from a service its roofs are made from, if it has any, and how many there were at the last look.
+    finer: Option<usize>,
+    there: usize,
     distance: f32,
 }
 
@@ -119,6 +127,9 @@ pub struct Scenery {
     near_count: usize,
     frame: Option<DVec3>,
     missing: usize,
+    pictures: u32,
+    /// Tiles whose roofs can be made from finer images than they were.
+    renewed: Vec<TileId>,
     base: Base<Node3D>,
 }
 
@@ -180,25 +191,33 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
     let woods: Vec<Tree> = around.iter().zip(&closed).filter(|(_, c)| **c).map(|(t, _)| *t).collect();
     let canopy = Canopy::new(&woods, &plot, [id.x, id.y]);
     let mut solid = models::build(&scenery, &plot);
-    let roofs = roofs(tiles, &ground, &mut solid);
+    // Counted first: what comes meanwhile then has its turn later.
+    let finer = finer_there(tiles, id);
+    let roofs = roofs(tiles, id, &mut solid);
     let triangles = solid.share_corners();
-    Ok(Prepared { frame: plot.frame, trees, alone, canopy, solid, triangles, roofs, heights })
+    Ok(Prepared { frame: plot.frame, trees, alone, canopy, solid, triangles, roofs, finer, heights })
+}
+
+/// The tiles inside one that are so many zooms finer.
+fn inside(id: TileId, finer: u32) -> impl Iterator<Item = TileId> {
+    let n = 1u32 << finer;
+    (0..n * n).map(move |i| TileId::new(id.z + finer, (id.x << finer) + i % n, (id.y << finer) + i / n))
+}
+
+/// How many images from a service there are for the roofs of a tile.
+fn finer_there(tiles: &Tileset, id: TileId) -> usize {
+    (0..=FINER).flat_map(|finer| inside(id, finer)).filter(|t| tiles.has_finer(*t)).count()
 }
 
 /// Cuts the roofs of a tile out of the finest images there.
-fn roofs(tiles: &Tileset, tile: &Tile, solid: &mut Solid) -> Option<Sheet> {
+fn roofs(tiles: &Tileset, id: TileId, solid: &mut Solid) -> Option<Sheet> {
     if solid.patches.is_empty() {
         return None;
     }
-    let id = tile.id;
-    let known = |finer: u32| {
-        let n = 1 << finer;
-        let first = |v: u32, i: u32| (v << finer) + i;
-        (0..n * n).any(|i| tiles.has_image(TileId::new(id.z + finer, first(id.x, i % n), first(id.y, i / n))))
-    };
-    let finer = (1..=FINER).rev().find(|f| known(*f)).unwrap_or(0);
+    let known = |finer: &u32| inside(id, *finer).any(|t| tiles.has_image(t) || tiles.has_finer(t));
+    let finer = (1..=FINER).rev().find(known).unwrap_or(0);
     let (mut own, size) = if finer == 0 {
-        let (own, size) = image_of(tile).ok()?;
+        let (_, own, size) = loader::read(tiles, id).ok()?;
         (Some(own), size)
     } else {
         (None, TILE_PIXELS)
@@ -209,8 +228,9 @@ fn roofs(tiles: &Tileset, tile: &Tile, solid: &mut Solid) -> Option<Sheet> {
         }
         let place = |v: u32, i: i32| (v << finer).checked_add_signed(i);
         let id = TileId::new(id.z + finer, place(id.x, col)?, place(id.y, row)?);
-        let (pixels, side) = image_of(&tiles.read(id).ok()?).ok()?;
-        (side == size).then_some(pixels)
+        let (_, pixels, side) = loader::read(tiles, id).ok()?;
+        // Not all of the finer ones may be there.
+        Some(if side < size { enlarge(&pixels, side, size) } else { pixels })
     };
     let mut sheet = paint(solid, 1 << finer, size, image)?;
     add_smaller_versions(&mut sheet.pixels, sheet.width, sheet.height);
@@ -359,21 +379,17 @@ fn canopy_node(canopy: &Canopy, look: &Gd<ShaderMaterial>, width: f32) -> Gd<Mes
 
 #[godot_api]
 impl Scenery {
-    /// Opens the same land as the terrain, instead of any other. Does nothing much when it holds no scenery.
+    /// Shows what stands on the land that the terrain has open, instead of any other. Does nothing much when it holds no
+    /// scenery.
     #[func]
-    fn open(&mut self, land: PackedStringArray) -> bool {
-        let tiles = match tiles_of(&land) {
-            Ok(tiles) => Arc::new(tiles),
-            Err(e) => {
-                godot_error!("Cannot open the scenery {:?}: {e}", land.get(0));
-                return false;
-            }
-        };
+    fn open(&mut self, terrain: Gd<Terrain>) {
+        let Some(tiles) = terrain.bind().land() else { return };
         for (_, old) in self.tiles.drain() {
             old.nodes().for_each(|mut node| node.queue_free());
         }
         self.chosen_at = None;
         self.missing = 0;
+        self.renewed.clear();
         let read = tiles.clone();
         self.source = Some(Source { loader: Loader::new(2, move |id| prepare(&read, id)), tiles });
         if self.near.is_none() {
@@ -381,7 +397,6 @@ impl Scenery {
             self.base_mut().add_child(&near);
             self.near = Some(near);
         }
-        true
     }
 
     /// Loads and shows what stands around the camera. Call it every frame, after the terrain.
@@ -448,10 +463,12 @@ impl Scenery {
                     solid: Solid::default(),
                     triangles: vec![],
                     roofs: None,
+                    finer: 0,
                     heights: (0.0, 0.0),
                 }
             }
         };
+        let has_roofs = tile.roofs.is_some();
         let look = with_roofs(&self.building_material, tile.roofs);
         let solid = mesh_of(&tile.solid, &tile.triangles, &look, &self.cable_material).map(|mesh| {
             let mut node = MeshInstance3D::new_alloc();
@@ -463,6 +480,15 @@ impl Scenery {
         if let Some(node) = &solid {
             self.base_mut().add_child(node);
         }
+        if let Some(old) = self.tiles.get_mut(&id) {
+            // Only its roofs are new.
+            self.renewed.retain(|t| *t != id);
+            old.finer = has_roofs.then_some(tile.finer);
+            if let Some(mut before) = std::mem::replace(&mut old.solid, solid) {
+                before.queue_free();
+            }
+            return false;
+        }
         let shown = Shown {
             frame: tile.frame,
             trees: PackedFloat32Array::from(tile.trees),
@@ -473,6 +499,8 @@ impl Scenery {
             woods: tile.canopy,
             shade: None,
             solid,
+            finer: has_roofs.then_some(tile.finer),
+            there: tile.finer,
             distance: f32::MAX,
         };
         self.tiles.insert(id, shown);
@@ -511,7 +539,21 @@ impl Scenery {
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.missing = wanted.len();
-        let wanted: Vec<TileId> = wanted.into_iter().map(|w| w.1).collect();
+        self.pictures = (self.pictures + 1) % SETTLED;
+        if self.pictures == 0 {
+            self.renewed.clear();
+            for (id, tile) in &mut self.tiles {
+                let Some(finer) = tile.finer.filter(|_| tile.distance < RENEWED_TO) else { continue };
+                let there = finer_there(tiles, *id);
+                // Not while more of them come.
+                if there > finer && there == tile.there {
+                    self.renewed.push(*id);
+                }
+                tile.there = there;
+            }
+        }
+        let mut wanted: Vec<TileId> = wanted.into_iter().map(|w| w.1).collect();
+        wanted.extend(self.renewed.iter().filter(|id| self.tiles.contains_key(id)));
         self.source.as_ref().unwrap().loader.request(&wanted);
 
         for (id, tile) in &mut self.tiles {

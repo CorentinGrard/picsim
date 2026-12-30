@@ -112,8 +112,9 @@ def make(address=None):
                     others += there[1]
         lines += [f"{title.replace(',', ' ')},{at[0]:.6f},{at[1]:.6f},{length:.0f}" for title, at, length in airfields(measured, others)]
         country = {"name": land["name"], "from": land.get("from", "") if address is None else address, "chart": " ".join(chart), "squares": squares}
-        if "parts" in land:
-            country["parts"] = land["parts"]
+        for more in ("parts", "finer"):
+            if more in land:
+                country[more] = land[more]
         out["countries"].append(country)
         whole = [square["whole"] for square in squares.values() if "whole" in square]
         print(f"{land['name']}: {len(whole)} squares, {sum(size for one in whole for size, _ in one.values()) / 1e6:.0f} MB, "

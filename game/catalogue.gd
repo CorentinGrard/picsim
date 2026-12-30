@@ -11,6 +11,8 @@ const AIRFIELDS := "airfields.csv"
 const FORM := 1
 ## The files that a square may have.
 const ENDS: Array[String] = ["about.json", "images.pmtiles", "relief.pmtiles", "cover.pmtiles", "scenery.pmtiles", "landmarks.csv", "map.xcm"]
+## The finest zoom of images from a service: 0.2 m for each pixel in France.
+const FINEST := 19
 ## GitHub takes no larger files.
 const LARGEST := 1 << 31
 ## Heights along each side of a square, for the map.
@@ -27,6 +29,9 @@ class Country:
 	var chart := ""
 	## Named parts of it: names of squares by the name of the part.
 	var parts := {}
+	## The service that sends finer images during a flight, if there is one: `by` whom it is, the `address` of an image of 256
+	## pixels, with {z}, {x} and {y}, the finest zoom that it goes `to`, and the `credit` that it asks for.
+	var finer := {}
 
 
 ## A square, in one form, that should be downloaded.
@@ -92,6 +97,7 @@ static func _country(said: Variant) -> Country:
 	var country := Country.new()
 	country.name = said.name
 	country.chart = said.chart if said.get("chart") is String else ""
+	country.finer = _service(said.get("finer"))
 	for name_of_it: Variant in said.squares:
 		var one: Variant = said.squares[name_of_it]
 		if not name_of_it is String or not Shelf.is_name(name_of_it) or not one is Dictionary:
@@ -107,6 +113,14 @@ static func _country(said: Variant) -> Country:
 		if part is String and names is Array:
 			country.parts[part] = names.filter(func(n: Variant) -> bool: return n is String and country.squares.has(n) and not country.squares[n].whole.is_empty())
 	return country
+
+
+## A service that sends images. Nothing if it makes no sense.
+static func _service(said: Variant) -> Dictionary:
+	if not said is Dictionary or not is_address(said.get("address")) or not said.get("by") is String or not said.get("credit") is String or not Settings.is_number(said.get("to")):
+		return {}
+	var has_places := ["{z}", "{x}", "{y}"].all(func(place: String) -> bool: return said.address.count(place) == 1)
+	return {by = said.by, address = said.address, to = clampi(int(said.to), 1, FINEST), credit = said.credit} if has_places else {}
 
 
 ## The files of one form of a square. Without a file of the usual kinds, or with something odd about one, there are none.

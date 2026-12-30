@@ -1060,6 +1060,26 @@ Still French: houses have shutters and doors as in Languedoc.
 
 Nothing is published yet, so the list has no address, and the page says that nobody offers this land yet. `tools/terrain/catalogue.py serve` offers the squares of this computer to a game on the same one, to try it.
 
+**Finer images during the flight, 2026-12-30.** Asked for by the project owner; how it works is proposed. Turned on in the settings or on the page of the start, the game asks the country's own map service for images when the eye comes close to the ground. In France they go from 1.7 m per pixel to 0.2 m, for the ground and for roofs.
+
+| Choice | Reason |
+| --- | --- |
+| **Off until the player turns it on.** The words beside the switch name the service, and say that it then sees the internet address and where one flies | Requirements Q5 and Q6 |
+| **The services:** [IGN](https://cartes.gouv.fr/cgu/) for France, [swisstopo](https://www.geo.admin.ch/en/general-terms-of-use-fsdi) for Switzerland. Nobody for Namibia | Both are open to all without an account or a key, and their terms foresee programs like this one. Swisstopo asks not to collect its images wholesale: the game only asks for what is about to show |
+| **The catalogue has the addresses,** not the game | A service can move, and another country be added, without a new version |
+| **Only where the land on the disk is sharp already** | Beyond its border, swisstopo sends satellite images blown up, which show nothing more |
+| **Six connections, at most 40 questions each second.** What only flits past is not asked for. After a failure it waits 2 seconds, then longer, up to a minute; two minutes if the service says that it is too much | Services are there for everybody. A glider at 35 m/s, 100 m above the ground, needs about ten |
+| **The coarser image stays until the finer one is there,** and where there is none. White parts, where IGN has no image, show the coarser one too | Never a hole, and no waiting |
+| **Roofs are made again** from the finer images | They looked blurred beside a sharp street |
+| **Kept in one file for each 1.8 km of ground,** beside the downloaded land, up to 10 GB; the player chooses from 1 to 100. The ground not seen for longest goes first | Thousands of small files are slow to list and to delete. A file that was cut off loses its last image only, and a damaged image is asked for again |
+| **Images on the disk show even when it is off,** or without the internet | They are there already |
+| **A second game at the same time** does without them | Both would write into the same files |
+| **Relief, trees and buildings stay those of the disk** | The ground must not move under a glider |
+
+Measured on a laptop with an RTX 3060, 35 m/s and 100 m above the villages around LFNL: 110 images, 6 MB, in the first 16 seconds, and no picture took longer than without them. The first look from there takes some 10 seconds to become sharp. From 700 m up, a whole view takes 24 images, 2 MB. The same way once more asks for nothing again.
+
+Rough: when one starts low, the ground gets sharp in steps. Not tried yet: a slow connection over a long flight.
+
 **The land that comes with the game** will be the squares of LFNL: 143 files and 1 GB in all, instead of 58,000 files. Until they are published, versions made by GitHub keep the loose tiles.
 
 What it takes, worked out from the new form of LFNL, so only roughly right elsewhere:
@@ -1813,9 +1833,11 @@ Steps 1 to 8 were done on 2026-12-29. Each page was compared with its drawing, a
 | **One start in the sky, 200 to 4,000 m above the ground,** instead of two at 900 and 2,500 m | The same slider serves everywhere. Settings and kept flights that still say 2,500 m are understood |
 | **It begins towards free air.** The glider heads south-east as before, or else for the nearest of eight directions with 120 m of room over the next 3 km | One can now start beside a mountain |
 | **Coarse land is good enough for the sky,** that is up to two squares around those in full detail. The page says that it is blurred from low down | One could already fly there from a runway. It also makes the choice much larger: 280 km around LFNL instead of 110 |
-| **Where there is no land, the same panel downloads it.** Where there is some, "Land around it" is beside "How you begin" | One place for both, without a second page |
+| **Where there is no land, the same panel downloads it.** Where there is some, "Scenery" is beside "How you begin" | One place for both, without a second page |
 | **A place has a name:** over a summit, or so many kilometres from the nearest airfield. Farther than 150 km from any, latitude and longitude | People say it like that |
 | **Lessons still begin at an airfield,** the nearest one | They need its runway. The flight computer leads back there too |
+
+**Land is called scenery, 2026-12-30.** Reason: the project owner did not see what the page meant. In English, "Land around it" and "How much land" on a page about starts read like places to land. The page now says "Scenery" everywhere, begins with what that is, and says how much of it is "on this computer". The folder and what it all takes on the disk moved to the settings, in a new group "Scenery" with the finer images.
 
 **Still open:** who takes part in the trial, and whether a function is missing from the new pages. Reading a map with the headset, or with a cockpit's buttons only, has not been tried.
 
@@ -1891,6 +1913,8 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | How long that takes | 0.6 s for a single-seater and 1.1 s for a two-seater, when a flight begins; 0.25 to 0.4 s on the page of a glider; 0.15 to 0.2 s for a small picture in the list, which has no levers |
 | Does it make the game slower? | A little. Measured on 2026-12-30 at 1920×1080 on a laptop, in turns with the state before this work: from the seat of the LS4 each picture takes 0.5 ms more on the graphics card and 0.1 ms more on the processor, in the Twin III 0.4 and 0.15 ms, of the 16.7 ms that 60 pictures a second allow |
 | Is it proven for all types? | `tests/cockpits.gd` builds each one: no part goes through the hull, hands and feet are where they should be, and every dial has its hole. It found hands that did not reach the stick in about half of the types |
+
+**Decided, 2026-12-30:** gliders are the most important part of the game, and must be as good as the real ones, for look and for physics. Reason: project owner's request. The way there is better data for each type and one better builder, not a model made by hand for each. Reason: what the Twin III has more than the others comes from a script, which the game can follow for all, and 107 more models of 1.4 MB would add 150 MB to the download. What was found and the order of work are in the [roadmap](roadmap.md#gliders-and-cockpits).
 
 **Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Boards of the 83 estimated types need a manual or photographs. Hulls are still computed from outlines, except that of the Twin III, so small shapes such as fairings are missing on most types.
 

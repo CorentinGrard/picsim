@@ -107,7 +107,7 @@ static func name_of(kind: String, hole := "") -> String:
 
 
 static func about(kind: String, hole := "") -> String:
-	return KINDS[kind].about if KINDS.has(kind) else "Room for a flight computer. Without one, you see more of the land." if hole == "arm" else "Closes the hole."
+	return KINDS[kind].about if KINDS.has(kind) else "Room for a flight computer. Without one, you see more of the landscape." if hole == "arm" else "Closes the hole."
 
 
 ## The language has changed.

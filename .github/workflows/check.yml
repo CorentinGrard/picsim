@@ -72,6 +72,8 @@ jobs:
           grep -q "panels: ok" panels.log
           "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/downloads.gd | tee downloads.log
           grep -q "downloads: ok" downloads.log
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/finer.gd | tee finer.log
+          grep -q "finer: ok" finer.log
 
   # The game plays itself over made-up terrain. Apart from the rest, which is done sooner.
   play:

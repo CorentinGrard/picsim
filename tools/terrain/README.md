@@ -114,6 +114,8 @@ python3 tools/terrain/catalogue.py serve
 - `build` writes `data/terrain/catalogue`: `catalogue.json` with the size and the SHA-256 of each file, and `airfields.csv` apart from it, as it comes from OpenStreetMap. Do it again after packing squares.
 - `serve` offers all squares to games on this computer only, and says how to start one without land. `--slow 2` sends 2 MB each second, to see a download on its way.
 
+`finer` in `lands.json` names the service that a country has for finer images during a flight: `by` whom it is, the `address` of an image of 256 pixels with `{z}`, `{x}` and `{y}` of the grid that online maps use, the finest zoom that it goes `to`, and the `credit` that it asks for. Read its terms first: the service must allow it without a key, and the licence must allow any use.
+
 To publish land, all files of its squares go into one folder of a server with https, and its address into `from`. `newer` is the address of the catalogue itself, where games look for a newer one. A file never changes once it is published: a new form of a square needs another address, or games would refuse it until they have the new catalogue.
 
 ## Adding an area

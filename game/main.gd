@@ -78,6 +78,7 @@ var flight := GliderFlight.new()
 var shelf: Shelf
 var catalogue: Catalogue
 var fetcher: Fetcher
+var finer: FinerImages
 ## The land that is open (see `Shelf.around`), and the place in it where most of it is. Both are empty without any land.
 var land := {}
 var start := {}
@@ -178,6 +179,8 @@ func _ready() -> void:
 	fetcher.arrived.connect(_see_arrived)
 	fetcher.keep(catalogue.wanted(settings.value("wanted"), shelf))
 	fetcher.changed.connect(func() -> void: settings.store("wanted", fetcher.names()))
+	finer = FinerImages.new(terrain, settings)
+	add_child(finer)
 	work = AirWork.new(settings, flight)
 	work.saved = option("--air=", ProjectSettings.globalize_path("user://air"))
 	if _open_land(shelf.at(settings.value("home"))) and not Shelf.is_place(settings.value("home")):
@@ -204,6 +207,7 @@ func _ready() -> void:
 	menu.shelf = shelf
 	menu.catalogue = catalogue
 	menu.fetcher = fetcher
+	menu.finer = finer
 	menu.squares = land.get("names", {})
 	menu.chart_credits = land.get("chart", [])
 	menu.build(settings, flight, _start(), _station(), runways, rig, logbook, real_weather, work)
@@ -340,6 +344,7 @@ func _apply(key: String) -> void:
 		"msaa": _picture().msaa_3d = value
 		"clouds": sky.cloud_scale = value
 		"ground": terrain.show_ground(value)
+		"finer", "finer_room": finer.follow()
 		"shadows": scenery.show_shadows_to(value, $Sky/Sun)
 		"trees": scenery.show_trees_to(value)
 		"wind": wind.visible = value
@@ -367,6 +372,7 @@ func _tell_credits() -> void:
 
 ## Opens land: the landscape, its airfields, and all that knows it. Returns false if there is none, or if it cannot be read.
 func _open_land(new_land: Dictionary) -> bool:
+	finer.use(shelf, catalogue)
 	if new_land.is_empty() or not terrain.open(new_land.paths, new_land.place[0], new_land.place[1], new_land.runways):
 		return false
 	land = new_land
@@ -375,7 +381,7 @@ func _open_land(new_land: Dictionary) -> bool:
 	_land_changed = false
 	# For fault reports, and for the checks of each release.
 	print("PicSim %s with %d tiles of terrain" % [ProjectSettings.get_setting("application/config/version"), terrain.stats().known])
-	scenery.open(land.paths)
+	scenery.open(terrain)
 	flight.open_ground(land.paths, land.runways)
 	runways = land.runways + Array(flight.more_runways())
 	for old in _windsocks:
@@ -383,7 +389,7 @@ func _open_land(new_land: Dictionary) -> bool:
 	_windsocks.clear()
 	for place in flight.windsocks():
 		_add_windsock(place[0], place[1])
-	_credits.assign(land.credits + CREDITS)
+	_credits.assign(land.credits + finer.credits() + CREDITS)
 	work.tiles = land.paths
 	work.forget()
 	computer.map = land.map
@@ -406,7 +412,7 @@ func _change_land(place: Array) -> void:
 	if not _open_land(found):
 		_land_changed = false
 		if not found.is_empty():
-			menu.tell("Land", "This land cannot be read. Delete it, and download it again.")
+			menu.tell("Scenery", "This scenery cannot be read. Delete it, and download it again.")
 		if found.is_empty() or land.is_empty():
 			land = {}
 			menu.lose_land()
@@ -456,7 +462,7 @@ func _see_arrived(name_of_it: String) -> void:
 
 ## Land was deleted, or found.
 func _see_changed() -> void:
-	if land.is_empty() or land.names.is_empty() or shelf.around(_start()).get("paths", PackedStringArray()) == land.paths:
+	if land.is_empty() or land.names.is_empty() or shelf.around(_start()).get("paths", PackedStringArray()) == land.paths and finer.is_in(shelf):
 		return
 	_land_changed = true
 	if not flying:

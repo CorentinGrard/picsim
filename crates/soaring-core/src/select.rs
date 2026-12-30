@@ -46,7 +46,12 @@ pub struct Selection {
     pub used: Vec<TileId>,
     /// Tiles to load, most visible first.
     pub load: Vec<TileId>,
+    /// Tiles whose images a service should send, most visible first.
+    pub wish: Vec<TileId>,
 }
+
+/// Images come from a service a little before they are needed: at this part of `max_error`.
+const AHEAD: f64 = 0.75;
 
 /// Coarser tiles stay on screen until all four finer ones are ready, so there is never a hole.
 ///
@@ -56,6 +61,7 @@ pub struct Selection {
 pub fn select(tiles: &Tileset, view: &View, ready: impl Fn(TileId) -> bool) -> Selection {
     let mut out = Selection::default();
     let mut wanted: Vec<(f64, TileId)> = Vec::new();
+    let mut wishes: Vec<(f64, TileId)> = Vec::new();
     let mut stack: Vec<TileId> = Vec::new();
     for &root in tiles.roots() {
         if ready(root) { stack.push(root) } else { wanted.push((f64::INFINITY, root)) }
@@ -64,6 +70,9 @@ pub fn select(tiles: &Tileset, view: &View, ready: impl Fn(TileId) -> bool) -> S
     while let Some(id) = stack.pop() {
         out.used.push(id);
         let error = screen_error(tiles, id, view, eye);
+        if error > view.max_error * AHEAD {
+            wishes.extend(id.children().into_iter().filter(|c| tiles.wants(*c)).map(|c| (error, c)));
+        }
         if error > view.max_error
             && let Some(children) = tiles.children(id)
         {
@@ -78,9 +87,14 @@ pub fn select(tiles: &Tileset, view: &View, ready: impl Fn(TileId) -> bool) -> S
         }
         out.show.push(id);
     }
-    wanted.sort_by(|a, b| b.0.total_cmp(&a.0));
-    out.load = wanted.into_iter().map(|w| w.1).collect();
+    out.load = by_need(wanted);
+    out.wish = by_need(wishes);
     out
+}
+
+fn by_need(mut tiles: Vec<(f64, TileId)>) -> Vec<TileId> {
+    tiles.sort_by(|a, b| b.0.total_cmp(&a.0));
+    tiles.into_iter().map(|t| t.1).collect()
 }
 
 /// Size on screen, in pixels, of one image pixel of the tile at its nearest point.

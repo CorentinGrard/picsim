@@ -1,8 +1,8 @@
 class_name SettingsPage
 extends Page
-## Lets the player change `Settings`, in six short groups. Everything applies at once, and shows in the picture behind.
+## Lets the player change `Settings`, in short groups. Everything applies at once, and shows in the picture behind.
 
-const GROUPS := [["Picture", "image"], ["View and headset", "eye"], ["Sound", "volume-2"], ["Flying", "gauge"], ["Controls", "gamepad-2"], ["General", "languages"]]
+const GROUPS := [["Picture", "image"], ["Scenery", "map"], ["View and headset", "eye"], ["Sound", "volume-2"], ["Flying", "gauge"], ["Controls", "gamepad-2"], ["General", "languages"]]
 ## Ready-made levels of what costs most on the graphics card.
 const QUALITY := {
 	"Light": {clouds = 0.33, ground = 0, trees = 1000.0, shadows = 250.0, msaa = 0, render_scale = 0.8, blur = false},
@@ -20,6 +20,10 @@ var _levels := {}
 var _rate: Label
 var _life: Label
 var _tall: Range
+## How much room finer images take, the button that deletes them, and what the player should know about them.
+var _finer_size: Label
+var _finer_delete: Button
+var _finer_says: Label
 var _settings: Settings
 var _until_next := 0.0
 
@@ -82,8 +86,10 @@ func _open(group: String) -> void:
 	_rate = null
 	_life = null
 	_tall = null
+	_finer_size = null
 	match group:
 		"Picture": _picture()
+		"Scenery": _scenery()
 		"View and headset": _view()
 		"Sound":
 			_bar("Volume", "", "volume", [0.0, 1.0, 0.05])
@@ -142,6 +148,69 @@ func _picture() -> void:
 	_switch("Wait for the screen", "No torn pictures", "vsync")
 	_switch("Blurred pages", "The landscape shows through pages like through frosted glass", "blur")
 	_follow("clouds")
+
+
+## Finer images during the flight, and what is kept on the disk.
+func _scenery() -> void:
+	_switch(FinerImages.TITLE, FinerImages.ABOUT, "finer")
+	_finer_says = Look.soft_text("", Look.SMALL)
+	_below(_finer_says)
+	_slider("Room for them on the disk", "When it is full, the oldest places go first", [1.0, 50.0, 1.0], _settings.value("finer_room"), func(v: float) -> String: return Words.say("%d GB", roundi(v)), func(v: float) -> void: _settings.store("finer_room", v))
+	var line := Look.line(14)
+	_finer_size = Look.label("")
+	line.add_child(_finer_size)
+	_finer_delete = Look.button(line, "Delete", _ask_to_delete, "trash-2")
+	_row("Finer images on this computer", "They also show without internet", line)
+	line = Look.line(14)
+	line.add_child(Look.label(LandPart.size_words(menu.shelf.taken())))
+	if menu.shelf.own != "":
+		Look.button(line, "Folder", _choose_folder, "folder-open")
+	_row("Downloaded scenery", "There is more on the map where you start", line)
+	_tell_finer()
+
+
+func _tell_finer() -> void:
+	var finer := menu.finer
+	var bytes := finer.bytes()
+	_finer_size.text = LandPart.size_words(bytes)
+	_finer_delete.disabled = bytes == 0
+	_finer_says.text = finer.says()
+
+
+func _ask_to_delete() -> void:
+	menu.ask("Delete the finer images?", Words.say("This frees %s. They come again when you fly there.", LandPart.size_words(menu.finer.bytes())), "Keep them", "Delete", menu.finer.clear, "trash-2")
+
+
+func _choose_folder() -> void:
+	var ask := FileDialog.new()
+	ask.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	ask.access = FileDialog.ACCESS_FILESYSTEM
+	ask.use_native_dialog = true
+	ask.title = Words.say("Where to keep downloaded scenery")
+	ask.current_dir = menu.shelf.own
+	ask.dir_selected.connect(keep_in)
+	ask.visibility_changed.connect(func() -> void:
+		if not ask.visible:
+			ask.queue_free())
+	add_child(ask)
+	ask.popup_centered_ratio(0.7)
+
+
+## Downloads and finer images go into this folder from now on. Squares in the old one stay, and stay known.
+func keep_in(folder: String) -> void:
+	if folder == menu.shelf.own:
+		return
+	if not DirAccess.dir_exists_absolute(folder) or DirAccess.open(folder) == null:
+		menu.tell("Folder", FinerImages.UNUSABLE)
+		return
+	var wanted := menu.fetcher.names()
+	menu.fetcher.give_up()
+	menu.settings.store("land", folder)
+	menu.shelf.use(LandPart.folders(menu.settings))
+	menu.shelf.read()
+	menu.fetcher.keep(menu.catalogue.wanted(wanted, menu.shelf))
+	menu.land_changed.emit()
+	menu.refresh()
 
 
 static func _say_shadow(at: float) -> String:
@@ -263,9 +332,13 @@ func _bar(words: String, more: String, key: String, limits: Array) -> void:
 
 func _process(delta: float) -> void:
 	_until_next -= delta
-	if _rate and _until_next <= 0.0 and is_visible_in_tree():
-		_until_next = 0.5
+	if _until_next > 0.0 or not is_visible_in_tree():
+		return
+	_until_next = 0.5
+	if _rate:
 		_rate.text = Words.say("%d pictures per second now", Engine.get_frames_per_second())
+	if _finer_size:
+		_tell_finer()
 
 
 func _follow(key: String) -> void:
