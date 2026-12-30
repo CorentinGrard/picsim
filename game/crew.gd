@@ -55,8 +55,7 @@ func move(elevator: float, aileron: float, rudder: float, airbrakes: float) -> v
 		person.put_hand(1, rests.origin, rests.basis, Vector3(-0.8, -1.0, 0.35), smoothstep(0.55, 1.0, way))
 		for side in 2:
 			var hand := 1.0 if side == 0 else -1.0
-			var push: float = -Interior.PEDALS * rudder * hand
-			person.put_foot(side, seat.foot + Vector3(hand * seat.wide, 0, push), 0.93, seat.aside)
+			person.put_foot(side, seat.foot + Vector3(hand * seat.wide, 0, -Interior.ANKLES * rudder * hand), 0.93 - Interior.SOLES * rudder * hand, seat.aside)
 		person.show_pose()
 
 

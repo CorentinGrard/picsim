@@ -6,7 +6,7 @@ extends Node3D
 ## feet have to be.
 
 const FOLDER := "res://models/people/"
-## Who can sit there. The first is the one whose eyes are used.
+## Who can sit there.
 const KNOWN: Array[String] = ["luc", "anne", "karim"]
 ## Colour, how dull it is, how much like metal, how deep its bumps are, threads, and how deep they are.
 const LOOKS := {
@@ -20,6 +20,15 @@ const BOBS := {luc = Color(0.90, 0.87, 0.76), anne = Color(0.33, 0.42, 0.58), ka
 const SIDES := ["r", "l"]
 ## Upper and lower arm, then upper and lower leg of each, metres.
 const LIMBS := {luc = [0.248, 0.252, 0.417, 0.445], anne = [0.236, 0.216, 0.378, 0.391], karim = [0.272, 0.297, 0.445, 0.493]}
+## The back of each at rest: where chest, neck and head turn, then the eyes, metres above the hips and behind them.
+const BACKS := {
+	luc = [Vector2(0.1427, 0.1587), Vector2(0.4749, 0.2521), Vector2(0.5724, 0.2435), Vector2(0.6111, 0.1548)],
+	anne = [Vector2(0.1657, 0.1353), Vector2(0.4374, 0.2595), Vector2(0.5546, 0.2448), Vector2(0.5855, 0.1686)],
+	karim = [Vector2(0.1564, 0.1659), Vector2(0.5108, 0.2698), Vector2(0.6184, 0.2617), Vector2(0.6594, 0.1720)],
+}
+## How much of the lean of the back these three make up for, since one looks ahead. Then how far a back leans, from rest, radians.
+const NODS: Array[float] = [0.15, 0.35, 0.5]
+const LEANS := Vector2(-0.06, 1.0)
 ## A shoulder goes so far towards what the arm alone does not reach, metres.
 const GIVES := 0.065
 
@@ -78,9 +87,16 @@ func _enter_tree() -> void:
 	show_pose.call_deferred()
 
 
-## Who sits on which seat of a glider: always the same.
-static func on_seat(id: String, number: int) -> String:
-	return KNOWN[0] if number == 0 else KNOWN[1 + absi(hash(id)) % (KNOWN.size() - 1)]
+## Who would like to sit on which seat of a glider, the first one most: always the same. Beside those who already sit there.
+static func on_seat(id: String, sit: Array) -> Array[String]:
+	var found: Array[String] = [KNOWN[0], KNOWN[1]]
+	if not sit.is_empty():
+		found = KNOWN.duplicate()
+		if absi(hash(id)) % 2 == 0:
+			found.reverse()
+		# Whoever else could have been in front only comes if nobody else fits.
+		found.sort_custom(func(a: String, b: String) -> bool: return a != KNOWN[0] and b == KNOWN[0])
+	return found.filter(func(who: String) -> bool: return not who in sit)
 
 
 func _material(called: String) -> ShaderMaterial:
@@ -131,22 +147,38 @@ func _own(at: Vector3) -> Vector3:
 	return Vector3(-p.x, p.y, -p.z)
 
 
+## How far the eyes are above the hips and behind them when the back leans so far.
+static func eyes_over_hips(called: String, leans: float) -> Vector2:
+	var at: Array = BACKS[called].map(func(joint: Vector2) -> Vector2: return joint.rotated(leans))
+	for i in NODS.size():
+		for k in range(i + 1, at.size()):
+			at[k] = at[i] + (at[k] - at[i]).rotated(-leans * NODS[i])
+	return at[-1]
+
+
+## How far the back leans when the eyes are so high above the hips.
+static func lean_for(called: String, tall: float) -> float:
+	var least := LEANS.x
+	var most := LEANS.y
+	for turn in 14:
+		var middle := (least + most) / 2.0
+		if eyes_over_hips(called, middle).x > tall:
+			least = middle
+		else:
+			most = middle
+	return (least + most) / 2.0
+
+
 ## Sits down with the eyes there and the hips as high as given, all in the space of the parent. Returns how far the back leans, radians.
 func sit(eyes: Vector3, hips: float) -> float:
-	var pelvis := _rest[_bones.pelvis].origin
-	var way := _eyes() - pelvis
-	# In the plane of the back: how far it must lean more than at rest for this height.
-	var tall := clampf(eyes.y - hips, 0.30, way.length() * 0.995)
-	var leans := acos(tall / way.length()) - atan2(-way.z, way.y)
+	var leans := lean_for(who, eyes.y - hips)
 	_now = _rest.duplicate()
 	_turn("pelvis", Quaternion(Vector3.RIGHT, -leans))
 	# The neck makes up for it: one looks ahead.
-	for part: Array in [["spine_03", 0.15], ["neck_01", 0.35], ["head", 0.5]]:
-		_turn(part[0], Quaternion(Vector3.RIGHT, leans * part[1]))
+	for i in NODS.size():
+		_turn(["spine_03", "neck_01", "head"][i], Quaternion(Vector3.RIGHT, leans * NODS[i]))
 	var now := _now[_bones.head] * (_rest[_bones.head].affine_inverse() * _eyes())
-	# Whoever is smaller sits on the same seat, so their eyes are lower.
-	var short := maxf(Interior.LONG - way.length(), 0.0)
-	position = eyes - Vector3(-now.x, now.y, -now.z) - Vector3(0, short * 0.8, 0)
+	position = eyes - Vector3(-now.x, now.y, -now.z)
 	return leans
 
 

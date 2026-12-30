@@ -130,7 +130,7 @@ It must keep what works: French and English, readable words on any screen, keybo
 
 This was because they were: each one was computed from a few outlines, a ball, some cylinders and boxes, and plain paint. 12 of the 108 have a hull measured on a drawing, their own or that of a close relative.
 
-**Built so far, on 2026-12-29 and 30:** the hull of the Twin III, then people, cockpits, boards and light in all 108 ([question 49](open-questions.md#49-how-do-gliders-and-cockpits-come-to-look-real)). Still to come: boards true to each type, and hulls with registration, seams and worn paint.
+**Built so far, on 2026-12-29 and 30:** the hull of the Twin III, then people, cockpits, boards and light in all 108 ([question 49](open-questions.md#49-how-do-gliders-and-cockpits-come-to-look-real)). 25 boards follow a manual or photographs, 83 are estimated, mostly after a relative. Still to come: hulls with registration, seams and worn paint.
 
 **Proposed:**
 

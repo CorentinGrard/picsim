@@ -343,9 +343,11 @@ static func _moved(ring: PackedVector2Array, by: float) -> PackedVector2Array:
 
 # --- All together -----------------------------------------------------------------------------------------
 
-## Everything that light falls on, with how bright each look is.
-func gather(bright: Dictionary) -> void:
+## Everything that light falls on, with how bright each look is, but for what is too small to matter.
+func gather(bright: Dictionary, small: String) -> void:
 	for name: String in _pieces:
+		if name == small:
+			continue
 		for key: String in _pieces[name]:
 			light.add(_pieces[name][key], bright.get(key.get_slice(" ", 0), 0.3))
 

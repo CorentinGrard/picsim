@@ -32,11 +32,13 @@ What is not made here:
 | Key | What it says |
 | --- | --- |
 | `like` | The entry, often a "family", that counts for all that is not said here |
-| `source` | Where shape and holes come from, or "estimated" |
+| `source` | Where shape and holes come from, or "estimated". It counts for all that are `like` this entry, so give those that are not from the same source one of their own |
 | `seats` | `tandem` or `beside`. Without it, there is one |
-| `front`, `back` | The boards: `shape` or `outline`, `wide`, `high`, `leans` in degrees, `screws`, `knob` for the yellow handle of the cable, and `holes` |
+| `front`, `back` | The boards: `shape`, one of those in `game/boards.gd`, or an `outline` of its own, `wide`, `high`, `leans` in degrees, `screws` if they are not to be placed by themselves, `knob` for the yellow handle of the cable, and `holes`. If an entry gives `holes`, it gives all of them |
 | `holes` | For each number: x, y, size (`57`, `80` or `80x59`), and the instrument that it is delivered with |
 | `colours` | Of the cushions (`fabric`), the board and other parts |
+
+The builder cuts the outline where hull or legs are in the way, and moves holes as little as possible until each lies on the board. Boards measured on photographs give positions to about 1 cm: say so in `source`, and never add the photograph to the repository.
 
 Every instrument is an object of its own and fits into any hole of its size, or a larger one. Afterwards run `tests/cockpits.gd`. For one glider, add `-- --only=ls4`.
 

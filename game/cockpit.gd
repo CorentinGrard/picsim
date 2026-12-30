@@ -286,12 +286,13 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight)
 		return
 	_card.rotation.y = deg_to_rad(instruments.compass)
 	var tilt := Crew.tilt_of(flight.elevator, flight.aileron)
-	for prefix: String in ["", "rear_"]:
+	for seat in _model.interior.seats:
+		var prefix: String = seat.prefix
 		if not _parts.has(prefix + "stick"):
 			continue
 		_parts[prefix + "stick"].basis = tilt
-		_move(prefix + "pedal_left", Vector3(0, 0, Interior.PEDALS * flight.rudder))
-		_move(prefix + "pedal_right", Vector3(0, 0, -Interior.PEDALS * flight.rudder))
+		_parts[prefix + "pedal_left"].basis = Basis(Vector3.RIGHT, seat.tilts * flight.rudder)
+		_parts[prefix + "pedal_right"].basis = Basis(Vector3.RIGHT, -seat.tilts * flight.rudder)
 		_move(prefix + "brake", Interior.BRAKE * flight.airbrakes)
 		_move(prefix + "trim", Vector3(0, 0, Interior.TRIM * flight.trim))
 		if not _settings.is_empty():

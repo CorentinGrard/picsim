@@ -31,7 +31,7 @@ void vertex() {
 
 void fragment() {
 	// Never quite dark: eyes get used to the shade better than a screen shows.
-	float l = mix(0.045, 1.0, COLOR.r * COLOR.r);
+	float l = mix(0.10, 1.0, COLOR.r * COLOR.r);
 	ALBEDO = colour * (1.0 + worn * (uneven(place) + 0.6 * uneven(place * 4.3)));
 	ROUGHNESS = rough;
 	METALLIC = metal;

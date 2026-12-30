@@ -205,6 +205,8 @@ func _check(id: String) -> void:
 	var seats: String = Boards.of(id).seats
 	var there := "one" if flight.shape().seats < 2 else "beside" if model.eyes()[1].x != model.eyes()[0].x else "tandem"
 	_expect(seats == there, "%s: boards.json has seats %s instead of %s" % [id, seats, there])
+	_expect(Boards.of(id).get("source", "") != "", "%s: boards.json does not say where its board comes from" % id)
+	_expect(model.interior.crowded.is_empty(), "%s: these holes have no room on the board, metres: %s" % [id, model.interior.crowded])
 	_check_board(id, model, flight)
 	await process_frame
 	_check_inside(id, model)
@@ -218,13 +220,14 @@ func _check_inside(id: String, model: GliderModel) -> void:
 	var interior := model.interior
 	for name: String in interior.parts:
 		var thing: MeshInstance3D = interior.parts[name]
+		var tilts: float = interior.seats[1 if name.begins_with("rear_") else 0].tilts
 		var worst := 0.0
 		var at := Vector3.ZERO
 		for i in thing.mesh.get_surface_count():
 			var points: PackedVector3Array = thing.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
 			for k in range(0, points.size(), 7):
-				for move: float in [-Interior.PEDALS, Interior.PEDALS] if name.contains("pedal") else [0.0]:
-					var p := thing.transform * points[k] + Vector3(0, 0, move)
+				for tilt: float in [-tilts, tilts] if name.contains("pedal") else [0.0]:
+					var p := thing.transform * (Basis(Vector3.RIGHT, tilt) * points[k])
 					if p.y < model.sill_at(p.z) or not model.is_open():
 						var out := interior._outside(p) if p.z > model.first_ring() else 1.0
 						if out > worst:

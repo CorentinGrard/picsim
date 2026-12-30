@@ -9,18 +9,21 @@ extends RefCounted
 ## For whoever sits in it, for a page that shows the glider, or for a small picture, in which nobody sees a lever.
 enum Care { FLIGHT, PAGE, SKETCH }
 
-## From the hips to the eyes, metres, and how high a bob reaches above the eyes, with some room below the canopy.
-const LONG := 0.630
+## How high a bob reaches above the eyes, with some room below the canopy.
 const HAT: Array[Vector2] = [Vector2(-0.09, 0.055), Vector2(-0.03, 0.12), Vector2(0.03, 0.142), Vector2(0.12, 0.142), Vector2(0.18, 0.12), Vector2(0.23, 0.05)]
-## How far the hips are above the hull, on seat and shell, and at least above the lowest place where people still sit well.
-const ABOVE_FLOOR := 0.150
-const UPRIGHT := 0.618
+## How far the hips are above the hull, on seat and shell.
+const ABOVE_FLOOR := 0.123
+## How deep whoever sits there sinks into the seat, metres.
+const SINKS := 0.025
 ## The rear of a seated person who leans back as little as possible: above the hips, and behind them.
 const REAR: Array[Vector2] = [Vector2(-0.10, 0.06), Vector2(-0.05, 0.110), Vector2(0.0, 0.135), Vector2(0.05, 0.166), Vector2(0.10, 0.196), Vector2(0.15, 0.226), Vector2(0.20, 0.254), Vector2(0.25, 0.280), Vector2(0.30, 0.298), Vector2(0.35, 0.306), Vector2(0.40, 0.306), Vector2(0.45, 0.300)]
 ## How far the inner side of the lining is from the outside of the hull.
 const SKIN := 0.016
-## How far a pedal moves each way, and how far the airbrake lever and the others go, metres.
+## How far the ball of a foot moves a pedal each way, metres: it tilts the pedal, and the ankle hardly moves. The sole turns so much.
 const PEDALS := 0.040
+const ANKLES := 0.008
+const SOLES := 0.27
+## How far the airbrake lever and the others go, metres.
 const BRAKE := Vector3(0.018, -0.008, 0.19)
 const TRIM := 0.045
 ## What is too thin for the shadows that the sun draws, which would be ragged.
@@ -30,7 +33,7 @@ const WHEEL := 0.17
 
 ## Colour, how dull it is, how much like metal, then which tiny bumps it has, how wide they are and how deep.
 const LOOKS := {
-	gelcoat = [Color(0.72, 0.72, 0.70), 0.42, 0.0], carpet = [Color(0.235, 0.24, 0.25), 0.97, 0.0, "cloth", 0.020, 0.55], cowl = [Color(0.075, 0.075, 0.08), 0.72, 0.0, "leather", 0.050, 0.30],
+	gelcoat = [Color(0.72, 0.72, 0.70), 0.42, 0.0], carpet = [Color(0.30, 0.305, 0.315), 0.97, 0.0, "cloth", 0.020, 0.55], cowl = [Color(0.115, 0.115, 0.12), 0.72, 0.0, "leather", 0.050, 0.30],
 	board = [Color(0.17, 0.172, 0.178), 0.62, 0.0, "leather", 0.012, 0.14], fabric = [Color(0.30, 0.31, 0.34), 0.95, 0.0, "cloth", 0.020, 0.45], leather = [Color(0.075, 0.072, 0.07), 0.60, 0.0, "leather", 0.045, 0.45],
 	rubber = [Color(0.045, 0.045, 0.047), 0.78, 0.0, "leather", 0.020, 0.18], metal = [Color(0.66, 0.67, 0.68), 0.34, 0.85], dark = [Color(0.055, 0.055, 0.06), 0.50, 0.0],
 	white = [Color(0.80, 0.80, 0.78), 0.38, 0.0], frame = [Color(0.78, 0.78, 0.76), 0.35, 0.0], blue = [Color(0.03, 0.17, 0.60), 0.40, 0.0], green = [Color(0.03, 0.38, 0.13), 0.40, 0.0], yellow = [Color(0.90, 0.64, 0.03), 0.40, 0.0],
@@ -48,6 +51,8 @@ var seats: Array[Dictionary] = []
 var holes := {}
 ## The same for the board that has room for a flight computer, if there is one.
 var beside_holes := {}
+## Holes that found no place, and how much is missing, metres.
+var crowded := {}
 ## The nodes that were made, by name.
 var parts := {}
 var _of: GliderModel
@@ -62,7 +67,8 @@ static var _materials := {}
 
 func _init(model: GliderModel, id: String, flaps: PackedFloat64Array, folds: bool) -> void:
 	_of = model
-	_spec = Boards.of(id)
+	# Its own, since holes move to where there is room.
+	_spec = Boards.of(id).duplicate(true)
 	_flaps = flaps
 	_folds = folds
 	_open = model.is_open()
@@ -70,7 +76,15 @@ func _init(model: GliderModel, id: String, flaps: PackedFloat64Array, folds: boo
 	_from = glass[0].x
 	_to = glass[-1].x
 	for eye in model.eyes():
-		seats.append(_seat(eye, seats.size(), Person.on_seat(id, seats.size())))
+		# Whoever can stretch the legs, or else the one who can do so most.
+		var best := {stretched = 0.0}
+		for who in Person.on_seat(id, seats.map(func(seat: Dictionary) -> String: return seat.who)):
+			var seat := _seat(eye, seats.size(), who)
+			if seat.stretched > best.stretched:
+				best = seat
+			if best.stretched > 0.92:
+				break
+		seats.append(best)
 	forms.eye = seats[0].sits
 
 
@@ -120,13 +134,15 @@ func _seat(eye: Vector3, number: int, who: String) -> Dictionary:
 		for part in HAT:
 			sits.y = minf(sits.y, _roof(eye.z + part.x, absf(eye.x) + 0.05) - part.y)
 	var hips := Vector3(eye.x, 0, eye.z - 0.30)
-	var tall := 0.0
+	var most := Person.eyes_over_hips(who, Person.LEANS.x).x
+	var leans := 0.0
 	for turn in 4:
-		hips.y = maxf(_floor(hips.z, absf(eye.x) + 0.12) + ABOVE_FLOOR, sits.y - UPRIGHT)
-		tall = clampf(sits.y - hips.y, 0.40, UPRIGHT)
-		hips.y = sits.y - tall
-		hips.z = sits.z - sqrt(LONG * LONG - tall * tall)
-	var seat := {eye = eye, who = who, sits = sits, hips = hips, number = number, leans = acos(tall / LONG) - 0.2479, prefix = "" if number == 0 else "rear_"}
+		hips.y = maxf(_floor(hips.z, absf(eye.x) + 0.12) + ABOVE_FLOOR, sits.y - most)
+		leans = Person.lean_for(who, sits.y - hips.y)
+		var over := Person.eyes_over_hips(who, leans)
+		hips.y = sits.y - over.x
+		hips.z = sits.z - over.y
+	var seat := {eye = eye, who = who, sits = sits, hips = hips, number = number, leans = leans, prefix = "" if number == 0 else "rear_"}
 	# The stick, as long as the hand needs that rests on the thigh.
 	seat.stick = Vector3(eye.x, maxf(hips.y - 0.125, _floor(hips.z - 0.25, absf(eye.x)) + 0.02), hips.z - 0.250)
 	seat.grip = Vector3(eye.x, hips.y + 0.175, hips.z - 0.205)
@@ -138,7 +154,7 @@ func _seat(eye: Vector3, number: int, who: String) -> Dictionary:
 		seat.grip.z += 0.01
 	# Feet where the legs are bent a little, if the hull has room for them there. Pedals can be set for short legs.
 	var legs: float = Person.LIMBS[who][2] + Person.LIMBS[who][3]
-	var far := 0.90 * legs
+	var far := 0.965 * legs
 	var foot := hips - Vector3(0, 0, 0.7)
 	while far > 0.45:
 		for turn in 3:
@@ -152,6 +168,7 @@ func _seat(eye: Vector3, number: int, who: String) -> Dictionary:
 		# Beside the seat in front.
 		foot.z = maxf(foot.z, seats[0].hips.z + 0.10)
 	seat.foot = foot
+	seat.stretched = hips.distance_to(foot) / legs
 	seat.knee = _knee(who, hips + Vector3(0, -0.015, 0), foot)
 	# Knees go aside as far as the walls let them, so that they hide less of the board.
 	var low := (seat.knee as Vector3).lerp(foot, 0.1)
@@ -230,7 +247,7 @@ func build(parent: Node3D, people: Array[Person], care := Care.FLIGHT) -> void:
 		_details()
 	for person in people:
 		forms.light.add(person.faces(), BRIGHT.person)
-	forms.gather(BRIGHT)
+	forms.gather(BRIGHT, THIN)
 	parts = forms.finish(parent, material)
 	parts[Forms.STILL].name = "interior"
 	if parts.has(THIN):
@@ -385,13 +402,13 @@ func _seat_line(seat: Dictionary, off: float) -> PackedVector3Array:
 	var knee: Vector3 = seat.knee
 	var under := func(part: float) -> Vector3:
 		var p := hips.lerp(knee, part)
-		return Vector3(hips.x, p.y - lerpf(0.112, 0.082, part) - off, p.z)
+		return Vector3(hips.x, p.y - lerpf(0.112, 0.082, part) + SINKS - off, p.z)
 	var lip: Vector3 = under.call(0.70)
 	line.append(lip + Vector3(0, -0.075, -0.020))
 	line.append(lip + Vector3(0, -0.022, -0.024))
 	for part: float in [0.67, 0.50, 0.33, 0.16]:
 		line.append(under.call(part))
-	line.append(hips + Vector3(0, -0.118 - off, 0.015))
+	line.append(hips + Vector3(0, -0.118 + SINKS - off, 0.015))
 	line.append_array(_back(seat, off, 1))
 	return Forms.smooth(line, 54)
 
@@ -604,6 +621,7 @@ func _pedals(seat: Dictionary) -> void:
 		var low := maxf(_floor(at.z - 0.012, absf(at.x) + 0.036), at.y - 0.22) + 0.010
 		var foot := Vector3(at.x, minf(low, at.y - 0.03), at.z - 0.012)
 		forms.pivots[forms.node] = foot
+		seat.tilts = atan(PEDALS / maxf(at.y - foot.y, 0.10))
 		var lean := Basis(Vector3.RIGHT, deg_to_rad(-22))
 		if _style() == "shell":
 			forms.box(Vector3(0.082, 0.110, 0.006), at + Vector3(0, 0.0, -0.008), "metal", lean, 0.002)
@@ -866,13 +884,14 @@ func _boards() -> void:
 		var aft: float = seat.board.z
 		if board.has("ahead"):
 			aft = seat.eye.z - board.ahead
-		var top: float = minf(seat.eye.y - board.get("below", 0.185), _roof(aft - 0.02, wide * 0.5) - 0.030)
+		var corner: float = board.outline.filter(func(p: Vector2) -> bool: return p.y < 0.012).back().x
+		var top: float = minf(seat.eye.y - board.get("below", 0.185), _roof(aft - 0.02, minf(corner, wide * 0.7)) - 0.030)
 		var lean := deg_to_rad(board.get("leans", 12.0))
 		if not _open:
 			# Low enough to be seen without looking through the canopy, which may have a dent in front.
-			var high: float = board.outline[-1].y
+			var upper: Array = board.outline.filter(func(p: Vector2) -> bool: return p.y < 0.075)
 			for turn in 24:
-				if _sees(seat.eye, Vector3(x + wide * 0.96, top - high * 0.26, aft)) and _sees(seat.eye, Vector3(x + wide * 0.72, top, aft)) and _sees(seat.eye, Vector3(x, top + 0.012, aft)):
+				if _sees(seat.eye, Vector3(x, top + 0.012, aft)) and upper.all(func(p: Vector2) -> bool: return _sees(seat.eye, Vector3(x + p.x, top - p.y, aft))):
 					break
 				top -= 0.005
 		var place := Transform3D(Basis(Vector3.RIGHT, -lean), Vector3(x, top, aft))
@@ -905,7 +924,7 @@ func _board(board: Dictionary, place: Transform3D, seat: Dictionary) -> void:
 		line.append(Vector3(p.x, p.y, 0))
 	var foot: float = place.origin.y - (seat.stick.y + 0.02)
 	var neck: float = board.get("neck", 0.0)
-	var smoothed := Forms.smooth(line, 34)
+	var smoothed := _fitted(Forms.smooth(line, 60), place, seat, neck)
 	for p in smoothed:
 		ring.append(Vector2(p.x, -p.y))
 	if neck > 0.0:
@@ -916,6 +935,8 @@ func _board(board: Dictionary, place: Transform3D, seat: Dictionary) -> void:
 	for i in range(ring.size() - 1, 0, -1):
 		if ring[i].x > 0.0:
 			ring.append(ring[i] * Vector2(-1, 1))
+	if not board.exact:
+		_settle(board, ring)
 	for beside: bool in [false, true]:
 		if beside and not board.has("beside"):
 			break
@@ -928,11 +949,14 @@ func _board(board: Dictionary, place: Transform3D, seat: Dictionary) -> void:
 	_cowl(board, place, ring, seat)
 	# Dark behind the dials, and the foot down to the floor.
 	var low := smoothed[-1].y
-	var reach: float = board.wide * 0.86
-	for up: float in [0.04, 0.90]:
-		var behind := place * Vector3(0, -low * up, -0.078)
-		reach = minf(reach, _wall(behind.z, behind.y))
-	forms.box(Vector3(2.0 * reach, low * 0.80, 0.004), place * Vector3(0, -low * 0.48, -0.068), "dark", place.basis)
+	var back := PackedVector2Array()
+	for p in smoothed:
+		var behind := place * Vector3(0, -p.y - 0.006, -0.078)
+		back.append(Vector2(minf(p.x * 0.95, _wall(behind.z, behind.y)), -p.y * 0.96 - 0.006))
+	back.append(Vector2(0.0, back[-1].y))
+	for i in range(back.size() - 2, 0, -1):
+		back.append(back[i] * Vector2(-1, 1))
+	forms.plate(back, [], 0.004, place * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.068)), "dark")
 	if neck > 0.0:
 		var deep := foot / cos(deg_to_rad(board.get("leans", 12.0)))
 		for hand: float in [-1.0, 1.0]:
@@ -941,11 +965,174 @@ func _board(board: Dictionary, place: Transform3D, seat: Dictionary) -> void:
 				side.append(PackedVector3Array([place * Vector3(hand * (neck - 0.002), -low + 0.012, z), place * Vector3(hand * (neck - 0.002), -(low + deep) / 2.0, z), place * Vector3(hand * (neck - 0.002), -deep, z)]))
 			forms.shell(side, "board", 0.002, 40.0, place * Vector3(hand * 0.5, -low, 0))
 		forms.box(Vector3(2.0 * neck - 0.004, deep - low, 0.004), place * Vector3(0, -(deep + low) / 2.0, -0.10), "dark", place.basis)
-	for spot: Array in board.get("screws", []):
-		for hand: float in [-1.0, 1.0]:
-			forms.turned([Vector2(0.0042, -0.001), Vector2(0.0042, 0.0012), Vector2(0.0034, 0.0022), Vector2(0.0, 0.0026)], place * Vector3(hand * spot[0] / 1000.0, -spot[1] / 1000.0, 0.0), place.basis.z, "metal", 12)
+	forms.node = THIN
+	var screws := _screws(board, ring, smoothed.size())
+	for spot in screws:
+		forms.turned([Vector2(0.0042, -0.001), Vector2(0.0042, 0.0012), Vector2(0.0034, 0.0022), Vector2(0.0, 0.0026)], place * Vector3(spot.x, spot.y, 0.0), place.basis.z, "metal", 12)
+	_fittings(board, place, ring, screws)
+	forms.node = Forms.STILL
 	if board.has("knob"):
 		_release(place * Vector3(board.knob[0] / 1000.0, -board.knob[1] / 1000.0, 0.0), place.basis)
+
+
+## Half the outline of a board, cut where the hull is, and below its wings where the legs are.
+func _fitted(line: PackedVector3Array, place: Transform3D, seat: Dictionary, neck: float) -> PackedVector3Array:
+	var widest := 0
+	for i in line.size():
+		var at := place * Vector3(0, -line[i].y, 0)
+		line[i].x = minf(line[i].x, _wall(at.z, at.y) - 0.006)
+		if line[i].x > line[widest].x + 0.0005:
+			widest = i
+	if absf(seat.eye.x) > 0.0:
+		return line
+	# From the lowest place of the wing on.
+	while widest + 1 < line.size() and line[widest + 1].y > line[widest].y:
+		widest += 1
+	for i in range(widest, line.size()):
+		if line[i].x <= neck + 0.004:
+			break
+		for turn in 40:
+			if _off_legs(seat, place * Vector3(line[i].x, -line[i].y, 0)) > 0.010:
+				break
+			line[i].y -= 0.003
+	return line
+
+
+## Moves the holes of a board as little as possible until each has its rim on the board and beside the others: the hull and the legs
+## leave less room here than in some real ones.
+func _settle(board: Dictionary, ring: PackedVector2Array) -> void:
+	const EDGE := 0.0048
+	const BETWEEN := 0.0052
+	var names: Array = board.holes.keys()
+	var at := PackedVector2Array()
+	var wide := PackedFloat32Array()
+	for name: String in names:
+		var hole: Array = board.holes[name]
+		at.append(Vector2(hole[0], -hole[1]) / 1000.0)
+		wide.append(float(String(hole[2]).get_slice("x", 0)) / 2000.0)
+	if board.has("knob"):
+		at.append(Vector2(board.knob[0], -board.knob[1]) / 1000.0)
+		wide.append(0.0185)
+	var free := names.size()
+	var missing := PackedFloat32Array()
+	missing.resize(free)
+	for turn in 160:
+		var still := true
+		missing.fill(0.0)
+		for i in free:
+			var push := Vector2.ZERO
+			for k in at.size():
+				if k != i:
+					var off := at[i] - at[k]
+					var short := wide[i] + wide[k] + BETWEEN - off.length()
+					if short > 0.0:
+						push += off.normalized() * short * (0.52 if k < free else 1.0)
+						missing[i] = maxf(missing[i], short)
+			var near := ring[0]
+			for k in ring.size():
+				var there := Geometry2D.get_closest_point_to_segment(at[i], ring[k], ring[(k + 1) % ring.size()])
+				if there.distance_squared_to(at[i]) < near.distance_squared_to(at[i]):
+					near = there
+			var inside := Geometry2D.is_point_in_polygon(at[i], ring)
+			var short := wide[i] + EDGE - at[i].distance_to(near) * (1.0 if inside else -1.0)
+			if short > 0.0:
+				push += (at[i] - near).normalized() * short * (1.0 if inside else -1.0)
+				missing[i] = maxf(missing[i], short)
+			if board.holes[names[i]][0] == 0:
+				# In the middle, where it stays.
+				push.x = 0.0
+			at[i] += push
+			still = still and missing[i] < 0.0002
+		if still:
+			break
+	for i in free:
+		board.holes[names[i]][0] = at[i].x * 1000.0
+		board.holes[names[i]][1] = -at[i].y * 1000.0
+		if missing[i] > 0.001:
+			crowded[board.seat + "_" + names[i]] = missing[i]
+
+
+## Where a board is held: close to its edge, where no dial is in the way. `half`: how many points of `ring` go down on the right.
+func _screws(board: Dictionary, ring: PackedVector2Array, half: int) -> PackedVector2Array:
+	var found := PackedVector2Array()
+	if board.has("screws"):
+		for spot: Array in board.screws:
+			for hand: float in [-1.0, 1.0]:
+				found.append(Vector2(hand * spot[0], -spot[1]) / 1000.0)
+		return found
+	for part: float in [0.2, 0.42, 0.62, 0.8, 0.95]:
+		var i := clampi(roundi(half * part), 1, half - 2)
+		var along := (ring[i + 1] - ring[i - 1]).normalized()
+		var spot := ring[i] + Vector2(along.y, -along.x) * 0.0095
+		var free := func(at: Vector2) -> bool:
+			return board.holes.values().all(func(hole: Array) -> bool: return at.distance_to(Vector2(hole[0], -hole[1]) / 1000.0) > float(String(hole[2]).get_slice("x", 0)) / 2000.0 + 0.0075)
+		if free.call(spot) and free.call(spot * Vector2(-1, 1)):
+			found.append(spot)
+			found.append(spot * Vector2(-1, 1))
+	return found
+
+
+## Switches and fuses, or the type plate of older gliders, where the board has room for them.
+func _fittings(board: Dictionary, place: Transform3D, ring: PackedVector2Array, screws: PackedVector2Array) -> void:
+	# Where something is already, and how far it reaches.
+	var taken: Array[Vector3] = []
+	for holes: Dictionary in [board.holes, board.get("beside", {})]:
+		for hole: Array in holes.values():
+			taken.append(Vector3(hole[0], -hole[1], float(String(hole[2]).get_slice("x", 0)) / 2.0 + 3.5) / 1000.0)
+	if board.has("knob"):
+		taken.append(Vector3(board.knob[0], -board.knob[1], 22.0) / 1000.0)
+	for spot in screws:
+		taken.append(Vector3(spot.x, spot.y, 0.006))
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	const NEEDS := {switch = 0.0130, fuses = 0.0135, plate = 0.0185}
+	for what: String in ["switch", "fuses", "switch"] if _style() == "shell" else ["plate"]:
+		var need: float = NEEDS[what]
+		var best := Vector3.ZERO
+		for i in int(box.size.x / 0.008):
+			for k in int(minf(box.size.y, 0.36) / 0.008):
+				var at := Vector2(box.position.x + i * 0.008, box.end.y - k * 0.008)
+				var free := 0.024
+				for other in taken:
+					free = minf(free, at.distance_to(Vector2(other.x, other.y)) - other.z)
+					if free < need:
+						break
+				if free < need or free <= best.z or not Geometry2D.is_point_in_polygon(at, ring):
+					continue
+				for n in ring.size():
+					free = minf(free, at.distance_to(Geometry2D.get_closest_point_to_segment(at, ring[n], ring[(n + 1) % ring.size()])))
+				if free > maxf(best.z, need):
+					best = Vector3(at.x, at.y, free)
+		if best.z == 0.0:
+			continue
+		taken.append(Vector3(best.x, best.y, need))
+		var spot := place * Transform3D(Basis.IDENTITY, Vector3(best.x, best.y, 0.0))
+		var out := spot.basis.z
+		if what == "switch":
+			forms.turned([Vector2(0.0088, -0.0005), Vector2(0.0088, 0.0010), Vector2(0.0, 0.0012)], spot.origin, out, "metal", 20)
+			forms.turned([Vector2(0.0062, 0.0), Vector2(0.0062, 0.0040), Vector2(0.0034, 0.0046), Vector2(0.0034, 0.0066), Vector2(0.0, 0.0070)], spot.origin, out, "metal", 6, 20.0)
+			forms.tube(PackedVector3Array([spot * Vector3(0, 0.0005, 0.005), spot * Vector3(0, 0.0055, 0.0165)]), [0.0016, 0.0027], "metal", 10, 5, true)
+			forms.box(Vector3(0.0130, 0.0030, 0.0006), spot * Vector3(0, -0.0112, 0.0), "light", spot.basis, 0.0002)
+		elif what == "fuses":
+			for hand: float in [-0.0066, 0.0066]:
+				forms.turned([Vector2(0.0056, -0.0005), Vector2(0.0056, 0.0030), Vector2(0.0042, 0.0034), Vector2(0.0042, 0.0085), Vector2(0.0034, 0.0092), Vector2(0.0, 0.0092)], spot * Vector3(hand, 0, 0), out, "dark", 16)
+				forms.turned([Vector2(0.0024, 0.0090), Vector2(0.0024, 0.0095), Vector2(0.0, 0.0096)], spot * Vector3(hand, 0, 0), out, "light", 12)
+		else:
+			forms.box(Vector3(0.0330, 0.0150, 0.0009), spot.origin, "metal", spot.basis, 0.0003)
+			for line in 3:
+				forms.box(Vector3(0.0230 - 0.005 * (line % 2), 0.0011, 0.0002), spot * Vector3(0, 0.0040 - 0.0040 * line, 0.0006), "dark", spot.basis, 0.00005)
+			for x: float in [-0.0145, 0.0145]:
+				forms.turned([Vector2(0.0011, 0.0), Vector2(0.0, 0.0011)], spot * Vector3(x, 0, 0.0004), out, "metal", 8)
+
+
+## How far a place is from the legs of whoever sits there, metres.
+static func _off_legs(seat: Dictionary, at: Vector3) -> float:
+	var p := Vector3(absf(at.x - seat.eye.x), at.y, at.z)
+	var hip: Vector3 = seat.hips + Vector3(0.100 - seat.eye.x, -0.015, 0)
+	var knee := Vector3(seat.apart, seat.knee.y, seat.knee.z)
+	var foot: Vector3 = seat.foot + Vector3(seat.wide - seat.eye.x, 0, 0)
+	return minf(p.distance_to(Geometry3D.get_closest_point_to_segment(p, hip, knee)) - 0.080, p.distance_to(Geometry3D.get_closest_point_to_segment(p, knee, foot)) - 0.066)
 
 
 ## The holes of a board, which it remembers. `beside`: those around a flight computer that is in the board itself.
@@ -978,8 +1165,10 @@ func _cowl(board: Dictionary, place: Transform3D, ring: PackedVector2Array, seat
 	var arc := PackedVector3Array()
 	var upper := PackedVector2Array()
 	for p in ring:
-		if p.x >= 0.0 and p.y > limit:
-			upper.append(p)
+		# As far as the ends of its wings, if it has some.
+		if p.y <= limit or not upper.is_empty() and p.x < upper[-1].x - 0.0005:
+			break
+		upper.append(p)
 	for i in range(upper.size() - 1, 0, -1):
 		arc.append(Vector3(-upper[i].x, upper[i].y, 0))
 	for p in upper:
@@ -991,7 +1180,8 @@ func _cowl(board: Dictionary, place: Transform3D, ring: PackedVector2Array, seat
 		away.append(Vector3(-along.y, along.x, 0))
 	var lip: float = board.get("lip", 0.036)
 	var rows: Array[PackedVector3Array] = []
-	for given: Array in [[0.004, -0.004], [0.004, lip * 0.8], [0.006, lip * 0.95], [0.010, lip], [0.0135, lip * 0.92], [0.015, lip * 0.75], [0.015, 0.0]]:
+	# From the board itself, so that no light comes in between.
+	for given: Array in [[-0.0015, -0.0020], [0.004, 0.0002], [0.004, lip * 0.8], [0.006, lip * 0.95], [0.010, lip], [0.0135, lip * 0.92], [0.015, lip * 0.75], [0.015, 0.0]]:
 		var row := PackedVector3Array()
 		for i in arc.size():
 			row.append(place * (arc[i] + away[i] * given[0] + Vector3(0, 0, given[1])))
