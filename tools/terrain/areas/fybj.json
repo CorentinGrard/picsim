@@ -1,0 +1,19 @@
+{
+  "name": "fybj",
+  "title": "FYBJ Bitterwasser",
+  "source": "everywhere",
+  "season": ["10-01", "12-15"],
+  "start": { "lat": -23.867120, "lon": 17.981930 },
+  "runways": [
+    {
+      "name": "07/25", "surface": "grass", "width": 45,
+      "ends": [[-23.868830, 17.975950], [-23.865430, 17.987910]],
+      "note": "measured on the images of Sentinel-2, 10 m a pixel: a graded strip beside the salt pan"
+    }
+  ],
+  "regions": [
+    { "zoom": 12, "align": 9, "half_width_km": 100, "note": "distant background" },
+    { "zoom": 14, "square": "9-281-290", "scenery": true, "note": "flying area, north, with Pokweni in its middle" },
+    { "zoom": 14, "square": "9-281-291", "scenery": true, "note": "flying area, south: Bitterwasser is 1.5 km from where both meet" }
+  ]
+}

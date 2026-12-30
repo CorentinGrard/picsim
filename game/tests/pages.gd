@@ -179,9 +179,17 @@ func _land(menu: Menu, language: String) -> void:
 		check(menu.landed._name.text.length() > 5, "%s: nothing is said of a landing" % language)
 
 
+## How high the sun stands when a day begins, degrees.
+func _sun(place: Array, day: Dictionary) -> float:
+	var lean := -deg_to_rad(23.44) * cos(TAU * (day.day + 10.0) / 365.0)
+	var turned := deg_to_rad((day.hour - 12.0) * 15.0 + place[1])
+	var north := deg_to_rad(place[0])
+	return rad_to_deg(asin(sin(north) * sin(lean) + cos(north) * cos(lean) * cos(turned)))
+
+
 ## What is said of a day must agree with itself and with the day.
 func _read(menu: Menu, day: String, language: String) -> void:
-	var weather := Weather.called(day).lift(STATION)
+	var weather := Weather.called(day).bring_to(STATION, PLACE)
 	check(weather.kind() == day, "%s: it takes itself for '%s'" % [day, weather.kind()])
 	# The same day in high mountains, and back. Every number stays within its limits.
 	var high := Weather.from_kept(weather.kept(), null, STATION + 1200.0)
@@ -193,8 +201,25 @@ func _read(menu: Menu, day: String, language: String) -> void:
 	var gap := func(w: Weather) -> float: return minf(menu.flight.cloud_base(w.at()), w.values.mixed_to) - w.station
 	check(absf(gap.call(high) - gap.call(weather)) < 150.0, "%s: clouds or tops are %.0f m above the ground, in the mountains %.0f m" % [day, gap.call(weather), gap.call(high)])
 	for height: float in [STATION + 50.0, STATION + 100.0, STATION + 150.0, STATION]:
-		high.lift(height)
+		high.bring_to(height, PLACE)
 	check(high.values == weather.values, "%s: it comes back changed from the mountains" % day)
+	# The same day all over the world: the season and the part of the day stay, whatever the calendar and the clock say.
+	var lowest := _sun(PLACE, weather.kept())
+	for place: Array in [[46.5, 8.3], [-23.9, 18.0], [39.0, -120.0], [-44.5, 170.0], [1.0, 37.0], [61.0, 10.0], [35.0, 139.0], PLACE]:
+		var far := Weather.from_kept(weather.kept(), null, STATION, place)
+		var kept := far.kept()
+		check(far.kind() == day and Weather.title_of(kept) == Words.say(day), "%s: at %s, it takes itself for '%s'" % [day, place, far.title()])
+		check(kept.hour >= 0.0 and kept.hour < 24.0 and kept.month >= 1 and kept.month <= 12, "%s: at %s, it begins at %s in month %s" % [day, place, kept.hour, kept.month])
+		check(far.values.hour >= far.hours()[0] and far.values.hour <= far.hours()[1], "%s: at %s, it begins at %s, outside %s" % [day, place, far.values.hour, far.hours()])
+		check(absf(far.by_the_sun(kept.hour) - weather.values.hour) < 0.5, "%s: at %s, %s is like %s at home" % [day, place, kept.hour, far.by_the_sun(kept.hour)])
+		check((kept.month == weather.values.month) == (place[0] > 0.0), "%s: at %s, it is in month %s" % [day, place, kept.month])
+		var high_up := _sun(place, kept)
+		# In the far north, it stands low in autumn, even at noon.
+		check(high_up > minf(0.5 * lowest, 25.0) and high_up > 7.0, "%s: at %s, the sun is %.0f° high at %s UTC, and %.0f° at home" % [day, place, high_up, kept.hour, lowest])
+		var back := Weather.from_kept(kept, null, STATION, PLACE)
+		check(absf(back.values.hour - weather.values.hour) <= 0.5, "%s: back from %s, it begins at %s" % [day, place, back.values.hour])
+		back.values.hour = weather.values.hour
+		check(back.values == weather.values, "%s: it comes back changed from %s" % [day, place])
 	var words := " ".join(weather.forecast(menu.flight)) + " / " + weather.lines(menu.flight).replace("\n", ", ")
 	if "--show" in OS.get_cmdline_user_args():
 		print("%s, %s: %s" % [language, day, words])

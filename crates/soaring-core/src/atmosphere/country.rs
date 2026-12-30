@@ -59,8 +59,14 @@ const STRAYED: i64 = 12;
 /// Seconds in which the air of a sheet of low cloud gets most of the water that it lacks. Estimated: fast enough to stand
 /// against thermals, which bring drier air, and against the averages that `Elsewhere` holds.
 const SPREADS: f32 = 900.0;
-/// Coldest that nights make the lowest air, compared with that of the flight, K.
+/// Coldest that nights make the lowest air, compared with that of the flight, K. The lowest is so many metres below the
+/// airfield, or at sea level: that is where the coast near LFNL lies.
 const COLDEST: f64 = 12.0;
+const LOWEST: f64 = 180.0;
+/// The land gives no more than so many times the heat that warms such cold air to that of the flight. What is more leaves the
+/// chosen layer at its top and its sides. Dry land under a high sun would give more, but then the chosen day would be
+/// a hotter one, with higher thermals. Estimated: just above what the calm evening at LFNL needs.
+const ROOM: f64 = 2.4;
 
 /// What the sun gives to the air over land from sunrise to the flight. The weather is that of the flight, so that much
 /// is taken away from the morning air.
@@ -68,11 +74,14 @@ const COLDEST: f64 = 12.0;
 struct Morning {
     /// Hour of the start, UTC.
     from: f64,
-    /// By how much the air at the ground is colder, K, and drier, kg per kg.
+    /// By how much the lowest air is colder, K, and drier, kg per kg.
     colder: f64,
     drier: f64,
-    /// Height above sea level up to which it is, metres.
+    /// Heights above sea level of that air, and of where it is as during the flight, metres.
+    low: f64,
     top: f64,
+    /// Part of what the sun could give that land gives until the flight.
+    gives: f64,
 }
 
 /// The country, its air, and the time.
@@ -585,9 +594,11 @@ impl Country {
                 },
             )
             .collect();
+        let before = if self.hour() < self.course.start().hour { self.morning.gives as f32 } else { 1.0 };
         for (c, [heat, water]) in given.into_iter().enumerate() {
-            self.flow.ground.heat[c] = heat;
-            self.flow.ground.moisture[c] = water;
+            let part = before + (1.0 - before) * self.covers[c].water;
+            self.flow.ground.heat[c] = part * heat;
+            self.flow.ground.moisture[c] = part * water;
         }
         self.warmed = self.morning.warmed(self.course.start(), &self.covers, middle, self.hour());
     }
@@ -765,7 +776,8 @@ impl Morning {
         while from > start.hour - LONGEST && (up(from) > 0.0 || from > start.hour - 2.0) {
             from -= 0.25;
         }
-        let whole = Self { from, top: start.mixed_to, ..Self::default() };
+        let low = (start.station - LOWEST).max(0.0);
+        let whole = Self { from, low, top: start.mixed_to.max(low + 300.0), gives: 1.0, ..Self::default() };
         if known < from + 1.0 && known < start.hour {
             // The air of that hour is already right.
             return whole;
@@ -773,12 +785,10 @@ impl Morning {
         let [heat, water] = whole.given(start, covers, middle, start.hour);
         // That warms a layer up to the inversion, the lowest air most.
         let depth = (start.mixed_to - start.station).max(300.0);
-        let mass = 1.1 * depth * depth / (2.0 * start.mixed_to.max(300.0));
-        Self {
-            colder: (heat / HEAT_CAPACITY as f64 / mass).clamp(0.0, COLDEST),
-            drier: (water / mass).max(0.0),
-            ..whole
-        }
+        let mass = 1.1 * depth * depth / (2.0 * (whole.top - low));
+        let colder = heat / HEAT_CAPACITY as f64 / mass;
+        let gives = (ROOM * COLDEST / colder.max(1.0)).min(1.0);
+        Self { colder: colder.clamp(0.0, COLDEST), drier: (gives * water / mass).max(0.0), gives, ..whole }
     }
 
     /// Heat, J/m², and water, kg/m², that land gives to the air until an hour, on average.
@@ -812,7 +822,7 @@ impl Morning {
 
     /// By how much air at a height above sea level is colder, K, and drier, kg per kg, than that of the flight.
     fn lacks(&self, z: f64, warmed: f64) -> [f64; 2] {
-        let part = (1.0 - z / self.top).max(0.0) * (1.0 - warmed);
+        let part = (1.0 - (z - self.low).max(0.0) / (self.top - self.low)).max(0.0) * (1.0 - warmed);
         [self.colder * part, self.drier * part]
     }
 }
@@ -867,6 +877,42 @@ mod tests {
         assert!(off(&again.flow.now.t, &air.flow.now.t) < 0.05);
         assert!(off(&again.flow.now.q, &air.flow.now.q) < 5e-5);
         assert!(again.wet == air.wet && again.rain.falls == air.rain.falls);
+    }
+
+    /// A chosen day has the same morning on high land as near the sea, and dry land under a high sun doesn't make a calm
+    /// evening hot.
+    #[test]
+    fn mornings_suit_the_land_and_the_day() {
+        let evening = |station: f64| Weather {
+            hour: 18.0,
+            temperature: 23.0,
+            dew_point: 13.0,
+            mixed_to: 820.0 + station,
+            station,
+            soil: 0.43,
+            ..Weather::default()
+        };
+        let covers = [30, 20, 40].map(Cover::of);
+        let lfnl = (43.8f64.to_radians(), 3.78f64.to_radians());
+        let morning =
+            |start: &Weather, middle: (f64, f64)| Morning::before(start, start.hour, &covers, middle);
+        let (low, high) = (morning(&evening(180.0), lfnl), morning(&evening(1280.0), lfnl));
+        assert!(low.gives == 1.0 && high.gives == 1.0);
+        for above in [0.0, 300.0, 600.0, 1000.0] {
+            let [here, there] = [low.lacks(180.0 + above, 0.0), high.lacks(1280.0 + above, 0.0)];
+            println!("{above} m above the airfield, the morning lacks {here:?} and {there:?}");
+            assert!((here[0] - there[0]).abs() < 0.01 && (here[1] - there[1]).abs() < 1e-5);
+        }
+        assert!((9.0..12.0).contains(&high.lacks(1280.0, 0.0)[0]));
+        // The Kalahari in December.
+        let dry = Weather { day: 350.0, hour: 16.5, temperature: 16.0, soil: 0.09, ..evening(1264.0) };
+        let there = (-23.87f64.to_radians(), 17.98f64.to_radians());
+        let gives = morning(&dry, there).gives;
+        println!("it gives {gives:.2} of what the sun could");
+        assert!((0.4..0.9).contains(&gives));
+        // At noon, the air has room for all of it.
+        let noon = Weather { hour: 11.5, mixed_to: 3000.0, ..dry };
+        assert!(morning(&noon, there).gives == 1.0);
     }
 
     /// A sheet of low cloud holds as much water as real ones, takes most of the heat of the sun, and stays.

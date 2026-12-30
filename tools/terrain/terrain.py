@@ -88,21 +88,17 @@ def region_tiles(area, region):
 
 def metatiles(area):
     """Every request needed, as (zoom, x, y) of its top-left tile, finest region first."""
-    covered = None
-    out = []
+    covered, out = [], []
     for region in sorted(area["regions"], key=lambda r: -r["zoom"]):
         x0, y0, x1, y1 = region_tiles(area, region)
         z = region["zoom"]
         assert 2 ** (z - align_of(region)) % META == 0, "align must leave whole requests"
         for y in range(y0, y1, META):
             for x in range(x0, x1, META):
-                if covered:
-                    cz, c = covered
-                    f = 2 ** (cz - z)
-                    if x * f >= c[0] and y * f >= c[1] and (x + META) * f <= c[2] and (y + META) * f <= c[3]:
-                        continue  # a finer region already covers all of it
-                out.append((z, x, y))
-        covered = (z, (x0, y0, x1, y1))
+                inside = lambda f, c: x * f >= c[0] and y * f >= c[1] and (x + META) * f <= c[2] and (y + META) * f <= c[3]
+                if not any(inside(2 ** (cz - z), c) for cz, c in covered if cz > z):  # else a finer region covers all of it
+                    out.append((z, x, y))
+        covered.append((z, (x0, y0, x1, y1)))
     return out
 
 
@@ -220,6 +216,24 @@ def read_tile(out, z, x, y):
     return (packed << (MAX_SHIFT - shift)) + base, Image.open(io.BytesIO(data[-size:]))
 
 
+def piece(out, z, x, y):
+    """The same as `read_tile`. Where there is no tile that fine, it is cut out of a coarser one. Nothing without any."""
+    up = next((up for up in range(z + 1) if tile_path(out, z - up, x >> up, y >> up).exists()), None)
+    if up is None:
+        return None
+    heights, image = read_tile(out, z - up, x >> up, y >> up)
+    if up == 0:
+        return heights, image
+    i, j = x % 2 ** up, y % 2 ** up
+    side = PIXELS / 2 ** up
+    image = image.convert("RGB").resize((PIXELS, PIXELS), Image.Resampling.BICUBIC, (i * side, j * side, (i + 1) * side, (j + 1) * side))
+    (row, down), (col, right) = (np.divmod((k * (GRID - 1) + np.arange(GRID)) / 2 ** up, 1) for k in (j, i))
+    row, col, down = row.astype(int), col.astype(int), down[:, None]
+    after = lambda k: np.minimum(k + 1, GRID - 1)
+    north, south = (heights[r][:, col] * (1 - right) + heights[r][:, after(col)] * right for r in (row, after(row)))
+    return np.round(north * (1 - down) + south * down).astype(np.int64), image
+
+
 def paint_sea(image, relief):
     """Missing images are white. Colour them where the relief is missing too, which means sea."""
     n = META * (GRID - 1)
@@ -296,7 +310,7 @@ def describe(area, **more):
     file = out / "tileset.json"
     info = json.loads(file.read_text()) if file.exists() else {}
     info.update({k: area[k] for k in ("name", "title", "start")}, runways=area.get("runways", []))
-    info.update(more)
+    info.update({key: value for key, value in more.items() if value is not None})
     if (out / "land").exists():
         info["land_credits"] = LAND_CREDITS
     write_atomic(file, json.dumps(info, indent=2, ensure_ascii=False).encode())

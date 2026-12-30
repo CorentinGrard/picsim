@@ -27,10 +27,11 @@ out tags geom;"""
 # Heights in metres where nobody gave one. Estimated.
 USUAL = {"mast": 15, "water_tower": 25, "chimney": 30, "windmill": 9, "turbine": 90}
 HARD = ("asphalt", "paved", "concrete")
-# "Aérodrome de Tornac" is Tornac, and "Flugplatz Raron" is Raron.
+# "Aérodrome de Tornac" is Tornac, "Flugplatz Raron" is Raron, and "Judea Airstrip" is Judea.
 KIND_OF_FIELD = re.compile(
     r"^(Aérodrome|Aéroport|Altiport|Base ULM|Piste ULM|(Segel)?Flug(platz|hafen|feld|gelände)|Landestelle|Aviosuperficie"
-    r"|Aeroporto|Aerodromo|Campo di volo) (de la |de l'|des |de |du |di |del |della )?", re.I)
+    r"|Aeroporto|Aerodromo|Campo di volo) (de la |de l'|des |de |du |di |del |della )?"
+    r"|(( &| Lodge| Farm| Flying| Gliding| Glider| Club)* (Air(port|field|strip)|Aerodrome|Gliderport|Landing (Site|Strip|Ground)))$", re.I)
 SHORTEST_RUNWAY = 150.0     # metres; shorter ones are for models
 
 
@@ -94,6 +95,26 @@ def runway_name(tags, place, fields):
     return f"{name} {ref}".strip().replace(",", " ")
 
 
+def joined(things):
+    """The tags and the outline of each thing. Runways drawn in parts, with the same number and a shared end, are one."""
+    out = []
+    for e in things:
+        tags, points = e.get("tags", {}), outline(e)
+        if tags.get("aeroway") == "runway" and "ref" in tags and points[0] != points[-1]:
+            for other in out:
+                before = other[1]
+                ends = {before[0], before[-1]}
+                if other[0].get("aeroway") == "runway" and other[0].get("ref") == tags["ref"] and len(ends) == 2 and len(ends & {points[0], points[-1]}) == 1:
+                    before = before if before[-1] in (points[0], points[-1]) else before[::-1]
+                    other[1] = before + (points if points[0] == before[-1] else points[::-1])[1:]
+                    break
+            else:
+                out.append([tags, points])
+        else:
+            out.append([tags, points])
+    return out
+
+
 def build(area):
     things = json.loads(raw_path(area).read_text())["elements"]
     lines, counts = [], {}
@@ -107,10 +128,8 @@ def build(area):
     fields = [f for f in fields if f[0]]
     # Those of the area's own description are better known: they are written first, by hand.
     known = [r["ends"] for r in area.get("runways", [])]
-    for e in things:
-        tags = e.get("tags", {})
+    for tags, points in joined(things):
         aeroway, made = tags.get("aeroway"), tags.get("man_made")
-        points = outline(e)
         if aeroway == "windsock":
             add("windsock", *middle(points))
         elif aeroway == "runway":

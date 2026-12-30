@@ -275,7 +275,7 @@ func _beginnings() -> void:
 
 func _day(day: String) -> void:
 	main.begin = "high"
-	var chosen := Weather.of(day, main.menu.plan.ground())
+	var chosen := Weather.of(day, main.menu.plan.ground(), main.menu.plan.home())
 	# What the day would bring after hours is there from the start.
 	if chosen.has("later"):
 		chosen = chosen.later[0]
@@ -313,7 +313,7 @@ func _watch_in_still_air() -> void:
 
 func _still_air() -> void:
 	main.begin = "high"
-	main._prepare_air(Weather.called("Strong wind on the ridges").lift(main.menu.plan.ground()).for_air(), DETAIL)
+	main._prepare_air(main.menu.plan.bring(Weather.called("Strong wind on the ridges")).for_air(), DETAIL)
 	check(await until(func() -> bool: return main.menu.page() == "waiting", 20.0), "nothing says that the air is being prepared")
 	main.menu.waiting.hurried.emit()
 	check(main.flying and not main.waiting and not main.menu.is_open(), "the flight does not begin in still air")

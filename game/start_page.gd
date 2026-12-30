@@ -205,7 +205,7 @@ func _show() -> void:
 func _take() -> void:
 	menu.plan.field = _field
 	menu.plan.runway = _runway
-	menu.plan.weather.lift(menu.plan.ground())
+	menu.plan.bring(menu.plan.weather)
 	menu.plan.begin = _begin
 	menu.plan.tow = _tow.value
 	menu.plan.changed.emit()

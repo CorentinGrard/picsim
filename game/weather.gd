@@ -30,6 +30,11 @@ const DAMP := 450.0
 ## above it, and as warm as they would be. Estimated: see question 39 of docs/open-questions.md.
 const TOLD_AT := 180.0
 const COOLER := 0.0065
+## Latitude and longitude there. South of the equator, a day has the month of the same season. Everywhere, it begins at the
+## half hour that is as far on the way from sunrise to noon, or from noon to sunset.
+const TOLD_NEAR := [43.8, 3.78]
+## The first and the last hour of a start there, UTC: see `hours`.
+const HOURS := [7.0, 19.0]
 ## Rotors form under waves if thermals stop less than so many metres above the ground.
 const ROTORS_BELOW := 950.0
 ## Typical days in the south of France. Whatever is not listed is as in `USUAL`, and stays as at the start unless it is
@@ -60,11 +65,12 @@ var values := {}
 var later := {}
 ## A real day: its `date` and what the service `said`. Empty for others.
 var real_day := {}
-## Height of the ground where the day is described.
+## Height of the ground where the day is described, and its latitude and longitude.
 var station := TOLD_AT
+var place := TOLD_NEAR
 
 
-## One of the `DAYS`, as told for `TOLD_AT`: see `lift`.
+## One of the `DAYS`, as told for `TOLD_AT`: see `bring_to`.
 static func called(name_of_day: String) -> Weather:
 	var made := Weather.new()
 	made.values = USUAL.duplicate()
@@ -78,12 +84,14 @@ static func called(name_of_day: String) -> Weather:
 	return made
 
 
-## The same kind of day at an airfield of another height, metres: see `TOLD_AT`. A real day stays that of the place it was
-## asked for.
-func lift(height: float) -> Weather:
+## The same kind of day at another airfield, of this height in metres and at this latitude and longitude: see `TOLD_AT`. A
+## real day stays that of the place it was asked for.
+func bring_to(height: float, where: Array) -> Weather:
 	if real_day.is_empty():
 		_raise(values, station, height)
+		_turn(values, place, where)
 		station = height
+		place = where
 	return self
 
 
@@ -99,33 +107,59 @@ static func _raise(day: Dictionary, from: float, to: float) -> void:
 	day.dew_point -= cooler
 
 
-## What was kept of a weather, see `kept`, for an airfield at this `height`, or for that where it was kept. `said` is what the
-## service said of its date, if it has one.
-static func from_kept(day: Dictionary, said: RealWeather.Day = null, height := NAN) -> Weather:
+## The same season and the same part of the day at another place.
+static func _turn(day: Dictionary, from: Array, to: Array) -> void:
+	var part: float = (day.hour - _noon(from)) / _morning(from[0], day.month)
+	if (from[0] < 0.0) != (to[0] < 0.0):
+		day.month = fposmod(day.month + 5.0, 12.0) + 1.0
+	day.hour = snappedf(_noon(to) + part * _morning(to[0], day.month), 0.5)
+
+
+## When the sun stands highest at a place, hours UTC, give or take a quarter of an hour. May be before midnight.
+static func _noon(where: Array) -> float:
+	return 12.0 - where[1] / 15.0
+
+
+## Hours from sunrise to noon in the middle of a month. Near the poles, the sun is said to rise and set all the year.
+static func _morning(latitude: float, month: float) -> float:
+	var lean := -0.409 * cos(TAU * (month * 30.4 - 5.0) / 365.0)
+	return acos(clampf(-tan(deg_to_rad(latitude)) * tan(lean), -0.95, 0.95)) * 12.0 / PI
+
+
+## What was kept of a weather, see `kept`, for an airfield at this `height` and place, or for that where it was kept. `said`
+## is what the service said of its date, if it has one.
+static func from_kept(day: Dictionary, said: RealWeather.Day = null, height := NAN, where := []) -> Weather:
 	day = sound(day)
 	var made := called("Cumulus")
 	var told_at := float(day.get("station", TOLD_AT))
+	var told_near := [float(day.get("latitude", TOLD_NEAR[0])), float(day.get("longitude", TOLD_NEAR[1]))]
 	if is_nan(height):
 		height = told_at
+	if where.is_empty():
+		where = told_near
 	if day.is_empty():
-		return made.lift(height)
+		return made.bring_to(height, where)
 	for key: String in USUAL:
 		made.values[key] = float(day.get(key, USUAL[key]))
 	var then: Array = day.get("later", [])
 	if day.has("date"):
 		made.station = height
+		made.place = where
 		if said and not said.hours.is_empty() and made.show_real(day.date, said):
 			made.values.visibility = float(day.get("visibility", USUAL.visibility))
 			return made
 		then = []
 	made.station = told_at
+	made.place = told_near
+	# The day there may begin before midnight UTC, or end after it.
+	made.values.hour = _noon(told_near) + wrapf(made.values.hour - _noon(told_near), -12.0, 12.0)
 	if then.is_empty():
 		made.later = {}
 	else:
 		made.later = {after = clampi(roundi(then[0].hour - day.get("hour", USUAL.hour)), 1, AFTER.back())}
 		for key: String in CHANGES:
 			made.later[key] = float(then[0].get(key, made.values[key]))
-	return made.lift(height)
+	return made.bring_to(height, where)
 
 
 ## Another one that can be changed without changing this one.
@@ -135,13 +169,29 @@ func copy() -> Weather:
 	made.later = later.duplicate()
 	made.real_day = real_day.duplicate()
 	made.station = station
+	made.place = place
 	return made
+
+
+## From when to when it may begin, hours UTC. Of a real day, only what is known: one day by the clock of Greenwich.
+func hours() -> Array:
+	# Farther from the equator, summer days are longer.
+	var longer := maxf(_morning(absf(place[0]), 6) / _morning(TOLD_NEAR[0], 6), 1.0)
+	var both := HOURS.map(func(hour: float) -> float: return snappedf(_noon(place) + (hour - _noon(TOLD_NEAR)) * longer, 0.5))
+	return both if real_day.is_empty() else both.map(func(hour: float) -> float: return clampf(hour, 0.0, 23.0))
+
+
+## The hour UTC at `TOLD_NEAR` that is the same part of the day in the same season.
+func by_the_sun(hour: float) -> float:
+	var part := wrapf(hour - _noon(place), -12.0, 12.0) / _morning(place[0], values.month)
+	return _noon(TOLD_NEAR) + part * _morning(TOLD_NEAR[0] * (-1.0 if place[0] < 0.0 else 1.0), values.month)
 
 
 ## Takes a real day over, at the same hour. Returns false if too little is known of it.
 func show_real(date: Array, said: RealWeather.Day) -> bool:
 	var before := real_day
 	real_day = {date = date, said = said}
+	values.hour = clampf(values.hour, 0.0, 23.0)
 	if _follow_real():
 		later = {}
 		return true
@@ -212,10 +262,15 @@ func for_air() -> Dictionary:
 	if not real_day.is_empty():
 		return real_from(real_day.said, real_day.date, values.hour, station).merged({visibility = values.visibility})
 	var day := values.duplicate()
-	day.station = station
+	_say_where(day, station, place)
 	if not later.is_empty():
 		day.later = later.duplicate()
 	return _whole(day)
+
+
+static func _say_where(day: Dictionary, height: float, where: Array) -> void:
+	day.merge({station = height, latitude = where[0], longitude = where[1]}, true)
+	day.hour = fposmod(day.hour, 24.0)
 
 
 ## What the settings keep of it.
@@ -233,7 +288,7 @@ func kind() -> String:
 	if not real_day.is_empty():
 		return ""
 	for day: String in DAYS:
-		var other := called(day).lift(station)
+		var other := called(day).bring_to(station, place)
 		if later.size() != other.later.size():
 			continue
 		var same := func(key: String) -> bool: return key == "hour" or is_equal_approx(values[key], other.values[key])
@@ -358,11 +413,12 @@ static func _whole(day: Dictionary) -> Dictionary:
 	return day
 
 
-## One of the `DAYS` at an airfield of this height, metres, but for what is `other`.
-static func of(name_of_day: String, height: float, other := {}) -> Dictionary:
+## One of the `DAYS` at an airfield of this height, metres, and at this place, but for what is `other`.
+static func of(name_of_day: String, height: float, where: Array, other := {}) -> Dictionary:
 	var day: Dictionary = DAYS[name_of_day].duplicate(true).merged(USUAL)
 	_raise(day, TOLD_AT, height)
-	day.station = height
+	_turn(day, TOLD_NEAR, where)
+	_say_where(day, height, where)
 	return _whole(day.merged(other, true))
 
 

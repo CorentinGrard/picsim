@@ -993,6 +993,43 @@ Rough: no trees, houses or roads in the Italian part; the breezes of narrow vall
 
 Still tied to LFNL: the few summits and towns that the pages name ("over Mont Aigoual") are a list in the game. Elsewhere, they name the airfield only. They must come from each square before the first region is published.
 
+**The squares in the southern hemisphere, 2026-12-30:** `9-281-290` and `9-281-291` in Namibia, with the gliding airfields of Bitterwasser (FYBJ) and Pokweni (FYPO), and nothing but free data of the whole world.
+
+| Choice | Reason |
+| --- | --- |
+| **The Kalahari** | It is a famous gliding country, dry, hot and high, with another season, another sun and another ground than Europe |
+| **Two squares** | Bitterwasser lies 1.5 km from the line where they meet. So one can see that squares fit together: neither the images nor the ground show the line |
+| **Images of [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), 10 m,** from single clear days of October to December | The same as beyond the Swiss border. There, Swiss photographs gave the colours. Here, the light that the satellite measured is turned into a picture by one rule for all of the earth, so squares made years apart will match |
+| **Relief of [Copernicus](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), 30 m** | On the salt pan it is flat to 0.16 m, and dunes of 20 to 30 m are there. Only the runway that flights start from is made smooth |
+| **Trees of [Meta and the World Resources Institute](https://registry.opendata.aws/dataforgood-fb-forests/)** | They found the height of trees on satellite images, metre by metre, for the whole world. Single camel thorns stand where they really are: 2.2 million trees |
+| **Buildings of [Google](https://sites.research.google/gr/open-buildings/)** | 5,479 of them, down to the huts of the lodge. Their height is estimated. Google covers Africa, Latin America and the south of Asia; elsewhere there would be none |
+| **Runways of OpenStreetMap,** 47 besides the one we measured | On images of 10 m, a narrow strip can be seen but not measured |
+
+**What was tied to France this time:**
+
+| Found | Now |
+| --- | --- |
+| **The ready-made days had the months of the north.** A usual day in June is winter in Namibia | South of the equator, they move by half a year |
+| **They began by the clock of France.** "Calm evening" was after sunset in Namibia, and the middle of the night in America | They keep their place between sunrise, noon and sunset, to the next half hour. "Calm evening" begins at 18:00 UTC at LFNL, at 16:30 in Namibia, where summer days are shorter, and at 02:00 in California. The hours that one can choose, and the light on the cards of the weather, move with them. At LFNL nothing changes. In the far west and east of France some move by half an hour or an hour |
+| **The calm evening over the Kalahari was grey,** 5 °C too warm, with thermals to 3,400 m instead of 2,100. The air of the country is followed from sunrise on. How cold it may begin was counted from sea level, so high land began too warm. And dry land under a high sun gives 1.5 times as much heat until the evening as at LFNL, more than the shallow air of such a day can hold | The cold of the morning is counted from the airfield. Land gives no more heat before the start than 2.4 times what warms the coldest morning to the chosen day. That is just above what the evening at LFNL gets, where all ready-made days stay the same to the last digit. Thermals over the Kalahari still reach 3,100 m that evening, but the sky is blue with streaks, as at LFNL. Estimated |
+| **The pages of a real day** offered the hours from 7 to 19 UTC | They offer the hours of the day there. In America and in the Pacific, part of the day belongs to another date in Greenwich, which is not fetched yet |
+| **Names of airfields** kept words such as "Airstrip", "Landing Site" and "Lodge & Flying Club Airfield" | Only the name is left, as with "Aérodrome de" |
+
+**Measured on the squares in Namibia, 2026-12-30:**
+
+| | Namibia | LFNL |
+| --- | --- | --- |
+| Size of a square | 25 and 24 MB; 66 MB with all the land around | 501 MB |
+| Air prepared before a flight, 10 threads | 131 s | 100 s |
+| Air during the flight, 4 threads | 2.1 times as fast as the flight | 3.3 times |
+| Drawing, 1538 × 639 points, RTX 3060 laptop | 1.0 to 1.3 ms for the scene, 0.9 to 1.3 for the clouds | 1.1 to 1.6 and 0.8 to 1.5 |
+
+The usual day stays as it is told: 17.8 °C and thermals to 2,990 m, for 18 °C and 3,000 m. The flying test passes over Namibia, the Alps and LFNL, over Namibia with all lessons. No seam shows between the two squares.
+
+Rough: images of 10 m are soft below about 300 m above the ground. No roads, power lines or hedges are drawn, only what the images show of them. Far east of the squares a faint line shows where two passes of the satellite meet, and about 100 km to the north-west some clouds are left in the images. Calm evenings on high land are still warmer than told: by 3 °C over the Kalahari, and by 1 °C in the Alps, where thermals reach 2,550 m instead of 2,100.
+
+Still French: houses have shutters and doors as in Languedoc.
+
 What it takes, worked out from the new form of LFNL, so only roughly right elsewhere:
 
 | All of metropolitan France | Size |

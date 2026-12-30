@@ -19,7 +19,7 @@ import terrain as t
 
 SQUARE = 9
 EVERYWHERE = 15             # finest zoom of images and relief away from airfields
-FAR, NEAR, NEAREST = 12, 16, 18  # zooms at which IGN was asked, see `regions` in the area file
+FAR, NEAR, NEAREST = 12, 16, 18  # zooms at which IGN was asked, see `regions` in the area file. `NEAR` may be coarser
 QUALITY = 70                # of WebP
 COVER = 12                  # zoom of land cover, woods and ways
 SCENERY = 16
@@ -120,11 +120,16 @@ def write_pack(path, tiles, kind, packing, about):
 def finer_tiles(area):
     """The finer zooms around the airfield: zoom, how much coarser the tiles are that make up the place, their range."""
     out = []
-    for region in area["around_airfields"]:
+    for region in area.get("around_airfields", []):
         align = region["zoom"] - 2
         x0, y0, x1, y1 = t.region_tiles(area, {**region, "zoom": align, "align": align})
         out.append((region["zoom"], align, (x0, y0, x1, y1)))
     return out
+
+
+def near_zoom(area):
+    """The finest zoom that is there for whole squares."""
+    return max(region["zoom"] for region in area["regions"] if region["zoom"] <= NEAR)
 
 
 def is_wanted(finer, z, x, y):
@@ -190,11 +195,11 @@ def block_of_images(args):
     return tiles, None if z == NEAREST else (x, y, np.asarray(smaller(whole, 2 ** (z - FAR))))
 
 
-def images(square, finer, pool):
+def images(square, finer, pool, near):
     x, y = square
     blocks = lambda z: ((x * k + i, y * k + j) for k in [2 ** (z - SQUARE)] for j in range(0, k, t.META)
                         for i in range(0, k, t.META) if is_there(z, x * k + i, y * k + j))
-    jobs = [(NEAR, *at, finer) for at in blocks(NEAR)]
+    jobs = [(near, *at, finer) for at in blocks(near)]
     jobs += [(NEAREST, *at, finer) for at in blocks(NEAREST)
              if any(is_wanted(finer, NEAREST, at[0] + i, at[1] + j) for i in range(t.META) for j in range(t.META))]
     k = 2 ** (FAR - SQUARE)
@@ -205,7 +210,7 @@ def images(square, finer, pool):
         tiles |= more
         if shown:
             bx, by, pixels = shown
-            size, scale = len(pixels), 2 ** (NEAR - FAR)
+            size, scale = len(pixels), 2 ** (near - FAR)
             left, top = (bx - x * k * scale) * t.PIXELS // scale, (by - y * k * scale) * t.PIXELS // scale
             far[top:top + size, left:left + size] = pixels
     whole = Image.fromarray(far)
@@ -214,9 +219,9 @@ def images(square, finer, pool):
     return tiles
 
 
-def step_of(zoom):
+def step_of(zoom, near=NEAR):
     """Heights are kept in steps of 2^-step metres: finer where wheels roll."""
-    return 3 if zoom < EVERYWHERE else 4 if zoom <= NEAR else 5
+    return 5 if zoom > NEAR or zoom == near < EVERYWHERE else 4 if zoom >= EVERYWHERE else 3
 
 
 def pack_relief(heights, step):
@@ -245,12 +250,12 @@ def unpack_relief(data):
 
 
 def block_of_relief(args):
-    source, keys = args
+    source, keys, near = args
     out = {}
     for key in keys:
         heights, _ = t.read_tile(source, *key)
         lowest, highest = (int(v) / 2 ** t.MAX_SHIFT for v in (heights.min(), heights.max()))
-        out[key] = pack_relief(heights, step_of(key[0])), (math.floor(lowest), math.ceil(highest))
+        out[key] = pack_relief(heights, step_of(key[0], near)), (math.floor(lowest), math.ceil(highest))
     return out
 
 
@@ -268,9 +273,9 @@ def within(source, folder, end, square, zooms):
                         yield (z, column, row), file
 
 
-def relief(source, square, finer, pool):
+def relief(source, square, finer, pool, near):
     keys = [key for key, _ in within(source, "", ".tile", square, range(SQUARE, NEAREST + 1)) if is_wanted(finer, *key)]
-    parts = [(source, keys[i:i + 64]) for i in range(0, len(keys), 64)]
+    parts = [(source, keys[i:i + 64], near) for i in range(0, len(keys), 64)]
     return {key: value for part in pool.map(block_of_relief, parts) for key, value in part.items()}
 
 
@@ -317,7 +322,7 @@ def squares_of(source):
 def build(area, workers, only):
     source, out = folders(area)
     info = json.loads((source / "tileset.json").read_text(encoding="utf-8"))
-    finer = finer_tiles(area)
+    finer, near = finer_tiles(area), near_zoom(area)
     out.mkdir(parents=True, exist_ok=True)
     marks = landmarks(source)
     start, sizes = time.time(), {}
@@ -325,10 +330,10 @@ def build(area, workers, only):
         for square in squares_of(source):
             if only and f"{SQUARE}-{square[0]}-{square[1]}" not in only:
                 continue
-            heights = relief(source, square, finer, pool)
+            heights = relief(source, square, finer, pool, near)
             ranges = [n for key in sorted(heights, key=lambda key: number(*key)) for n in heights[key][1]]
             kinds = {
-                "images": (images(square, finer, pool), WEBP, PLAIN, {}),
+                "images": (images(square, finer, pool, near), WEBP, PLAIN, {}),
                 "relief": ({key: tile for key, (tile, _) in heights.items()}, OTHER, ZIPPED, {"heights": ranges}),
                 "cover": (cover(source, square), OTHER, ZIPPED, {}),
                 "scenery": (scenery(source, square), OTHER, ZIPPED, {}),
@@ -390,7 +395,7 @@ def read_pack(path):
 
 def check(area):
     source, out = folders(area)
-    finer = finer_tiles(area)
+    finer, near = finer_tiles(area), near_zoom(area)
     worst, counts = {}, {}
     for square in squares_of(source):
         name = out / f"{SQUARE}-{square[0]}-{square[1]}"
@@ -415,7 +420,7 @@ def check(area):
             assert found == {number(*key): tile for key, tile in wanted.items()}, f"{path} differs"
             counts[kind] = counts.get(kind, 0) + len(found)
     for zoom, off in sorted(worst.items()):
-        assert off <= 0.5 / 2 ** step_of(zoom) + 1e-9, f"zoom {zoom}: {off} m off"
+        assert off <= 0.5 / 2 ** step_of(zoom, near) + 1e-9, f"zoom {zoom}: {off} m off"
     print("ok:", ", ".join(f"{n} tiles of {kind}" for kind, n in counts.items()),
           "- heights at most", ", ".join(f"{100 * off:.0f} cm off at zoom {z}" for z, off in sorted(worst.items())))
 

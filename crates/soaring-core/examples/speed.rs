@@ -2,7 +2,8 @@
 //!
 //! Usage: speed <terrain folder> <width of a cell, metres> <processor threads> [wave] [cells along a side]
 //! Air that has never been prepared takes about a minute more. It is kept in `target/air`. For another place than LFNL, say
-//! where with `LAT` and `LON`, and how high its ground and the top of the thermals are with `GROUND` and `TOP`, metres.
+//! where with `LAT` and `LON`, how high its ground and the top of the thermals are with `GROUND` and `TOP`, metres, and the
+//! `DAY` of the year.
 
 use soaring_core::atmosphere::live::{Detail, Weather, prepare};
 use soaring_core::atmosphere::region::Region;
@@ -42,14 +43,17 @@ fn main() {
         local: true,
     };
     let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
-    let place = Geodetic::from_degrees(of("LAT").unwrap_or(43.8008), of("LON").unwrap_or(3.7825), 1000.0);
     weather.station = of("GROUND").unwrap_or(weather.station);
     weather.mixed_to = of("TOP").unwrap_or(weather.mixed_to);
+    weather.day = of("DAY").unwrap_or(weather.day);
+    let high = weather.station + 820.0;
+    let place = Geodetic::from_degrees(of("LAT").unwrap_or(43.8008), of("LON").unwrap_or(3.7825), high);
     let region = Region::new(tiles, place, cells, width);
     let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).build().unwrap();
+    let begun = Instant::now();
     let mut air = pool(10).install(|| prepare(region, weather, &detail, place, |_| true)).unwrap();
-    let grid = &air.flow.grid;
-    println!("{cells} x {cells} x {} cells of {width} m", grid.nz);
+    let (grid, ready) = (&air.flow.grid, begun.elapsed().as_secs_f64());
+    println!("{cells} x {cells} x {} cells of {width} m, ready in {ready:.0} s", grid.nz);
     pool(threads).install(|| {
         for _ in 0..2 {
             air.step(place);

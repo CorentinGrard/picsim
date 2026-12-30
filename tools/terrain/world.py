@@ -3,7 +3,7 @@ any files that GDAL can read.
 
 Relief is that of Copernicus, every 30 m, with trees and houses on it. Images of 10 m are those of the satellites Sentinel-2
 from the clearest days, so that a whole region has the light of one day. Neither needs an account. Both are only read where
-needed.
+needed. `everywhere.py` makes whole areas of them.
 """
 import io, json, math, time, urllib.request
 from concurrent.futures import ProcessPoolExecutor
@@ -69,18 +69,18 @@ def read(addresses, box, width, height, bands, resample="bilinear", metres=0, em
     return out.ReadAsArray().reshape(len(bands), height, width)
 
 
-def relief(box, width, height):
+def relief(box, width, height, resample="bilinear"):
     name = lambda a, o: (f"Copernicus_DSM_COG_10_{'NS'[a < 0]}{abs(a):02d}_00_{'EW'[o < 0]}{abs(o):03d}_00_DEM")
-    return read([RELIEF.format(name(*corner)) for corner in degrees_around(box)], box, width, height, [1])[0]
+    return read([RELIEF.format(name(*corner)) for corner in degrees_around(box)], box, width, height, [1], resample)[0]
 
 
-def clearest(box):
-    """The days when a satellite saw most of a box, the best first: pictures, the classes of their pixels, and where they are
-    in degrees (west, south, east, north)."""
+def clearest(box, seasons=SUMMER):
+    """The days when satellites saw most of a box, the best first: pictures, the classes of their pixels, where they are in
+    degrees (west, south, east, north), and what the satellite measured in red, green and blue."""
     wide, high = (sorted({f(corner[i] + more for corner in degrees_around(box)) for f, more in ((min, 0), (max, 1))}) for i in (1, 0))
     found = []
     for year in YEARS:
-        first, last = SUMMER[high[0] < 0]
+        first, last = seasons[high[0] < 0]
         query = {"collections": ["sentinel-2-l2a"], "bbox": [wide[0], high[0], wide[-1], high[-1]], "limit": 250,
                  "datetime": f"{year}-{first}T00:00:00Z/{year}-{last}T00:00:00Z", "query": {"eo:cloud_cover": {"lt": CLOUDY}}}
         while query:
@@ -95,27 +95,36 @@ def clearest(box):
         facts = scene["properties"]
         seen = (1 - facts["eo:cloud_cover"] / 100) * (1 - facts.get("s2:nodata_pixel_percentage", 0) / 100)
         day = days.setdefault(facts["datetime"][:10], {})
-        # The same place was sometimes worked out twice.
-        if seen > day.get(facts["grid:code"], (0,))[0]:
-            day[facts["grid:code"]] = seen, scene["assets"]["visual"]["href"], scene["assets"]["scl"]["href"], scene["bbox"]
+        # The same picture was sometimes worked out twice. But two satellites may pass side by side on one day, and each then
+        # sees a part.
+        name, files = (facts["grid:code"], facts["platform"]), scene["assets"]
+        if not facts.get("earthsearch:boa_offset_applied", True) and float(facts.get("s2:processing_baseline", 0)) >= 4:
+            continue        # its numbers begin at 1000
+        if seen > day.get(name, (0,))[0]:
+            measured = [files[colour]["href"] for colour in ("red", "green", "blue")]
+            day[name] = seen, files["visual"]["href"], files["scl"]["href"], scene["bbox"], measured
     best = sorted(days.items(), key=lambda day: -sum(scene[0] for scene in day[1].values()))[:DAYS]
     return [{"day": day, "scenes": [scene[1:] for scene in scenes.values()]} for day, scenes in best]
 
 
-def images(box, width, height, days):
-    """Red, green and blue as the satellite saw them on the `clearest` days, from 0 to 255. Not yet like a photograph."""
+def images(box, width, height, days, measured=False):
+    """Red, green and blue as the satellite saw them on the `clearest` days, from 0 to 255. Not yet like a photograph, and
+    all alike where the ground sends back more than 36% of the light. Or what it `measured`: 10,000 is all of the light."""
     corners = degrees_around(box)
     west, east = min(o for _, o in corners), max(o for _, o in corners) + 1
     south, north = min(a for a, _ in corners), max(a for a, _ in corners) + 1
     out, first = np.zeros((3, height, width), "f4"), None
     for day in days:
         scenes = [s for s in day["scenes"] if s[2][0] < east and s[2][2] > west and s[2][1] < north and s[2][3] > south]
-        seen = read([s[0] for s in scenes], box, width, height, [1, 2, 3], metres=10, empty=0)
+        if measured:
+            seen = np.concatenate([read([s[3][i] for s in scenes], box, width, height, [1], "cubic", metres=10, empty=0) for i in range(3)])
+        else:
+            seen = read([s[0] for s in scenes], box, width, height, [1, 2, 3], metres=10, empty=0)
         classes = read([s[1] for s in scenes], box, width, height, [1], "near", metres=20, empty=0)[0]
         first = seen if first is None else first
         new = (out == 0).all(0) & (seen > 0).any(0) & ~np.isin(classes, CLOUDS)
         out[:, new] = seen[:, new]
-        if (out > 0).any(0).mean() > ENOUGH:
+        if (out > 0).any(0).mean() > ENOUGH and (first > 0).any(0).all():
             break
     # Snow in the shade is often taken for a cloud, so what is left is shown as it was on the best day.
     return np.where((out == 0).all(0), first, out)

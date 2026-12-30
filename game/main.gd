@@ -259,7 +259,7 @@ func _ready() -> void:
 		for pair in option("--set=", "").split(",", false):
 			other[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
 		var day := option("--day=", "")
-		var chosen := Weather.of(day, menu.last.ground(), other) if Weather.DAYS.has(day) else menu.last.weather.for_air().merged(other, true)
+		var chosen := Weather.of(day, menu.last.ground(), menu.last.home(), other) if Weather.DAYS.has(day) else menu.last.weather.for_air().merged(other, true)
 		if not chosen.has("levels"):
 			chosen.day = chosen.month * 30.4 - 15.0
 		var cells := float(option("--detail=", str(work.detail())))
@@ -470,7 +470,7 @@ func _open_first_page() -> void:
 func _prepare_behind(is_known := true) -> void:
 	_take_plan(menu.last)
 	begin = "high"
-	weather = menu.last.weather.for_air() if is_known else LessonsPage.weather_of(menu.lessons.lessons[0]).lift(menu.last.ground()).for_air()
+	weather = menu.last.weather.for_air() if is_known else menu.last.bring(LessonsPage.weather_of(menu.lessons.lessons[0])).for_air()
 	detail = work.detail()
 	if settings.value("prepare") or work.is_ready(_home(), weather):
 		work.start(_home(), weather, detail)
@@ -538,7 +538,7 @@ func _teach(new_lesson: Dictionary) -> void:
 	begin = lesson.begin
 	tow = LESSON_TOW
 	menu.close()
-	weather = LessonsPage.weather_of(lesson).lift(menu.plan.ground()).for_air()
+	weather = menu.plan.bring(LessonsPage.weather_of(lesson)).for_air()
 	if begin == "fields":
 		var home: Array = [start.lat, start.lon] if runway.is_empty() else runway.ends[0]
 		_country = Array(flight.open_country(home[0], home[1], randf()))

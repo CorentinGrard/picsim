@@ -3477,6 +3477,14 @@ msgstr "Espèces d’arbres : IGN BD Forêt. Licence ouverte Etalab 2.0."
 msgid "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Etalab 2.0 open licence."
 msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD, BD TOPO et CoSIA. Licence ouverte Etalab 2.0."
 
+#: everywhere.py
+msgid "Relief: © Copernicus. Airfields: © OpenStreetMap contributors"
+msgstr "Relief : © Copernicus. Aérodromes : © contributeurs d’OpenStreetMap"
+
+#: everywhere.py
+msgid "Heights of trees: © Meta and World Resources Institute, CC BY 4.0. Outlines of buildings: © Google, Open Buildings, CC BY 4.0."
+msgstr "Hauteurs des arbres : © Meta et World Resources Institute, CC BY 4.0. Contours des bâtiments : © Google, Open Buildings, CC BY 4.0."
+
 #: swisstopo.py
 msgid "Relief and images of Switzerland: © swisstopo, swissALTI3D and SWISSIMAGE."
 msgstr "Relief et images de la Suisse : © swisstopo, swissALTI3D et SWISSIMAGE."

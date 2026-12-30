@@ -4,7 +4,6 @@ extends Page
 
 const WEEK := ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 const WEEKDAYS := ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-const HOURS := [7, 19]
 
 var _month := []
 var _date := []
@@ -145,6 +144,7 @@ func _ask(date: Array) -> void:
 	if said is RealWeather.Day:
 		var other := _weather.copy()
 		other.station = menu.plan.station
+		other.place = menu.plan.place
 		if other.show_real(date, said):
 			_weather = other
 			_fill()
@@ -169,10 +169,11 @@ func _show() -> void:
 	_title.text = "%s %s" % [Words.say(WEEKDAYS[weekday]), Weather.date_words(date)]
 	_said.text = " ".join(_weather.forecast(menu.flight).slice(0, 3))
 	var heights := PackedFloat32Array()
-	for hour in range(HOURS[0], HOURS[1] + 1):
+	var known := _weather.hours()
+	for hour in range(ceili(known[0]), floori(known[1]) + 1):
 		var then := Weather.real(_weather.real_day.said.hours, date, hour, _weather.station)
 		heights.append(maxf(then.get("mixed_to", _weather.station) - _weather.station, 0.0))
-	_bars.show_hours(HOURS[0], heights, _weather.values.hour)
+	_bars.show_hours(ceili(known[0]), heights, _weather.values.hour)
 	_how.text = Words.say("How high thermals go at each hour. The yellow bar is the start: %s UTC.", _weather.clock())
 
 

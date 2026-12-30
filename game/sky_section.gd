@@ -44,15 +44,16 @@ func show_day(weather: Weather, flight: GliderFlight, section: Dictionary, only 
 	if later:
 		_second.land = section
 		# One sun for both.
-		_second.day = _numbers(weather, flight, 1).merged({hour = day.hour}, true)
+		_second.day = _numbers(weather, flight, 1).merged({sun = day.sun}, true)
 		_second.queue_redraw()
 	_cut()
 	queue_redraw()
 
 
+## The day's numbers, with its clouds, and with the hour that its `sun` shows.
 static func _numbers(weather: Weather, flight: GliderFlight, part: int) -> Dictionary:
 	var numbers := weather.at(part > 0)
-	return numbers.merged({base = flight.cloud_base(numbers), threat = flight.threat(numbers)})
+	return numbers.merged({base = flight.cloud_base(numbers), threat = flight.threat(numbers), sun = weather.by_the_sun(numbers.hour)})
 
 
 ## Cuts the second drawing along the line where the weather changes.
@@ -187,14 +188,14 @@ static func _fade(from: Color, to: Color, top: float, foot: float) -> Callable:
 # --- What is drawn ----------------------------------------------------------------------------------------------------
 
 func _draw_air(grey: float) -> void:
-	var part := "evening_" if day.hour >= 17.0 else "morning_" if day.hour < 9.0 else ""
+	var part := "evening_" if day.sun >= 17.0 else "morning_" if day.sun < 9.0 else ""
 	var high: Color = Look.SKY[part + "high"].lerp(Look.SKY.grey_high, grey)
 	var low: Color = Look.SKY[part + "low"].lerp(Look.SKY.grey_low, grey)
 	var all := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)])
 	draw_polygon(all, [high, high, low, low])
 	if grey < 0.7:
 		# About where it stands at that hour.
-		var angle: float = (day.hour - 6.2) / 12.6 * PI
+		var angle: float = (day.sun - 6.2) / 12.6 * PI
 		var sun := Vector2(size.x * (0.5 - 0.46 * cos(angle)), size.y * (0.62 - 0.54 * sin(angle)))
 		draw_circle(sun, size.y * 0.10, Look.SKY.glow, true, -1.0, true)
 		draw_circle(sun, size.y * 0.036, Look.SKY.sun, true, -1.0, true)
@@ -259,7 +260,7 @@ func _draw_thermals(grey: float) -> void:
 	# Air that comes from the sea holds them down.
 	# On a large one, the arrows of the wind stand at the left.
 	var from: float = 0.44 if _is_breezy() else maxf(land.sea + 0.05, 0.20 if large else 0.12)
-	var weak: float = (0.4 if day.hour > 17.0 else 1.0) * (0.5 if day.low > 0.4 else 1.0)
+	var weak: float = (0.4 if day.sun > 17.0 else 1.0) * (0.5 if day.low > 0.4 else 1.0)
 	for i in count:
 		var x: float = size.x * (from + (0.98 - from) * (i + 0.25 + 0.5 * _roll()) / count)
 		var foot := _ground(x)
@@ -359,7 +360,7 @@ func _draw_fog() -> void:
 
 ## Whether cooler air comes inland from the sea: on warm days with hardly any other wind.
 func _is_breezy() -> bool:
-	return land.sea > 0.0 and day.wind_speed <= 7.5 and day.temperature >= 25.0 and day.hour >= 11.0 and day.hour < 17.0
+	return land.sea > 0.0 and day.wind_speed <= 7.5 and day.temperature >= 25.0 and day.sun >= 11.0 and day.sun < 17.0
 
 
 func _draw_breeze() -> void:

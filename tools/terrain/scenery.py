@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw
 
 import buildings
 import photos
-from terrain import (HALF, ROOT, describe, fetch, raw, read_area, read_tile, region_tiles, source, tile_at, tile_path,
+from terrain import (HALF, ROOT, describe, fetch, piece, raw, read_area, region_tiles, source, tile_at, tile_path,
                      write_atomic)
 
 # Height of everything above the bare ground.
@@ -66,14 +66,15 @@ CLASS = {name: i for i, (name, _) in enumerate(CLASSES, 1)}
 # --- Download ----------------------------------------------------------------
 
 def blocks(area):
-    """Requests for heights, as (samples per tile, x, y) of their first tile."""
+    """Requests for heights, as (samples per tile, x, y) of their first tile. Regions with coarser tiles have none, unless
+    they say so."""
     out = []
     for samples in (COARSE, FINE):
         n = BLOCK // samples
         for region in area["regions"]:
-            if region["zoom"] < ZOOM or (samples == FINE and region["zoom"] == ZOOM):
+            if (region["zoom"] < ZOOM and not region.get("scenery")) or (samples == FINE and region["zoom"] <= ZOOM):
                 continue
-            f = 2 ** (region["zoom"] - ZOOM)
+            f = 2.0 ** (region["zoom"] - ZOOM)
             x0, y0, x1, y1 = (v / f / n for v in region_tiles(area, region))
             out += [(samples, x * n, y * n) for y in range(math.floor(y0), math.ceil(y1))
                     for x in range(math.floor(x0), math.ceil(x1))]
@@ -267,6 +268,9 @@ TALLEST_TREE = 45.0         # anything higher is a mast or an error
 BUILT = ("building", "sealed", "gravel", "pool", "greenhouse", "bare", "crop", "ploughed", "vine")
 GREEN = ("leafy", "conifer", "shrub")
 GREEN_PART = 0.3
+# The colour of leaves, where images are too coarse to show single trees. Estimated: satellites see (107, 90, 72) where crowns
+# cover the ground at Bitterwasser in Namibia, but red sand still shines through them.
+LEAVES = (84, 84, 58)
 # Kinds of trees, as `Leaves` in scenery.rs reads them.
 LEAFY, CONIFER, SHRUB = 1, 2, 3
 # A building that the map lacks: square metres, height, and part of the box around it that it fills. A large one that
@@ -557,8 +561,9 @@ def build_block(args):
     relief = np.zeros((n * 128 + 1, n * 128 + 1))
     for j in range(n):
         for i in range(n):
-            if tile_path(out, ZOOM, x + i, y + j).exists():
-                ground, picture = read_tile(out, ZOOM, x + i, y + j)
+            found = piece(out, ZOOM, x + i, y + j)
+            if found:
+                ground, picture = found
                 relief[j * 128:j * 128 + 129, i * 128:i * 128 + 129] = ground / 32
                 image.paste(picture.convert("RGB").resize((samples, samples), Image.Resampling.BOX), (i * samples, j * samples))
                 present.add((x + i, y + j))
@@ -607,6 +612,10 @@ def build_block(args):
     tops = np.flatnonzero(size)
     colours = np.stack([np.bincount(up[tall], pixels[..., c].ravel()[tall], up.size)[tops] / size[tops] for c in range(3)], 1)
     part = {name: np.bincount(up[tall], classes.ravel()[tall] == CLASS[name], up.size)[tops] / size[tops] for name in GREEN}
+    if not tile_path(out, ZOOM, x, y).exists():
+        # On coarser images, a tree has the colour of the ground around it. Only how bright that is counts, a little.
+        light = colours.mean(1, keepdims=True)
+        colours = np.array(LEAVES) * (light / max(light.mean(), 1.0)) ** 0.5 if len(light) else colours
     green = sum(part.values()) + np.bincount(up[tall], classes.ravel()[tall] == 0, up.size)[tops] / size[tops]
     leaves = np.where(part["conifer"] > part["leafy"], CONIFER, np.where(part["leafy"] > 0, LEAFY, 0))
     leaves = np.where(part["shrub"] > part["leafy"] + part["conifer"], SHRUB, leaves)
@@ -753,7 +762,7 @@ def woods(area, workers):
     out = ROOT / "data" / "terrain" / area["name"]
     with ProcessPoolExecutor(workers) as pool:
         made = sum(pool.map(build_woods, [(out, x, y) for x, y in topo_tiles(area)]))
-    describe(area, woods_credits=source().WOODS_CREDITS if source() else WOODS_CREDITS)
+    describe(area, woods_credits=getattr(source(), "WOODS_CREDITS", None) if source() else WOODS_CREDITS)
     print(made, "maps of woods")
 
 
@@ -763,7 +772,7 @@ def lines(area, workers):
     near = set(topo_tiles(area))
     with ProcessPoolExecutor(workers) as pool:
         made = np.array(list(pool.map(ways.build_tile, [(out, x, y, (x, y) in near) for x, y in wide_tiles(area)], chunksize=4)))
-    describe(area, ways_credits=source().WAYS_CREDITS if source() else ways.CREDITS)
+    describe(area, ways_credits=getattr(source(), "WAYS_CREDITS", None) if source() else ways.CREDITS)
     print("{:,} outlines of water, {:,} roads and tracks, {:,} vineyards".format(*made.sum(0)))
 
 

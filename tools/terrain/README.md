@@ -6,8 +6,9 @@ Turns open data into the tiles that the simulator displays. Each country has its
 | --- | --- | --- |
 | none | Metropolitan France, from IGN | `terrain.py`, `scenery.py`, `ways.py` |
 | `swisstopo` | Switzerland, from swisstopo; what lies beyond its border from the data of the whole world | `swisstopo.py`, `world.py` |
+| `everywhere` | Any place on earth, much coarser: images of 10 m, relief of 30 m, trees and houses | `everywhere.py`, `world.py` |
 
-Another country needs a file like `swisstopo.py`. It only fetches things and writes them to `data/raw/<source>` in the form that IGN's have there; all that follows is the same everywhere.
+A country with finer data needs a file like `swisstopo.py`. It only fetches things and writes them to `data/raw/<source>` in the form that IGN's have there; all that follows is the same everywhere.
 
 It needs Python 3, NumPy and Pillow, and GDAL with its Python module for the land cover and for anything but France.
 
@@ -111,6 +112,7 @@ Copy `areas/lfnl.json`, then change the name, the start position and the regions
 | `align` | The region is widened to whole tiles of this zoom. Use the `zoom` of the next coarser region, or one of the zooms below it that exists there, and stay at least 3 below `zoom`. |
 | `half_width_km` | Distance from the start position to the edge of the square, at least. |
 | `square` | Instead of `half_width_km`: the region is this tile, such as `9-267-181`, and needs no `align`. |
+| `scenery` | `true` gives trees and buildings to a region of zoom 14. Finer ones always have them. |
 
 At the latitude of LFNL:
 
@@ -166,6 +168,25 @@ For Switzerland, instead of those of IGN:
 - Runways are measured on the images: the outlines of the map are up to 5 m off.
 - No trees and buildings stand beyond the border yet.
 - All that is fetched for one square and what is seen from it takes 17 GB of disk in `data/raw/swisstopo`. Building it from that takes about ten minutes.
+
+For `everywhere`:
+
+| Data | Source | Licence |
+| --- | --- | --- |
+| Relief | Copernicus GLO-30, 30 m | As above |
+| Images | Sentinel-2, 10 m, from the clearest days of the `season` | As above |
+| Heights of trees | [Meta and World Resources Institute](https://registry.opendata.aws/dataforgood-fb-forests/), 1 m, worked out from satellite images | CC BY 4.0 |
+| Outlines of buildings | [Google Open Buildings](https://sites.research.google/gr/open-buildings/), worked out from satellite images: Africa, Latin America, South and South-East Asia. Elsewhere there are none yet | CC BY 4.0 |
+| Water, kinds of land | ESA WorldCover 2021, 10 m | CC BY 4.0 |
+| Main roads on the map of the flight computer | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
+| Towns on that map | [GeoNames](https://www.geonames.org) | CC BY 4.0 |
+
+- `"season"` in the area file says between which days of the year images are taken, such as `["10-01", "12-15"]`. Without it, they are from the summer of the north.
+- A region of zoom 14 that says `"scenery": true` gets trees and buildings too. These are otherwise only for zoom 16 and above.
+- The images are turned from measured light into the colours of a photograph by the same rule for all of the earth, so that squares match.
+- Relief measured from space is some 20 cm off from one point to the next. So the ground of the runways in the area file is made smooth along a curve. Other airstrips stay as rough as the data.
+- Buildings are drawn as high as is usual for their size, with flat roofs: nobody measured them.
+- One square and what is seen from it is a download of a few GB, of which 0.5 GB stays in `data/raw/everywhere`.
 
 The OpenStreetMap licence asks that data derived from it stay under the same licence. So `landmarks.csv` is kept apart from the other files, and says so on its first lines.
 

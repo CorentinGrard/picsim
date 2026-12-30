@@ -70,7 +70,7 @@ func recall() -> void:
 			if runway.is_empty() or one.name == settings.value("runway"):
 				field = near
 				runway = one
-	weather = Weather.from_kept(kept, said, station).lift(ground())
+	weather = bring(Weather.from_kept(kept, said, station, place))
 	begin = settings.value("begin")
 	if not StartPage.BEGINNINGS.has(begin) or (runway.is_empty() and not StartPage.BEGINNINGS[begin].has("height")):
 		begin = "high"
@@ -102,6 +102,11 @@ func home() -> Array:
 func ground() -> float:
 	var at := home()
 	return station if runway.is_empty() else flight.ground_height(at[0], at[1])
+
+
+## A kind of day as it would be there.
+func bring(day: Weather) -> Weather:
+	return day.bring_to(ground(), home())
 
 
 static func middle_of(one: Dictionary) -> Array:

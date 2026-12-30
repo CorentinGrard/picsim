@@ -8,7 +8,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-from terrain import PIXELS, read_tile, tile_path
+from terrain import PIXELS, piece, read_tile, tile_path
 
 FURTHEST = 3.6              # metres between a roof on the map and on the image, at most
 USUAL = 1.5                 # metres: most are nearer than this
@@ -42,18 +42,22 @@ class Photo:
     def __init__(self, out, zoom, x, y, n, finest, metres):
         f = 2 ** (finest - zoom)
         image = Image.new("RGB", (n * f * PIXELS,) * 2)
+        # On coarser images, no wall can be told from the street.
+        self.sharp = tile_path(out, zoom, x, y).exists()
         for j in range(n * f):
             for i in range(n * f):
                 if tile_path(out, finest, x * f + i, y * f + j).exists():
                     image.paste(read_tile(out, finest, x * f + i, y * f + j)[1].convert("RGB"), (i * PIXELS, j * PIXELS))
+                elif not self.sharp and (found := piece(out, finest, x * f + i, y * f + j)):
+                    image.paste(found[1], (i * PIXELS, j * PIXELS))
         self.pixels = np.asarray(image)
         self.scale = f * PIXELS             # pixels per tile
         self.metre = self.scale / metres    # pixels per metre
 
     def offsets(self, outlines):
         """How far each roof is from its outline, in parts of a tile, eastwards and southwards."""
-        if not outlines:
-            return np.zeros((0, 2))
+        if not outlines or not self.sharp:
+            return np.zeros((len(outlines), 2))
         # Coarse images are read between their pixels.
         finer = 1 if self.metre > 3 else 2
         metre, scale = self.metre * finer, self.scale * finer
