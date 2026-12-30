@@ -11,7 +11,7 @@ What comes next, in the order that the project owner agreed to on 2026-12-26. St
 | 3 | [Clouds and weather](#3-clouds-and-weather) | The sky is half of what a pilot sees and all that they fly in. Longer flights need weather that differs on the way |
 | 4 | [New interface](#4-new-interface) | The panel editor and the choice of a place in France need it. Its weather cards show what step 3 brings |
 | 5 | [Gliders, cockpits and panel editor](#5-gliders-cockpits-and-panel-editor) | The new cockpit decides where instruments can go |
-| 6 | [The whole of France](#6-the-whole-of-france) | It needs steps 2 to 4, and a server for the data |
+| 6 | [The whole of France](#6-the-whole-of-france) | It needs steps 2 to 4 |
 | 7 | [Later](#7-later) | |
 
 Steps 3, 4 and 5 don't depend on step 2, so they can go on at the same time.
@@ -163,28 +163,24 @@ Each new instrument measures what a real one does, with its delays and errors (r
 
 **Asked:** make it available for all of France.
 
-The simulation is ready: nothing in it is tied to one area. The size of the data is the problem. Worked out from the tiles around LFNL, so only roughly right elsewhere:
+The simulation is ready: nothing in it is tied to one area. The size of the data was the problem: with the detail of today's flying area, metropolitan France would take 450 GB. The project owner cannot host that, and wants the game with its land to stay under 100 GB.
 
-| For all of metropolitan France | Size |
-| --- | --- |
-| Relief every 55 m, images of 14 m per pixel | 1.5 GB |
-| Images of 3.4 m | 30 GB |
-| Images of 1.7 m | 120 GB |
-| Images of 0.9 m, as in the flying area today | 450 GB |
-| Images of 0.2 m, as around the airfield today | 6,600 GB |
-| Trees and buildings | 23 GB |
+**Decided, 2026-12-30:** the player downloads land by region, about 100 GB for all of France, and flies offline. Finer images can come during the flight, if the player allows it. The form of the files works for the whole world, but only France is prepared for now. All of it is in [question 39](open-questions.md#39-how-does-all-of-france-get-to-the-player).
 
-**Proposed:**
+**In this order:**
 
-- **All of France at once, but coarse,** in the first download. A server then sends the rest as it is needed, finer near airfields. The project owner offers to run one.
-- **Flying without the internet** stays possible: what was received is kept, and a region can be fetched before the flight from a map in the game.
-- **Regions one after another,** for example: around LFNL, the southern Alps, the Cévennes and Causses, the Pyrenees, then the plains.
+1. **LFNL in the new form,** with images of 1.6 m. The project owner compares it with today's.
+2. **Two squares elsewhere:** one in the Swiss Alps, with images of another country, and one in the southern hemisphere, with nothing but the free data of the whole world. Neither may need a change of the game.
+3. **Choosing a region** on the map, with its size, and downloading it.
+4. **Finer images during the flight,** with a limit on the disk.
+5. **Better ground close up,** drawn by the game.
+6. **France, region by region,** for example: around LFNL, the southern Alps, the Cévennes and Causses, the Pyrenees, then the plains.
+
+**Still to do on the way:**
+
 - **All gliding airfields** with their runways, from BD TOPO and OpenStreetMap, checked on the images.
 - **Beyond the border.** The Alps, the Pyrenees, the Vosges and the Jura need the relief of the neighbours, or they end at a wall. That needs other sources.
 - **Narrow valleys.** Breezes of Alpine valleys are lost in cells of 2 km. Flying there needs a finer wide simulation.
-- **Smaller files:** a better way to pack images may save a good part of the sizes above. To be measured.
-
-What the server must do, and how much it would send, is in [question 39](open-questions.md#39-how-does-all-of-france-get-to-the-player).
 
 **Done when** a flight can start from any gliding airfield of France, and go 300 km without a gap.
 

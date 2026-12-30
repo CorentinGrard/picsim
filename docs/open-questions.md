@@ -919,7 +919,7 @@ What was measured about trees, and how:
 
 ## 39. How does all of France get to the player?
 
-With the detail of today's flying area, metropolitan France would take about 450 GB, and one download holds 2 GB (question 26). The [roadmap](roadmap.md#6-the-whole-of-france) gives the size at each level of detail.
+With the detail of the flying area of 2026, metropolitan France would take about 450 GB, and one download holds 2 GB (question 26).
 
 | Way | For | Against |
 | --- | --- | --- |
@@ -928,17 +928,49 @@ With the detail of today's flying area, metropolitan France would take about 450
 | **Images asked from IGN during the flight** | Nothing to keep, nothing to wait for | Needs the internet, and tells IGN where one flies, against requirements Q5 and Q6 |
 | **A server of the project sends what is needed** | Small first download, same quality for all | Somebody has to run it, and pay for what it sends |
 
-**Decided, 2026-12-26:** a server of the project, if there is too much data for a download, which there is. Reason: the project owner offers to run one.
+**Decided, 2026-12-26, replaced on 2026-12-30:** a server of the project, if there is too much data for a download. Reason: the project owner offered to run one.
 
-**Proposed, 2026-12-26:**
+**Limits, 2026-12-30,** from the project owner: the game with its land takes at most 100 GB, and 500 GB of data cannot be hosted.
 
-- **A coarse France comes with the game,** so it always starts, even without the internet.
-- **The server only hands out files,** the same tiles as today, named by their place. Any ordinary web server can do that, and others can run a copy: its address is a setting.
-- **What was received is kept** on the player's computer, up to a size that the player chooses, and a region can be fetched before the flight (Q5).
-- **It keeps no record** of who asked for what (Q6). The game says that it uses a server, and can do without.
-- **When the server is late or absent,** the coarser tiles stay, and the flight goes on.
+**Decided, 2026-12-30:** the player downloads the land by region, and the format is made for the whole world, but only France is prepared for now. Reason: agreed with the project owner after comparing sizes and hosts. The free data of the whole world is too coarse near the ground, every country needs its own preparation, and mistakes are cheaper to find in one country.
 
-How much it would send, from the tiles around LFNL: a region of 60 × 60 km takes about 3 GB with images of 0.9 m, or 1 GB with images of 1.7 m. A hundred players who each load one new region a month would take 100 to 300 GB. Before that, measure how much smaller the images can be packed: it lowers both figures.
+| Layer | What | Where it comes from |
+| --- | --- | --- |
+| **Offline base** | Relief, images of 1.6 m, trees, buildings, roads; images of 0.2 m around airfields | Regions that the player downloads before the flight |
+| **Online detail** | Images of 0.8 m, then 0.4 m and 0.2 m on the way down | Fetched during the flight and kept for a while, if the player allows it. Off by default |
+| **Close to the ground** | Grass, crops, stones, trees and roads that the game draws itself | Offline. Even images of 0.2 m look soft below some 250 m |
+
+| Question | Decision |
+| --- | --- |
+| What is a region? | A choice of squares about 55 km wide in France, each a tile of zoom 9 of the grid that online maps use, so they are numbered alike all over the world. Around an airfield, a named area, or all of France. Regions that overlap share their squares |
+| What is in a square? | A few files, each with one kind of thing: images, relief, cover of the ground, trees and buildings, and what comes from OpenStreetMap. New images don't mean new trees |
+| In which form? | [PMTiles](https://docs.protomaps.com/pmtiles/), an open one. Each file knows what is in it, so nobody needs a list of the whole world |
+| Who hosts them? | GitHub first: its rules allow it, and its releases have [no limit on size or traffic](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). But it may slow down or stop [a use that it finds excessive](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies), so the address is written in a catalogue and never in the game |
+| What may online detail change? | Only the picture. Relief always comes from the offline base, or the ground could move under a glider in flight, and the wind with it |
+| Where does online detail come from? | Straight from IGN's open service: at 0.4 m, France takes about 600 GB. IGN then sees roughly where somebody flies, so the game says that first. Its [terms](https://cartes.gouv.fr/cgu/) allow apps, but we ask IGN before publishing it |
+| What does it take on the disk? | As much as the player allows, 10 GB by default. Beyond that, the images not used for longest go. It stops when the disk is nearly full, and never touches the regions |
+| And other countries? | A catalogue says for each one where its squares are, which service has finer images, and under which licence. Without open images, a country only has the coarse land and what the game draws |
+
+**Order of work:** LFNL in the new form, judged by the project owner beside the old one; a square in the Swiss Alps and one in the southern hemisphere, to prove that nothing is tied to France; online detail; then France, region by region.
+
+What it takes, worked out from the new form of LFNL, so only roughly right elsewhere:
+
+| All of metropolitan France | Size |
+| --- | --- |
+| Images of 1.6 m, with the coarser ones | 52 GB |
+| Trees and buildings | 26 GB |
+| Around 200 airfields, up to 0.2 m | 11 GB |
+| Relief every 7 m | 10 GB |
+| Roads, water, vines and cover of the ground | 2 GB |
+| **Together** | **101 GB** |
+
+That is just above the limit for somebody who wants all of France at once. Trees in a better order, and their places rounded to 11 cm, would save 7 GB. To be done before the first region is published, as it changes the form of the files.
+
+**What was measured on 2026-12-30:**
+
+- **Images:** WebP takes about a third less than JPEG at the same sharpness. It keeps colours at half the sharpness, so roofs lost a quarter of theirs to the street. Sharpening the colours before packing gives it back for 3 % more bytes. AVIF would save another tenth, but needs a large library to read.
+- **Relief** every 7 m instead of every 3.4 m is off by 0.13 m typically, and by 0.04 m on nearly flat land.
+- **IGN's service** sent 0.2 to 0.6 MB each second in a short test. Low and at 100 km/h, a glider needs about 0.5, and at 200 km/h about 1. When it falls behind, the coarser image stays.
 
 Still open: whether France includes its overseas departments. Their data exists, but in other map projections.
 

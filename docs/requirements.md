@@ -53,7 +53,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G41 | Trees, buildings and ground come closer to the real place: no building shown as a tree, and no more trees than in life. Several sources of data may be combined. |
 | G42 | Cockpits and gliders look real, not like simple shapes put together. Real photographs may help. |
 | G43 | Players choose the instruments on their panel. |
-| G44 | The whole of France can be flown. |
+| G44 | The whole of France can be flown. The game with its land takes at most 100 GB. Nothing in it may stand in the way of the whole world later. |
 | G45 | Clouds and weather feel as natural as possible. The bases of cumulus are not the same everywhere, and there are other clouds, such as stratus and cirrus, in more than one layer. |
 | G46 | It has an icon and a start screen of its own. On Linux, it can be put among the applications of the desktop. |
 | G47 | There are flight computers in the cockpit, ideally XCSoar itself, as if it belonged to the game. |
@@ -123,6 +123,7 @@ Everything below is **proposed**.
 | W14 | Under a closed sky, the ground, the haze and the clouds all get the grey light that comes through, with no glow where the sun is hidden. Eyes get used to it, so everything can still be seen well. See G45. | 2 |
 | W15 | The edges of roads, rivers and lakes are sharp from any height. Water mirrors the sky and the sun, ruffled by the wind, and shows from afar as in life. Beds that are dry on the images stay dry. See G41. | 2 |
 | W16 | Vines stand in rows, each where the images show it, and wreck a glider that lands among them. So a pilot must tell them from fields to land in. See G41. | 2 |
+| W17 | The closer to the ground, the finer it looks, down to grass and stones. What is fetched during a flight never changes the shape of the ground. See G44. | 2 |
 
 Sources for France, from IGN under the Etalab 2.0 open licence:
 
@@ -177,10 +178,10 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | --- | --- | --- |
 | Q1 | It runs on Linux. | 1 |
 | Q2 | It also runs on Windows. Both are tested before each version, which is only published if they pass. See G25. | 1 |
-| Q8 | It can be copied to a computer as a folder, and starts without installing anything. Its terrain comes with it. | 1 |
+| Q8 | It can be copied to a computer as a folder, and starts without installing anything. Its first land comes with it, and more is downloaded by region. | 1 |
 | Q3 | It stays at 60 frames per second or more on a mid-range gaming laptop. | 2 |
 | Q4 | Flight and air behaviour are tested automatically, without a display. | 1 |
-| Q5 | It works offline once its data is there. | 2 |
-| Q6 | No account and no tracking. | 1 |
+| Q5 | It works offline once the land of a region is there. Finer images may come during the flight, but only if the player allows it, and never more than fits the room given to them. See G44. | 2 |
+| Q6 | No account and no tracking. Before another service can see where somebody flies, the game says so and asks. | 1 |
 | Q7 | The interface is in French and English, and follows the computer's language unless told otherwise. Another language can be added without changing the simulator. See G18. | 1 |
 | Q9 | Damaged files, and weather that makes no sense, never stop it: what is wrong is left out, and the rest goes on. See question 45. | 1 |
