@@ -41,6 +41,7 @@ godot --headless --path game -s tests/damaged.gd
 godot --headless --path game -s tests/launcher.gd
 godot --headless --path game -s tests/cockpits.gd
 godot --headless --path game -s tests/computer.gd
+godot --headless --path game -s tests/downloads.gd
 ```
 
 The same checks run by themselves on each pull request, on Linux and Windows.
@@ -53,6 +54,8 @@ godot --headless --path game -s tests/flying.gd
 
 It takes less than half as long in three parts at the same time: `-- --part=1/3`, `-- --part=2/3` and `-- --part=3/3`.
 
+If there are packed squares of several places in `data/terrain`, `tests/lands.gd` goes from one to the other in the same game, in about a minute.
+
 By contributing, you agree that your work is published under the licence of the project.
 
 VR can be tried without a headset, with [Monado](https://monado.freedesktop.org) and its simulated one: start `monado-service` with `SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`, then the game with `XR_RUNTIME_JSON` set to Monado's `openxr_monado.json`.
@@ -61,7 +64,7 @@ The flight computer is the real XCSoar, which is built apart from the game: see 
 
 ## Making a version
 
-`python3 tools/package.py windows --zip` makes `dist/picsim-windows`, a folder that runs without installing anything, and the same in one file. `linux` instead of `windows` makes the Linux version. Both take all the terrain in `data/`. `test-windows` runs the tests as Windows programs. The first lines of `tools/package.py` say what it needs.
+`python3 tools/package.py windows --zip` makes `dist/picsim-windows`, a folder that runs without installing anything, and the same in one file. `linux` instead of `windows` makes the Linux version. Both take the squares around LFNL and the catalogue of `data/terrain`, or else its loose tiles. `test-windows` runs the tests as Windows programs. The first lines of `tools/package.py` say what it needs.
 
 For everybody, GitHub makes them when a version tag arrives:
 
@@ -74,4 +77,4 @@ git push origin main v0.2.0
 
 It runs every check, packs both systems with the published terrain, starts each package, the Windows one on a real Windows, and only then publishes. It stops if the tag, the files and the changelog don't agree. A tag such as `v0.2.0-beta.1` is published as a trial version.
 
-The terrain is too large to be made there, and rarely changes. It has a release of its own, whose name is in `.github/workflows/release.yml`. After changing the terrain, `python3 tools/package.py terrain` makes its files in `dist/terrain`. Publish them under a new name, such as `terrain-lfnl-4`, and change it in that file.
+The terrain is too large to be made there, and rarely changes. It has a release of its own, whose name is in `.github/workflows/release.yml`. After changing the terrain, `python3 tools/package.py terrain` makes `dist/terrain/lfnl-squares.zip`. Publish it under a new name, such as `terrain-lfnl-4`, and change both names in that file: it still unpacks `lfnl-light.zip`, with the loose tiles of version 0.3.0.

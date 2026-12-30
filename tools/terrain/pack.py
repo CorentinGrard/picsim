@@ -6,7 +6,9 @@
 
 Run `terrain.py` and `scenery.py` first. A square is a tile of zoom 9 of the grid that online maps use, about 55 km wide
 in France, so squares have the same names all over the world. Each has a few files, one for each kind of thing, in the
-open form of PMTiles 3 (https://github.com/protomaps/PMTiles). README.md describes what is in them.
+open form of PMTiles 3 (https://github.com/protomaps/PMTiles). README.md describes what is in them. Of each square there
+is also a coarse form, whose names have `far` in them, for whoever only sees it from afar. The last file of each form,
+`about.json`, says who made it and which files belong to it, so that one that is missing or old can be told.
 """
 import argparse, gzip, hashlib, io, json, math, os, shutil, struct, sys, time
 from concurrent.futures import ProcessPoolExecutor
@@ -319,6 +321,24 @@ def squares_of(source):
     return sorted((int(x.name), int(y.stem)) for x in (source / str(SQUARE)).iterdir() for y in x.iterdir())
 
 
+def about(info, square, near, files):
+    """What the game must know of a square: who made it, the airfields that somebody measured, and its files, each with its
+    length and its SHA-256."""
+    out = {"credits": [text for key, text in info.items() if key.endswith("credits") and key != "chart_credits"]}
+    # Only tiles of France were built before they said so themselves.
+    out["chart"] = info.get("chart_credits", t.CHART_CREDITS)
+    if near and is_home(info, square):
+        out["airfields"] = [{"title": info["title"], "start": info["start"], "runways": info.get("runways", [])}]
+    ends = lambda file: file.name.split(".far.")[-1] if not near else file.name.split(".", 1)[1]
+    out["files"] = {ends(file): [file.stat().st_size, hashlib.sha256(file.read_bytes()).hexdigest()] for file in files}
+    return out
+
+
+def is_home(info, square):
+    """Whether the flights of the area start there."""
+    return tuple(int(v) for v in t.tile_at(info["start"]["lat"], info["start"]["lon"], SQUARE)) == square
+
+
 def build(area, workers, only):
     source, out = folders(area)
     info = json.loads((source / "tileset.json").read_text(encoding="utf-8"))
@@ -328,35 +348,46 @@ def build(area, workers, only):
     start, sizes = time.time(), {}
     with ProcessPoolExecutor(workers) as pool:
         for square in squares_of(source):
-            if only and f"{SQUARE}-{square[0]}-{square[1]}" not in only:
-                continue
-            heights = relief(source, square, finer, pool, near)
-            ranges = [n for key in sorted(heights, key=lambda key: number(*key)) for n in heights[key][1]]
-            kinds = {
-                "images": (images(square, finer, pool, near), WEBP, PLAIN, {}),
-                "relief": ({key: tile for key, (tile, _) in heights.items()}, OTHER, ZIPPED, {"heights": ranges}),
-                "cover": (cover(source, square), OTHER, ZIPPED, {}),
-                "scenery": (scenery(source, square), OTHER, ZIPPED, {}),
-            }
             name = f"{SQUARE}-{square[0]}-{square[1]}"
+            if only and name not in only:
+                continue
+            for old in out.glob(f"{name}.*"):
+                old.unlink()
+            heights = relief(source, square, finer, pool, near)
+            shown = images(square, finer, pool, near)
+            grounds, things = cover(source, square), scenery(source, square)
             told = []
-            for kind, (tiles, form, packing, more) in kinds.items():
-                path = out / f"{name}.{kind}.pmtiles"
-                path.unlink(missing_ok=True)
-                if tiles:
-                    credits = " ".join(info[key] for key in SOURCES[kind] if key in info)
-                    write_pack(path, tiles, form, packing, {"name": kind, "attribution": credits, **more})
-                    sizes[kind] = sizes.get(kind, 0) + path.stat().st_size
-                    told.append(f"{kind} {path.stat().st_size / 1e6:.1f}")
-            text = out / f"{name}.landmarks.csv"
-            text.unlink(missing_ok=True)
-            if square in marks:
-                t.write_atomic(text, ("\n".join(marks[square]) + "\n").encode())
+            # Whole, if there is more than what one sees from afar, and coarse in any case.
+            forms = [("", NEAREST)] if things or any(key[0] > FAR for key in shown) else []
+            for form, finest in [*forms, (".far", FAR)]:
+                some = sorted((key for key in heights if key[0] <= finest), key=lambda key: number(*key))
+                ranges = [n for key in some for n in heights[key][1]]
+                kinds = {
+                    "images": ({key: tile for key, tile in shown.items() if key[0] <= finest}, WEBP, PLAIN, {}),
+                    "relief": ({key: heights[key][0] for key in some}, OTHER, ZIPPED, {"heights": ranges}),
+                    "cover": (grounds, OTHER, ZIPPED, {}),
+                    "scenery": ({} if form else things, OTHER, ZIPPED, {}),
+                }
+                files = []
+                for kind, (tiles, of, packing, more) in kinds.items():
+                    path = out / f"{name}{form}.{kind}.pmtiles"
+                    if tiles:
+                        credits = " ".join(info[key] for key in SOURCES[kind] if key in info)
+                        write_pack(path, tiles, of, packing, {"name": kind, "attribution": credits, **more})
+                        files.append(path)
+                        sizes[f"{form[1:]} {kind}".strip()] = sizes.get(f"{form[1:]} {kind}".strip(), 0) + path.stat().st_size
+                        told.append(f"{form[1:]} {kind} {path.stat().st_size / 1e6:.1f}".strip())
+                if not form and square in marks:
+                    files.append(out / f"{name}.landmarks.csv")
+                    t.write_atomic(files[-1], ("\n".join(marks[square]) + "\n").encode())
+                if not form and is_home(info, square) and (source / "map.xcm").exists():
+                    files.append(out / f"{name}.map.xcm")
+                    shutil.copy2(source / "map.xcm", files[-1])
+                t.write_atomic(out / f"{name}{form}.about.json", json.dumps(about(info, square, not form, files), ensure_ascii=False).encode())
             print(f"{name}: {', '.join(told)} MB, after {time.time() - start:.0f} s", flush=True)
-    info.pop("root_zoom", None)
-    t.write_atomic(out / "tileset.json", json.dumps(info, indent=2, ensure_ascii=False).encode())
-    if (source / "map.xcm").exists():
-        shutil.copy2(source / "map.xcm", out / "map.xcm")
+    # Of older versions of this program.
+    for old in ("tileset.json", "map.xcm"):
+        (out / old).unlink(missing_ok=True)
     print(", ".join(f"{kind} {size / 1e6:.0f} MB" for kind, size in sizes.items()), "in", out)
 
 
@@ -397,12 +428,16 @@ def check(area):
     source, out = folders(area)
     finer, near = finer_tiles(area), near_zoom(area)
     worst, counts = {}, {}
-    for square in squares_of(source):
-        name = out / f"{SQUARE}-{square[0]}-{square[1]}"
+    names = [(square, form) for square in squares_of(source) for form in ("", ".far")]
+    for square, form in names:
+        name = out / f"{SQUARE}-{square[0]}-{square[1]}{form}"
+        if not name.with_name(f"{name.name}.about.json").exists():
+            assert not form and not scenery(source, square), f"{name} is missing"
+            continue
         tiles, about = read_pack(name.with_name(f"{name.name}.relief.pmtiles"))
         order = sorted(tiles)
         for key, _ in within(source, "", ".tile", square, range(SQUARE, NEAREST + 1)):
-            if not is_wanted(finer, *key):
+            if not is_wanted(finer, *key) or form and key[0] > FAR:
                 assert number(*key) not in tiles, key
                 continue
             heights = t.read_tile(source, *key)[0] / 2 ** t.MAX_SHIFT
@@ -414,7 +449,7 @@ def check(area):
         counts["relief"] = counts.get("relief", 0) + len(tiles)
         shown, _ = read_pack(name.with_name(f"{name.name}.images.pmtiles"))
         assert set(shown) == set(tiles), f"{name}: images and relief of different tiles"
-        for kind, wanted in (("cover", cover(source, square)), ("scenery", scenery(source, square))):
+        for kind, wanted in (("cover", cover(source, square)), ("scenery", {} if form else scenery(source, square))):
             path = name.with_name(f"{name.name}.{kind}.pmtiles")
             found = read_pack(path)[0] if path.exists() else {}
             assert found == {number(*key): tile for key, tile in wanted.items()}, f"{path} differs"

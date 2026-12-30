@@ -80,7 +80,7 @@ const SKY := {
 	rain = Color("4f5d67"), fog = Color("eef0ef"), sea_fog = Color("e9ecec"), breeze = Color("7fb6d6"), land = Color("5d7355"), grey_land = Color("6d7470"), deep = Color("2c3a33"), sea = Color("2f6f97")}
 ## Heights above the sea, metres, with the colour of the land there.
 const LAND := {0.0: Color("dfe3cf"), 150.0: Color("e6e3c8"), 400.0: Color("ddcfa9"), 800.0: Color("c9ae86"), 1500.0: Color("b08f73")}
-const MAP := {sea = Color("9cc3d8"), ink = Color("182024"), paper = Color("f6f5f0"), soft = Color("3d3324"), way = Color("d6402c")}
+const MAP := {sea = Color("9cc3d8"), ink = Color("182024"), paper = Color("f6f5f0"), soft = Color("3d3324"), way = Color("d6402c"), elsewhere = Color("e3e1d8"), coast = Color("6f93a5"), border = Color("a59f91")}
 ## Behind the picture of a glider on a card.
 const AIR := [Color("7fa7cc"), Color("cfdfe9")]
 const ROUNDED: Shader = preload("res://rounded.gdshader")

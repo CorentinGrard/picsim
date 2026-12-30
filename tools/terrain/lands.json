@@ -1,0 +1,8 @@
+{
+  "newer": "",
+  "countries": [
+    { "name": "France", "from": "", "folders": ["lfnl-squares"] },
+    { "name": "Switzerland", "from": "", "folders": ["lspu-squares"] },
+    { "name": "Namibia", "from": "", "folders": ["fybj-squares"] }
+  ]
+}

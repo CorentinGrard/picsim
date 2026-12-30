@@ -154,6 +154,7 @@ fn write(name: &str) -> PathBuf {
     let (lat, lon) = first(16).point(0.5, 0.5);
     let text = format!("windsock,{},{}\n", lat.to_degrees(), lon.to_degrees());
     std::fs::write(folder.join("9-261-186.landmarks.csv"), text).unwrap();
+    std::fs::write(folder.join("9-261-186.about.json"), "{}").unwrap();
     folder
 }
 
@@ -212,6 +213,35 @@ fn what_a_tile_lacks_comes_from_around_it() {
     // A place outside of all squares.
     let elsewhere = TileId::new(12, 5, 5);
     assert!(tiles.read(elsewhere).is_err() && tiles.heights_around(elsewhere).is_none());
+    remove(&folder);
+}
+
+/// Downloads can stop anywhere, and leave a square in both forms, or without some of its files.
+#[test]
+fn whole_squares_count_more_than_coarse_ones() {
+    let folder = write("forms");
+    let file = |end: &str| folder.join(format!("9-261-186.{end}"));
+    let open = || Tileset::open(&folder);
+    let first = TileId::new(13, square().x << 4, square().y << 4);
+    let home = Geodetic::from_degrees(43.8, 3.78, 0.0);
+    let whole = open().unwrap().signature(home, 100e3);
+    assert_eq!(whole, open().unwrap().signature(home, 100e3));
+    assert_ne!(whole, open().unwrap().signature(Geodetic::from_degrees(46.0, 3.78, 0.0), 100e3));
+    assert_ne!(whole, open().unwrap().signature(Geodetic::from_degrees(43.8, 9.0, 0.0), 100e3));
+    // The coarse form beside it changes nothing, even if it comes first.
+    std::fs::write(file("far.relief.pmtiles"), pack(vec![(square(), relief(square()))], "{}", 10)).unwrap();
+    std::fs::write(file("far.about.json"), "{}").unwrap();
+    assert_eq!(open().unwrap().signature(home, 100e3), whole);
+    let other_way = Tileset::of_squares(&[folder.join("9-261-186.far"), folder.join("9-261-186")]).unwrap();
+    assert!(other_way.height_range(first).is_some());
+    // Without its last file, the whole one is not finished, and only the coarse one counts.
+    std::fs::remove_file(file("about.json")).unwrap();
+    let tiles = open().unwrap();
+    assert!(tiles.height_range(first).is_none() && tiles.height_range(square()).is_some());
+    assert_ne!(tiles.signature(home, 100e3), whole);
+    assert!(tiles.landmarks.windsocks.is_empty());
+    std::fs::remove_file(file("far.about.json")).unwrap();
+    assert!(open().is_err());
     remove(&folder);
 }
 

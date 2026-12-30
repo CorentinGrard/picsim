@@ -3,7 +3,7 @@
 //! The simulated square follows the glider, or whoever looks around on their own while it hangs still.
 
 use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens, passes};
-use super::country::soaked;
+use super::country::{self, soaked};
 use super::course::{Course, Soundings};
 use super::flow::{Flow, GRAVITY, Ground, REFERENCE, alone};
 use super::fog::Foggy;
@@ -1658,13 +1658,16 @@ fn pool(threads: usize) -> rayon::ThreadPool {
         .expect("cannot start threads")
 }
 
-/// The file where this air is kept, if it is.
+/// The file where this air is kept, if it is. It is other air once more of the country is known.
 fn kept_as(region: &Region, course: &Course, detail: &Detail) -> Option<PathBuf> {
     let folder = detail.saved.as_ref()?;
     let mut hash = DefaultHasher::new();
     let size = (detail.cells, detail.width, detail.thickness);
     let (weather, corner, local) = (course.signature(), region.corner, detail.local);
-    format!("{SAVED_VERSION} {WARM_UP:?} {weather} {size:?} {corner:?} {local}").hash(&mut hash);
+    let (lat, lon) = region.middle();
+    let half = country::CELLS as f64 * country::WIDTH / 2.0;
+    let land = region.tiles().signature(Geodetic { lat, lon, height: 0.0 }, half);
+    format!("{SAVED_VERSION} {WARM_UP:?} {weather} {size:?} {corner:?} {local} {land}").hash(&mut hash);
     Some(folder.join(format!("{:016x}.air", hash.finish())))
 }
 

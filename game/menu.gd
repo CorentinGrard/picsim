@@ -15,6 +15,10 @@ signal replay_wanted(about: Dictionary)
 ## The player wants to take a lesson, or the one after the last.
 signal taught(lesson: Dictionary)
 signal lesson_wanted
+## The player wants to fly from this place, for which the land may have to be opened first.
+signal land_wanted(place: Array)
+## Land was deleted, or other land was found.
+signal land_changed
 ## Another page is shown, by name.
 signal turned(page: String)
 
@@ -27,6 +31,12 @@ var logbook: Logbook
 var panels: Panels
 var computer: FlightComputer
 var land: Land
+## The land on this computer, that which can be downloaded, and what brings it.
+var shelf: Shelf
+var catalogue: Catalogue
+var fetcher: Fetcher
+## Who made what the charts of the open land show.
+var chart_credits := []
 var pictures := GliderPictures.new()
 ## Knows whether air is ready, and how long it takes.
 var work: AirWork
@@ -77,6 +87,13 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 	if computer == null:
 		computer = FlightComputer.new()
 		add_child(computer)
+	if shelf == null:
+		shelf = Shelf.new()
+	if catalogue == null:
+		catalogue = Catalogue.new()
+	if fetcher == null:
+		fetcher = Fetcher.new(shelf)
+		add_child(fetcher)
 	land = Land.of(flight)
 	last.use(settings, flight, service, place, station, runways)
 	plan = last.copy()
@@ -91,7 +108,7 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 	_backing.visible = on_panel
 	_root.add_child(_backing)
 	_pages = {home = HomePage.new(), first = FirstPage.new(), flight = FlightPage.new(), glider = gliders, panel = panel, compare = compare, weather = weather, values = ValuesPage.new(), date = DatePage.new(),
-		start = starts, waiting = waiting, lessons = lessons, debrief = debrief, flights = flights, settings = SettingsPage.new(), controls = rig_page, credits = credits, pause = PausePage.new(), landed = landed}
+		start = starts, land = LandPage.new(), waiting = waiting, lessons = lessons, debrief = debrief, flights = flights, settings = SettingsPage.new(), controls = rig_page, credits = credits, pause = PausePage.new(), landed = landed}
 	for page: Page in _pages.values():
 		page.menu = self
 		page.minimum_size_changed.connect(func() -> void:
@@ -103,6 +120,20 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 			Look.blur(_root, settings.value("blur")))
 	Look.blur(_root, settings.value("blur"))
 	visible = false
+
+
+## Other land is open now. The next flight stays as it was planned, as far as that is possible there.
+func use_land(place: Array, station: float, runways: Array, charts: Array) -> void:
+	land = Land.of(flight)
+	chart_credits = charts
+	last.use(settings, flight, last.service, place, station, runways)
+	plan.move(place, station, runways)
+
+
+## Shows again what is true now on the page that is open.
+func refresh() -> void:
+	if page() != "":
+		_pages[page()].refresh()
 
 
 ## Room that the open page takes before words are enlarged. What is in its middle can be scrolled.

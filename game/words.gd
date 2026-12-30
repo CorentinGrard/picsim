@@ -22,11 +22,11 @@ static func say(words: String, values: Variant = [], context := "") -> String:
 	return said if values is Array and values.is_empty() else decimals(said % values)
 
 
-## Numbers as they are written in this language.
+## Numbers as they are written in this language. An address such as 192.0.2.1 is no number.
 static func decimals(text: String) -> String:
 	if TranslationServer.get_locale().begins_with("en"):
 		return text
-	var point := RegEx.create_from_string("(\\d)\\.(\\d)")
+	var point := RegEx.create_from_string("(?<![\\d.])(\\d+)\\.(\\d+)(?!\\d|\\.\\d)")
 	return point.sub(text, "$1,$2", true)
 
 

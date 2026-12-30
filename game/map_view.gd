@@ -33,17 +33,23 @@ var _summits := {}
 
 func _init(corners := Vector4.ZERO) -> void:
 	clip_contents = true
-	_shader = Look.rounded(_relief, corners, Look.RELIEF)
-	var stops: Array = Look.LAND.values()
-	_shader.set_shader_parameter("stops", stops.map(func(c: Color) -> Vector4: return Vector4(c.r, c.g, c.b, 1.0)))
-	_shader.set_shader_parameter("levels", PackedFloat32Array(Look.LAND.keys()))
-	_shader.set_shader_parameter("sea", Look.MAP.sea)
+	_shader = relief_of(_relief, corners)
 	for part: Control in [_relief, _marks]:
 		part.set_anchors_preset(Control.PRESET_FULL_RECT)
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(part)
 	_marks.draw.connect(_draw_marks)
 	resized.connect(refresh)
+
+
+## Lets a piece draw heights in the colours of the map.
+static func relief_of(piece: Control, corners: Vector4) -> ShaderMaterial:
+	var made := Look.rounded(piece, corners, Look.RELIEF)
+	var stops: Array = Look.LAND.values()
+	made.set_shader_parameter("stops", stops.map(func(c: Color) -> Vector4: return Vector4(c.r, c.g, c.b, 1.0)))
+	made.set_shader_parameter("levels", PackedFloat32Array(Look.LAND.keys()))
+	made.set_shader_parameter("sea", Look.MAP.sea)
+	return made
 
 
 func use(new_land: Land) -> void:

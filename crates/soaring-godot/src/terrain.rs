@@ -1,4 +1,4 @@
-use crate::glider::strips;
+use crate::glider::{strips, tiles_of};
 use crate::loader::{Loader, Prepared, prepare};
 use crate::plants::{self, Ground, Spread};
 use crate::{grass, vines};
@@ -18,7 +18,6 @@ use soaring_core::select::{Narrow, View, select};
 use soaring_core::tileset::{Relief, Tileset};
 use soaring_core::ways::POINTS;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -162,14 +161,14 @@ impl Source {
 
 #[godot_api]
 impl Terrain {
-    /// Opens a folder written by `tools/terrain/terrain.py` and puts Godot's origin at the given place. Its runways
-    /// are dictionaries from its `tileset.json`.
+    /// Opens land (see `tiles_of`) instead of any other, and puts Godot's origin at the given place. `runways` are those
+    /// that somebody measured (see `strips`).
     #[func]
-    fn open(&mut self, folder: GString, latitude: f64, longitude: f64, runways: VarArray) -> bool {
-        let tiles = match Tileset::open(Path::new(&folder.to_string())) {
+    fn open(&mut self, land: PackedStringArray, latitude: f64, longitude: f64, runways: VarArray) -> bool {
+        let tiles = match tiles_of(&land) {
             Ok(tiles) => Arc::new(tiles),
             Err(e) => {
-                godot_error!("Cannot open terrain in {folder}: {e}");
+                godot_error!("Cannot open the terrain {:?}: {e}", land.get(0));
                 return false;
             }
         };
@@ -178,13 +177,14 @@ impl Terrain {
         }
         self.visible.clear();
         self.failed.clear();
+        self.missing = 0;
         let step = if self.mesh_step == 1 { 1 } else { 2 };
         self.indices = PackedInt32Array::from(mesh::indices(128 / step));
         // Leave cores free for the display and, later, the flight and air simulation.
         let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 3).clamp(1, 4));
         let read = tiles.clone();
         let more = tiles.landmarks.runways.iter().map(|(_, runway)| runway.clone());
-        let mut strips: Vec<Runway> = strips(&runways, &folder).into_iter().chain(more).collect();
+        let mut strips: Vec<Runway> = strips(&runways).into_iter().chain(more).collect();
         let cover = Arc::new(Cover::new(tiles.clone(), strips.clone()));
         strips.retain(|strip| {
             let [a, b] = strip.ends.map(|e| geo::square(e.lat, e.lon));

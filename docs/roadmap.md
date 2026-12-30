@@ -171,7 +171,7 @@ The simulation is ready: nothing in it is tied to one area. The size of the data
 
 1. **LFNL in the new form,** with images of 1.6 m. Done: the project owner finds it sharp enough (2026-12-30).
 2. **Two squares elsewhere:** one in the Swiss Alps, with images of another country, and one in the southern hemisphere, with nothing but the free data of the whole world. Neither may need a change of the game. The Swiss one is built (2026-12-30). It did need changes: the ready-made days were told for an airfield near sea level, and clouds that touch a mountain were drawn wrongly. Two in Namibia are built too (2026-12-30). There, the ready-made days had the season and the hours of France.
-3. **Choosing a region** on the map, with its size, and downloading it.
+3. **Choosing a region** on the map, with its size, and downloading it. Built (2026-12-30), and tried with a server on the same computer: nothing is published yet.
 4. **Finer images during the flight,** with a limit on the disk.
 5. **Better ground close up,** drawn by the game.
 6. **France, region by region,** for example: around LFNL, the southern Alps, the Cévennes and Causses, the Pyrenees, then the plains.

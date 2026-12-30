@@ -1,3 +1,4 @@
+use crate::glider::tiles_of;
 use crate::loader::{Loader, add_smaller_versions, image_of};
 use crate::terrain::{Terrain, placement};
 use glam::DVec3;
@@ -17,7 +18,6 @@ use soaring_core::paint::{Sheet, paint};
 use soaring_core::scenery::{Outline, SCENERY_ZOOM, Tree, Wood};
 use soaring_core::tileset::{LAND_ZOOM, TILE_PIXELS, Tile, Tileset, WOOD_PIXELS};
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
 /// Numbers that Godot wants for each tree: where it stands, then its colour.
@@ -359,21 +359,28 @@ fn canopy_node(canopy: &Canopy, look: &Gd<ShaderMaterial>, width: f32) -> Gd<Mes
 
 #[godot_api]
 impl Scenery {
-    /// Opens the same folder as the terrain. Does nothing much when it holds no scenery.
+    /// Opens the same land as the terrain, instead of any other. Does nothing much when it holds no scenery.
     #[func]
-    fn open(&mut self, folder: GString) -> bool {
-        let tiles = match Tileset::open(Path::new(&folder.to_string())) {
+    fn open(&mut self, land: PackedStringArray) -> bool {
+        let tiles = match tiles_of(&land) {
             Ok(tiles) => Arc::new(tiles),
             Err(e) => {
-                godot_error!("Cannot open scenery in {folder}: {e}");
+                godot_error!("Cannot open the scenery {:?}: {e}", land.get(0));
                 return false;
             }
         };
+        for (_, old) in self.tiles.drain() {
+            old.nodes().for_each(|mut node| node.queue_free());
+        }
+        self.chosen_at = None;
+        self.missing = 0;
         let read = tiles.clone();
         self.source = Some(Source { loader: Loader::new(2, move |id| prepare(&read, id)), tiles });
-        let near = forest(&self.leafy, &PackedFloat32Array::new(), Aabb::default());
-        self.base_mut().add_child(&near);
-        self.near = Some(near);
+        if self.near.is_none() {
+            let near = forest(&self.leafy, &PackedFloat32Array::new(), Aabb::default());
+            self.base_mut().add_child(&near);
+            self.near = Some(near);
+        }
         true
     }
 

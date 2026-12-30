@@ -24,6 +24,7 @@ IMAGES = "HR.ORTHOIMAGERY.ORTHOPHOTOS"
 # Tried in order: the second fills the holes left by the first. What is left is sea.
 RELIEF = ["IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93", "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES"]
 CREDITS = "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."
+CHART_CREDITS = "Relief: IGN. Airfields: © OpenStreetMap contributors"
 # Land cover of the whole world, 10 m, CC BY 4.0. Files cover 3 x 3 degrees and can be read in part.
 LAND = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{}_Map.tif"
 LAND_CREDITS = ("Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) "
@@ -298,8 +299,7 @@ def build(area, workers):
     write_atomic(out / "index.bin", b"SSI1" + struct.pack("<I", len(tiles)) + records)
     # What fills in beyond the border of a country has a source of its own.
     around = {"world_credits": source().AROUND} if hasattr(source(), "AROUND") else {}
-    if source():
-        around["chart_credits"] = source().CHART_CREDITS
+    around["chart_credits"] = source().CHART_CREDITS if source() else CHART_CREDITS
     describe(area, root_zoom=root, credits=source().CREDITS if source() else CREDITS, built=time.strftime("%Y-%m-%d"), **around)
     print(f"{len(tiles)} tiles in {out}")
 

@@ -3,15 +3,15 @@
 
     package.py windows          dist/picsim-windows, with the terrain
     package.py linux            the same for Linux
-    package.py windows --zip    also in one file, easier to copy than its 58,000 files
-    package.py terrain          the terrain alone, in files small enough to be published
+    package.py windows --zip    also in one file
+    package.py terrain          the terrain alone, in one file to be published
     package.py test-windows     run the tests of the simulation as Windows programs
 
 Needs `godot` 4.8 with its export templates. On Linux, building for Windows also needs podman or docker; the first
 time, that takes several minutes and 7 GB of disk. On Fedora, the packages listed in tools/windows/Containerfile do
 instead. On Windows, it needs Rust and only makes the Windows package.
 """
-import json, math, os, shutil, struct, subprocess, sys, zipfile
+import json, os, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 import version
@@ -97,67 +97,50 @@ def package(system, zipped):
         shutil.copytree(computer, folder / "xcsoar", copy_function=link)
     else:
         print("No flight computer: tools/xcsoar/build.py makes it. The game works without.")
-    terrain = ROOT / "data/terrain/lfnl"
-    if terrain.exists():
+    for land in lands():
         # The same files under a second name take no room.
-        shutil.copytree(terrain, folder / "data/terrain/lfnl", copy_function=link)
-    else:
-        print("No terrain in", terrain)
+        shutil.copytree(land, folder / land.relative_to(ROOT), copy_function=link)
     print(folder)
     if zipped:
         pack(folder)
 
 
-# The terrain published with the game: up to this level everywhere, with pixels 1.7 m wide, and finer ones only so far
-# from the start, in kilometres. Trees and buildings stand on level 16, so they come with it. Together with the game,
-# it must stay under the 2 GiB that GitHub takes for one file.
-LIGHT = 15
-FINER = {16: 15.0, 17: 5.0, 18: 2.5}
+def lands():
+    """The folders of the terrain that comes with the game: its squares and the list of those to download, or else the
+    loose tiles that were published before there were squares."""
+    squares, loose = ROOT / "data/terrain/lfnl-squares", ROOT / "data/terrain/lfnl"
+    if squares.exists():
+        return [folder for folder in [squares, ROOT / "data/terrain/catalogue"] if folder.exists()]
+    if loose.exists():
+        return [loose]
+    print("No terrain in", squares)
+    return []
+
+
+# GitHub takes no larger file, and the game must fit beside the terrain.
 LARGEST = 1.9 * 2**30
 
 
-def is_light(start, z, x, y):
-    if z <= LIGHT:
-        return True
-    # The same answer for the four tiles that replace a coarser one: it takes all of them.
-    n = 2 ** (z - 1)
-    longitude = (x // 2 + 0.5) / n * 360 - 180
-    latitude = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y // 2 + 0.5) / n))))
-    east = math.radians(longitude - start["lon"]) * math.cos(math.radians(start["lat"]))
-    return 6371 * math.hypot(east, math.radians(latitude - start["lat"])) <= FINER.get(z, 0)
-
-
 def terrain():
-    """One file with what the game needs, and others with the rest. Each opens in the folder of the game."""
-    folder = ROOT / "data/terrain/lfnl"
-    out = ROOT / "dist/terrain"
-    out.mkdir(parents=True, exist_ok=True)
-    about = json.loads((folder / "tileset.json").read_text(encoding="utf-8"))
-    index = (folder / "index.bin").read_bytes()
-    tiles = [index[at : at + 20] for at in range(8, len(index), 20)]
-    light = [t for t in tiles if is_light(about["start"], *struct.unpack_from("<III", t))]
-    sources = "\n".join(text for key, text in about.items() if key.endswith("credits")) + "\n"
-    rest, parts, size = [], [[]], 0
-    for file in sorted(f for f in folder.rglob("*") if f.is_file() and f.name != "index.bin"):
-        place = file.relative_to(folder).with_suffix("").parts[-3:]
-        if all(p.isdigit() for p in place) and len(place) == 3 and not is_light(about["start"], *map(int, place)):
-            size += file.stat().st_size + 200
-            if size > LARGEST:
-                parts.append([])
-                size = file.stat().st_size
-            parts[-1].append(file)
-        else:
-            rest.append(file)
-    lists = {"light": (rest, b"SSI1" + struct.pack("<I", len(light)) + b"".join(light))}
-    lists |= {f"fine-{i + 1}": (part, index) for i, part in enumerate(parts)}
-    for name, (some, list_of_tiles) in lists.items():
-        path = out / f"lfnl-{name}.zip"
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-            z.writestr("data/terrain/lfnl/index.bin", list_of_tiles)
-            z.writestr("data/terrain/lfnl/SOURCES.txt", sources)
-            for file in some:
+    """One file that opens in the folder of the project. Its content is compressed already."""
+    path = ROOT / "dist/terrain/lfnl-squares.zip"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    found = lands()
+    if not found or found[0].name != "lfnl-squares":
+        sys.exit("First pack the squares: tools/terrain/pack.py")
+    credits = {}
+    for about in sorted(found[0].glob("*.about.json")):
+        said = json.loads(about.read_text(encoding="utf-8"))
+        credits |= dict.fromkeys([*said["credits"], said["chart"]])
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        z.writestr("data/terrain/lfnl-squares/SOURCES.txt", "\n".join(credits) + "\n")
+        for folder in found:
+            for file in sorted(folder.iterdir()):
                 z.write(file, file.relative_to(ROOT))
-        print(path, f"{path.stat().st_size / 2**30:.2f} GiB, {len(some)} files", flush=True)
+    size = path.stat().st_size
+    print(path, f"{size / 2**30:.2f} GiB")
+    if size > LARGEST:
+        sys.exit("That is too large for GitHub.")
 
 
 def link(source, target):

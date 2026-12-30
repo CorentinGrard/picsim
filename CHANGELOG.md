@@ -24,6 +24,7 @@ New:
 - **A calendar for real days.** It marks those that are already on your computer, and shows how high thermals go at each hour.
 - **Gliders in the open air.** The one you choose hangs above the landscape, and turns when you drag it with the mouse. The others are pictures, in seven families. Compare any two side by side, from above and at the same scale.
 - **A map to choose where to start,** with all airfields and the wind on them. It tells which runway faces the wind.
+- **More land.** A map of the world shows where there is land for the game. Choose an airfield and how far around it, see how large that is, and download it while you fly. It can be stopped at any time and goes on where it was. Nothing is asked from any server before you press the button. The land that comes with the game now has 128 files instead of 58,000, takes 0.7 GB, and has trees and buildings everywhere instead of only within 15 km of the airfield.
 - **What you see in flight:** speed, climb and height at the top left, one message at a time in the middle, and your first keys at the top right, until you have used each of them. H shows all keys. Handles have the colours of real ones: yellow lets the cable go, blue opens the airbrakes.
 - **Lessons show how far you are.** A bar fills while you do what the instructor asks for. The debrief of the thermal draws your circles from above, and where the lift was strongest.
 - **The end of a flight has its page,** with its curve of height and how the landing went. So has the pause.

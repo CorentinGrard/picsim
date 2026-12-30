@@ -1,6 +1,8 @@
 //! Land in squares, as written by `tools/terrain/pack.py`. Each square is a tile of a low zoom with all that lies in it,
 //! in one file for each kind of thing. Its files are only opened once somebody asks for something in it, so that a
 //! country costs no more than what is flown over.
+//!
+//! A square that is only seen from afar may be there in a coarse form. The names of its files then have `far` in them.
 
 use crate::geo::TileId;
 use crate::pack::Pack;
@@ -22,6 +24,8 @@ pub enum Kind {
 
 const KINDS: [(Kind, &str); 4] =
     [(Kind::Relief, "relief"), (Kind::Images, "images"), (Kind::Cover, "cover"), (Kind::Scenery, "scenery")];
+/// The last file of a square to be written: without it, some of the others may be missing.
+const ABOUT: &str = ".about.json";
 
 /// A file, opened when needed. A damaged one stays closed, and says why each time.
 struct Lazy {
@@ -38,6 +42,9 @@ impl Lazy {
 
 #[derive(Default)]
 struct Square {
+    far: bool,
+    /// Bytes of its relief, which hardly ever stay the same when it changes.
+    length: u64,
     files: [Option<Lazy>; KINDS.len()],
     /// Lowest and highest point of each tile of relief, in the order of its file.
     heights: OnceLock<Vec<(f32, f32)>>,
@@ -49,23 +56,60 @@ pub struct Squares {
     zooms: Vec<u32>,
 }
 
+/// The squares in a folder whose files are all there, by the path that their names begin with, such as `…/9-261-186` or
+/// `…/9-261-186.far`.
+pub fn in_folder(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if let Some(square) = path.to_str().and_then(|path| path.strip_suffix(ABOUT)) {
+            found.push(square.into());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
 impl Squares {
-    /// Looks for files such as `9-261-186.relief.pmtiles`. Nothing is an error too.
-    pub fn open(dir: &Path) -> Result<Self> {
+    /// Opens squares by the paths that `in_folder` gives. A whole one counts more than its coarse form. None at all is an
+    /// error.
+    pub fn open(paths: &[PathBuf]) -> Result<Self> {
         let mut squares = Self { all: HashMap::new(), zooms: Vec::new() };
-        for entry in std::fs::read_dir(dir)? {
-            let path = entry?.path();
-            let Some((id, kind)) = path.file_name().and_then(|name| name.to_str()).and_then(name) else {
+        for path in paths {
+            let Some((id, far)) = path.file_name().and_then(|name| name.to_str()).and_then(name) else {
                 continue;
             };
-            let file = Lazy { path, pack: OnceLock::new() };
-            squares.all.entry(id).or_default().files[kind as usize] = Some(file);
+            if far && squares.all.contains_key(&id) {
+                continue;
+            }
+            let files = KINDS.map(|(_, kind)| {
+                let mut whole = path.clone().into_os_string();
+                whole.push(format!(".{kind}.pmtiles"));
+                let path = PathBuf::from(whole);
+                path.exists().then(|| Lazy { path, pack: OnceLock::new() })
+            });
+            let relief = files[Kind::Relief as usize].as_ref();
+            let length = relief.and_then(|file| Some(file.path.metadata().ok()?.len())).unwrap_or(0);
+            squares.all.insert(id, Square { far, length, files, heights: OnceLock::new() });
             if !squares.zooms.contains(&id.z) {
                 squares.zooms.push(id.z);
             }
         }
         squares.zooms.sort_by(|a, b| b.cmp(a));
         if squares.all.is_empty() { Err(ErrorKind::NotFound.into()) } else { Ok(squares) }
+    }
+
+    /// What the squares are that reach into a part of the whole earth's square: which, in which form, and how long the file
+    /// of their relief is. In order.
+    pub fn within(&self, [(west, north), (east, south)]: [(f64, f64); 2]) -> Vec<(TileId, bool, u64)> {
+        let reaches = |id: &TileId| {
+            let n = (1u64 << id.z) as f64;
+            let (x, y) = (id.x as f64, id.y as f64);
+            x < east * n && x + 1.0 > west * n && y < south * n && y + 1.0 > north * n
+        };
+        let mut found: Vec<_> = self.all.iter().filter(|(id, _)| reaches(id)).collect();
+        found.sort_by_key(|(id, _)| **id);
+        found.into_iter().map(|(id, square)| (*id, square.far, square.length)).collect()
     }
 
     /// The tiles that no other one holds.
@@ -120,14 +164,13 @@ impl Squares {
     }
 }
 
-/// The square and the kind of a file.
-fn name(name: &str) -> Option<(TileId, Kind)> {
-    let mut parts = name.strip_suffix(".pmtiles")?.split('.');
-    let (square, what) = (parts.next()?, parts.next()?);
-    let (kind, _) = KINDS.iter().find(|(_, name)| *name == what)?;
-    let numbers: Vec<u32> = square.split('-').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+/// The square that a name is of, such as `9-261-186`, and whether it is the coarse form.
+fn name(name: &str) -> Option<(TileId, bool)> {
+    let square = name.strip_suffix(".far");
+    let numbers: Vec<u32> =
+        square.unwrap_or(name).split('-').map(|n| n.parse().ok()).collect::<Option<_>>()?;
     let [z, x, y] = numbers[..] else { return None };
-    (z <= 20 && x >> z == 0 && y >> z == 0 && parts.next().is_none()).then(|| (TileId::new(z, x, y), *kind))
+    (z <= 20 && x >> z == 0 && y >> z == 0).then(|| (TileId::new(z, x, y), square.is_some()))
 }
 
 /// The lowest and the highest point of each tile, whole metres, from the text about its file.
@@ -145,12 +188,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn files_are_known_by_their_names() {
+    fn squares_are_known_by_their_names() {
         let square = TileId::new(9, 261, 186);
-        assert_eq!(name("9-261-186.relief.pmtiles"), Some((square, Kind::Relief)));
-        assert_eq!(name("9-261-186.scenery.pmtiles"), Some((square, Kind::Scenery)));
-        for other in ["9-261.relief.pmtiles", "9-600-1.relief.pmtiles", "9-1-1.notes.pmtiles", "map.xcm", ""]
-        {
+        assert_eq!(name("9-261-186"), Some((square, false)));
+        assert_eq!(name("9-261-186.far"), Some((square, true)));
+        for other in ["9-261", "9-600-1", "9-1-1.near", "9-1-1-1", "far", "40-1-1", ""] {
             assert_eq!(name(other), None, "{other}");
         }
     }

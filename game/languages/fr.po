@@ -384,6 +384,22 @@ msgstr "Réussi. %d points sur %d étaient bons. Voici ce qu’il faut travaille
 msgid "strongest lift"
 msgstr "meilleure ascendance"
 
+#: fetcher.gd
+msgid "The server cannot be reached."
+msgstr "Le serveur est injoignable."
+
+#: fetcher.gd
+msgid "The server does not have this land any more."
+msgstr "Le serveur n’a plus ce paysage."
+
+#: fetcher.gd
+msgid "The disk is full."
+msgstr "Le disque est plein."
+
+#: fetcher.gd
+msgid "What arrives is not what the catalogue says."
+msgstr "Ce qui arrive ne correspond pas au catalogue."
+
 #: home_page.gd
 msgid "PicSim"
 msgstr "PicSim"
@@ -492,7 +508,7 @@ msgstr "Vols"
 msgid "Bring in an IGC file"
 msgstr "Importer un fichier IGC"
 
-#: flights_page.gd
+#: land_page.gd
 msgid "Folder"
 msgstr "Dossier"
 
@@ -568,7 +584,7 @@ msgstr "Aucun vol n’a pu être lu dans :"
 msgid "Move this flight to the bin of the computer?"
 msgstr "Mettre ce vol à la corbeille de l’ordinateur ?"
 
-#: flights_page.gd
+#: land_page.gd
 msgid "Keep it"
 msgstr "Le garder"
 
@@ -696,7 +712,7 @@ msgstr "Un autre vol"
 msgid "Settings"
 msgstr "Réglages"
 
-#: home_page.gd
+#: land_page.gd
 msgid "Quit"
 msgstr "Quitter"
 
@@ -774,7 +790,7 @@ msgstr "Indicateur de virage"
 
 #: instruments.gd
 msgid "How fast you turn, felt by a gyro. One width of its needle is a circle in two minutes."
-msgstr "Votre vitesse de virage, sentie par un gyroscope. Une largeur d’aiguille : un tour en deux minutes."
+msgstr "Votre vitesse de virage, sentie par un gyroscope. Une largeur d’aiguille : un tour en deux minutes."
 
 #: instruments.gd
 msgid "Slip ball"
@@ -797,22 +813,6 @@ msgid "Clock"
 msgstr "Montre"
 
 #: instruments.gd
-msgid "Radio"
-msgstr "Radio"
-
-#: instruments.gd
-msgid "For talking to others and to the airfield. Nobody answers yet."
-msgstr "Pour parler aux autres et au terrain. Personne ne répond encore."
-
-#: instruments.gd
-msgid "RX"
-msgstr "RX"
-
-#: instruments.gd
-msgid "VHF"
-msgstr "VHF"
-
-#: instruments.gd
 msgid "The time of the day, UTC."
 msgstr "L’heure du jour, UTC."
 
@@ -823,6 +823,14 @@ msgstr "Thermomètre"
 #: instruments.gd
 msgid "The air outside. Below 0 °C, drops freeze on the wing."
 msgstr "L’air du dehors. Sous 0 °C, les gouttes gèlent sur l’aile."
+
+#: instruments.gd
+msgid "Radio"
+msgstr "Radio"
+
+#: instruments.gd
+msgid "For talking to others and to the airfield. Nobody answers yet."
+msgstr "Pour parler aux autres et au terrain. Personne ne répond encore."
 
 #: instruments.gd
 msgid "Flight recorder"
@@ -855,6 +863,14 @@ msgstr "De la place pour un calculateur de vol. Sans lui, on voit mieux le paysa
 #: instruments.gd
 msgid "Closes the hole."
 msgstr "Ferme le trou."
+
+#: instruments.gd
+msgid "RX"
+msgstr "RX"
+
+#: instruments.gd
+msgid "VHF"
+msgstr "VHF"
 
 #: instruments.gd
 msgid "Never exceed %d %s"
@@ -937,7 +953,7 @@ msgstr "calculateur de vol en grand"
 
 #: keyboard_view.gd
 msgid "its map closer, farther"
-msgstr "sa carte : plus près, plus loin"
+msgstr "sa carte : plus près, plus loin"
 
 #: keyboard_view.gd
 msgid "its next page"
@@ -945,7 +961,7 @@ msgstr "sa page suivante"
 
 #: keyboard_view.gd
 msgid "its MacCready up, down"
-msgstr "son MacCready : plus haut, plus bas"
+msgstr "son MacCready : plus haut, plus bas"
 
 #: messages.gd
 msgid "all keys"
@@ -1018,6 +1034,166 @@ msgstr "Haut, bas"
 #: keyboard_view.gd
 msgid "faster or slower"
 msgstr "plus vite ou moins vite"
+
+#: main.gd
+msgid "Land"
+msgstr "Paysages"
+
+#: land_page.gd
+msgid "Search an airfield or a country"
+msgstr "Chercher un aérodrome ou un pays"
+
+#: land_page.gd
+msgid "Look for more"
+msgstr "Chercher du nouveau"
+
+#: start_page.gd
+msgid "Back"
+msgstr "Retour"
+
+#: land_page.gd
+msgid "Fly here"
+msgstr "Voler ici"
+
+#: land_page.gd
+msgid "How much land around it"
+msgstr "Étendue du paysage autour"
+
+#: land_page.gd
+msgid "Delete"
+msgstr "Supprimer"
+
+#: rig.gd
+msgid "Pause"
+msgstr "Pause"
+
+#: lessons.rs
+msgid "Stop"
+msgstr "Arrêt"
+
+#: land_page.gd
+msgid "Coasts and borders: Natural Earth"
+msgstr "Côtes et frontières : Natural Earth"
+
+#: land_page.gd
+msgid "Nothing of that name"
+msgstr "Rien de ce nom"
+
+#: land_page.gd
+msgid "1 square of land"
+msgstr "1 carré"
+
+#: land_page.gd
+msgid "%d squares of land"
+msgstr "%d carrés"
+
+#: land_page.gd
+msgid "all here"
+msgstr "tout est là"
+
+#: land_page.gd
+msgid "none here yet"
+msgstr "rien n’est encore là"
+
+#: land_page.gd
+msgid "%d here"
+msgstr "%d déjà là"
+
+#: land_page.gd
+msgid "There is no land for the game here yet."
+msgstr "Le jeu n’a pas encore de paysage ici."
+
+#: land_page.gd
+msgid "%s to download"
+msgstr "%s à télécharger"
+
+#: land_page.gd
+msgid "Download %s"
+msgstr "Télécharger %s"
+
+#: land_page.gd
+msgid "On its way"
+msgstr "En chemin"
+
+#: land_page.gd
+msgid "Download"
+msgstr "Télécharger"
+
+#: land_page.gd
+msgid "Downloaded land: %s"
+msgstr "Téléchargé : %s"
+
+#: land_page.gd
+msgid "This land is known, but nobody offers it for download yet."
+msgstr "Ce paysage est connu, mais personne ne le propose encore au téléchargement."
+
+#: land_page.gd
+msgid "There is not enough room: only %s are free on this disk."
+msgstr "Il n’y a pas assez de place : seulement %s de libre sur ce disque."
+
+#: land_page.gd
+msgid "%s are free on this disk."
+msgstr "%s de libre sur ce disque."
+
+#: land_page.gd
+msgid "It comes from %s, which then sees the internet address of this computer."
+msgstr "Il vient de %s, qui voit alors l’adresse internet de cet ordinateur."
+
+#: land_page.gd
+msgid "This square"
+msgstr "Ce carré"
+
+#: land_page.gd
+msgid "All of the country"
+msgstr "Tout le pays"
+
+#: land_page.gd
+msgid "%.1f GB"
+msgstr "%.1f Go"
+
+#: land_page.gd
+msgid "%s GB"
+msgstr "%s Go"
+
+#: land_page.gd
+msgid "%d MB"
+msgstr "%d Mo"
+
+#: land_page.gd
+msgid "Delete this land?"
+msgstr "Supprimer ce paysage ?"
+
+#: land_page.gd
+msgid "This frees %s. You can download it again."
+msgstr "Cela libère %s. Vous pourrez le télécharger à nouveau."
+
+#: land_page.gd
+msgid "Where to keep downloaded land"
+msgstr "Où garder les paysages téléchargés"
+
+#: land_page.gd
+msgid "This folder cannot be used."
+msgstr "Ce dossier ne peut pas servir."
+
+#: land_page.gd
+msgid "%s of %s"
+msgstr "%s sur %s"
+
+#: land_page.gd
+msgid "Go on"
+msgstr "Reprendre"
+
+#: land_page.gd
+msgid "%.1f MB/s"
+msgstr "%.1f Mo/s"
+
+#: pause_page.gd
+msgid "Paused"
+msgstr "Pause"
+
+#: land_page.gd
+msgid "You know of all the land there is."
+msgstr "Vous connaissez déjà tous les paysages qui existent."
 
 #: landed_page.gd
 msgid "Look around"
@@ -1198,12 +1374,16 @@ msgid "Trees: pictures of scanned trees from PolyHaven.com, by Rob Tuytel, Rico 
 msgstr "Arbres : images d’arbres numérisés de PolyHaven.com, par Rob Tuytel, Rico Cilliers, James Ray Cock et Jenelle van Heerden, dans le domaine public (CC0 1.0)."
 
 #: main.gd
+msgid "Coasts and borders of the map of the world: Natural Earth, in the public domain."
+msgstr "Côtes et frontières de la carte du monde : Natural Earth, dans le domaine public."
+
+#: main.gd
 msgid "Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy."
 msgstr "Champ magnétique : IGRF-14, Association internationale de géomagnétisme et d’aéronomie."
 
 #: main.gd
 msgid "Flight computer: XCSoar, by the XCSoar project, under the GNU General Public License, version 2 or later, with small changes that come with the source of PicSim. Its map: IGN RGE ALTI, BD TOPO and ADMIN EXPRESS, Etalab 2.0 open licence."
-msgstr "Calculateur de vol : XCSoar, du projet XCSoar, sous licence publique générale GNU, version 2 ou ultérieure, avec de petites modifications fournies avec les sources de PicSim. Sa carte : IGN RGE ALTI, BD TOPO et ADMIN EXPRESS, licence ouverte Etalab 2.0."
+msgstr "Calculateur de vol : XCSoar, du projet XCSoar, sous licence publique générale GNU, version 2 ou ultérieure, avec de petites modifications fournies avec les sources de PicSim. Sa carte : IGN RGE ALTI, BD TOPO et ADMIN EXPRESS, licence ouverte Etalab 2.0."
 
 #: main.gd
 msgid "Letters: Barlow, by The Barlow Project Authors, under the SIL Open Font License 1.1."
@@ -1222,12 +1402,8 @@ msgid "Another program uses port %d of this computer."
 msgstr "Un autre programme utilise le port %d de cet ordinateur."
 
 #: main.gd
-msgid ""
-"No terrain in %s\n"
-"See the README to download and build it."
-msgstr ""
-"Pas de terrain dans %s\n"
-"Le README explique comment le télécharger et le préparer."
+msgid "This land cannot be read. Delete it, and download it again."
+msgstr "Ce paysage est illisible. Supprimez-le et téléchargez-le à nouveau."
 
 #: main.gd
 msgid "There is no room for this lesson in this terrain."
@@ -1288,10 +1464,6 @@ msgstr "Il n’y a pas la place ici pour un treuil : un avion vous remorque"
 #: main.gd
 msgid "There is no room here for an aeroplane: a winch launches you"
 msgstr "Il n’y a pas la place ici pour un avion : un treuil vous lance"
-
-#: pause_page.gd
-msgid "Paused"
-msgstr "Pause"
 
 #: main.gd
 msgid "The air is coming back around the glider"
@@ -1365,10 +1537,6 @@ msgstr "du %03d°"
 msgid "camera (mouse wheel)"
 msgstr "caméra (molette)"
 
-#: start_page.gd
-msgid "Back"
-msgstr "Retour"
-
 #: panel_page.gd
 msgid "5″ wide"
 msgstr "5″ large"
@@ -1407,7 +1575,7 @@ msgstr "Bras à côté de la planche"
 
 #: panel_page.gd
 msgid "Replace your own panel?"
-msgstr "Remplacer votre propre planche ?"
+msgstr "Remplacer votre propre planche ?"
 
 #: panel_page.gd
 msgid "You already have one for this glider. This one, with your change, takes its place."
@@ -1427,11 +1595,11 @@ msgstr "La planche de bord n’a pas pu être enregistrée"
 
 #: panel_page.gd
 msgid "The computer says: %s"
-msgstr "L’ordinateur répond : %s"
+msgstr "L’ordinateur répond : %s"
 
 #: panel_page.gd
 msgid "Leave without your changes?"
-msgstr "Partir sans vos changements ?"
+msgstr "Partir sans vos changements ?"
 
 #: panel_page.gd
 msgid "The panel then stays as it was before you opened this page."
@@ -1775,27 +1943,23 @@ msgstr "Calculateur de vol en grand"
 
 #: rig.gd
 msgid "Flight computer: closer"
-msgstr "Calculateur de vol : plus près"
+msgstr "Calculateur de vol : plus près"
 
 #: rig.gd
 msgid "Flight computer: farther"
-msgstr "Calculateur de vol : plus loin"
+msgstr "Calculateur de vol : plus loin"
 
 #: rig.gd
 msgid "Flight computer: next page"
-msgstr "Calculateur de vol : page suivante"
+msgstr "Calculateur de vol : page suivante"
 
 #: rig.gd
 msgid "Flight computer: MacCready up"
-msgstr "Calculateur de vol : MacCready plus haut"
+msgstr "Calculateur de vol : MacCready plus haut"
 
 #: rig.gd
 msgid "Flight computer: MacCready down"
-msgstr "Calculateur de vol : MacCready plus bas"
-
-#: rig.gd
-msgid "Pause"
-msgstr "Pause"
+msgstr "Calculateur de vol : MacCready plus bas"
 
 #: rig.gd
 msgid "Look straight ahead (headset)"
@@ -2052,7 +2216,7 @@ msgstr "Un téléphone ou une tablette avec XCSoar, sur le même réseau"
 
 #: settings_page.gd
 msgid "On the device, choose under Devices: TCP client, address %s, port %d, Condor Soaring Simulator 3."
-msgstr "Sur l’appareil, choisissez sous Périphériques : client TCP, adresse %s, port %d, Condor Soaring Simulator 3."
+msgstr "Sur l’appareil, choisissez sous Périphériques : client TCP, adresse %s, port %d, Condor Soaring Simulator 3."
 
 #: settings_page.gd
 msgid "Pedals by themselves"
@@ -2154,6 +2318,10 @@ msgstr "Tout paraît %.1f fois plus grand que nature"
 msgid "Everything looks %.1f times smaller than in life; life size would be %d°"
 msgstr "Tout paraît %.1f fois plus petit que nature ; grandeur nature : %d°"
 
+#: terrain.py
+msgid "Relief: IGN. Airfields: © OpenStreetMap contributors"
+msgstr "Relief : IGN. Aérodromes : © contributeurs d’OpenStreetMap"
+
 #: sky_section.gd
 msgid "Your airfield"
 msgstr "Votre aérodrome"
@@ -2219,8 +2387,8 @@ msgid "at the start"
 msgstr "au départ"
 
 #: start_page.gd
-msgid "Relief: IGN. Airfields: © OpenStreetMap contributors"
-msgstr "Relief : IGN. Aérodromes : © contributeurs d’OpenStreetMap"
+msgid "More land"
+msgstr "Plus de paysages"
 
 #: start_page.gd
 msgid "Airfield"
@@ -3242,10 +3410,6 @@ msgid "Line up with the runway early, then point a little into the wind to stay 
 msgstr "Alignez-vous tôt sur la piste, puis pointez un peu dans le vent pour y rester."
 
 #: lessons.rs
-msgid "Stop"
-msgstr "Arrêt"
-
-#: lessons.rs
 msgid "on the runway"
 msgstr "sur la piste"
 
@@ -3465,6 +3629,26 @@ msgctxt "against"
 msgid "a wind turbine"
 msgstr "une éolienne"
 
+#: lands.json
+msgid "France"
+msgstr "France"
+
+#: lands.json
+msgid "Switzerland"
+msgstr "Suisse"
+
+#: lands.json
+msgid "Namibia"
+msgstr "Namibie"
+
+#: everywhere.py
+msgid "Relief: © Copernicus. Airfields: © OpenStreetMap contributors"
+msgstr "Relief : © Copernicus. Aérodromes : © contributeurs d’OpenStreetMap"
+
+#: everywhere.py
+msgid "Heights of trees: © Meta and World Resources Institute, CC BY 4.0. Outlines of buildings: © Google, Open Buildings, CC BY 4.0."
+msgstr "Hauteurs des arbres : © Meta et World Resources Institute, CC BY 4.0. Contours des bâtiments : © Google, Open Buildings, CC BY 4.0."
+
 #: landmarks.py
 msgid "Windsocks, runways, masts and small power lines: © OpenStreetMap contributors, Open Database Licence 1.0."
 msgstr "Manches à air, pistes, pylônes et petites lignes électriques : © les contributeurs d’OpenStreetMap, Open Database Licence 1.0."
@@ -3477,37 +3661,25 @@ msgstr "Espèces d’arbres : IGN BD Forêt. Licence ouverte Etalab 2.0."
 msgid "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Etalab 2.0 open licence."
 msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD, BD TOPO et CoSIA. Licence ouverte Etalab 2.0."
 
-#: everywhere.py
-msgid "Relief: © Copernicus. Airfields: © OpenStreetMap contributors"
-msgstr "Relief : © Copernicus. Aérodromes : © contributeurs d’OpenStreetMap"
-
-#: everywhere.py
-msgid "Heights of trees: © Meta and World Resources Institute, CC BY 4.0. Outlines of buildings: © Google, Open Buildings, CC BY 4.0."
-msgstr "Hauteurs des arbres : © Meta et World Resources Institute, CC BY 4.0. Contours des bâtiments : © Google, Open Buildings, CC BY 4.0."
-
 #: swisstopo.py
 msgid "Relief and images of Switzerland: © swisstopo, swissALTI3D and SWISSIMAGE."
-msgstr "Relief et images de la Suisse : © swisstopo, swissALTI3D et SWISSIMAGE."
+msgstr "Relief et images de la Suisse : © swisstopo, swissALTI3D et SWISSIMAGE."
 
 #: swisstopo.py
 msgid "Relief: © swisstopo and Copernicus. Airfields: © OpenStreetMap contributors"
-msgstr "Relief : © swisstopo et Copernicus. Aérodromes : © contributeurs d’OpenStreetMap"
+msgstr "Relief : © swisstopo et Copernicus. Aérodromes : © contributeurs d’OpenStreetMap"
 
 #: swisstopo.py
 msgid "Trees, buildings and cables of Switzerland: © swisstopo, swissSURFACE3D and swissTLM3D."
-msgstr "Arbres, bâtiments et câbles de la Suisse : © swisstopo, swissSURFACE3D et swissTLM3D."
+msgstr "Arbres, bâtiments et câbles de la Suisse : © swisstopo, swissSURFACE3D et swissTLM3D."
 
 #: swisstopo.py
 msgid "Kinds of trees in Switzerland: © BAFU and WSL, Waldmischungsgrad LFI."
-msgstr "Espèces d’arbres de la Suisse : © OFEV et WSL, Waldmischungsgrad LFI."
+msgstr "Espèces d’arbres de la Suisse : © OFEV et WSL, Waldmischungsgrad LFI."
 
 #: swisstopo.py
 msgid "Roads, water and vineyards of Switzerland: © swisstopo, swissTLM3D."
-msgstr "Routes, eau et vignes de la Suisse : © swisstopo, swissTLM3D."
-
-#: world.py
-msgid "Relief: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Images: contains modified Copernicus Sentinel data (2021 to 2026)."
-msgstr "Relief : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre de COPERNICUS par l’Union européenne et l’ESA ; tous droits réservés. Images : contient des données Copernicus Sentinel modifiées (2021 à 2026)."
+msgstr "Routes, eau et vignes de la Suisse : © swisstopo, swissTLM3D."
 
 #: terrain.py
 msgid "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."
@@ -3520,3 +3692,7 @@ msgstr "Couverture du sol : © projet ESA WorldCover 2021, contient des donnée
 #: ways.py
 msgid "Roads, water and vineyards: IGN BD TOPO, CoSIA and BD ORTHO, ASP and IGN RPG. Etalab 2.0 open licence."
 msgstr "Routes, eau et vignes : IGN BD TOPO, CoSIA et BD ORTHO, ASP et IGN RPG. Licence ouverte Etalab 2.0."
+
+#: world.py
+msgid "Relief: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Images: contains modified Copernicus Sentinel data (2021 to 2026)."
+msgstr "Relief : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre de COPERNICUS par l’Union européenne et l’ESA ; tous droits réservés. Images : contient des données Copernicus Sentinel modifiées (2021 à 2026)."

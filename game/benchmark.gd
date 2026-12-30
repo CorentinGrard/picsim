@@ -32,7 +32,7 @@ func _ready() -> void:
 	var step := int(main.option("--step=", str(main.terrain.mesh_step)))
 	if step != main.terrain.mesh_step:
 		main.terrain.mesh_step = step
-		main.terrain.open(main.folder, main.start.lat, main.start.lon)
+		main.terrain.open(main.land.paths, main.start.lat, main.start.lon, main.land.runways)
 	var headset: String = main.option("--headset=", "")
 	if headset != "":
 		_add_eyes(Vector2i(int(headset.get_slice("x", 0)), int(headset.get_slice("x", 1))))

@@ -33,6 +33,9 @@ const USUAL := {
 	known = false,
 	# The last flight.
 	glider = "twin3", people = 170.0, water = 0.0, weather = {}, detail = 32.0, begin = "high", tow = 600.0, runway = "",
+	# Where the land lies that is opened, latitude and longitude, the folder for more of it, if not the usual one, and the squares
+	# that were asked for but have not arrived yet (see `Fetcher`).
+	home = [], land = "", wanted = [],
 	# The panel of each glider, by its name (see `Panels`), unless it is the one that it was delivered with.
 	panels = {},
 	# Lessons that were passed: how many marks were good, and how many there were.

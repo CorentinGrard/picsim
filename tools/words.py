@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ROOT / "game/languages"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # Strings in the scripts that nobody reads: names of nodes, classes, keys of dictionaries and so on.
-NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment|Label|Choice|Languages)|Button|Label|Control|Choice|Languages|\^.*\$|(?:[A-Z0-9][A-Za-z0-9-]* )+| UTC|(?:\d|%[ds]) km|%d fps|T|X|V|OpenXR|Windows|Linux|Wayland|km/h|m/s|UTC|UTC %02d:%02d|VARIO *|2 MIN TURN|VOL|g|0\.45 l|20 s|× 100 m?|[a-z_]+@kt|%d min|weak link|\*\.igc.*|[A-Za-z_-]+=.*|\[Desktop Entry\]|GenericName|Comment|Keywords|applications/.*| --path |env |(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
+NOT_WORDS = re.compile(r"^(?:[a-z0-9_:/.\-]*|res://.*|user://.*|--.*|\W*|(?:\.\./)?[A-Z][A-Za-z]*(?:3D|2D|Button|Container|Slider|Edit|List|Environment|Label|Choice|Languages)|Button|Label|Control|Choice|Languages|\^.*\$|(?:[A-Z0-9][A-Za-z0-9-]* )+| UTC|(?:\d|%[ds]) km|%d fps|T|X|V|OpenXR|Windows|Linux|Wayland|km/h|m/s|UTC|UTC %02d:%02d|VARIO *|2 MIN TURN|VOL|g|0\.45 l|20 s|× 100 m?|[a-z_]+@kt|%d min|weak link|\*\.igc.*|[A-Za-z_-]+=.*|SSW\d|Range: .*|\[Desktop Entry\]|GenericName|Comment|Keywords|applications/.*| --path |env |(?:%[.0-9]*[sfd][ .-]*(?:UTC|json)?\s*)+)$")
 SILENT = ["benchmark.gd", "flight_benchmark.gd", "flight_computer.gd", "look.gd", "photos.gd", "places.gd", "words.gd", "marks.gd"]
 # Keys by the name that is printed on them, and other words that stand alone in lower case.
 KEYS = ["Enter", "Esc", "Space", "Arrows", "Home", "Page up, down", "Mouse wheel", "Left button", "Right button", "Escape", "Left, right", "Up, down"]
@@ -70,6 +70,8 @@ def wanted():
         code = (core / name).read_text().split("#[cfg(test)]")[0]
         for text in re.findall(r'"((?:a|an|the) [a-z ]+|asphalt|grass|bare ground|scrub)"', code):
             found["against", text] = name
+    for land in json.loads((ROOT / "tools/terrain/lands.json").read_text(encoding="utf-8"))["countries"]:
+        found["", land["name"]] = "lands.json"
     for path in sorted((ROOT / "tools/terrain").glob("*.py")):
         for line in ast.parse(path.read_text()).body:
             if isinstance(line, ast.Assign) and ast.unparse(line.targets[0]).endswith("CREDITS"):

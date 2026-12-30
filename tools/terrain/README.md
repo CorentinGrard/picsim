@@ -89,7 +89,7 @@ python3 tools/terrain/pack.py check tools/terrain/areas/lfnl.json
 - `build` writes them to `data/terrain/<name>-squares`, in some four minutes around LFNL. `--only 9-261-186` builds a single one again.
 - `check` compares them with the loose tiles, and says how far heights are off.
 
-Images are made again from what IGN sent, so that nothing is packed twice. The game reads both forms. The published terrain still has loose tiles. To fly over the squares:
+Images are made again from what IGN sent, so that nothing is packed twice. The game reads both forms. The published terrain still has loose tiles. Without options, the game takes all squares of `data/terrain`, and chooses those around the airfield of the flight. To have only some:
 
 ```
 godot --path game -- --terrain="$PWD/data/terrain/lfnl-squares"
@@ -101,6 +101,20 @@ Squares have less detail away from airfields: relief every 7 m and images of 1.7
 | --- | --- | --- |
 | Terrain around LFNL | 4.6 GB | 0.7 GB |
 | Terrain around Münster in the Swiss Alps, one square | 2.7 GB | 0.5 GB |
+
+## Offering land for download
+
+`lands.json` lists the countries, the folders with their squares, and the address that they can be downloaded from. From it, `catalogue.py` makes the list that the game shows:
+
+```
+python3 tools/terrain/catalogue.py build
+python3 tools/terrain/catalogue.py serve
+```
+
+- `build` writes `data/terrain/catalogue`: `catalogue.json` with the size and the SHA-256 of each file, and `airfields.csv` apart from it, as it comes from OpenStreetMap. Do it again after packing squares.
+- `serve` offers all squares to games on this computer only, and says how to start one without land. `--slow 2` sends 2 MB each second, to see a download on its way.
+
+To publish land, all files of its squares go into one folder of a server with https, and its address into `from`. `newer` is the address of the catalogue itself, where games look for a newer one. A file never changes once it is published: a new form of a square needs another address, or games would refuse it until they have the new catalogue.
 
 ## Adding an area
 

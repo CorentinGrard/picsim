@@ -12,8 +12,8 @@ const LEAST := 2.0
 
 var settings: Settings
 var flight: GliderFlight
-## Folders with the terrain, and with the air that is kept.
-var tiles := ""
+## The terrain (see `Shelf`), and the folder with the air that is kept.
+var tiles := PackedStringArray()
 var saved := ""
 ## What air the glider has, or will have. Empty for none.
 var _for := ""

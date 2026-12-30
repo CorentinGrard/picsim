@@ -29,7 +29,7 @@ use soaring_core::recording::Recording;
 use soaring_core::tileset::Tileset;
 use soaring_core::windsock::{self, Windsock};
 use soaring_core::yarn::{self, Yarn};
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 thread_local! {
@@ -373,8 +373,18 @@ impl GliderFlight {
     }
 }
 
-/// Reads the runways of a terrain, dictionaries of its `tileset.json`.
-pub fn strips(runways: &VarArray, folder: &GString) -> Vec<Runway> {
+/// Opens land as the game names it (see `Shelf` in shelf.gd): a folder, or squares by the path that the names of their
+/// files begin with.
+pub fn tiles_of(land: &PackedStringArray) -> std::io::Result<Tileset> {
+    let paths: Vec<PathBuf> = land.as_slice().iter().map(|path| path.to_string().into()).collect();
+    match &paths[..] {
+        [folder] if folder.is_dir() => Tileset::open(folder),
+        squares => Tileset::of_squares(squares),
+    }
+}
+
+/// Reads the runways that somebody measured, dictionaries with `ends`, `width` and `surface`.
+pub fn strips(runways: &VarArray) -> Vec<Runway> {
     let pair = |v: &Variant| {
         let v = v.try_to::<VarArray>().ok()?;
         let of = |i: usize| v.get(i)?.try_to::<f64>().ok();
@@ -392,7 +402,7 @@ pub fn strips(runways: &VarArray, folder: &GString) -> Vec<Runway> {
     };
     let strips: Vec<Runway> = runways.iter_shared().filter_map(runway).collect();
     if strips.len() < runways.len() {
-        godot_error!("Some runways in {folder} make no sense and are left out");
+        godot_error!("Some runways make no sense and are left out");
     }
     strips
 }
@@ -413,12 +423,12 @@ fn square_of(width: f64, saved: &GString) -> Detail {
 
 #[godot_api]
 impl GliderFlight {
-    /// Tells the glider what it can land on: a folder of terrain tiles, and runways as dictionaries
+    /// Tells the glider what it can land on: the land (see `tiles_of`), and runways as dictionaries
     /// with `ends` (two pairs of latitude and longitude), `width` in metres and `surface`.
     #[func]
-    fn open_ground(&mut self, folder: GString, runways: VarArray) {
-        let strips = strips(&runways, &folder);
-        match Tileset::open(Path::new(&folder.to_string())) {
+    fn open_ground(&mut self, land: PackedStringArray, runways: VarArray) {
+        let strips = strips(&runways);
+        match tiles_of(&land) {
             Ok(tiles) => {
                 let more = tiles.landmarks.runways.iter().map(|(_, runway)| runway.clone());
                 let strips = strips.into_iter().chain(more).collect();
@@ -475,7 +485,7 @@ impl GliderFlight {
     #[func]
     fn start_air(
         &mut self,
-        folder: GString,
+        land: PackedStringArray,
         latitude: f64,
         longitude: f64,
         weather: VarDictionary,
@@ -487,7 +497,7 @@ impl GliderFlight {
         self.foresee(course(&weather, place), place);
         let course = self.course.clone();
         let detail = square_of(detail, &saved);
-        match Tileset::open(Path::new(&folder.to_string())) {
+        match tiles_of(&land) {
             Ok(tiles) => self.air = Some(LiveAir::start(Arc::new(tiles), course, detail, place)),
             Err(error) => godot_error!("Cannot read the terrain: {error}"),
         }

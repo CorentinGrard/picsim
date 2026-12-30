@@ -12,10 +12,9 @@ const EARTH := 6371000.0
 
 
 func _initialize() -> void:
-	var folder := ProjectSettings.globalize_path("res://").path_join("../data/terrain/lfnl").simplify_path()
-	var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("tileset.json")))
+	var land := Shelf.new(Shelf.usual()).at([EYE[0], EYE[1]])
 	var flight := GliderFlight.new()
-	flight.open_ground(folder, about.get("runways", []))
+	flight.open_ground(land.paths, land.runways)
 	var lines := []
 	for band: Array in BANDS:
 		var line := []

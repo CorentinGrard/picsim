@@ -13,10 +13,16 @@ uniform float levels[5];
 uniform vec4 sea : source_color;
 uniform vec2 room = vec2(100.0);
 uniform vec4 corners = vec4(0.0);
+/// The map has holes, where the height is `NOWHERE`, and ends at its edge. Nothing is drawn there.
+uniform bool has_holes = false;
+/// Of such a map, how much of each square is hidden under one colour, from 0 to 1.
+uniform sampler2D paler : filter_nearest, repeat_disable;
+uniform vec4 elsewhere : source_color;
 varying vec2 at;
 
 /// Slopes look so many times steeper than they are.
 const float STEEPER = 2.2;
+const float NOWHERE = -9000.0;
 /// Towards the light: east, south, up. It stands in the north-west, 42° high.
 const vec3 SUN = vec3(-0.5255, -0.5255, 0.6691);
 
@@ -28,9 +34,16 @@ float height(ivec2 p) {
 	return texelFetch(heights, clamp(p, ivec2(0), textureSize(heights, 0) - 1), 0).r;
 }
 
+/// The same, or `other` in a hole.
+float height_or(ivec2 p, float other) {
+	float h = height(p);
+	return h < NOWHERE ? other : h;
+}
+
 /// How much light falls on a point.
 float lit(ivec2 p) {
-	vec2 slope = vec2(height(p + ivec2(1, 0)) - height(p - ivec2(1, 0)), height(p + ivec2(0, 1)) - height(p - ivec2(0, 1))) / (2.0 * metres);
+	float h = height(p);
+	vec2 slope = vec2(height_or(p + ivec2(1, 0), h) - height_or(p - ivec2(1, 0), h), height_or(p + ivec2(0, 1), h) - height_or(p - ivec2(0, 1), h)) / (2.0 * metres);
 	return clamp(dot(normalize(vec3(-STEEPER * slope, 1.0)), SUN), 0.0, 1.0);
 }
 
@@ -46,7 +59,9 @@ void fragment() {
 	vec2 p = (from + UV * wide) * vec2(textureSize(heights, 0)) - 0.5;
 	ivec2 i = ivec2(floor(p));
 	vec2 f = fract(p);
-	vec4 around = vec4(height(i), height(i + ivec2(1, 0)), height(i + ivec2(0, 1)), height(i + ivec2(1, 1)));
+	// The one that this point lies in.
+	float here = height(ivec2(floor(p + 0.5)));
+	vec4 around = vec4(height_or(i, here), height_or(i + ivec2(1, 0), here), height_or(i + ivec2(0, 1), here), height_or(i + ivec2(1, 1), here));
 	float h = mix(mix(around.x, around.y, f.x), mix(around.z, around.w, f.x), f.y);
 	float lit = mix(mix(lit(i), lit(i + ivec2(1, 0)), f.x), mix(lit(i + ivec2(0, 1)), lit(i + ivec2(1, 1)), f.x), f.y);
 	vec3 land = tint(h) * mix(0.62, 1.28, lit);
@@ -57,4 +72,11 @@ void fragment() {
 	vec2 past = abs(middle) - room * 0.5 + corner;
 	float outside = length(max(past, 0.0)) + min(max(past.x, past.y), 0.0) - corner;
 	COLOR.a = clamp(0.5 - outside / max(fwidth(at.x), 0.001), 0.0, 1.0);
+	vec2 part = from + UV * wide;
+	if (has_holes) {
+		COLOR.rgb = mix(COLOR.rgb, elsewhere.rgb, texture(paler, part).r);
+		if (here < NOWHERE || part != clamp(part, vec2(0.0), vec2(1.0))) {
+			COLOR.a = 0.0;
+		}
+	}
 }

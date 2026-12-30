@@ -2,7 +2,8 @@ extends Node3D
 ## Fly any glider over the terrain that `tools/terrain` prepared.
 ##
 ## Options go after "--":
-##   --terrain=<folder>  use other tiles
+##   --terrain=<folder>  use the land in this folder only
+##   --land=<folder>     keep downloaded land elsewhere
 ##   --fly               start at once, with the last glider and weather
 ##   --still             start at once in still air
 ##   --glider=<id>       see data/gliders.csv
@@ -72,7 +73,14 @@ var work: AirWork
 var rig := Rig.new()
 var headset := Headset.new()
 var flight := GliderFlight.new()
-var start: Dictionary
+var shelf: Shelf
+var catalogue: Catalogue
+var fetcher: Fetcher
+## The land that is open (see `Shelf.around`), and the place in it where most of it is. Both are empty without any land.
+var land := {}
+var start := {}
+## Land beside it has come or gone since it was opened.
+var _land_changed := false
 var view := View.OUTSIDE
 ## Vertical resolution used to choose tiles; the benchmark replaces it.
 var pixels_per_radian := 0.0
@@ -84,7 +92,6 @@ var waiting := false
 var asking := false
 var weather := {}
 var detail := 32.0
-var folder: String
 ## Name of one of the `BEGINNINGS`, and how far an aeroplane tows, metres.
 var begin := "high"
 var tow := 600.0
@@ -150,32 +157,23 @@ var _clock: Node = null
 func _ready() -> void:
 	sky.sound = sound
 	settings = Settings.new(option("--settings=", ProjectSettings.globalize_path("user://settings.cfg")))
-	folder = option("--terrain=", usual_terrain())
-	var description := folder.path_join("tileset.json")
-	var info = JSON.parse_string(FileAccess.get_file_as_string(description)) if FileAccess.file_exists(description) else null
-	if info == null:
-		_say_no_terrain()
-		set_process(false)
-		return
-	start = info.start
-	if not terrain.open(folder, start.lat, start.lon, info.get("runways", [])):
-		set_process(false)
-		return
-	# For fault reports, and for the checks of each release.
-	print("PicSim %s with %d tiles of terrain" % [ProjectSettings.get_setting("application/config/version"), terrain.stats().known])
-	scenery.open(folder)
-	flight.open_ground(folder, info.get("runways", []))
-	for r in info.get("runways", []):
-		runways.append(r.merged({name = "%s %s" % [info.title, r.name]}, true))
-	runways.append_array(flight.more_runways())
-	for place in flight.windsocks():
-		_add_windsock(place[0], place[1])
-	for key: String in ["credits", "world_credits", "scenery_credits", "woods_credits", "ways_credits", "landmark_credits", "land_credits"]:
-		if info.has(key):
-			_credits.append(info[key])
-	_credits.append_array(CREDITS)
-	menu.starts.credit.text = info.get("chart_credits", menu.starts.credit.text)
 	Words.speak(settings.value("language"))
+	var only := option("--terrain=", "")
+	var downloads: Array[String] = []
+	if option("--land=", "") != "":
+		downloads.append(option("--land=", ""))
+	elif only == "":
+		downloads = LandPage.folders(settings)
+	shelf = Shelf.new(Shelf.usual() if only == "" else Shelf.below(only), downloads)
+	catalogue = Catalogue.newest(shelf.folders)
+	fetcher = Fetcher.new(shelf)
+	add_child(fetcher)
+	fetcher.arrived.connect(_see_arrived)
+	fetcher.keep(catalogue.wanted(settings.value("wanted"), shelf))
+	fetcher.changed.connect(func() -> void: settings.store("wanted", fetcher.names()))
+	work = AirWork.new(settings, flight)
+	work.saved = option("--air=", ProjectSettings.globalize_path("user://air"))
+	_open_land(shelf.at(settings.value("home")))
 	add_child(pulls)
 	add_child(trail)
 	add_child(headset)
@@ -191,14 +189,15 @@ func _ready() -> void:
 	logbook = Logbook.new(option("--flights=", ProjectSettings.globalize_path("user://flights")))
 	real_weather = RealWeather.new(option("--weather=", ProjectSettings.globalize_path("user://weather")))
 	add_child(real_weather)
-	work = AirWork.new(settings, flight)
-	work.tiles = folder
-	work.saved = option("--air=", ProjectSettings.globalize_path("user://air"))
 	menu.on_panel = headset.on
 	panels = Panels.new(settings, option("--panels=", ProjectSettings.globalize_path("user://panels")))
 	menu.panels = panels
 	menu.computer = computer
-	menu.build(settings, flight, [start.lat, start.lon], flight.ground_height(start.lat, start.lon), runways, rig, logbook, real_weather, work)
+	menu.shelf = shelf
+	menu.catalogue = catalogue
+	menu.fetcher = fetcher
+	menu.chart_credits = land.get("chart", [])
+	menu.build(settings, flight, _start(), _station(), runways, rig, logbook, real_weather, work)
 	add_child(messages)
 	messages.build(settings, rig, menu.theme())
 	add_child(replay)
@@ -206,8 +205,6 @@ func _ready() -> void:
 	replay.taken_over.connect(_take_over)
 	replay.air_wanted.connect(_air_of_now)
 	computer.folder = option("--computer=", ProjectSettings.globalize_path("user://xcsoar"))
-	computer.map = folder.path_join("map.xcm")
-	computer.airfields = FlightComputer.airfields_of(runways, flight.ground_height)
 	add_child(computer)
 	add_child(computer_window)
 	computer_window.build(computer, menu.theme())
@@ -225,6 +222,8 @@ func _ready() -> void:
 	menu.resumed.connect(_resume)
 	menu.restarted.connect(_same_again)
 	menu.left.connect(_leave)
+	menu.land_wanted.connect(_go_to)
+	menu.land_changed.connect(_see_changed)
 	settings.changed.connect(_apply)
 	get_window().size_changed.connect(_size_words)
 	# Words only get smaller then: other lines would break, and sizes could go back and forth.
@@ -234,6 +233,9 @@ func _ready() -> void:
 
 	camera.global_position = Vector3(0, 1000, 0)
 	$Controls.pilot = pilot
+	if land.is_empty():
+		_ask_for_land()
+		return
 	_take_plan(menu.last)
 	var known: String = option("--glider=", "")
 	if known != "":
@@ -300,6 +302,7 @@ const CREDITS: Array[String] = [
 	"Usual warmth of the sea and moisture of the soil: NOAA Physical Sciences Laboratory, in the public domain.",
 	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",
 	"Trees: pictures of scanned trees from PolyHaven.com, by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain (CC0 1.0).",
+	"Coasts and borders of the map of the world: Natural Earth, in the public domain.",
 	"Magnetic field: IGRF-14, International Association of Geomagnetism and Aeronomy.",
 	"Flight computer: XCSoar, by the XCSoar project, under the GNU General Public License, version 2 or later, with small changes that come with the source of PicSim. Its map: IGN RGE ALTI, BD TOPO and ADMIN EXPRESS, Etalab 2.0 open licence.",
 	"Letters: Barlow, by The Barlow Project Authors, under the SIL Open Font License 1.1.",
@@ -340,15 +343,117 @@ func _apply(key: String) -> void:
 
 func _speak(language: String) -> void:
 	Words.speak(language)
+	_tell_credits()
+
+
+func _tell_credits() -> void:
 	menu.credits.words.text = "\n\n".join(_credits.map(func(line: String) -> String: return Words.say(line)))
 
 
-## Without a terrain there is nothing to show but this.
-func _say_no_terrain() -> void:
-	var words := Look.label(Words.say("No terrain in %s\nSee the README to download and build it.", folder), Look.PART)
-	words.theme = Look.theme()
-	words.position = Vector2(40, 40)
-	add_child(words)
+## Opens land: the landscape, its airfields, and all that knows it. Returns false if there is none, or if it cannot be read.
+func _open_land(new_land: Dictionary) -> bool:
+	if new_land.is_empty() or not terrain.open(new_land.paths, new_land.place[0], new_land.place[1], new_land.runways):
+		return false
+	land = new_land
+	start = {lat = land.place[0], lon = land.place[1]}
+	placed = false
+	_land_changed = false
+	# For fault reports, and for the checks of each release.
+	print("PicSim %s with %d tiles of terrain" % [ProjectSettings.get_setting("application/config/version"), terrain.stats().known])
+	scenery.open(land.paths)
+	flight.open_ground(land.paths, land.runways)
+	runways = land.runways + Array(flight.more_runways())
+	for old in _windsocks:
+		old.queue_free()
+	_windsocks.clear()
+	for place in flight.windsocks():
+		_add_windsock(place[0], place[1])
+	_credits.assign(land.credits + CREDITS)
+	work.tiles = land.paths
+	work.forget()
+	computer.map = land.map
+	computer.airfields = FlightComputer.airfields_of(runways, flight.ground_height)
+	return true
+
+
+## Where the land lies, and how high it is there, metres.
+func _start() -> Array:
+	return [start.lat, start.lon] if not land.is_empty() else Weather.TOLD_NEAR
+
+
+func _station() -> float:
+	return flight.ground_height(start.lat, start.lon) if not land.is_empty() else Weather.TOLD_AT
+
+
+## Opens the land around another place, or the same once more with what has come since. Nobody may be flying.
+func _change_land(place: Array) -> void:
+	var found := shelf.at(place)
+	if not _open_land(found):
+		_land_changed = false
+		if not found.is_empty():
+			menu.tell("Land", "This land cannot be read. Delete it, and download it again.")
+		if found.is_empty() or land.is_empty():
+			land = {}
+			_ask_for_land()
+		return
+	menu.use_land(_start(), _station(), runways, land.chart)
+	_tell_credits()
+	_prepare_behind()
+	_build_model()
+	if not flying:
+		_show(View.OUTSIDE)
+
+
+## Whether the land that is open goes there, and is as good there as it can be.
+func _reaches(place: Array) -> bool:
+	return not land.is_empty() and not _land_changed and (land.names.has(Shelf.name_at(place)) or not shelf.holds(place)) and Places.metres(_start(), place).length() < Shelf.REACH / 2.0
+
+
+## The player wants to fly from there next.
+func _go_to(place: Array) -> void:
+	_stop_flying()
+	settings.store("home", place)
+	var had_none := land.is_empty()
+	if not _reaches(place):
+		_change_land(place)
+	if land.is_empty():
+		return
+	var field := menu.plan.field_near(place, Shelf.REACH)
+	if not field.is_empty():
+		menu.plan.start_from(field)
+	if had_none:
+		menu.last.take(menu.plan)
+		_open_first_page()
+	else:
+		_open_menu("home")
+		menu.go("flight")
+
+
+## Without any land, there is nothing to show but the page where it is chosen.
+func _ask_for_land() -> void:
+	paused = true
+	model.visible = false
+	_free_mouse()
+	menu.open("land")
+	_size_words()
+
+
+## A square has arrived. What is open now stays as it is until its page is left, or the flight.
+func _see_arrived(name_of_it: String) -> void:
+	if not land.is_empty() and Shelf.around_square(name_of_it, 1).any(func(other: String) -> bool: return land.names.has(other)):
+		_land_changed = true
+
+
+## Land was deleted, or found.
+func _see_changed() -> void:
+	if land.is_empty() or land.names.is_empty() or shelf.around(_start()).get("paths", PackedStringArray()) == land.paths:
+		return
+	_land_changed = true
+	if not flying:
+		_change_land(_start())
+		# Nobody reads it any more.
+		if fetcher.state != Fetcher.State.WORKING:
+			shelf.sweep()
 
 
 ## Where the landscape is drawn.
@@ -449,8 +554,11 @@ func _resume() -> void:
 
 ## Another page is shown, or none.
 func _follow_page(page: String) -> void:
+	if _land_changed and not flying and not waiting and not page in ["", "land"]:
+		_change_land(_start())
+		menu.refresh()
 	# These pages show a glider of their own.
-	model.visible = not page in ["glider", "panel"] or headset.on
+	model.visible = (not page in ["glider", "panel"] or headset.on) and not land.is_empty()
 	_size_words.call_deferred()
 	# Once more when everything has found its place: lines that break get their height from their width.
 	await get_tree().process_frame
@@ -493,6 +601,17 @@ func _same_again() -> void:
 
 ## Back to the first page. The glider waits in the sky behind it.
 func _leave() -> void:
+	_stop_flying()
+	var home: Array = settings.value("home") if Shelf.is_place(settings.value("home")) else _start()
+	if _reaches(home):
+		_prepare_behind()
+	else:
+		# A flight over other land was shown, or more has arrived.
+		_change_land(home)
+	_open_menu("home")
+
+
+func _stop_flying() -> void:
 	_keep_flight()
 	if not replayed.is_empty():
 		_stop_watching()
@@ -501,8 +620,6 @@ func _leave() -> void:
 	_still_air = false
 	lesson = {}
 	view = View.OUTSIDE
-	_prepare_behind()
-	_open_menu("home")
 
 
 ## The player doesn't want to wait for this air: back to where the flight was chosen.
@@ -524,6 +641,9 @@ func _fly() -> void:
 	lesson = {}
 	_take_plan(menu.plan)
 	var chosen := menu.plan.weather.for_air()
+	# The land around this airfield is opened next time.
+	if not runway.is_empty() and Places.metres(_start(), runway.ends[0]).length() > Plan.TOLD_FOR:
+		settings.store("home", Plan.middle_of(runway))
 	menu.close()
 	_prepare_air(chosen, work.detail())
 
@@ -540,7 +660,7 @@ func _teach(new_lesson: Dictionary) -> void:
 	menu.close()
 	weather = menu.plan.bring(LessonsPage.weather_of(lesson)).for_air()
 	if begin == "fields":
-		var home: Array = [start.lat, start.lon] if runway.is_empty() else runway.ends[0]
+		var home: Array = _start() if runway.is_empty() else runway.ends[0]
 		_country = Array(flight.open_country(home[0], home[1], randf()))
 	if _country.is_empty() if begin == "fields" else not _find_room(begin):
 		_leave()
@@ -610,6 +730,8 @@ func _watch(about: Dictionary) -> void:
 	_keep_flight()
 	flying = false
 	lesson = {}
+	if not _reaches(about.at) and shelf.holds(about.at):
+		_change_land(about.at)
 	replayed = about
 	_load = {glider = about.glider, name = menu.last.name_of(about.glider), people = about.people, water = about.water}
 	_choose_glider()
@@ -905,7 +1027,7 @@ func _home() -> Array:
 	if not replayed.is_empty():
 		return replayed.at
 	if runway.is_empty():
-		return [start.lat, start.lon]
+		return _start()
 	return Plan.middle_of(runway)
 
 
@@ -1113,6 +1235,8 @@ func _show_windsocks(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if land.is_empty():
+		return
 	if not placed and not is_nan(terrain.ground_height(camera.global_position)):
 		placed = true
 	if waiting:
@@ -1365,12 +1489,6 @@ func _show_camera() -> void:
 	var place := terrain.to_geographic(camera.global_position)
 	var ground := terrain.ground_height(camera.global_position)
 	messages.show_camera(place[2], place[2] - ground if not is_nan(ground) else 0.0, camera.speed * 3.6)
-
-
-## Next to the program once it is packaged, else next to the project.
-static func usual_terrain() -> String:
-	var near := OS.get_executable_path().get_base_dir().path_join("data/terrain/lfnl")
-	return near if DirAccess.dir_exists_absolute(near) else ProjectSettings.globalize_path("res://").path_join("../data/terrain/lfnl")
 
 
 static func option(prefix: String, fallback: String) -> String:

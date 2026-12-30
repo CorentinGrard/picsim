@@ -21,7 +21,8 @@ var _runway := {}
 var _begin := "high"
 var _map := MapView.new()
 ## Who made what the chart shows. Another country has another source.
-var credit := Look.label("Relief: IGN. Airfields: © OpenStreetMap contributors", Look.SMALL)
+var credit := Look.label("", Look.SMALL)
+var _more: Button
 var _wind := Look.label("", Look.STRONG_WORDS)
 var _arrow := Control.new()
 var _name := Look.label("", Look.HEADING)
@@ -65,6 +66,8 @@ func build() -> void:
 	wind_line.add_child(words)
 	column.add_child(_paper(wind_line, 17, 9))
 	column.add_child(Look.spring())
+	_more = Look.button(column, "More land", func() -> void: menu.go("land"), "map")
+	_more.theme_type_variation = Look.GLASS_BUTTON
 	credit.modulate = Look.MAP.soft
 	column.add_child(credit)
 
@@ -157,6 +160,7 @@ func refresh() -> void:
 	_begin = plan.begin
 	_tow.set_value_no_signal(plan.tow)
 	_tow.get_meta("label").text = Words.metres(plan.tow)
+	credit.text = "\n".join(menu.chart_credits.map(func(line: String) -> String: return Words.say(line)))
 	_map.use(menu.land)
 	_map.fields = plan.fields
 	_map.look_at_place(_field.get("at", plan.place), 62000.0)
@@ -203,9 +207,8 @@ func _show() -> void:
 
 
 func _take() -> void:
-	menu.plan.field = _field
-	menu.plan.runway = _runway
-	menu.plan.bring(menu.plan.weather)
+	if not _field.is_empty():
+		menu.plan.start_from(_field, _runway)
 	menu.plan.begin = _begin
 	menu.plan.tow = _tow.value
 	menu.plan.changed.emit()

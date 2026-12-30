@@ -1,10 +1,10 @@
 //! Terrain tiles on disk: either in squares, as written by `tools/terrain/pack.py`, or each in a file of its own, as
 //! written by `tools/terrain/terrain.py`.
 
-use crate::geo::{Geodetic, TileId};
+use crate::geo::{EQUATOR, Geodetic, TileId, square};
 use crate::landmarks::Landmarks;
 use crate::scenery::Scenery;
-use crate::squares::{Kind, Squares};
+use crate::squares::{self, Kind, Squares};
 use crate::ways::{WAYS_ZOOM, Ways};
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
@@ -50,24 +50,36 @@ pub struct Tileset {
 }
 
 impl Tileset {
+    /// Everything in a folder.
     pub fn open(dir: &Path) -> Result<Self> {
-        let mut tiles = match std::fs::read(dir.join("index.bin")) {
-            Ok(index) => Self::from_index(dir.to_path_buf(), &index)?,
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                let squares = Squares::open(dir)?;
-                let roots = squares.roots();
-                Self { store: Store::Squares(squares), roots, landmarks: Landmarks::default() }
+        match std::fs::read(dir.join("index.bin")) {
+            Ok(index) => {
+                let tiles = Self::from_index(dir.to_path_buf(), &index)?;
+                Ok(tiles.with_landmarks([dir.join("landmarks.csv")]))
             }
-            Err(e) => return Err(e),
-        };
-        // One for all, or one for each square.
-        let mut texts: Vec<PathBuf> =
-            std::fs::read_dir(dir)?.filter_map(|entry| Some(entry.ok()?.path())).collect();
-        texts.retain(|path| path.to_str().is_some_and(|path| path.ends_with("landmarks.csv")));
-        texts.sort();
-        let texts: Vec<String> = texts.iter().filter_map(|path| std::fs::read_to_string(path).ok()).collect();
-        tiles.landmarks = Landmarks::parse(&texts.join("\n"));
-        Ok(tiles)
+            Err(e) if e.kind() == ErrorKind::NotFound => Self::of_squares(&squares::in_folder(dir)?),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Some squares, by the paths that `squares::in_folder` gives.
+    pub fn of_squares(paths: &[PathBuf]) -> Result<Self> {
+        let squares = Squares::open(paths)?;
+        let roots = squares.roots();
+        let texts = paths.iter().map(|path| {
+            let mut whole = path.clone().into_os_string();
+            whole.push(".landmarks.csv");
+            PathBuf::from(whole)
+        });
+        Ok(Self { store: Store::Squares(squares), roots, landmarks: Landmarks::default() }
+            .with_landmarks(texts))
+    }
+
+    fn with_landmarks(mut self, files: impl IntoIterator<Item = PathBuf>) -> Self {
+        let texts: Vec<String> =
+            files.into_iter().filter_map(|path| std::fs::read_to_string(path).ok()).collect();
+        self.landmarks = Landmarks::parse(&texts.join("\n"));
+        self
     }
 
     pub fn from_index(dir: PathBuf, index: &[u8]) -> Result<Self> {
@@ -90,6 +102,19 @@ impl Tileset {
             tiles.keys().copied().filter(|t| t.parent().is_none_or(|p| !tiles.contains_key(&p))).collect();
         roots.sort();
         Ok(Self { store: Store::Folder { dir, tiles }, roots, landmarks: Landmarks::default() })
+    }
+
+    /// Tells the land within so many metres of a place from any other, and from what it was before some of it was
+    /// downloaded.
+    pub fn signature(&self, place: Geodetic, metres: f64) -> String {
+        let (x, y) = square(place.lat, place.lon);
+        let far = metres / (EQUATOR * place.lat.cos());
+        match &self.store {
+            Store::Folder { tiles, .. } => format!("{} tiles", tiles.len()),
+            Store::Squares(squares) => {
+                format!("{:?}", squares.within([(x - far, y - far), (x + far, y + far)]))
+            }
+        }
     }
 
     /// How many tiles or squares there are.

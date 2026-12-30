@@ -8,6 +8,8 @@ const MADE := {wood = "wood and fabric", metal = "metal", glass = "glass fibre",
 
 var settings: Settings
 var flight: GliderFlight
+## A real day is told for one place. That moves along when the airfield is so far from it, metres.
+const TOLD_FOR := 60000.0
 ## Knows real days, and the place they are asked for: latitude and longitude, with the height of the ground there. Any other
 ## day is told for the airfield of the start: see `ground`.
 var service: RealWeather
@@ -42,7 +44,7 @@ func use(new_settings: Settings, new_flight: GliderFlight, new_service: RealWeat
 ## Another plan like this one.
 func copy() -> Plan:
 	var made := Plan.new()
-	for what: String in ["settings", "flight", "service", "place", "station", "gliders", "fields"]:
+	for what: String in ["settings", "flight", "service", "gliders", "fields"]:
 		made.set(what, get(what))
 	made.take(self)
 	return made
@@ -50,7 +52,7 @@ func copy() -> Plan:
 
 ## Becomes like another one.
 func take(other: Plan) -> void:
-	for what: String in ["glider", "people", "water", "field", "runway", "begin", "tow"]:
+	for what: String in ["glider", "people", "water", "field", "runway", "place", "station", "begin", "tow"]:
 		set(what, other.get(what))
 	weather = other.weather.copy()
 	changed.emit()
@@ -61,21 +63,73 @@ func recall() -> void:
 	glider = with_id(settings.value("glider"))
 	people = clampf(settings.value("people"), 55.0, 110.0 * glider.seats)
 	water = clampf(settings.value("water"), 0.0, glider.water)
-	var kept: Dictionary = settings.value("weather")
-	var said: RealWeather.Day = service.of_day(place[0], place[1], kept.date) if service and RealWeather.is_date(kept.get("date")) else null
+	begin = settings.value("begin")
+	tow = settings.value("tow")
+	_take_runway(settings.value("runway"))
+	_bring_kept(settings.value("weather"))
+	changed.emit()
+
+
+## The runway of this name, or else the first one.
+func _take_runway(wanted: String) -> void:
 	field = {}
 	runway = {}
 	for near in fields:
 		for one: Dictionary in near.runways:
-			if runway.is_empty() or one.name == settings.value("runway"):
+			if runway.is_empty() or one.name == wanted:
 				field = near
 				runway = one
-	weather = bring(Weather.from_kept(kept, said, station, place))
-	begin = settings.value("begin")
+	_look_around()
+
+
+## Real days are told for where the flight starts, and no flight starts on a runway that is not there.
+func _look_around() -> void:
+	if not runway.is_empty() and Places.metres(place, home()).length() > TOLD_FOR:
+		station = ground()
+		place = home()
 	if not StartPage.BEGINNINGS.has(begin) or (runway.is_empty() and not StartPage.BEGINNINGS[begin].has("height")):
 		begin = "high"
-	tow = settings.value("tow")
+
+
+func _bring_kept(kept: Dictionary) -> void:
+	var said: RealWeather.Day = service.of_day(place[0], place[1], kept.date) if service and RealWeather.is_date(kept.get("date")) else null
+	weather = bring(Weather.from_kept(kept, said, station, place))
+
+
+## The same flight in other land, from the same runway if that has it.
+func move(new_place: Array, new_station: float, runways: Array) -> void:
+	place = new_place
+	station = new_station
+	fields = fields_of(runways)
+	var kept := weather.kept()
+	_take_runway(runway.get("name", ""))
+	_bring_kept(kept)
 	changed.emit()
+
+
+## The same flight from another airfield.
+func start_from(new_field: Dictionary, new_runway := {}) -> void:
+	var kept := weather.kept()
+	var was := place
+	field = new_field
+	runway = new_runway if not new_runway.is_empty() else new_field.runways[0]
+	_look_around()
+	if place == was:
+		bring(weather)
+	else:
+		_bring_kept(kept)
+	changed.emit()
+
+
+## The airfield that is nearest to a place, within so many metres. Empty without one.
+func field_near(there: Array, within: float) -> Dictionary:
+	var best := {}
+	for one in fields:
+		var away := Places.metres(there, one.at).length()
+		if away < within:
+			within = away
+			best = one
+	return best
 
 
 ## Keeps it as the last flight.
@@ -158,7 +212,7 @@ static func fields_of(runways: Array) -> Array[Dictionary]:
 
 ## The code of the airfield, its name and the numbers of the runway, from the name of a runway.
 static func _read(runway_name: String) -> RegExMatch:
-	return RegEx.create_from_string("^(?:([A-Z]{4}) )?(.*?)\\s*(\\d\\d[LRC]?/\\d\\d[LRC]?)?$").search(runway_name)
+	return RegEx.create_from_string("^(?:([A-Z]{4}) )?(.*?)\\s*(\\d\\d[A-Z]?/\\d\\d[A-Z]?|\\d\\d[LRC])?$").search(runway_name)
 
 
 ## What people call the airfield of this runway.

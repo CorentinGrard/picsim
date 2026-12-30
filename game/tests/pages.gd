@@ -9,6 +9,7 @@ extends SceneTree
 const ROOM := Vector2(1320, 660)
 const PLACE := [43.8017, 3.7825]
 const STATION := 180.0
+const FAR := [46.5, 8.3]
 
 ## Counts what goes wrong in any script, which Godot only writes to its log.
 class Faults extends Logger:
@@ -17,6 +18,12 @@ class Faults extends Logger:
 	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _editor: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
 		if type != ERROR_TYPE_WARNING:
 			count += 1
+
+
+## Whatever disk this runs on.
+class Disk extends Shelf:
+	func room() -> int:
+		return 30_000_000_000
 
 
 var faults := Faults.new()
@@ -85,6 +92,10 @@ func _look_at_all(language: String) -> void:
 	var menu := Menu.new()
 	root.add_child(menu)
 	var runways := [{name = "13/31", ends = [[43.8035, 3.7790], [43.7990, 3.7870]], surface = "grass", width = 40.0}]
+	menu.shelf = Disk.new([] as Array[String], [folder] as Array[String])
+	menu.catalogue = _lands()
+	menu.fetcher = Fetcher.new(menu.shelf)
+	menu.add_child(menu.fetcher)
 	menu.build(settings, GliderFlight.new(), PLACE, STATION, runways, rig, Logbook.new(folder), weather)
 	# Also before the page of the controls was ever open.
 	var cancelled := []
@@ -104,6 +115,7 @@ func _look_at_all(language: String) -> void:
 	await _read_debrief(menu, language)
 	await _ask(menu, language)
 	_land(menu, language)
+	await _choose_land(menu, language)
 	for made: Node in [menu, weather, rig]:
 		made.queue_free()
 	await process_frame
@@ -177,6 +189,62 @@ func _land(menu: Menu, language: String) -> void:
 		menu.landed.tell(landing)
 		menu.open("landed")
 		check(menu.landed._name.text.length() > 5, "%s: nothing is said of a landing" % language)
+
+
+## Two countries. Nobody ever asks the address for anything here.
+static func _lands() -> Catalogue:
+	var files := {}
+	for end: String in Catalogue.ENDS:
+		files[end] = [200_000_000, "0".repeat(64)]
+	var squares := {}
+	for name_of_it in Shelf.around_square(Shelf.name_at(FAR), 3):
+		squares[name_of_it] = {whole = files, far = {Shelf.ABOUT: files[Shelf.ABOUT]}}
+	var other := {Shelf.name_at([-23.87, 18.0]): {whole = files}}
+	return Catalogue.read(JSON.stringify({form = Catalogue.FORM, made = "2026-01-02", newer = "https://example.invalid/catalogue.json", countries = [
+		{name = "Switzerland", from = "https://a-rather-long-name.example.invalid/land", chart = "Relief: © swisstopo and Copernicus. Airfields: © OpenStreetMap contributors", squares = squares},
+		{name = "Namibia", from = "", squares = other}]}), "LSXX Saint-Martin-de-Londres,46.5,8.3,800\nFYBJ Bitterwasser,-23.87,18.0,2000\n")
+
+
+## The page of the land, with everything that it may have to say.
+func _choose_land(menu: Menu, language: String) -> void:
+	var page: LandPage = menu._pages.land
+	var fits := func(what: String) -> void:
+		await process_frame
+		await process_frame
+		var takes := page.get_combined_minimum_size()
+		check(takes.x <= ROOM.x and takes.y <= ROOM.y, "%s: the page of the land takes %s with %s" % [language, takes, what])
+	menu.open("land")
+	check(page._go.get_meta("flies") and not page._go.disabled, "%s: one cannot fly over the land that is open" % language)
+	page._choose(FAR, menu.catalogue.airfields[0])
+	await fits.call("a square to choose")
+	check(page._go.visible and not page._go.disabled and page._size.text != "", "%s: nothing can be downloaded: %s, %s, %d squares" % [language, page._size.text, page._says.text, page._names.size()])
+	page._choose_country(menu.catalogue.countries[0])
+	await fits.call("a whole country")
+	check(page._names.size() == 49 and page._go.disabled, "%s: %d squares of a country, larger than any disk, can be downloaded" % [language, page._names.size()])
+	for words: String in ["bitter", "SAINT martin", Words.say("Switzerland").left(4).to_lower(), "nothing such"]:
+		page._search.text = words
+		page._find()
+		await fits.call("a search for '%s'" % words)
+		check((page._found.get_child_count() > 0) and page._found.get_child(0) is Button == (words != "nothing such"), "%s: a search for '%s' finds nothing, or too much" % [language, words])
+	page._search.text_submitted.emit("nothing such")
+	page._search.text = ""
+	page._find()
+	page._choose(FAR, menu.catalogue.airfields[0])
+	menu.fetcher.keep(menu.catalogue.wanted([Shelf.name_at(FAR)], menu.shelf))
+	for state: int in Fetcher.State.values():
+		menu.fetcher.state = state
+		menu.fetcher.why = Fetcher.DAMAGED if state == Fetcher.State.FAILED else ""
+		menu.fetcher.speed = 12.3e6
+		menu.fetcher.changed.emit()
+		await fits.call("a download in state %d" % state)
+	menu.fetcher.state = Fetcher.State.STOPPED
+	menu.fetcher.give_up()
+	page._choose([-23.87, 18.0], menu.catalogue.airfields[1])
+	await fits.call("land that nobody offers")
+	check(page._go.disabled and page._says.text != "", "%s: land without an address can be downloaded" % language)
+	page._choose([0.0, 0.0], {})
+	await fits.call("a place without land")
+	check(page._go.disabled, "%s: one can fly where there is no land" % language)
 
 
 ## How high the sun stands when a day begins, degrees.

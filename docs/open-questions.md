@@ -1041,6 +1041,25 @@ At the same clock of the graphics card, it takes some 0.2 to 0.4 ms more at 1538
 
 Still French: houses have shutters and doors as in Languedoc.
 
+**Choosing and downloading land, 2026-12-30.** Asked for by the project owner; how it works is proposed. "More land", beside the map where one chooses the start, opens a map of the world. There one picks an airfield or any square, then how much around it: this square, 50, 100 or 200 km, or the whole country. The page says how large the download is, how much room the disk has, and which server it comes from. The same page deletes land and changes its folder. Without any land, the game begins with this page instead of an error.
+
+| Choice | Reason |
+| --- | --- |
+| **Nothing begins by itself** | Requirement Q6: before the button is pressed, no server hears of the player. Not even the list of what can be downloaded is asked for: it comes with the game, and "Look for more" brings a newer one |
+| **A list of what there is, the catalogue,** apart from the game. It has for each country the address, and for each square its files with their size and SHA-256 | Land can move to another host without a new version of the game. A file that is not exactly what the list says is not used |
+| **Airfields in a file of their own** beside it | They come from OpenStreetMap, whose licence would otherwise reach the whole list |
+| **Two forms of a square:** whole, and as it is seen from afar | Two rings of coarse squares surround the chosen ones, so the land doesn't end at a wall. They take 4 % more around LFNL |
+| **The game opens the land around the airfield of the flight,** up to 500 km | With all of France, the Alps and Namibia on the disk, it would otherwise open them all. Another airfield opens other land within a second or so, without a new start |
+| **A download can stop at any moment,** and goes on where it was, also after a new start of the game or without the internet for a while. One can fly meanwhile | The whole of France takes hours |
+| **A square counts only when it is complete,** as its description comes last. Files in use are replaced at the next start | A broken download can't damage land that works. Windows doesn't let go of open files |
+| **It leaves 500 MB free,** and refuses what doesn't fit | A full disk harms the whole computer |
+| **Addresses must be https,** names of files are checked, and nothing outside its folder is written or deleted | The list and the files come from elsewhere |
+| **The coasts and borders of [Natural Earth](https://www.naturalearthdata.com)** | In the public domain, 1.4 MB for the whole world |
+
+Nothing is published yet, so the list has no address, and the page says that nobody offers this land yet. `tools/terrain/catalogue.py serve` offers the squares of this computer to a game on the same one, to try it.
+
+**The land that comes with the game** will be the squares of LFNL: 143 files and 1 GB in all, instead of 58,000 files. Until they are published, versions made by GitHub keep the loose tiles.
+
 What it takes, worked out from the new form of LFNL, so only roughly right elsewhere:
 
 | All of metropolitan France | Size |

@@ -63,8 +63,7 @@ func _start_apart() -> void:
 	for what: String in ["settings", "air", "flights", "weather"]:
 		arguments.append("--%s=%s" % [what, folder.path_join(what)])
 	arguments.append_array(OS.get_cmdline_user_args())
-	var usual: String = load("res://main.gd").usual_terrain()
-	if "--made-up" in OS.get_cmdline_user_args() or not FileAccess.file_exists(usual.path_join("tileset.json")):
+	if "--made-up" in OS.get_cmdline_user_args() or Shelf.new(Shelf.usual()).at(null).is_empty():
 		var began := Time.get_ticks_msec()
 		MadeUpLand.write(folder.path_join("terrain"))
 		print("made terrain up in %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0))
