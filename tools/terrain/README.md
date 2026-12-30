@@ -69,6 +69,30 @@ The airfields are not in it, because they come from OpenStreetMap: the game writ
 
 Nothing in `data/` is committed.
 
+## Packing squares
+
+Loose tiles take too much room for a whole country, so `pack.py` packs them into squares about 55 km wide:
+
+```
+python3 tools/terrain/pack.py build tools/terrain/areas/lfnl.json
+python3 tools/terrain/pack.py check tools/terrain/areas/lfnl.json
+```
+
+- `build` writes them to `data/terrain/<name>-squares`, in some four minutes around LFNL. `--only 9-261-186` builds a single one again.
+- `check` compares them with the loose tiles, and says how far heights are off.
+
+Images are made again from what IGN sent, so that nothing is packed twice. The game reads both forms. The published terrain still has loose tiles. To fly over the squares:
+
+```
+godot --path game -- --terrain="$PWD/data/terrain/lfnl-squares"
+```
+
+Squares have less detail away from airfields: relief every 7 m and images of 1.7 m, instead of 3.4 m and 0.9 m. `around_airfields` in the area file says where they have more, in the same way as `regions`.
+
+| | Loose tiles | Squares |
+| --- | --- | --- |
+| Terrain around LFNL | 4.6 GB | 0.7 GB |
+
 ## Adding an area
 
 Copy `areas/lfnl.json`, then change the name, the start position and the regions. Each region is a square around the start position:
@@ -137,7 +161,7 @@ Tiles use the world-wide Web Mercator grid of online maps, so all areas share on
 | 129 × 129 × 2 | heights above the base, unsigned, rows from north to south |
 | rest | 512 × 512 JPEG image |
 
-Relief samples lie on the tile edges, so neighbouring tiles share theirs.
+Relief samples lie on the tile edges, so neighbouring tiles share theirs. [Squares](#squares) keep the same things in another form.
 
 `land/12/<x>/<y>.land`: 256 rows of 256 bytes from the north-west corner, each a WorldCover class (10 trees, 20 shrubs, 30 grass, 40 crops, 50 buildings, 60 bare ground, 80 water, and so on).
 
@@ -160,9 +184,10 @@ Relief samples lie on the tile edges, so neighbouring tiles share theirs.
 | Plane of a roof, 7 bytes | height at the mean of the corners, above the ground there (i16, 1/100 m), what it gains across the tile eastwards and southwards (i16 each, 1/16 m), what to multiply the light of the image with (u8, 1/64). The roof is the lowest of its planes |
 | Sides | 2 bits each, from the lowest of each byte, for the side after each corner: 0 a wall, 1 another part or building stands there and is lower, 2 it is as high or higher |
 
-Files that start with `SSO1` are older. Their buildings have a number of corners (u8), a kind (u8), the height of the edge of the roof and of its ridge (u16 each, 1/10 m), the colour of the roof (u16) and corners (places). With four corners and a higher ridge, the ridge runs along the first side.
 | Cable, 12 bytes | both ends (places), their heights (u16 each, 1/10 m). A long span is made of several pieces. |
 | Pylon, 8 bytes | place, height (u16, 1/10 m), direction of the line (u16, in 1/65536 of a turn clockwise from north) |
+
+Files that start with `SSO1` are older. Their buildings have a number of corners (u8), a kind (u8), the height of the edge of the roof and of its ridge (u16 each, 1/10 m), the colour of the roof (u16) and corners (places). With four corners and a higher ridge, the ridge runs along the first side.
 
 `landmarks.csv`: text, one thing per line, latitudes and longitudes in degrees. Lines that start with `#` are comments.
 
@@ -172,3 +197,33 @@ Files that start with `SSO1` are older. Their buildings have a number of corners
 | `windsock` | latitude, longitude |
 | `runway` | name, `grass` or `asphalt`, width in metres, latitude and longitude of both ends |
 | `line` | latitude and longitude of each point of a small power line. Poles are added where the points are far apart. |
+
+### Squares
+
+A square is a tile of zoom 9 with all that lies in it. Each of its files is a [PMTiles 3](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md) archive, which any tool for that form can open, and says itself where its data comes from. A square without trees has no file for them.
+
+| File | Zooms | One tile |
+| --- | --- | --- |
+| `9-<x>-<y>.images.pmtiles` | 9 to 15, around airfields to 18 | 512 × 512 WebP image. Its colours are sharpened first, because WebP blurs them |
+| `9-<x>-<y>.relief.pmtiles` | 9 to 15, around airfields to 18 | Relief, below |
+| `9-<x>-<y>.cover.pmtiles` | 12 | What `land`, `woods` and `ways` above have, one after the other, each after its length in bytes (u32). The length is 0 for what is missing |
+| `9-<x>-<y>.scenery.pmtiles` | 16 | The same as a `scenery` file above |
+| `9-<x>-<y>.landmarks.csv` | | The lines of `landmarks.csv` above whose first place is in the square |
+
+All but the images are packed with gzip. A tile that is missing is cut out of the next coarser one.
+
+Relief has 129 × 129 heights, as above:
+
+| Bytes | Content |
+| --- | --- |
+| 4 | `SSR1` |
+| 1 | `shift`: heights are whole steps of 2^-shift metres: 12 cm to zoom 14, 6 cm to zoom 16, then 3 cm |
+| 1 | 0 |
+| 2 | samples per side, 129 |
+| 4 | height of the north-west corner in steps, signed |
+| 129 × 129 | low bytes of all numbers, rows from north to south |
+| 129 × 129 | their high bytes |
+
+Each number is what a height differs from what its neighbours suggest: the western plus the northern minus the north-western one, or the only one of these at the northern and western edge. Differences are folded to be positive: 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4.
+
+The text of a relief file also has `heights`: the lowest and the highest point of each tile in whole metres, in the order of the file. The game chooses tiles by them without reading any relief.

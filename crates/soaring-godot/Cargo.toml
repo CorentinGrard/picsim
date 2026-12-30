@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 [dependencies]
 glam = "0.32"
 godot = { version = "0.5.6", features = ["api-4-7"] }
+image-webp = "0.2.5"
 memmap2 = "0.9.12"
 soaring-core = { path = "../soaring-core" }
 zune-jpeg = "0.5"

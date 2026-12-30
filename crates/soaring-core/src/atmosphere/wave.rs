@@ -511,7 +511,7 @@ fn survey(tiles: &Tileset, place: Geodetic) -> Vec<f64> {
         .into_par_iter()
         .map(|(a, b)| {
             let id = TileId::new(zoom, a, b);
-            tiles.height_range(id).and_then(|_| tiles.read(id).ok()).map(|t| t.relief)
+            tiles.height_range(id).and_then(|_| tiles.relief(id).ok())
         })
         .collect();
     let height = |x: f64, y: f64| {

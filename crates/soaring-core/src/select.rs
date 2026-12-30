@@ -1,11 +1,8 @@
 //! Which tiles to show, and which to load next.
 
 use crate::geo::{Geodetic, TileId};
-use crate::tileset::Tileset;
+use crate::tileset::{TILE_PIXELS, Tileset};
 use glam::DVec3;
-
-/// Image pixels along one side of a tile.
-const TILE_PIXELS: f64 = 512.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct View {
@@ -90,7 +87,7 @@ pub fn select(tiles: &Tileset, view: &View, ready: impl Fn(TileId) -> bool) -> S
 fn screen_error(tiles: &Tileset, id: TileId, view: &View, eye: Geodetic) -> f64 {
     let (north, west) = id.point(0.0, 0.0);
     let (south, east) = id.point(1.0, 1.0);
-    let (low, high) = tiles.height_range(id).unwrap_or((0.0, 0.0));
+    let (low, high) = tiles.heights_around(id).unwrap_or((0.0, 0.0));
     let nearest = Geodetic {
         lat: eye.lat.clamp(south, north),
         lon: eye.lon.clamp(west, east),
@@ -108,5 +105,5 @@ fn screen_error(tiles: &Tileset, id: TileId, view: &View, eye: Geodetic) -> f64 
         }
         None => view.pixels_per_radian,
     };
-    id.width() / TILE_PIXELS / distance * scale
+    id.width() / TILE_PIXELS as f64 / distance * scale
 }

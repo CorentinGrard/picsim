@@ -13,5 +13,9 @@
     { "zoom": 12, "align": 9, "half_width_km": 100, "note": "distant background" },
     { "zoom": 16, "align": 12, "half_width_km": 25, "note": "flying area: 3.4 m relief, 0.9 m images" },
     { "zoom": 18, "align": 15, "half_width_km": 5, "note": "airfield and Pic Saint-Loup: 0.9 m relief, 0.2 m images" }
+  ],
+  "around_airfields": [
+    { "zoom": 16, "half_width_km": 5, "note": "3.4 m relief, 0.9 m images" },
+    { "zoom": 18, "half_width_km": 1, "note": "0.9 m relief, 0.2 m images" }
   ]
 }

@@ -1,4 +1,4 @@
-use crate::loader::{Loader, add_smaller_versions, decode};
+use crate::loader::{Loader, add_smaller_versions, image_of};
 use crate::terrain::{Terrain, placement};
 use glam::DVec3;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -15,7 +15,7 @@ use soaring_core::geo::{Frame, Geodetic, TileId};
 use soaring_core::models::{self, Material as Stuff, Plot, Solid};
 use soaring_core::paint::{Sheet, paint};
 use soaring_core::scenery::{Outline, SCENERY_ZOOM, Tree, Wood};
-use soaring_core::tileset::{LAND_ZOOM, Tileset, WOOD_PIXELS};
+use soaring_core::tileset::{LAND_ZOOM, TILE_PIXELS, Tile, Tileset, WOOD_PIXELS};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -180,34 +180,36 @@ fn prepare(tiles: &Tileset, id: TileId) -> Result<Prepared, String> {
     let woods: Vec<Tree> = around.iter().zip(&closed).filter(|(_, c)| **c).map(|(t, _)| *t).collect();
     let canopy = Canopy::new(&woods, &plot, [id.x, id.y]);
     let mut solid = models::build(&scenery, &plot);
-    let roofs = roofs(tiles, id, &ground.jpeg, &mut solid);
+    let roofs = roofs(tiles, &ground, &mut solid);
     let triangles = solid.share_corners();
     Ok(Prepared { frame: plot.frame, trees, alone, canopy, solid, triangles, roofs, heights })
 }
 
-/// Cuts the roofs of a tile out of the finest images there. `own` is that of the tile.
-fn roofs(tiles: &Tileset, id: TileId, own: &[u8], solid: &mut Solid) -> Option<Sheet> {
+/// Cuts the roofs of a tile out of the finest images there.
+fn roofs(tiles: &Tileset, tile: &Tile, solid: &mut Solid) -> Option<Sheet> {
     if solid.patches.is_empty() {
         return None;
     }
+    let id = tile.id;
     let known = |finer: u32| {
         let n = 1 << finer;
         let first = |v: u32, i: u32| (v << finer) + i;
-        (0..n * n).any(|i| {
-            tiles.height_range(TileId::new(id.z + finer, first(id.x, i % n), first(id.y, i / n))).is_some()
-        })
+        (0..n * n).any(|i| tiles.has_image(TileId::new(id.z + finer, first(id.x, i % n), first(id.y, i / n))))
     };
-    let finer = (0..=FINER).rev().find(|f| known(*f)).unwrap_or(0);
-    let (own, size) = decode(own).ok()?;
-    let mut own = Some(own);
+    let finer = (1..=FINER).rev().find(|f| known(*f)).unwrap_or(0);
+    let (mut own, size) = if finer == 0 {
+        let (own, size) = image_of(tile).ok()?;
+        (Some(own), size)
+    } else {
+        (None, TILE_PIXELS)
+    };
     let image = |[col, row]: [i32; 2]| {
         if finer == 0 && [col, row] == [0, 0] {
             return own.take();
         }
         let place = |v: u32, i: i32| (v << finer).checked_add_signed(i);
         let id = TileId::new(id.z + finer, place(id.x, col)?, place(id.y, row)?);
-        tiles.height_range(id)?;
-        let (pixels, side) = decode(&tiles.read(id).ok()?.jpeg).ok()?;
+        let (pixels, side) = image_of(&tiles.read(id).ok()?).ok()?;
         (side == size).then_some(pixels)
     };
     let mut sheet = paint(solid, 1 << finer, size, image)?;
@@ -478,7 +480,7 @@ impl Scenery {
         let width = middle.width();
         let around = (self.buildings_to as f64 / width).ceil() as i64;
         let distance = |id: TileId| {
-            let (low, high) = tiles.height_range(id)?;
+            let (low, high) = tiles.heights_around(id).filter(|_| tiles.has_scenery(id))?;
             let ((north, west), (south, east)) = (id.point(0.0, 0.0), id.point(1.0, 1.0));
             let nearest = Geodetic {
                 lat: place.lat.clamp(south, north),

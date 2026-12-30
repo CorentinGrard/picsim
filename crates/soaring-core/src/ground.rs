@@ -195,7 +195,7 @@ impl Ground for Terrain {
             if self.tiles.height_range(id).is_none() {
                 continue;
             }
-            let read = || self.tiles.read(id).ok().map(|t| t.relief);
+            let read = || self.tiles.relief(id).ok();
             let (u, v) = (x * n - id.x as f64, y * n - id.y as f64);
             if let Some(height) = recall(&self.reliefs, id, read, |r| r.as_ref().map(|r| r.sample(u, v))) {
                 return height;

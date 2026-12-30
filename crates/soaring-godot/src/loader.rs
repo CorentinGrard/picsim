@@ -3,8 +3,9 @@
 use soaring_core::cover::{Cover, Shares};
 use soaring_core::geo::TileId;
 use soaring_core::mesh::{self, TileMesh};
-use soaring_core::tileset::{Relief, Tileset};
+use soaring_core::tileset::{Relief, Tile, Tileset};
 use std::collections::{HashSet, VecDeque};
+use std::io::Cursor;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -114,7 +115,7 @@ fn work<T>(
 /// `step` as in `mesh::build`.
 pub fn prepare(tiles: &Tileset, cover: &Cover, id: TileId, step: usize) -> Result<Prepared, String> {
     let tile = tiles.read(id).map_err(|e| e.to_string())?;
-    let (mut pixels, width) = decode(&tile.jpeg)?;
+    let (mut pixels, width) = image_of(&tile)?;
     add_smaller_versions(&mut pixels, width, width);
     let mesh = mesh::build(id, &tile.relief, step);
     let edges = cover.edges(id);
@@ -122,16 +123,53 @@ pub fn prepare(tiles: &Tileset, cover: &Cover, id: TileId, step: usize) -> Resul
     Ok(Prepared { mesh, cover, relief: tile.relief, image_size: width, pixels, edges })
 }
 
-/// The RGBA pixels of a square image, and those along its side.
-pub fn decode(jpeg: &[u8]) -> Result<(Vec<u8>, usize), String> {
-    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(jpeg), options);
-    let pixels = decoder.decode().map_err(|e| format!("{e:?}"))?;
-    let (width, height) = decoder.dimensions().ok_or("image without a size")?;
+/// The RGBA pixels that show a tile, and those along its side: fewer where its image is that of a tile around it.
+pub fn image_of(tile: &Tile) -> Result<(Vec<u8>, usize), String> {
+    let (pixels, side) = decode(&tile.image)?;
+    let ([left, top], wide) = tile.id.part_of(tile.image_of);
+    let size = ((side as f64 * wide) as usize).max(1);
+    if size == side {
+        return Ok((pixels, side));
+    }
+    let [left, top] = [left, top].map(|part| (part * side as f64) as usize);
+    let rows = (top..top + size).flat_map(|row| &pixels[(row * side + left) * 4..][..size * 4]);
+    Ok((rows.copied().collect(), size))
+}
+
+/// The RGBA pixels of a square image, JPEG or WebP, and those along its side.
+pub fn decode(image: &[u8]) -> Result<(Vec<u8>, usize), String> {
+    let (pixels, width, height) =
+        if image.starts_with(b"RIFF") { decode_webp(image) } else { decode_jpeg(image) }?;
     if width != height || !width.is_power_of_two() {
         return Err(format!("unexpected image size {width}x{height}"));
     }
     Ok((pixels, width))
+}
+
+fn decode_jpeg(image: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(image), options);
+    let pixels = decoder.decode().map_err(|e| format!("{e:?}"))?;
+    let (width, height) = decoder.dimensions().ok_or("image without a size")?;
+    Ok((pixels, width, height))
+}
+
+fn decode_webp(image: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
+    /// Larger ones are a mistake, pixels along a side.
+    const LARGEST: u32 = 8192;
+    let mut decoder = image_webp::WebPDecoder::new(Cursor::new(image)).map_err(|e| e.to_string())?;
+    let (width, height) = decoder.dimensions();
+    if width > LARGEST || height > LARGEST {
+        return Err(format!("unexpected image size {width}x{height}"));
+    }
+    let mut colours = vec![0; decoder.output_buffer_size().ok_or("image without a size")?];
+    decoder.read_image(&mut colours).map_err(|e| e.to_string())?;
+    let pixels = if decoder.has_alpha() {
+        colours
+    } else {
+        colours.as_chunks::<3>().0.iter().flat_map(|&[r, g, b]| [r, g, b, 255]).collect()
+    };
+    Ok((pixels, width as usize, height as usize))
 }
 
 /// Appends each half-size version after the previous one, as graphics cards expect.
@@ -152,5 +190,52 @@ pub fn add_smaller_versions(pixels: &mut Vec<u8>, width: usize, height: usize) {
             }
         }
         (start, w, h) = (next, half.0, half.1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each pixel tells its column and its row.
+    fn image(side: u32) -> Vec<u8> {
+        let pixels: Vec<u8> =
+            (0..side * side).flat_map(|i| [(i % side) as u8, (i / side) as u8, 200]).collect();
+        let mut out = Vec::new();
+        let encoder = image_webp::WebPEncoder::new(&mut out);
+        encoder.encode(&pixels, side, side, image_webp::ColorType::Rgb8).unwrap();
+        out
+    }
+
+    fn tile(id: TileId, image: Vec<u8>, image_of: TileId) -> Tile {
+        Tile { id, relief: Relief { grid: 2, heights: vec![0.0; 4] }, image, image_of }
+    }
+
+    #[test]
+    fn a_borrowed_image_is_cut_to_the_tile() {
+        let around = TileId::new(15, 100, 200);
+        let (pixels, side) = image_of(&tile(around, image(64), around)).unwrap();
+        assert_eq!(
+            (side, pixels.len(), &pixels[4 * (64 * 3 + 5)..][..4]),
+            (64, 64 * 64 * 4, &[5, 3, 200, 255][..])
+        );
+        // The third from the west and the second from the north, of four each way.
+        let (pixels, side) = image_of(&tile(TileId::new(17, 402, 801), image(64), around)).unwrap();
+        assert_eq!((side, pixels.len()), (16, 16 * 16 * 4));
+        assert_eq!(
+            (&pixels[..4], &pixels[pixels.len() - 4..]),
+            (&[32, 16, 200, 255][..], &[47, 31, 200, 255][..])
+        );
+        // Never less than a pixel.
+        assert_eq!(image_of(&tile(TileId::new(22, 100 << 7, 200 << 7), image(64), around)).unwrap().1, 1);
+    }
+
+    #[test]
+    fn broken_images_are_refused() {
+        let whole = image(64);
+        assert!(decode(&whole).is_ok());
+        for broken in [&whole[..whole.len() / 2], &whole[..12], b"RIFF", b"\xff\xd8\xff", b""] {
+            assert!(decode(broken).is_err());
+        }
     }
 }

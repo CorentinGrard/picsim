@@ -224,7 +224,7 @@ impl Region {
         let new: Vec<_> = wanted
             .into_par_iter()
             .filter(|id| !self.reliefs.contains_key(id))
-            .map(|id| (id, tiles.read(id).ok().map(|t| t.relief)))
+            .map(|id| (id, tiles.relief(id).ok()))
             .collect();
         self.reliefs.extend(new);
         let new: Vec<_> = lands

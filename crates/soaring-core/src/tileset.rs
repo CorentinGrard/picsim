@@ -1,14 +1,16 @@
-//! Terrain tiles on disk, as written by `tools/terrain/terrain.py`.
+//! Terrain tiles on disk: either in squares, as written by `tools/terrain/pack.py`, or each in a file of its own, as
+//! written by `tools/terrain/terrain.py`.
 
 use crate::geo::{Geodetic, TileId};
 use crate::landmarks::Landmarks;
 use crate::scenery::Scenery;
+use crate::squares::{Kind, Squares};
 use crate::ways::{WAYS_ZOOM, Ways};
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
-fn invalid(what: &str) -> Error {
+pub(crate) fn invalid(what: &str) -> Error {
     Error::new(ErrorKind::InvalidData, what)
 }
 
@@ -25,23 +27,46 @@ pub const WOOD_PIXELS: usize = 512;
 const LOWEST: f32 = -1000.0;
 const HIGHEST: f32 = 10_000.0;
 const DEEPEST: u32 = 24;
+/// Image pixels along one side of a tile.
+pub const TILE_PIXELS: usize = 512;
+/// Down to this zoom, ground whose relief ends is still cut into smaller tiles, because the triangles of a tile only
+/// reach every second point of its relief.
+const CUT_TO: u32 = 16;
+
+enum Store {
+    /// Each tile in a file of its own, with the lowest and highest point of each.
+    Folder {
+        dir: PathBuf,
+        tiles: HashMap<TileId, (f32, f32)>,
+    },
+    Squares(Squares),
+}
 
 /// The list of available tiles. Tiles themselves are read on demand.
 pub struct Tileset {
-    dir: PathBuf,
-    /// Lowest and highest point of each tile.
-    tiles: HashMap<TileId, (f32, f32)>,
+    store: Store,
     roots: Vec<TileId>,
     pub landmarks: Landmarks,
 }
 
 impl Tileset {
     pub fn open(dir: &Path) -> Result<Self> {
-        let index = std::fs::read(dir.join("index.bin"))?;
-        let mut tiles = Self::from_index(dir.to_path_buf(), &index)?;
-        if let Ok(text) = std::fs::read_to_string(dir.join("landmarks.csv")) {
-            tiles.landmarks = Landmarks::parse(&text);
-        }
+        let mut tiles = match std::fs::read(dir.join("index.bin")) {
+            Ok(index) => Self::from_index(dir.to_path_buf(), &index)?,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                let squares = Squares::open(dir)?;
+                let roots = squares.roots();
+                Self { store: Store::Squares(squares), roots, landmarks: Landmarks::default() }
+            }
+            Err(e) => return Err(e),
+        };
+        // One for all, or one for each square.
+        let mut texts: Vec<PathBuf> =
+            std::fs::read_dir(dir)?.filter_map(|entry| Some(entry.ok()?.path())).collect();
+        texts.retain(|path| path.to_str().is_some_and(|path| path.ends_with("landmarks.csv")));
+        texts.sort();
+        let texts: Vec<String> = texts.iter().filter_map(|path| std::fs::read_to_string(path).ok()).collect();
+        tiles.landmarks = Landmarks::parse(&texts.join("\n"));
         Ok(tiles)
     }
 
@@ -64,82 +89,179 @@ impl Tileset {
         let mut roots: Vec<_> =
             tiles.keys().copied().filter(|t| t.parent().is_none_or(|p| !tiles.contains_key(&p))).collect();
         roots.sort();
-        Ok(Self { dir, tiles, roots, landmarks: Landmarks::default() })
+        Ok(Self { store: Store::Folder { dir, tiles }, roots, landmarks: Landmarks::default() })
     }
 
+    /// How many tiles or squares there are.
     pub fn len(&self) -> usize {
-        self.tiles.len()
+        match &self.store {
+            Store::Folder { tiles, .. } => tiles.len(),
+            Store::Squares(squares) => squares.len(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.tiles.is_empty()
+        self.len() == 0
     }
 
     pub fn roots(&self) -> &[TileId] {
         &self.roots
     }
 
+    /// Lowest and highest point of a tile that has a relief of its own.
     pub fn height_range(&self, id: TileId) -> Option<(f32, f32)> {
-        self.tiles.get(&id).copied()
+        match &self.store {
+            Store::Folder { tiles, .. } => tiles.get(&id).copied(),
+            Store::Squares(squares) => squares.height_range(id),
+        }
     }
 
-    /// Children, if the tile can be replaced by all four of them.
+    /// The same, or that of the smallest tile around it.
+    pub fn heights_around(&self, id: TileId) -> Option<(f32, f32)> {
+        std::iter::successors(Some(id), |t| t.parent()).find_map(|t| self.height_range(t))
+    }
+
+    /// Whether a tile has an image of its own.
+    pub fn has_image(&self, id: TileId) -> bool {
+        match &self.store {
+            Store::Folder { tiles, .. } => tiles.contains_key(&id),
+            Store::Squares(squares) => squares.has(Kind::Images, id),
+        }
+    }
+
+    /// Whether anybody looked for trees and buildings there.
+    pub fn has_scenery(&self, id: TileId) -> bool {
+        match &self.store {
+            Store::Folder { tiles, .. } => tiles.contains_key(&id),
+            Store::Squares(squares) => squares.has(Kind::Scenery, id) || self.landmarks.are_in(id),
+        }
+    }
+
+    /// Children, if the tile can be replaced by all four of them. In squares, one that shows more is enough: the others
+    /// show a part of what is around them.
     pub fn children(&self, id: TileId) -> Option<[TileId; 4]> {
         let children = id.children();
-        children.iter().all(|c| self.tiles.contains_key(c)).then_some(children)
+        let better = match &self.store {
+            Store::Folder { tiles, .. } => children.iter().all(|c| tiles.contains_key(c)),
+            Store::Squares(squares) => {
+                let has = |id| squares.has(Kind::Relief, id) || squares.has(Kind::Images, id);
+                children.into_iter().any(has) || id.z < CUT_TO && squares.has(Kind::Relief, id)
+            }
+        };
+        better.then_some(children)
+    }
+
+    /// Reads one of the files beside the tiles, if there is one.
+    fn beside(&self, dir: &Path, kind: &str, id: TileId) -> Result<Option<Vec<u8>>> {
+        match std::fs::read(dir.join(format!("{kind}/{}/{}/{}.{kind}", id.z, id.x, id.y))) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// What covers the ground: land, woods or ways.
+    fn read_cover(&self, which: usize, x: u32, y: u32) -> Result<Option<Vec<u8>>> {
+        let id = TileId::new(LAND_ZOOM, x, y);
+        match &self.store {
+            Store::Folder { dir, .. } => self.beside(dir, ["land", "woods", "ways"][which], id),
+            Store::Squares(squares) => match squares.read(Kind::Cover, id) {
+                Ok(all) => third(&all, which),
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e),
+            },
+        }
     }
 
     /// Land cover: `LAND_PIXELS` rows of as many WorldCover classes, from the north-west corner.
     pub fn read_land(&self, x: u32, y: u32) -> Result<Vec<u8>> {
-        let path = self.dir.join(format!("land/{LAND_ZOOM}/{x}/{y}.land"));
-        let land = std::fs::read(path)?;
+        let land = self.read_cover(0, x, y)?.ok_or(ErrorKind::NotFound)?;
         if land.len() == LAND_PIXELS * LAND_PIXELS { Ok(land) } else { Err(invalid("damaged land cover")) }
     }
 
     /// What woods are made of: `WOOD_PIXELS` rows of as many numbers for `Wood::of`. `None` where no forest inventory
     /// was added to the terrain.
     pub fn read_woods(&self, x: u32, y: u32) -> Result<Option<Vec<u8>>> {
-        let path = self.dir.join(format!("woods/{LAND_ZOOM}/{x}/{y}.woods"));
-        match std::fs::read(path) {
-            Ok(woods) if woods.len() == WOOD_PIXELS * WOOD_PIXELS => Ok(Some(woods)),
-            Ok(_) => Err(invalid("damaged map of woods")),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
+        match self.read_cover(1, x, y)? {
+            Some(woods) if woods.len() != WOOD_PIXELS * WOOD_PIXELS => Err(invalid("damaged map of woods")),
+            woods => Ok(woods),
         }
     }
 
     /// Roads, water and vineyards. `None` where there are none, or where they were not added to the terrain.
     pub fn read_ways(&self, x: u32, y: u32) -> Result<Option<Ways>> {
-        match std::fs::read(self.dir.join(format!("ways/{WAYS_ZOOM}/{x}/{y}.ways"))) {
-            Ok(bytes) => Ways::parse(&bytes).map(Some),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
-        }
+        const { assert!(WAYS_ZOOM == LAND_ZOOM) };
+        self.read_cover(2, x, y)?.map(|bytes| Ways::parse(&bytes)).transpose()
     }
 
     /// Trees, buildings and power lines. Nothing where there is no file.
     pub fn read_scenery(&self, id: TileId) -> Result<Scenery> {
-        let path = self.dir.join(format!("scenery/{}/{}/{}.scenery", id.z, id.x, id.y));
-        let mut scenery = match std::fs::read(path) {
-            Ok(bytes) => Scenery::parse(&bytes)?,
-            Err(e) if e.kind() == ErrorKind::NotFound => Scenery::default(),
-            Err(e) => return Err(e),
+        let bytes = match &self.store {
+            Store::Folder { dir, .. } => self.beside(dir, "scenery", id)?,
+            Store::Squares(squares) => match squares.read(Kind::Scenery, id) {
+                Err(e) if e.kind() == ErrorKind::NotFound => None,
+                bytes => Some(bytes?),
+            },
         };
+        let mut scenery = bytes.map(|bytes| Scenery::parse(&bytes)).transpose()?.unwrap_or_default();
         self.landmarks.add_to(id, &mut scenery);
         Ok(scenery)
     }
 
-    pub fn read(&self, id: TileId) -> Result<Tile> {
-        let path = self.dir.join(id.z.to_string()).join(id.x.to_string()).join(format!("{}.tile", id.y));
-        let tile = Tile::parse(&std::fs::read(path)?)?;
-        if tile.id != id { Err(invalid("tile in the wrong place")) } else { Ok(tile) }
+    /// The relief of a tile that has its own.
+    pub fn relief(&self, id: TileId) -> Result<Relief> {
+        match &self.store {
+            Store::Folder { .. } => Ok(self.read(id)?.relief),
+            Store::Squares(squares) => Relief::parse(&squares.read(Kind::Relief, id)?),
+        }
     }
+
+    /// What it takes to draw a tile. In squares, what it lacks comes from the smallest tile around it that has it.
+    pub fn read(&self, id: TileId) -> Result<Tile> {
+        let squares = match &self.store {
+            Store::Folder { dir, .. } => {
+                let path = dir.join(id.z.to_string()).join(id.x.to_string()).join(format!("{}.tile", id.y));
+                let tile = Tile::parse(&std::fs::read(path)?)?;
+                return if tile.id != id { Err(invalid("tile in the wrong place")) } else { Ok(tile) };
+            }
+            Store::Squares(squares) => squares,
+        };
+        let around = |kind: Kind| {
+            let found = std::iter::successors(Some(id), |t| t.parent()).find(|t| squares.has(kind, *t));
+            // Nobody has it, or the file is damaged: reading it tells.
+            found.unwrap_or(id)
+        };
+        let (relief_of, image_of) = (around(Kind::Relief), around(Kind::Images));
+        let mut relief = self.relief(relief_of)?;
+        if relief_of != id {
+            relief = relief.part(id.part_of(relief_of));
+        }
+        Ok(Tile { id, relief, image: squares.read(Kind::Images, image_of)?, image_of })
+    }
+}
+
+/// One of three parts, each after its length. An empty one means that there is none.
+fn third(mut all: &[u8], which: usize) -> Result<Option<Vec<u8>>> {
+    for i in 0..3 {
+        let length = u32_at(all, 0)? as usize;
+        let part = all
+            .get(4..4usize.saturating_add(length))
+            .ok_or_else(|| invalid("cover of the ground too short"))?;
+        if i == which {
+            return Ok((!part.is_empty()).then(|| part.to_vec()));
+        }
+        all = &all[4 + length..];
+    }
+    Ok(None)
 }
 
 pub struct Tile {
     pub id: TileId,
     pub relief: Relief,
-    pub jpeg: Vec<u8>,
+    /// JPEG or WebP.
+    pub image: Vec<u8>,
+    /// The tile that the image shows: this one, or one around it.
+    pub image_of: TileId,
 }
 
 impl Tile {
@@ -164,7 +286,7 @@ impl Tile {
             .iter()
             .map(|&c| (base + u16::from_le_bytes(c) as f64 * step) as f32)
             .collect();
-        Ok(Self { id, relief: Relief { grid, heights }, jpeg: b[relief_end..].to_vec() })
+        Ok(Self { id, relief: Relief { grid, heights }, image: b[relief_end..].to_vec(), image_of: id })
     }
 }
 
@@ -176,6 +298,52 @@ pub struct Relief {
 }
 
 impl Relief {
+    /// From a file of a square. Of each height, it only holds how far it is from what its neighbours in the north and
+    /// in the west make expect, which packs well.
+    pub fn parse(b: &[u8]) -> Result<Self> {
+        const HEAD: usize = 12;
+        if b.len() < HEAD || &b[..4] != b"SSR1" {
+            return Err(invalid("not a relief"));
+        }
+        let (shift, grid) = (b[4], u16::from_le_bytes([b[6], b[7]]) as usize);
+        let count = grid * grid;
+        if grid < 2 || shift > 5 || b.len() != HEAD + 2 * count {
+            return Err(invalid("damaged relief"));
+        }
+        // The lower half of all numbers, then the upper one.
+        let (low, high) = b[HEAD..].split_at(count);
+        let mut whole = vec![0i32; count];
+        for i in 0..count {
+            let folded = u16::from_le_bytes([low[i], high[i]]) as i32;
+            let more = (folded >> 1) ^ -(folded & 1);
+            let (row, col) = (i / grid, i % grid);
+            let expected = match (row, col) {
+                (0, 0) => u32_at(b, 8)? as i32,
+                (0, _) => whole[i - 1],
+                (_, 0) => whole[i - grid],
+                _ => whole[i - 1].wrapping_add(whole[i - grid]).wrapping_sub(whole[i - grid - 1]),
+            };
+            whole[i] = expected.wrapping_add(more);
+        }
+        let step = 1.0 / (1u32 << shift) as f64;
+        let heights: Vec<f32> = whole.into_iter().map(|h| (h as f64 * step) as f32).collect();
+        if heights.iter().all(|h| (LOWEST..HIGHEST).contains(h)) {
+            Ok(Self { grid, heights })
+        } else {
+            Err(invalid("damaged relief"))
+        }
+    }
+
+    /// The relief of a smaller tile inside: where it starts and how wide it is, as parts of this one.
+    pub fn part(&self, ([left, top], wide): ([f64; 2], f64)) -> Self {
+        let along = |i: usize| i as f64 / (self.grid - 1) as f64 * wide;
+        let points = (0..self.grid * self.grid).map(|i| (along(i % self.grid), along(i / self.grid)));
+        Self {
+            grid: self.grid,
+            heights: points.map(|(u, v)| self.sample(left + u, top + v) as f32).collect(),
+        }
+    }
+
     pub fn at(&self, col: usize, row: usize) -> f32 {
         self.heights[row * self.grid + col]
     }

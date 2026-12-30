@@ -123,6 +123,11 @@ impl Landmarks {
         }
     }
 
+    /// Whether any of them stands in a tile.
+    pub fn are_in(&self, id: TileId) -> bool {
+        self.tiles.contains_key(&id)
+    }
+
     /// Adds what stands in a tile to what the survey found there.
     pub fn add_to(&self, id: TileId, scenery: &mut Scenery) {
         let Some(more) = self.tiles.get(&id) else { return };

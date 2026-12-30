@@ -46,16 +46,16 @@ impl Chart {
                     id = id.parent().unwrap();
                 }
                 if last.as_ref().is_none_or(|(was, _)| *was != id) {
-                    last = Some((id, tiles.read(id).ok()));
+                    last = Some((id, tiles.relief(id).ok()));
                 }
-                let Some((_, Some(read))) = &last else { continue };
+                let Some((_, Some(relief))) = &last else { continue };
                 let part = 1.0 / (1u32 << (KNOWN - id.z)) as f64;
                 let from = [tile.x as f64 * part - id.x as f64, tile.y as f64 * part - id.y as f64];
                 for y in 0..each {
                     for x in 0..each {
                         let at = [x, y].map(|p| (p as f64 + 0.5) / each as f64 * part);
                         strip[y * width + column * each + x] =
-                            read.relief.sample(from[0] + at[0], from[1] + at[1]) as f32;
+                            relief.sample(from[0] + at[0], from[1] + at[1]) as f32;
                     }
                 }
             }

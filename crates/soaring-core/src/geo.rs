@@ -110,6 +110,17 @@ impl TileId {
         (self.z > 0).then(|| Self::new(self.z - 1, self.x / 2, self.y / 2))
     }
 
+    /// The tile so many zooms coarser around this one.
+    pub fn up(self, zooms: u32) -> TileId {
+        Self::new(self.z - zooms, self.x >> zooms, self.y >> zooms)
+    }
+
+    /// Where this tile starts inside one around it, and how wide it is, as parts of that one.
+    pub fn part_of(self, around: TileId) -> ([f64; 2], f64) {
+        let n = 1u32 << (self.z - around.z);
+        ([self.x % n, self.y % n].map(|v| v as f64 / n as f64), 1.0 / n as f64)
+    }
+
     /// Latitude and longitude, in radians, at a fraction of the tile (0,0 is north-west).
     pub fn point(self, u: f64, v: f64) -> (f64, f64) {
         let n = (1u64 << self.z) as f64;

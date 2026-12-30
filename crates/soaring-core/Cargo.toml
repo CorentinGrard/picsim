@@ -8,5 +8,6 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+flate2 = "1.2"
 glam = "0.32"
 rayon = "1"
