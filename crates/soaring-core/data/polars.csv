@@ -1,0 +1,95 @@
+# Polars of real gliders: how fast they sink at each speed. polars.rs compares ours with them, tests/polars.rs says how
+# far apart they may be, and the `sheets` example draws both.
+#
+# Only openly published measurements are here, each with its source, and only figures are taken from them. Those of the
+# maker are used for a type that nobody was found to have measured: they are often a little optimistic. Idaflieg has
+# measured many more, and gives them to those who ask, but does not want them collected and published.
+#
+# source,key,measured or maker,link,what it is
+# polar,id,source,version,load,then airspeed in km/h and sink in m/s, by turns. Speeds are calibrated, in air of
+#   sea-level density. version: what was flown, when it is not quite the type we have: it is shown, but not judged by.
+#   load: mass in kg, or wing loading in kg/m2 where the source gives that. Winglets do not make another version.
+#
+# Left out, although measured: the ASW 17 N44JD of J76, whose equation gives 43 to 1 and whose table says 47; the
+# Nimbus II N45JD of J76, whose wings had been smoothed; the DG-400 in Technical Soaring 10, 1986, whose mass is not
+# given. The slowest points of the Duo Discus and all those of the Discus are scattered by a few percent.
+source,LZ74,measured,https://ts.ostiv.org/index.php/op/article/view/1770,E. Laurson and H. Zacher, Flugmessungen an 35 Segelflugzeugen und Motorseglern, OSTIV Publications 13, 1974 to 1976: table 2
+source,LZ72,measured,https://ts.ostiv.org/index.php/op/article/view/1730,E. Laurson and H. Zacher, Flugmessungen mit 25 Segelflugzeugen, OSTIV Publications 12, 1972: table 3
+source,Z65,measured,https://ts.ostiv.org/index.php/op/article/view/1576,H. Zacher, Flugmessungen mit Standard-Segelflugzeugen, OSTIV Publications 8, 1965: table 1
+source,MZ63,measured,https://ts.ostiv.org/index.php/op/article/view/1508,H.-J. Merklein and H. Zacher, Flight performance measurements on twelve sailplanes, OSTIV Publications 7, 1963: read from the charts
+source,S78,measured,https://ts.ostiv.org/index.php/op/article/view/1851,G. Stich, Flugmessungen an einigen modernen Segelflugzeugen, OSTIV Publications 15, 1978: read from the charts
+source,B70,measured,https://ts.ostiv.org/index.php/ts/article/view/1173,P. F. Bikle, Sailplane performance measured in flight, Technical Soaring 1, 1970: table 1
+source,J76,measured,https://ts.ostiv.org/index.php/ts/article/view/1052,R. H. Johnson, Flight test polar measurements of modern sailplanes, Technical Soaring 4, 1976: from the equations of the curves
+source,J95,measured,http://flyg.pk2.se/SLG/FLIGHT%20TEST%20EVALUATION%20ASH26.pdf,R. H. Johnson, A flight test evaluation of the ASH-26E self launching 18-meter sailplane, Soaring, September 1995: read from figure 6
+source,J99,measured,http://thesoaringpage.com/docs/JohnsonDuoDiscus.pdf,R. H. Johnson and D. Carswell, A flight test evaluation of the Duo Discus, Soaring, March 1999: read from the chart
+source,M03,measured,https://ts.ostiv.org/index.php/ts/article/view/257,M. D. Maughmer, The design of winglets for high-performance sailplanes, Technical Soaring 27, 2003: flight test points of figure 2
+source,WP03,measured,https://idaflieg.de/wp-content/uploads/2022/11/Ergebnisse-der-Flugleistungsvermessung-2002_2003.pdf,G. Wende and F. Pätzold, Ergebnisse der Flugleistungsvermessung 2002/2003, ZLR-Forschungsbericht 2003-07: read from the charts
+source,ID20,measured,https://idaflieg.de/wp-content/uploads/2022/01/Vergleich-der-gemessenen-Idafliegpolaren-aus-verschiedenen-Epochen.pdf,Idaflieg, Vergleich der gemessenen Idafliegpolaren aus verschiedenen Epochen, 2020: read from the charts
+source,FM21,measured,https://www.brgc.co.uk/wp-content/uploads/2023/08/Glider-Manual-ASK21Mi-2007.pdf,Flight manual of the ASK 21 Mi, 2007, page 5.11: polar of the ASK 21 measured by DFVLR and Idaflieg, read from the chart
+source,J90,measured,https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf,R. H. Johnson, A flight test evaluation of the Grob 103C Twin III, Soaring, March 1990: read from the curve of figure 2
+source,FM103,maker,https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf,Flight manual of the Twin III as reprinted by R. H. Johnson: read from the chart
+source,FM4,maker,,Flight manual of the LS4-a: read from the chart
+source,FM300,maker,,Flight manual of the DG-300: read from the chart
+
+polar,ka6,LZ74,,22.2 kg/m2,67 0.68 78 0.747 100 1.13 120 1.69 150 3.06
+polar,cirrus,LZ74,,29 kg/m2,79 0.59 90 0.641 100 0.74 120 1.06 150 1.87 180 3.13
+polar,club-libelle,LZ74,,32.6 kg/m2,75 0.67 88 0.73 100 0.86 120 1.18 150 1.92 180 3.05
+polar,b4,LZ74,,23.5 kg/m2,74 0.71 85 0.762 100 0.97 120 1.45 150 2.37
+polar,b4,LZ74,,23.5 kg/m2,74 0.69 88 0.776 100 0.92 120 1.34 150 2.23
+polar,astir,LZ74,,28.2 kg/m2,83 0.69 92 0.73 100 0.81 120 1.1 150 1.78 180 2.79
+polar,asw19,LZ74,,31.8 kg/m2,82 0.63 91 0.657 100 0.75 120 1.01 150 1.63 180 2.63
+polar,dg100,LZ74,,29.5 kg/m2,76 0.6 89 0.668 100 0.77 120 1.08 150 1.81 180 2.93
+polar,dg100,LZ74,,29.5 kg/m2,75 0.6 89 0.668 100 0.78 120 1.11 150 1.88
+polar,hornet,LZ74,,34 kg/m2,82 0.67 96 0.702 100 0.76 120 1.01 150 1.64 180 2.55
+polar,ls1,LZ74,,32.8 kg/m2,73 0.62 93 0.698 100 0.76 120 1.04 150 1.72 180 2.74
+polar,pik20,LZ74,PIK-20 A,34 kg/m2,84 0.64 92 0.673 100 0.74 120 1 150 1.61 180 2.55
+polar,std-cirrus,LZ74,,30.6 kg/m2,78 0.63 93 0.698 100 0.76 120 1.07 150 1.81 180 2.79
+polar,jantar-std,LZ74,first Jantar Standard,30.9 kg/m2,78 0.62 93 0.671 100 0.74 120 1.01 150 1.68 180 2.57
+polar,asw17,LZ74,,33 kg/m2,85 0.55 100 0.58 104 0.59 120 0.73 150 1.19 180 1.88
+polar,604,LZ74,,36.4 kg/m2,86 0.53 100 0.57 101 0.584 120 0.74 150 1.17 180 1.85
+polar,nimbus2,LZ74,,30.2 kg/m2,75 0.49 95 0.556 100 0.6 120 0.83 150 1.33 180 2.17
+polar,calif,LZ74,,38.3 kg/m2,80 0.69 100 0.74 115 0.841 120 0.88 150 1.28 180 1.99
+polar,ka6,LZ72,,22.2 kg/m2,67 0.68 78 0.747 100 1.13 120 1.7 150 3.05
+polar,cirrus,LZ72,,29 kg/m2,80 0.6 89 0.634 100 0.74 120 1.06 150 1.88
+polar,asw15,LZ72,,27.7 kg/m2,77 0.63 89 0.677 100 0.8 120 1.14 150 1.93
+polar,libelle301,LZ72,,29.8 kg/m2,82 0.58 94 0.645 100 0.7 120 0.98 150 1.6
+polar,nimbus2,LZ72,,30.1 kg/m2,80 0.52 95 0.574 100 0.61 120 0.86 150 1.37
+polar,sf27,LZ72,,25.8 kg/m2,70 0.69 85 0.774 100 0.97 120 1.33 150 2.02
+polar,std-cirrus,LZ72,,29.5 kg/m2,75 0.65 95 0.733 100 0.78 120 1.06 150 1.78
+polar,pirat,LZ72,,25 kg/m2,71 0.73 84 0.791 100 1.02 120 1.43 150 2.26
+polar,ask13,LZ72,,27 kg/m2,73 0.84 88 0.94 100 1.1 120 1.58 150 2.75
+polar,ls1,LZ72,LS1-c,29.5 kg/m2,78 0.63 90 0.694 100 0.8 120 1.17 150 2.02
+polar,spatz,Z65,,21.3 kg/m2,68 0.8 75 0.833 100 1.28
+polar,phoebus,Z65,,24.6 kg/m2,80 0.64 85 0.656 100 0.83 120 1.14
+polar,dart,Z65,Dart 15,24.6 kg/m2,77 0.72 86 0.758 100 1 120 1.48
+polar,bergfalke,MZ63,,430 kg,70 0.93 75 0.93 85 1.01 95 1.2 105 1.46 115 1.78 125 2.16 135 2.62 145 3.16 153 3.65
+polar,bocian,MZ63,,509 kg,75 0.85 85 0.9 95 1.04 105 1.26 115 1.54 125 1.83 135 2.15 145 2.55 155 3.04 165 3.57 175 4.15 185 4.9
+polar,ka7,MZ63,,465 kg,67 0.88 75 0.92 85 0.98 95 1.05 105 1.2 115 1.46 125 1.79 135 2.15 145 2.57 155 3.1 165 3.74 175 4.48
+polar,ka8,MZ63,,280 kg,60 0.69 65 0.72 75 0.84 85 1.01 95 1.25 105 1.54 117 2.01 125 2.43 135 3 145 3.62 155 4.28
+polar,mosquito,S78,,339 kg,78 0.601 85 0.605 95 0.642 105 0.713 115 0.818 125 0.931 135 1.072 145 1.251 155 1.473 165 1.768 175 2.104
+polar,pik20,S78,,311 kg,78 0.649 85 0.643 95 0.677 105 0.765 115 0.903 125 1.079 135 1.274 145 1.484 155 1.716 165 1.954
+polar,asw20,S78,,338 kg,78 0.62 85 0.594 95 0.632 105 0.71 115 0.814 125 0.93 135 1.072 145 1.23 155 1.414 165 1.627
+polar,ls3,S78,,368 kg,75 0.639 85 0.625 95 0.652 105 0.719 115 0.806 125 0.908 135 1.026 145 1.167 155 1.341 165 1.568 175 1.861
+polar,dg200,S78,,365 kg,78 0.664 85 0.64 95 0.66 105 0.718 115 0.818 125 0.927 135 1.076 143 1.223 155 1.478 165 1.711 175 1.953 185 2.202 195 2.463 205 2.739
+polar,cirrus,B70,,398 kg,81.5 0.645 92.6 0.691 111.1 0.879 129.6 1.168 148.2 1.621 166.7 2.184 185.2 2.931 203.7 3.891
+polar,phoebus,B70,,323 kg,83.3 0.706 92.6 0.772 111.1 1.052 129.6 1.433 148.2 1.93 166.7 2.525 185.2 3.327 203.7 4.521
+polar,sgs126,B70,,269 kg,60.2 0.838 74.1 0.945 92.6 1.234 111.1 1.742 129.6 2.54 148.2 3.861
+polar,nimbus2,J76,,29.4 kg/m2,83.3 0.518 92.6 0.543 101.9 0.606 111.1 0.702 120.4 0.829 129.6 0.986 138.9 1.174 148.2 1.393 157.4 1.645 166.7 1.931 175.9 2.253 185.2 2.612
+polar,asw17,J76,,34.6 kg/m2,83.3 0.604 92.6 0.617 101.9 0.658 111.1 0.723 120.4 0.812 129.6 0.925 138.9 1.061 148.2 1.223 157.4 1.41 166.7 1.624 175.9 1.866 185.2 2.137 194.5 2.439
+polar,std-cirrus,J76,,33.1 kg/m2,83.3 0.667 92.6 0.717 101.9 0.797 111.1 0.908 120.4 1.048 129.6 1.219 138.9 1.423 148.2 1.661 157.4 1.934 166.7 2.245 175.9 2.595 185.2 2.987
+polar,ash26,J95,,516 kg,87 0.513 96.3 0.538 111.1 0.721 129.6 0.965 138.9 1.03 148.2 1.057 166.7 1.341 185.2 1.864 203.7 2.535 222.2 3.337
+polar,duo,J99,,585 kg,81.5 0.498 85.2 0.517 94.5 0.631 105.6 0.673 109.3 0.668 114.8 0.72 122 0.912 131.5 1.009 142.6 1.125 153.7 1.4 161 1.642 168.5 1.847 179.6 2.174 188.9 2.551 198.2 2.996
+polar,discus,M03,,320 kg,82.8 0.594 88 0.573 93.9 0.649 97 0.587 105.2 0.624 112 0.783 123.2 0.932 135.2 1.12 148.5 1.454 154.5 1.561 165.4 2.057 176.1 2.616 182.6 2.873
+polar,asw28,WP03,,360 kg,88 0.609 95 0.63 105 0.685 115 0.755 125 0.86 135 1.006 145 1.18 155 1.385 165 1.62
+polar,dg1000,WP03,,586 kg,85 0.569 95 0.614 105 0.689 115 0.768 125 0.875 135 1.023 145 1.228 155 1.498 165 1.844 175 2.26 185 2.773
+polar,discus2,WP03,,348 kg,82 0.603 95 0.631 105 0.703 115 0.794 125 0.909 135 1.057 145 1.239 155 1.48 165 1.797 175 2.216 185 2.723 192 3.155
+polar,lak19,WP03,,322 kg,88 0.579 95 0.599 105 0.667 115 0.758 125 0.87 135 1.029 145 1.237 155 1.48 165 1.765 175 2.1 185 2.538 195 3.116
+polar,eta,WP03,,950 kg,96 0.446 105 0.472 114 0.533 126 0.631 135 0.696 144 0.79 156 0.956 165 1.069 177 1.239 186 1.382 198 1.683
+polar,asw27,ID20,,366 kg,94 0.608 100 0.624 106 0.65 112 0.693 118 0.75 123 0.809 131 0.882 139 0.969 147 1.075 155 1.204 163 1.368 171 1.562 177 1.758 185 2.014 193 2.346
+polar,asg29,ID20,,384 kg,90 0.513 95 0.531 100 0.558 110 0.626 120 0.715 130 0.834 140 0.987 150 1.157 160 1.343 170 1.569 180 1.832 188 2.089
+polar,ask21,FM21,,469 kg,76 0.695 85 0.72 95 0.8 105 0.941 115 1.127 125 1.349 135 1.615 145 1.917 155 2.254 165 2.628 175 3.024 182 3.315
+polar,ask21,FM21,,563 kg,82 0.75 105 0.899 115 1.039 125 1.23 135 1.465 145 1.744 155 2.057 168 2.51 175 2.766 185 3.157
+polar,ls4,FM4,,33 kg/m2,85 0.628 95 0.66 105 0.73 115 0.843 125 0.992 135 1.171 145 1.393 155 1.656 165 1.953 175 2.262 185 2.588 195 2.921
+polar,dg300,FM300,,32 kg/m2,77 0.603 85 0.62 95 0.676 105 0.738 115 0.851 125 0.997 135 1.157 145 1.372 155 1.642 165 1.937 175 2.293 185 2.694
+polar,twin3,J90,,605 kg,75 0.808 86 0.717 101 0.769 111 0.837 119 0.922 129 1.094 137 1.3 146 1.61 155 1.927 165 2.386 177 2.886 190 3.455 200 4.007
+polar,twin3,FM103,,579 kg,72 0.77 76.5 0.656 81.5 0.638 86.5 0.661 91.5 0.696 101.5 0.772 111.5 0.91 121.5 1.077 131.5 1.273 141.5 1.522 151.5 1.885 161.5 2.253 171.5 2.646 181.5 3.095

@@ -5,7 +5,8 @@
 //! sink and speeds. Their shape comes from `data/shapes.csv`, measured on drawings or estimated from
 //! photographs. The rest follows from what gliders have in common: size of the tail for that wing, how mass
 //! is spread. The drag that gives each one its published glide and sink is
-//! found by the `fit` example and kept in `data/fitted.csv`; `tests/gliders.rs` checks the result.
+//! found by the `fit` example and kept in `data/fitted.csv`; `tests/gliders.rs` checks the result,
+//! and `polars.rs` compares it with polars that were measured in flight.
 //!
 //! How fast some of them roll, how they stall and how far their controls move was measured or reported
 //! (`data/handling.csv`), and `fit` makes the model agree. The others get the middle of those. See
@@ -103,6 +104,7 @@ pub struct Handling {
     pub elevator: Option<(f64, f64)>,
     pub aileron: Option<(f64, f64)>,
     pub rudder: Option<f64>,
+    pub source: &'static str,
 }
 
 /// Usual for the thick laminar sections of gliders, whose flow lets go little by little from the rear, and for wings
@@ -195,6 +197,7 @@ pub fn handling() -> impl Iterator<Item = Handling> {
             elevator: both(f[7]),
             aileron: both(f[8]),
             rudder: maybe(9),
+            source: f[10],
         }
     })
 }

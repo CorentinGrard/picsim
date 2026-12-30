@@ -2001,3 +2001,35 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Two that GitHub cannot try | `the_weather_of_one_place_tells_that_of_others` and `fog_lies_where_it_lay` need the real terrain, which GitHub doesn't have. They run here after each change to the physics of the air |
 | How GitHub is quicker | Its jobs run side by side, and the game that plays itself is in four parts. Windows tries only the quick ones |
 | What it costs | A mistake in the air or in a whole flight may only be found after the push. No version can be published with it, because that needs every check to pass |
+
+## 52. When is a glider as good as the real one?
+
+**Proposed, 2026-12-30**, as the first step agreed in the [roadmap](roadmap.md#gliders-and-cockpits), for the project owner to judge: its sink is compared with polars measured in flight, and may differ from them as much as two real gliders of one type differ from each other. Reason: nobody can ask more of a model, and less would be noticed by whoever flies that type.
+
+| Part of the polar | Speeds | Limit for the mean difference in sink |
+| --- | --- | --- |
+| Slow | From the lowest sink to the best glide | 5% |
+| Cruise | Up to 1.45 times the speed of the best glide | 5% |
+| Fast | Above that | 8% |
+
+| Question | Decision |
+| --- | --- |
+| Where the limits come from | From the measurements. [Laurson and Zacher](https://ts.ostiv.org/index.php/op/article/view/1770) give 2% as the accuracy of a polar, and up to 4.8% for a single point. Where the same type was measured twice, by other people or on another glider, the two usually differ by 3%, and by less than 8% at nine speeds in ten. That is why a mean of each part is judged, and not single points |
+| Which polars count | Those measured in flight. Those of the makers count only where no measured one was found, as for the LS4 and the DG-300: they are often a little optimistic. When both exist and disagree, the measured one is right |
+| Which ones we have | 62 polars of 47 types from 17 sources, in `crates/soaring-core/data/polars.csv`, each with its source. Two types were only measured in another version, which is shown but not judged by. For the other 61 types, nothing was found |
+| Why not more | Only openly published ones are here. Idaflieg has measured many more types, and gives those polars to people who ask, but asked a website to remove its collection of them. **Open:** whether to ask them, which is for the project owner to decide |
+| What keeps it so | `tests/polars.rs`. It has a list of the types that are not good enough yet, which may only get shorter: it also fails if one on the list has become good |
+| What shows it | A check sheet for each type, with its outline over a drawing or a photograph, its polar beside the measured ones, and where each figure comes from or that it is estimated. `python3 tools/drawings.py`, then `cargo run --release -p soaring-core --example sheets` writes them to `data/sheets` |
+| May we use those drawings? | We may look at them, but not pass most of them on. So `drawings.csv` only says where each one is and where the glider lies on it. The pictures stay on the computer of whoever fetches them |
+
+**What it found, 2026-12-30:**
+
+| Finding | Measured |
+| --- | --- |
+| Within the limits | 8 of the 45 types that can be judged: Twin III, ASK 13, ASK 21, ASW 28, Ka 8, DG-100, LS4 and SGS 1-26. For the Twin III, whose drag was fitted to the polar of its maker, the comparison with R. H. Johnson's own measurements is an independent one: 0%, +4% and -5% |
+| What is wrong most often | Fast flight. Of the 37 others, 20 sink too much there, by up to 29%, and one too little |
+| What else is wrong | The Duo Discus, the Mosquito and the DG-1000 cannot fly slowly enough: near their lowest sink, they are 25 to 36% off. The Cirrus, the B4 and the Bergfalke sink 10 to 20% too little in slow flight, because we took their published glides of 44, 35 and 28 to 1, while 37 to 39, 31 and 23 were measured |
+| Polars of XCSoar | Not good enough to judge by. Beside its polar there, the Discus-2 seemed to be the worst of all in fast flight, with 84%. Beside the one that Idaflieg measured, it sinks 4% too much there |
+| Shapes | 41 types can now be laid over a drawing or a photograph. 32 of those have a hull that was estimated by eye, and the difference is plain: fins too tall or too narrow, hulls too thin. The same drawings can be measured to repair that |
+
+**Still open:** there is no such limit for the shape yet. The sheets show the difference, and the eye judges.

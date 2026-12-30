@@ -66,7 +66,7 @@ Everything below is **proposed**.
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| F1 | In still air, the sink rate stays within 5% of the published polar, from minimum sink to fast cruise. | 1 |
+| F1 | In still air, a glider sinks like the real one: within 5% of polars measured in flight, on average from the lowest sink to the best glide and in cruise, and within 8% in fast flight. Two real gliders of one type differ as much. See question 52. | 1 |
 | F2 | The controls feel right: adverse yaw, sideslip, and heavier or lighter controls with speed. Where test pilots measured how fast a glider rolls, it rolls as fast, within 6%. See G36. | 1 |
 | F3 | Each part of the wing feels the air around it, so a thermal lifts one wing before the other. | 1 |
 | F4 | The flight behaves the same whatever the display's frame rate. | 1 |

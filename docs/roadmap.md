@@ -140,13 +140,13 @@ What was found on the same day:
 | --- | --- |
 | Most hulls are estimated | 96 of 108, by eye from photographs. This is a larger difference from the real ones than the way they are drawn: the computed ASK 21 holds up well beside the Twin III, whose hull is a model of its own |
 | Slow flight is right | Up to 110 km/h, the sink of 79 types differs from the polars that XCSoar has for them by 4%, in the middle |
-| Fast flight is not | At the highest speed of those polars, 34 of the 79 are within 10%, and 13 are more than 25% off. Most sink too much. The worst are the Discus-2 (84%), the ASK 18 (61%) and the DG-400 (52%). Only the best glide, the lowest sink and the slowest speed were ever fitted. Some of those polars are wrong themselves, so a difference says what to check, not who is right |
+| Fast flight is not | At the highest speed of those polars, 34 of the 79 are within 10%, and 13 are more than 25% off. Most sink too much. The worst are the Discus-2 (84%), the ASK 18 (61%) and the DG-400 (52%). Only the best glide, the lowest sink and the slowest speed were ever fitted. Some of those polars are wrong themselves, so a difference says what to check, not who is right. Beside measured polars, the Discus-2 is only 4% off in fast flight, but 20 of 45 types do sink more than 8% too much there |
 | Too much is shared | All but the Twin III have the same twist of the wing, the same lift for each angle, and ailerons and airbrakes at the same place. The areas of their tails follow from those of the Twin III, not from their own shape |
 | How they handle is mostly unknown | Nothing was found for 71 types |
 
 **Agreed on 2026-12-30, in this order:**
 
-1. **Say what "as good as the real one" means.** Each type gets a sheet: its outline over a drawing or a photograph, its polar beside measured ones at all speeds, and the source of each figure. A test compares the polars, and this step sets how far they may be off.
+1. **Say what "as good as the real one" means.** Each type gets a sheet: its outline over a drawing or a photograph, its polar beside measured ones at all speeds, and the source of each figure. A test compares the polars, and this step sets how far they may be off. **Built on 2026-12-30** ([question 52](open-questions.md#52-when-is-a-glider-as-good-as-the-real-one)): 8 of the 45 types whose polar was found are within the limits, and 41 types lie over a drawing or a photograph.
 2. **Repair what all types share.** Physics: drag at high speed, tails of their real size, and ailerons, airbrakes and flaps of each type. Look: the fairings of wheels and wing roots and the smoother hull of the Twin III, made by the game for every type instead of in a model for each.
 3. **Finish six types completely:** ASK 21, Ka 6, LS4, Discus, ASW 27 and Duo Discus. The project owner compares them with photographs before it goes on.
 4. **The others by family,** about ten at a time, the most flown first.

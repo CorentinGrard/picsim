@@ -1,0 +1,116 @@
+# Drawings and photographs that the check sheets of the `sheets` example lay the outlines of our gliders over.
+#
+# The pictures themselves are not here: most of them may be looked at, but not passed on. tools/drawings.py fetches
+# them into data/drawings, which git leaves out.
+#
+# picture,key,link,page of a paper or 0,width,height in pixels,credit
+# drawing,id,side or plan,picture,places,note. Places are in pixels from the upper left corner: tip of the nose, then
+#   the end of the tail, at the height that the nose has in level flight; for a plan, then a wing tip.
+#   note: what was drawn, when it is not quite our glider, or that it is a photograph: its outline is only about right,
+#   because of perspective.
+picture,LZ74-9,https://ts.ostiv.org/index.php/op/article/download/1770/1691,9,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 13
+picture,LZ74-10,https://ts.ostiv.org/index.php/op/article/download/1770/1691,10,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 13
+picture,LZ74-11,https://ts.ostiv.org/index.php/op/article/download/1770/1691,11,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 13
+picture,LZ72-5,https://ts.ostiv.org/index.php/op/article/download/1730/1651,5,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 12
+picture,LZ72-7,https://ts.ostiv.org/index.php/op/article/download/1730/1651,7,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 12
+picture,LZ72-3,https://ts.ostiv.org/index.php/op/article/download/1730/1651,3,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 12
+picture,LZ72-10,https://ts.ostiv.org/index.php/op/article/download/1730/1651,10,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 12
+picture,LZ72-11,https://ts.ostiv.org/index.php/op/article/download/1730/1651,11,2480,3509,E. Laurson and H. Zacher, OSTIV Publications 12
+picture,Z65-3,https://ts.ostiv.org/index.php/op/article/download/1576/1507,3,2480,3509,H. Zacher, OSTIV Publications 8
+picture,Z65-4,https://ts.ostiv.org/index.php/op/article/download/1576/1507,4,2480,3509,H. Zacher, OSTIV Publications 8
+picture,Z65-5,https://ts.ostiv.org/index.php/op/article/download/1576/1507,5,2480,3509,H. Zacher, OSTIV Publications 8
+picture,MZ63-3,https://ts.ostiv.org/index.php/op/article/download/1508/1440,3,2480,3509,H.-J. Merklein and H. Zacher, OSTIV Publications 7
+picture,MZ63-4,https://ts.ostiv.org/index.php/op/article/download/1508/1440,4,2480,3509,H.-J. Merklein and H. Zacher, OSTIV Publications 7
+picture,MZ63-5,https://ts.ostiv.org/index.php/op/article/download/1508/1440,5,2480,3509,H.-J. Merklein and H. Zacher, OSTIV Publications 7
+picture,MZ63-6,https://ts.ostiv.org/index.php/op/article/download/1508/1440,6,2480,3509,H.-J. Merklein and H. Zacher, OSTIV Publications 7
+picture,ask21,https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/Schleicher_ASK_21_Three-view.svg/1920px-Schleicher_ASK_21_Three-view.svg.png,0,1920,1358,Andrew Watson, CC BY 4.0
+picture,discus,https://upload.wikimedia.org/wikipedia/commons/a/af/Discus_glider_dimensions.png,0,1240,776,CambridgePerson, CC BY-SA 4.0
+picture,wa26,https://upload.wikimedia.org/wikipedia/commons/thumb/5/58/Dreiseitenansicht_Wassmer_WA-26.svg/1920px-Dreiseitenansicht_Wassmer_WA-26.svg.png,0,1920,1248,Frank Murmann, CC BY 3.0
+picture,wa30,https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/Dreiseitenansicht_Wassmer_WA-30.svg/1920px-Dreiseitenansicht_Wassmer_WA-30.svg.png,0,1920,1222,Frank Murmann, CC BY 3.0
+picture,sgs233,https://upload.wikimedia.org/wikipedia/commons/2/23/Schweizer_SGS_2-33A_two-seat_glider_colour_3-view_drawing.jpg,0,2500,1936,NiD.29, CC BY-SA 4.0
+picture,sparrowhawk,https://upload.wikimedia.org/wikipedia/commons/thumb/4/4f/Windward_Performance_SparrowHawk_2-view.svg/1920px-Windward_Performance_SparrowHawk_2-view.svg.png,0,1920,1099,Bob Kuykendall, CC BY-SA 3.0
+picture,foka,https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Foka_4.svg/1920px-Foka_4.svg.png,0,1920,2859,Kaboldy, CC BY-SA 3.0
+picture,grunau,https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Grunau_Baby_IIb.svg/1920px-Grunau_Baby_IIb.svg.png,0,1920,3288,Kaboldy, CC BY-SA 3.0
+picture,duo,http://thesoaringpage.com/docs/JohnsonDuoDiscus.pdf,1,2479,3274,R. H. Johnson, Soaring, March 1999
+picture,ls4,https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/PribinaCup.Nitra_2013.Slovakia._%288659736877%29.jpg/1280px-PribinaCup.Nitra_2013.Slovakia._%288659736877%29.jpg,0,1280,861,Aleksandr Markin, CC BY-SA 2.0
+picture,asw27,https://www.alexander-schleicher.de/wp-content/uploads/2016/05/F-GAL-270-012.jpg,0,1500,996,photograph published by Alexander Schleicher
+picture,twin3,https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf,1,2550,3300,R. H. Johnson, Soaring, March 1990
+
+drawing,604,side,LZ74-11,1541 1584 1223 1584,
+drawing,604,plan,LZ74-11,1541 1727 1223 1727 1382 2157,
+drawing,ask13,side,LZ72-11,859 464 397 464,
+drawing,ask13,plan,LZ72-11,859 658 397 658 628 1093,
+drawing,ask21,side,ask21,1016 945 1832 945,
+drawing,ask21,plan,ask21,921 910 921 95 1746 626,
+drawing,astir,side,LZ74-9,806 2320 493 2320,
+drawing,astir,plan,LZ74-9,806 2469 493 2469 649 2824,
+drawing,asw15,side,LZ72-3,2350 471 1891 471,
+drawing,asw15,plan,LZ72-3,2350 704 1891 704 2120 1232,
+drawing,asw17,side,LZ74-10,2149 2503 1851 2503,
+drawing,asw17,plan,LZ74-10,2149 2665 1851 2665 2000 3046,
+drawing,asw19,side,LZ74-9,1621 2339 1284 2339,
+drawing,asw19,plan,LZ74-9,1621 2469 1284 2469 1452 2824,
+drawing,asw27,side,asw27,1368 471 61 550,photograph on tow
+drawing,b4,side,LZ74-9,757 1391 436 1391,
+drawing,b4,plan,LZ74-9,757 1559 436 1559 596 1914,
+drawing,bergfalke,side,MZ63-4,230 2171 781 2171,
+drawing,bergfalke,plan,MZ63-4,230 1826 781 1826 505 1254,
+drawing,bijave,side,wa30,979 651 1807 646,
+drawing,bijave,plan,wa30,788 1191 788 414 1521 940,
+drawing,bocian,side,MZ63-3,371 1512 916 1512,
+drawing,bocian,plan,MZ63-3,371 1092 916 1092 643 491,
+drawing,calif,side,LZ74-11,1535 2624 1223 2624,
+drawing,calif,plan,LZ74-11,1535 2763 1223 2763 1379 3168,
+drawing,cirrus,side,LZ72-3,1599 438 1149 438,
+drawing,cirrus,plan,LZ72-3,1599 702 1149 702 1374 1234,
+drawing,club-libelle,side,LZ74-9,2347 497 2035 497,
+drawing,club-libelle,plan,LZ74-9,2347 649 2035 649 2191 1005,
+drawing,dart,side,Z65-4,1170 2225 413 2225,Dart 15
+drawing,dg100,side,LZ74-10,618 429 231 429,
+drawing,dg100,plan,LZ74-10,618 600 231 600 424 1002,
+drawing,discus,side,discus,28 356 498 397,
+drawing,discus,plan,discus,676 763 676 286 1220 580,
+drawing,duo,side,duo,659 2684 234 2684,
+drawing,duo,plan,duo,722 3006 724 2589 232 2862,
+drawing,foka,side,foka,58 853 1375 853,
+drawing,foka,plan,foka,58 1419 1375 1419 459 2809,
+drawing,grunau,side,grunau,41 1122 1495 1127,
+drawing,grunau,plan,grunau,40 1646 1495 1646 430 3236,
+drawing,hornet,side,LZ74-10,2208 435 1849 435,
+drawing,hornet,plan,LZ74-10,2208 586 1849 586 2028 996,
+drawing,jantar-std,side,LZ74-10,1425 2494 1028 2494,first Jantar Standard
+drawing,jantar-std,plan,LZ74-10,1425 2671 1028 2671 1226 3070,first Jantar Standard
+drawing,janus,side,LZ74-11,2372 2586 1960 2586,first Janus
+drawing,ka6,side,LZ72-3,877 447 397 447,
+drawing,ka6,plan,LZ72-3,877 704 397 704 637 1236,
+drawing,ka7,side,MZ63-5,1371 1197 1877 1197,
+drawing,ka7,plan,MZ63-5,1371 797 1877 797 1624 300,
+drawing,ka8,side,MZ63-6,268 1850 872 1850,
+drawing,ka8,plan,MZ63-6,268 1456 872 1456 570 809,
+drawing,libelle301,side,LZ72-5,865 2578 433 2578,
+drawing,libelle301,plan,LZ72-5,865 2844 433 2844 649 3370,
+drawing,ls1,side,LZ74-10,621 1479 254 1479,
+drawing,ls1,plan,LZ74-10,621 1625 254 1625 437 2027,
+drawing,ls4,side,ls4,259 459 1158 459,photograph on tow
+drawing,nimbus2,side,LZ74-11,2309 1571 2018 1571,
+drawing,nimbus2,plan,LZ74-11,2309 1727 2018 1727 2163 2131,
+drawing,phoebus,side,Z65-5,1154 2023 422 2023,
+drawing,phoebus,plan,Z65-5,1154 2421 422 2421 788 3187,
+drawing,pik20,side,LZ74-10,2178 1462 1817 1462,PIK-20 A
+drawing,pik20,plan,LZ74-10,2178 1625 1817 1625 1997 2027,PIK-20 A
+drawing,pirat,side,LZ72-10,2223 360 1781 360,
+drawing,pirat,plan,LZ72-10,2223 573 1781 573 2002 1043,
+drawing,sf27,side,LZ72-7,1617 2645 1133 2645,
+drawing,sf27,plan,LZ72-7,1617 2870 1133 2870 1375 3379,
+drawing,sgs233,side,sgs233,556 634 1788 633,
+drawing,sgs233,plan,sgs233,1246 1921 1246 689 2477 1507,
+drawing,sparrowhawk,side,sparrowhawk,177 778 1217 777,
+drawing,sparrowhawk,plan,sparrowhawk,954 41 954 1081 1876 391,
+drawing,spatz,side,Z65-3,2246 1976 1591 1976,
+drawing,spatz,plan,Z65-3,2246 2378 1591 2378 1918 3187,
+drawing,squale,side,wa26,1044 712 1903 715,
+drawing,squale,plan,wa26,876 1225 876 366 1711 949,
+drawing,std-cirrus,side,LZ74-10,575 2482 223 2482,
+drawing,std-cirrus,plan,LZ74-10,575 2671 223 2671 399 3075,
+drawing,twin3,side,twin3,739 631 1073 638,
+drawing,twin3,plan,twin3,583 972 583 642 950 846,

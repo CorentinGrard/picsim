@@ -1,0 +1,262 @@
+//! Writes a check sheet for every glider: its outline over a drawing or a photograph, its polar beside measured ones, and
+//! where each figure comes from. Then open `data/sheets/index.html`.
+//!
+//! `tools/drawings.py` fetches the pictures first. Without them, the outlines are drawn alone.
+
+mod drawings;
+mod polar;
+
+use soaring_core::aero::Airframe;
+use soaring_core::glider::Glider;
+use soaring_core::gliders::{
+    Handling, Performance, Published, all, glider, handling, performance, published,
+};
+use soaring_core::polars::{LIMITS, Off, PARTS, off, polars, within};
+use std::path::Path;
+
+const STYLE: &str = include_str!("page.css");
+const SCRIPT: &str = include_str!("chart.js");
+
+pub fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn page(title: &str, body: &str) -> String {
+    format!(
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>{}</title>\n\
+         <meta name=\"viewport\" content=\"width=device-width\"><style>\n{STYLE}</style></head>\n\
+         <body><main>\n{body}\n</main><script>\n{SCRIPT}</script></body></html>\n",
+        escape(title)
+    )
+}
+
+fn percent(off: Option<f64>) -> String {
+    match off {
+        None => "–".into(),
+        Some(off) if off.is_infinite() => "too slow".into(),
+        Some(off) => format!("{:+.0}%", off * 100.0).replace('-', "−"),
+    }
+}
+
+/// A mark that says it in words too.
+fn mark(good: bool) -> &'static str {
+    if good { "<span class=\"good\">within</span>" } else { "<span class=\"bad\">outside</span>" }
+}
+
+fn verdict(off: &Option<Off>) -> &'static str {
+    off.as_ref().map_or("–", |off| mark(within(off)))
+}
+
+/// What we fly, and where that comes from.
+struct Figure {
+    what: &'static str,
+    value: String,
+    source: String,
+}
+
+impl Figure {
+    fn estimated(&self) -> bool {
+        self.source.starts_with("estimated")
+    }
+}
+
+const WIKIPEDIA: &str = "Wikipedia, read on 2026-12-24";
+
+fn figures(
+    g: &Glider,
+    area: f64,
+    p: Option<&Published>,
+    h: Option<&Handling>,
+    flown: &Performance,
+) -> Vec<Figure> {
+    let mut list = vec![];
+    let mut add = |what, value: String, source: String| list.push(Figure { what, value, source });
+    let known = |known: bool, otherwise: &str| {
+        let ours = if p.is_none() { "see glider.rs" } else { WIKIPEDIA };
+        if known { ours.to_string() } else { format!("estimated: {otherwise}") }
+    };
+    let has = |field: fn(&Published) -> Option<f64>| p.is_none_or(|p| field(p).is_some());
+    let beside = |ours: String, theirs: Option<String>| match theirs {
+        Some(theirs) => format!("{ours}; published: {theirs}"),
+        None => ours,
+    };
+    let at = |speed: Option<f64>| speed.map_or(String::new(), |s| format!(" at {s:.0} km/h"));
+    let shape =
+        if g.look.measured { "measured on a drawing" } else { "estimated: by eye, or from a sister type" };
+
+    let span = 2.0 * g.wing.last().unwrap().span;
+    add("Span", format!("{span:.2} m"), known(true, ""));
+    add("Wing area", format!("{area:.2} m², aspect ratio {:.1}", span * span / area), known(true, ""));
+    add(
+        "Length",
+        format!("{:.2} m", g.hull.tail - g.hull.nose),
+        known(has(|p| p.length), "that of its shape"),
+    );
+    add("Empty mass", format!("{:.0} kg", g.empty), known(true, ""));
+    add("Heaviest take-off", format!("{:.0} kg", g.most), known(true, ""));
+    add(
+        "Mass of these figures",
+        format!("{:.0} kg", g.mass),
+        known(has(|p| p.at), "90 kg for each seat, no water"),
+    );
+    let glide = p.map(|p| format!("{} to 1{}", p.glide, at(p.glide_speed)));
+    let ours = format!("{:.1} to 1{}", flown.glide, at(Some(flown.glide_speed)));
+    add("Best glide", beside(ours, glide), known(true, ""));
+    let sink = p.and_then(|p| Some(format!("{} m/s{}", p.sink?, at(p.sink_speed))));
+    let ours = format!("{:.2} m/s{}", flown.sink, at(Some(flown.sink_speed)));
+    add("Lowest sink", beside(ours, sink), known(has(|p| p.sink), "from the best glide"));
+    let stall = p.and_then(|p| Some(format!("{} km/h", p.stall?)));
+    add(
+        "Slowest speed",
+        beside(format!("{:.0} km/h", flown.slowest), stall),
+        known(has(|p| p.stall), "usual lift"),
+    );
+    let fastest = known(has(|p| p.never_exceed), "usual for its age");
+    add("Never-exceed speed", format!("{:.0} km/h", g.never_exceed), fastest);
+    let flaps = if g.flaps.is_empty() { "no flaps" } else { "flaps for each speed" };
+    add("Built", format!("{:?}, {:?} tail, {flaps}", g.build, g.shape), known(true, ""));
+
+    add("Hull and plan of the wing", format!("hull {:.2} m wide", 2.0 * g.hull.wide), shape.into());
+    let volumes = "estimated: flown with the tail volumes of the Twin III, not as drawn";
+    let own = |text: &str| if p.is_none() { "see glider.rs".to_string() } else { text.to_string() };
+    let drawn = |area: f64| format!("; drawn: {area:.2} m²");
+    let flat = format!("{:.2} m²{}", g.tailplane.area, drawn(g.look.stabiliser.area()));
+    add("Tailplane", flat, own(volumes));
+    let fin = g.look.fin.zip(g.look.fin_middle()).map(|(f, (chord, _))| drawn(chord * (f[1][1] - f[0][1])));
+    add("Fin and rudder", format!("{:.2} m²{}", g.fin.area, fin.unwrap_or_default()), own(volumes));
+
+    let s = &g.section;
+    let fitted = "found by the fit example, from the best glide, the lowest sink and the slowest speed";
+    add("Drag of the wing section", format!("{:.4}", s.drag), own(fitted));
+    add("Laminar up to a lift coefficient of", format!("{:.2}", s.laminar_high), own(fitted));
+    add("Stall of the section", format!("{:.1}° above zero lift", s.stall.to_degrees()), own(fitted));
+    let below = format!("{:.2}, drag rising by {:.4} below", s.laminar_low, s.drag_below);
+    add("Laminar down to a lift coefficient of", below, own("estimated: from its age"));
+    add("Drag of hull and tail", format!("{:.3} m²", g.body_drag), own("estimated: a third of the whole"));
+
+    let tested = |known: bool| match h {
+        Some(h) if known => h.source.to_string(),
+        _ => own("estimated: from the gliders that were measured"),
+    };
+    let both = |t: (f64, f64)| format!("{:.0}° and {:.0}°", t.0, t.1);
+    let roll = h.and_then(|h| h.roll).map_or("as similar ones".into(), |s| format!("{s} s"));
+    add("From 45° of bank to 45° on the other side", roll, tested(h.is_some_and(|h| h.roll.is_some())));
+    let stalls =
+        h.and_then(|h| h.stalls).map_or("as similar ones".into(), |s| format!("{s:?}").to_lowercase());
+    add("With the stick held back", stalls, tested(h.is_some_and(|h| h.stalls.is_some())));
+    add("Travel of the elevator", both(g.tailplane.travel), tested(h.is_some_and(|h| h.elevator.is_some())));
+    add("Travel of the ailerons", both(g.aileron_travel), tested(h.is_some_and(|h| h.aileron.is_some())));
+    add(
+        "Travel of the rudder",
+        format!("{:.0}°", g.fin.travel.0),
+        tested(h.is_some_and(|h| h.rudder.is_some())),
+    );
+    let part = |(from, to): (f64, f64)| {
+        format!("{:.0} to {:.0}% of the half span", 200.0 * from / span, 200.0 * to / span)
+    };
+    add("Ailerons", part(g.aileron_span), own("estimated: the same for all"));
+    add("Airbrakes", part(g.airbrake_span), own("estimated: the same for all, and as strong"));
+    let [pitch, yaw, roll] = g.inertia;
+    let turning = format!("{pitch:.0}, {yaw:.0} and {roll:.0} kg·m²");
+    add("Moments of inertia: pitch, yaw, roll", turning, own("estimated: from its size and the Twin III"));
+    let swings = g.wing_swings.map_or("held by a strut".into(), |s| format!("{s:.1} times a second"));
+    add("Wing tips swing", swings, "estimated: from two gliders that were measured".into());
+    list
+}
+
+fn sheet(id: &str, name: &str) -> (String, String) {
+    let g = glider(id).unwrap();
+    let frame = Airframe::new(g.clone());
+    let (area, flown) = (frame.wing_area(), performance(&frame));
+    let (p, h) = (published().find(|p| p.id == id), handling().find(|h| h.id == id));
+    let off = off(id);
+    let list = figures(&g, area, p.as_ref(), h.as_ref(), &flown);
+    let estimated = list.iter().filter(|f| f.estimated()).count();
+
+    let parts: String = PARTS
+        .iter()
+        .zip(LIMITS)
+        .enumerate()
+        .map(|(i, (part, limit))| {
+            let off = off.as_ref().and_then(|off| off[i]);
+            let good = off.map_or("–", |off| mark(off.abs() <= limit));
+            format!("<tr><td>{part}<td>{}<td>±{:.0}%<td>{good}", percent(off), limit * 100.0)
+        })
+        .collect();
+    let rows: String = list
+        .iter()
+        .map(|f| {
+            let class = if f.estimated() { " class=\"estimated\"" } else { "" };
+            format!("<tr{class}><td>{}<td>{}<td>{}\n", f.what, escape(&f.value), escape(&f.source))
+        })
+        .collect();
+    let mut sources: Vec<_> = polars().filter(|p| p.id == id).map(|p| p.source).collect();
+    sources.dedup_by_key(|s| s.key);
+    let sources: String = sources
+        .iter()
+        .map(|s| {
+            let text = escape(s.text);
+            let text =
+                if s.link.is_empty() { text } else { format!("<a href=\"{}\">{text}</a>", escape(s.link)) };
+            format!("<li><b>{}</b> {text}\n", s.key)
+        })
+        .collect();
+    let (outlines, over) = drawings::outlines(id, &g);
+    let body = format!(
+        "<p><a href=\"index.html\">All gliders</a></p>\n<h1>{}</h1>\n\
+         <h2>Outline</h2>\n{outlines}\n\
+         <h2>Polar</h2>\n{}\n\
+         <table class=\"small\"><tr><th>Speeds<th>Sink against measured<th>Limit<th>\n{parts}</table>\n\
+         <p class=\"note\">Slow: from the lowest sink to the best glide. Cruise: up to 1.45 times the speed of the best \
+         glide. Fast: above.</p>\n{}\
+         <h2>Figures</h2>\n<p>{estimated} of {} are estimated.</p>\n\
+         <table><tr><th>Figure<th>What we fly<th>Source\n{rows}</table>\n\
+         <h2>Sources</h2>\n<ul>{sources}<li>LZ, Z, FM, MM, J, FAA and WP in the table above are explained in \
+         <code>crates/soaring-core/data/handling.csv</code>.</ul>",
+        escape(name),
+        polar::chart(id, &g, &frame, flown.slowest),
+        polar::tables(id, area),
+        list.len(),
+    );
+    let mut who: Vec<&str> = polars().filter(|p| p.id == id).map(|p| p.source.key).collect();
+    who.dedup();
+    let [slow, cruise, fast] = [0, 1, 2].map(|i| percent(off.as_ref().and_then(|off| off[i])));
+    let line = format!(
+        "<tr><td><a href=\"{id}.html\">{}</a><td>{}<td>{slow}<td>{cruise}<td>{fast}<td>{}<td>{}<td>{over}<td>{estimated}\n",
+        escape(name),
+        verdict(&off),
+        who.join(", "),
+        if g.look.measured { "measured" } else { "by eye" },
+    );
+    (page(name, &body), line)
+}
+
+fn main() -> std::io::Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().join("data/sheets");
+    std::fs::create_dir_all(&folder)?;
+    let mut lines = String::new();
+    for (id, name) in all() {
+        let (sheet, line) = sheet(id, name);
+        std::fs::write(folder.join(format!("{id}.html")), sheet)?;
+        lines += &line;
+    }
+    let types: Vec<Option<Off>> = all().map(|(id, _)| off(id)).collect();
+    let measured = types.iter().flatten().count();
+    let good = types.iter().flatten().filter(|off| within(off)).count();
+    let [slow, cruise, fast] = LIMITS.map(|l| l * 100.0);
+    let body = format!(
+        "<h1>Are they as good as the real ones?</h1>\n\
+         <p>{good} of the {measured} gliders whose polar was found sink as the real one does: within {slow}% in slow \
+         flight, {cruise}% in cruise and {fast}% in fast flight. There are {} gliders in all.</p>\n\
+         <table><tr><th>Glider<th>Polar<th>Slow<th>Cruise<th>Fast<th>Measured by<th>Shape<th>Laid over\
+         <th>Estimated figures\n{lines}</table>",
+        types.len()
+    );
+    std::fs::write(folder.join("index.html"), page("Check sheets of the gliders", &body))?;
+    println!(
+        "{} sheets, {good} of {measured} within the limits: {}",
+        types.len(),
+        folder.join("index.html").display()
+    );
+    Ok(())
+}

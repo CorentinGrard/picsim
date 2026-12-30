@@ -35,6 +35,7 @@ pub mod mesh;
 pub mod models;
 pub mod pack;
 pub mod paint;
+pub mod polars;
 pub mod recording;
 pub mod scenery;
 pub mod select;
