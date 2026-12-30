@@ -166,9 +166,14 @@ static func place_of(flat: Vector2) -> Array:
 	return [rad_to_deg(atan(sinh((0.5 - flat.y) * TAU))), flat.x * 360.0 - 180.0]
 
 
-## Whether flights can start there.
+## Whether land is there in full detail, so that flights can start on the ground.
 func holds(place: Array) -> bool:
 	return whole.has(name_at(place))
+
+
+## Whether any land is there, so that flights can start in the sky.
+func knows(place: Array) -> bool:
+	return has(name_at(place))
 
 
 func has(name_of_it: String) -> bool:
@@ -184,7 +189,7 @@ func best(name_of_it: String) -> Square:
 func at(place: Variant) -> Dictionary:
 	var tiles := folders.map(loose).filter(func(land: Dictionary) -> bool: return not land.is_empty())
 	if is_place(place):
-		if holds(place):
+		if knows(place):
 			return around(place)
 		for land: Dictionary in tiles:
 			if name_at(land.place) == name_at(place):

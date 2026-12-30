@@ -411,6 +411,21 @@ pub fn strips(runways: &VarArray) -> Vec<Runway> {
 /// once took 22 km/h away from it, and brought it close to its stall.
 const ARRIVES: f64 = 30.0;
 
+/// A chart as Godot reads it: see `GliderFlight::relief`.
+fn drawn(chart: Chart) -> VarDictionary {
+    let [(north, west), (south, east)] = chart.corners.map(|(x, y)| from_square(x, y));
+    let heights: PackedFloat32Array = chart.heights.into_iter().collect();
+    vdict! {
+        "heights" => &heights,
+        "width" => chart.width as i64,
+        "height" => chart.height as i64,
+        "north" => north.to_degrees(),
+        "south" => south.to_degrees(),
+        "west" => west.to_degrees(),
+        "east" => east.to_degrees(),
+    }
+}
+
 /// The simulated square with cells of a width, metres, and the folder where its air is kept.
 fn square_of(width: f64, saved: &GString) -> Detail {
     // Keep it about as wide whatever the cells, except the finest: there would be more of them than a computer can follow
@@ -537,19 +552,18 @@ impl GliderFlight {
     /// evenly on the map of Mercator. Empty without a terrain.
     #[func]
     fn relief(&self, most: i64) -> VarDictionary {
-        let chart = self.world.as_ref().and_then(|(tiles, _)| Chart::new(tiles, most.max(1) as usize));
-        let Some(chart) = chart else { return VarDictionary::new() };
-        let [(north, west), (south, east)] = chart.corners.map(|(x, y)| from_square(x, y));
-        let heights: PackedFloat32Array = chart.heights.into_iter().collect();
-        vdict! {
-            "heights" => &heights,
-            "width" => chart.width as i64,
-            "height" => chart.height as i64,
-            "north" => north.to_degrees(),
-            "south" => south.to_degrees(),
-            "west" => west.to_degrees(),
-            "east" => east.to_degrees(),
-        }
+        self.world
+            .as_ref()
+            .and_then(|(tiles, _)| Chart::new(tiles, most.max(1) as usize))
+            .map_or_else(VarDictionary::new, drawn)
+    }
+
+    /// The same of the land within so many metres of a place, in about `most` points along each side.
+    #[func]
+    fn relief_around(&self, latitude: f64, longitude: f64, metres: f64, most: i64) -> VarDictionary {
+        let Some((tiles, _)) = &self.world else { return VarDictionary::new() };
+        let place = square(latitude.to_radians(), longitude.to_radians());
+        drawn(Chart::around(tiles, place, metres, most.max(1) as usize))
     }
 
     /// A place on the square map of Mercator, from 0 to 1 eastwards and southwards.

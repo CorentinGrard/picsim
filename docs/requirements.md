@@ -57,6 +57,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G45 | Clouds and weather feel as natural as possible. The bases of cumulus are not the same everywhere, and there are other clouds, such as stratus and cirrus, in more than one layer. |
 | G46 | It has an icon and a start screen of its own. On Linux, it can be put among the applications of the desktop. |
 | G47 | There are flight computers in the cockpit, ideally XCSoar itself, as if it belonged to the game. |
+| G48 | A flight can start anywhere in the sky, and at an airfield also on the ground. All of that is chosen on one map, which reaches from a runway to other places of the world. |
 
 Everything below is **proposed**.
 
@@ -162,7 +163,7 @@ What IGN lacks comes from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| S1 | You can pause, restart, and start in the air or on the ground. | 1 |
+| S1 | You can pause, restart, and start in the air or on the ground. See G48. | 1 |
 | S8 | A menu gives the choice of glider, load, weather, airfield and start, and of settings for picture, sound and controls. It works with keyboard or mouse, and remembers the last choice. The last flight starts again with one click, any other day with three. See G16, G40. | 1 |
 | S9 | While the air is prepared, a flight that begins in the air can already be flown, in still air. The simulated wind then comes in little by little. See G40. | 2 |
 | S2 | Flights are saved as IGC files that say they were simulated, and IGC files of real flights can be shown. See G29, G30. | 2 |

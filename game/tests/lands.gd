@@ -95,11 +95,19 @@ func run() -> void:
 	quit(mini(failures, 1))
 
 
-## Goes there as from the page of the land, and flies for so many seconds in still air.
+## Goes there from the page of the start, and flies for so many seconds in still air.
 func _fly_from(field: Dictionary, seconds := 20.0) -> void:
 	# The first page comes after the first land.
 	var opens := "home" if main.land.is_empty() else "flight"
-	main.menu.land_wanted.emit(field.at)
+	if opens == "flight":
+		main.menu.open("home")
+		main.menu.go("flight")
+		main.menu.go("start")
+	var page: StartPage = main.menu.starts
+	page._choose_found(page._field_at(field.at, {}))
+	page._above.value = 900.0
+	check(Places.metres(page._place, field.at).length() < 1500.0 and page._field.has("title") and not page._go.disabled, "%s: one cannot start there: %s" % [field.title, page._field.get("title")])
+	page._go.pressed.emit()
 	await process_frame
 	check(main.menu.page() == opens, "%s: '%s' opens instead of '%s'" % [field.title, main.menu.page(), opens])
 	var plan: Plan = main.menu.plan
@@ -156,22 +164,29 @@ func _from_land_to_land() -> void:
 	# The copies are deleted, and the land that came with the game is still there.
 	var copies: Array = main.shelf.whole.keys().filter(func(one: String) -> bool: return main.shelf.is_own(main.shelf.whole[one]))
 	check(not copies.is_empty(), "no square is taken for a downloaded one")
-	main.menu.land_wanted.emit(Shelf.middle_of(copies[0]))
+	main._change_land(Shelf.middle_of(copies[0]))
+	main.menu.go("start")
 	await process_frame
-	main.menu.go("land")
 	main.shelf.remove(copies)
 	main.menu.land_changed.emit()
 	await process_frame
-	check(main.shelf.taken() == 0 and main.land.names.has(copies[0]) and main.menu.page() == "land", "what came with the game is not used instead of what was deleted")
+	check(main.shelf.taken() == 0 and main.land.names.has(copies[0]) and main.menu.page() == "start", "what came with the game is not used instead of what was deleted")
 	check(not Array(main.land.paths).any(func(path: String) -> bool: return path.begins_with(main.shelf.own)), "deleted land stays open")
 
 
 func _only_downloads() -> void:
 	check(main.menu.page() in ["home", "first"], "with downloaded land only, the game begins with '%s'" % main.menu.page())
+	# The last flight was over land that is no longer there: what is open stays open.
+	var before: Land = main.menu.land
+	main.settings.store("home", [43.8, 3.78])
+	main.menu.open("flight")
+	main.menu.open("home")
+	await process_frame
+	check(main.menu.land == before and main.menu.page() == "home", "the same land is opened again and again")
 	var field: Dictionary = main.shelf.airfields()[0]
 	await _fly_from(field)
 	main.menu.left.emit()
-	main.menu.go("land")
+	main.menu.go("start")
 	await process_frame
 	# All of it goes away, and comes back.
 	var there := DirAccess.get_files_at(main.shelf.own)
@@ -182,10 +197,10 @@ func _only_downloads() -> void:
 	main.shelf.remove(main.shelf.whole.keys())
 	main.menu.land_changed.emit()
 	await process_frame
-	check(main.land.is_empty() and main.menu.page() == "land" and DirAccess.get_files_at(main.shelf.own).is_empty(), "deleting all land leaves %s" % [main.land.get("paths")])
+	check(main.land.is_empty() and main.menu.page() == "start" and DirAccess.get_files_at(main.shelf.own).is_empty(), "deleting all land leaves %s" % [main.land.get("paths")])
 	await press(KEY_ESCAPE)
-	check(main.menu.page() == "land", "Escape leads out of the page without any land")
-	main.menu._pages.land.keep_in(elsewhere)
+	check(main.menu.page() == "start", "Escape leads out of the page without any land")
+	main.menu.starts._land.keep_in(elsewhere)
 	await process_frame
 	check(main.shelf.holds(field.at), "land in another folder is not found")
 	await _fly_from(field)

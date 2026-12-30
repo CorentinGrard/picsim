@@ -205,22 +205,23 @@ static func _lands() -> Catalogue:
 		{name = "Namibia", from = "", squares = other}]}), "LSXX Saint-Martin-de-Londres,46.5,8.3,800\nFYBJ Bitterwasser,-23.87,18.0,2000\n")
 
 
-## The page of the land, with everything that it may have to say.
+## The page of the start, with everything that it may have to say of land.
 func _choose_land(menu: Menu, language: String) -> void:
-	var page: LandPage = menu._pages.land
+	var page: StartPage = menu.starts
 	var fits := func(what: String) -> void:
 		await process_frame
 		await process_frame
 		var takes := page.get_combined_minimum_size()
-		check(takes.x <= ROOM.x and takes.y <= ROOM.y, "%s: the page of the land takes %s with %s" % [language, takes, what])
-	menu.open("land")
-	check(page._go.get_meta("flies") and not page._go.disabled, "%s: one cannot fly over the land that is open" % language)
+		check(takes.x <= ROOM.x and takes.y <= ROOM.y, "%s: the page of the start takes %s with %s" % [language, takes, what])
+	menu.open("start")
+	await fits.call("no land at all")
+	check(page._go.disabled == (menu.catalogue.missing([Shelf.name_at(page._place)], menu.shelf).is_empty()) and not page._ways_box.visible, "%s: one can start without any land" % language)
 	page._choose(FAR, menu.catalogue.airfields[0])
 	await fits.call("a square to choose")
-	check(page._go.visible and not page._go.disabled and page._size.text != "", "%s: nothing can be downloaded: %s, %s, %d squares" % [language, page._size.text, page._says.text, page._names.size()])
+	check(page._go.visible and not page._go.disabled and page._land._size.text != "", "%s: nothing can be downloaded: %s, %s, %d squares" % [language, page._land._size.text, page._land._says.text, page._land.names.size()])
 	page._choose_country(menu.catalogue.countries[0])
 	await fits.call("a whole country")
-	check(page._names.size() == 49 and page._go.disabled, "%s: %d squares of a country, larger than any disk, can be downloaded" % [language, page._names.size()])
+	check(page._land.names.size() == 49 and page._go.disabled, "%s: %d squares of a country, larger than any disk, can be downloaded" % [language, page._land.names.size()])
 	for words: String in ["bitter", "SAINT martin", Words.say("Switzerland").left(4).to_lower(), "nothing such"]:
 		page._search.text = words
 		page._find()
@@ -241,10 +242,70 @@ func _choose_land(menu: Menu, language: String) -> void:
 	menu.fetcher.give_up()
 	page._choose([-23.87, 18.0], menu.catalogue.airfields[1])
 	await fits.call("land that nobody offers")
-	check(page._go.disabled and page._says.text != "", "%s: land without an address can be downloaded" % language)
+	check(page._go.disabled and page._land._says.text != "", "%s: land without an address can be downloaded" % language)
 	page._choose([0.0, 0.0], {})
 	await fits.call("a place without land")
 	check(page._go.disabled, "%s: one can fly where there is no land" % language)
+	# The coarse form of a square is good enough for the sky, and the fine one also for the ground.
+	menu.squares = {Shelf.name_at(FAR): true}
+	for shown: Dictionary in [menu.shelf.coarse, menu.shelf.whole]:
+		var square := Shelf.Square.new()
+		square.about = {files = {}}
+		shown[Shelf.name_at(FAR)] = square
+		page._choose(FAR, menu.catalogue.airfields[0])
+		await fits.call("land to start over")
+		check(not page._go.disabled and page._ways.high.visible and page._ways.winch.visible == (shown == menu.shelf.whole), "%s: the page offers the wrong starts" % language)
+		page._choose([FAR[0] - 0.1, FAR[1] - 0.1], {})
+		await fits.call("a place in the sky")
+		check(not page._go.disabled and page._ways.high.chosen and not page._ways.winch.visible and page._name.text.length() > 10, "%s: one cannot start in the sky" % language)
+		menu.shelf.coarse.clear()
+	await _use_the_mouse(page, language)
+	for far: float in [3.0e7, 2.0e6, 4.0e5, 1.5e5, 6.0e4, 5.0e3]:
+		page._map.look_at_place(FAR, far)
+		await process_frame
+	menu.shelf.whole.clear()
+	menu.squares = {}
+
+
+## A click chooses a place in the sky or an airfield, the wheel shows more or less of the world, and pulling chooses nothing.
+func _use_the_mouse(page: StartPage, language: String) -> void:
+	var map := page._map
+	root.size = Vector2i(ROOM)
+	map.look_at_place(FAR, 60000.0)
+	await process_frame
+	await process_frame
+	var middle := map.get_global_rect().get_center()
+	var press := func(at: Vector2, button: MouseButton, down: bool) -> void:
+		var event := InputEventMouseButton.new()
+		event.position = at
+		event.global_position = at
+		event.button_index = button
+		event.pressed = down
+		root.push_input(event, true)
+	for down: bool in [true, false]:
+		press.call(middle + Vector2(150, 60), MOUSE_BUTTON_LEFT, down)
+	var off := Places.metres(FAR, page._place)
+	check(page._field.is_empty() and off.x > 3000.0 and off.y < -1000.0, "%s: a click on the map chooses %s" % [language, page._place])
+	var field: Dictionary = map.fields.filter(func(one: Dictionary) -> bool: return Places.metres(one.at, FAR).length() < 1000.0)[0]
+	for down: bool in [true, false]:
+		press.call(map.global_position + map.spot(field.at), MOUSE_BUTTON_LEFT, down)
+	check(page._field == field, "%s: a click on an airfield chooses %s" % [language, page._name.text])
+	var before := map.middle
+	press.call(middle, MOUSE_BUTTON_LEFT, true)
+	for i in 5:
+		var pull := InputEventMouseMotion.new()
+		pull.position = middle + Vector2(20.0 * (i + 1), 0)
+		pull.relative = Vector2(20, 0)
+		pull.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(pull, true)
+	press.call(middle + Vector2(100, 0), MOUSE_BUTTON_LEFT, false)
+	check(map.middle.x < before.x and page._field == field, "%s: the map cannot be pulled without choosing something else" % language)
+	for i in 60:
+		press.call(middle, MOUSE_BUTTON_WHEEL_DOWN, true)
+	check(map.side == map.size.x, "%s: the wheel does not lead to the whole world: %.0f km" % [language, map.across() / 1000.0])
+	for i in 80:
+		press.call(middle, MOUSE_BUTTON_WHEEL_UP, true)
+	check(absf(map.across() - WorldMap.NEAREST) < 500.0, "%s: the wheel does not lead down to a runway: %.0f km" % [language, map.across() / 1000.0])
 
 
 ## How high the sun stands when a day begins, degrees.

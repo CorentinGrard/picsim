@@ -77,5 +77,5 @@ static func _answer(sign_shown: String, words: String, more: Label) -> Card:
 
 func refresh() -> void:
 	top.get_node("Languages").choose(TranslationServer.get_locale().left(2))
-	_yes.text = Words.say("Start 900 m above %s, under cumulus.", menu.last.field.get("title", Words.say("the terrain")))
+	_yes.text = Words.say("%s, under cumulus.", Plan.large_first(menu.last.beginning()))
 	_joystick.visible = not menu.rig.device_names().is_empty()

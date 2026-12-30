@@ -15,8 +15,10 @@ signal replay_wanted(about: Dictionary)
 ## The player wants to take a lesson, or the one after the last.
 signal taught(lesson: Dictionary)
 signal lesson_wanted
-## The player wants to fly from this place, for which the land may have to be opened first.
+## The player wants to fly from this place, whose land has to be opened first.
 signal land_wanted(place: Array)
+## The start is chosen, and there is no page to go back to: the game had no land until now.
+signal start_chosen
 ## Land was deleted, or other land was found.
 signal land_changed
 ## Another page is shown, by name.
@@ -35,7 +37,8 @@ var land: Land
 var shelf: Shelf
 var catalogue: Catalogue
 var fetcher: Fetcher
-## Who made what the charts of the open land show.
+## The names of the squares that are open, none for loose tiles, and who made what their charts show.
+var squares := {}
 var chart_credits := []
 var pictures := GliderPictures.new()
 ## Knows whether air is ready, and how long it takes.
@@ -95,6 +98,7 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 		fetcher = Fetcher.new(shelf)
 		add_child(fetcher)
 	land = Land.of(flight)
+	last.is_land = is_open_land
 	last.use(settings, flight, service, place, station, runways)
 	plan = last.copy()
 	layer = 5
@@ -108,7 +112,7 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 	_backing.visible = on_panel
 	_root.add_child(_backing)
 	_pages = {home = HomePage.new(), first = FirstPage.new(), flight = FlightPage.new(), glider = gliders, panel = panel, compare = compare, weather = weather, values = ValuesPage.new(), date = DatePage.new(),
-		start = starts, land = LandPage.new(), waiting = waiting, lessons = lessons, debrief = debrief, flights = flights, settings = SettingsPage.new(), controls = rig_page, credits = credits, pause = PausePage.new(), landed = landed}
+		start = starts, waiting = waiting, lessons = lessons, debrief = debrief, flights = flights, settings = SettingsPage.new(), controls = rig_page, credits = credits, pause = PausePage.new(), landed = landed}
 	for page: Page in _pages.values():
 		page.menu = self
 		page.minimum_size_changed.connect(func() -> void:
@@ -123,11 +127,61 @@ func build(new_settings: Settings, new_flight: GliderFlight, place: Array, stati
 
 
 ## Other land is open now. The next flight stays as it was planned, as far as that is possible there.
-func use_land(place: Array, station: float, runways: Array, charts: Array) -> void:
+func use_land(place: Array, station: float, runways: Array, new_squares: Dictionary, charts: Array) -> void:
 	land = Land.of(flight)
+	squares = new_squares
 	chart_credits = charts
 	last.use(settings, flight, last.service, place, station, runways)
 	plan.move(place, station, runways)
+
+
+## No land is open any more.
+func lose_land() -> void:
+	land = Land.new()
+	squares = {}
+	chart_credits = []
+	for one: Plan in [last, plan]:
+		one.fields = []
+
+
+## Whether a flight can start over a place in the land that is open.
+func is_open_land(place: Array) -> bool:
+	if not Shelf.is_place(place):
+		return false
+	return land.at(place) >= 0.0 if squares.is_empty() else squares.has(Shelf.name_at(place)) and shelf.knows(place)
+
+
+## The same in all land on this computer.
+func is_land(place: Array) -> bool:
+	return is_open_land(place) or shelf.knows(place)
+
+
+## Whether that land is in full detail, with its runways, rather than only good from afar.
+func is_fine_land(place: Array) -> bool:
+	return shelf.holds(place) or squares.is_empty() and is_open_land(place)
+
+
+## The next flight starts at a place: from an airfield if there is one, else in the sky. Goes back to where that was asked.
+func start_at(place: Array, field: Dictionary, runway: Dictionary, begin: String, tow: float, above: float) -> void:
+	if not is_open_land(place):
+		land_wanted.emit(place)
+		if not is_open_land(place):
+			return
+		# Only now it is known which runways it has.
+		if not field.is_empty():
+			field = plan.field_near(place, 3000.0)
+			runway = {}
+	if not field.has("runways"):
+		field = {}
+		plan.start_over(place)
+	else:
+		plan.start_from(field, runway)
+	plan.begin = "high" if field.is_empty() else begin
+	plan.tow = tow
+	plan.above = above
+	plan.changed.emit()
+	if not back():
+		start_chosen.emit()
 
 
 ## Shows again what is true now on the page that is open.
@@ -170,6 +224,12 @@ func _leave_all() -> void:
 	drop_question()
 	for name_of_it in _trail:
 		_pages[name_of_it].leave()
+
+
+## The flight behind these pages has ended: they lead back to the first page.
+func forget_flight() -> void:
+	if not _trail.is_empty() and _trail[0] in ["pause", "landed", "debrief"]:
+		_trail[0] = "home"
 
 
 func go(new_page: String) -> void:
@@ -281,7 +341,7 @@ func take_lesson(number: int) -> void:
 
 ## The land below the sky of a day, cut at the airfield.
 func section() -> Dictionary:
-	return land.section(plan.field.get("at", plan.place))
+	return land.section(plan.home())
 
 
 func is_air_ready(for_plan: Plan, with_weather: Weather = null) -> bool:

@@ -437,12 +437,8 @@ msgid "Set it up first"
 msgstr "Le régler d’abord"
 
 #: first_page.gd
-msgid "Start 900 m above %s, under cumulus."
-msgstr "Commencez 900 m au-dessus de %s, sous les cumulus."
-
-#: lessons_page.gd
-msgid "the terrain"
-msgstr "votre terrain"
+msgid "%s, under cumulus."
+msgstr "%s, sous les cumulus."
 
 #: flight_page.gd
 msgid "Your flight"
@@ -485,12 +481,8 @@ msgid "Best glide %.0f at %d km/h"
 msgstr "Finesse max %.0f à %d km/h"
 
 #: start_page.gd
-msgid "No airfield"
-msgstr "Sans aérodrome"
-
-#: start_page.gd
-msgid "From the ground, towed to %s"
-msgstr "Depuis le sol, remorqué jusqu’à %s"
+msgid "In the sky"
+msgstr "Dans le ciel"
 
 #: flight_page.gd
 msgid "The air of this day is ready"
@@ -508,7 +500,7 @@ msgstr "Vols"
 msgid "Bring in an IGC file"
 msgstr "Importer un fichier IGC"
 
-#: land_page.gd
+#: land_part.gd
 msgid "Folder"
 msgstr "Dossier"
 
@@ -584,7 +576,7 @@ msgstr "Aucun vol n’a pu être lu dans :"
 msgid "Move this flight to the bin of the computer?"
 msgstr "Mettre ce vol à la corbeille de l’ordinateur ?"
 
-#: land_page.gd
+#: land_part.gd
 msgid "Keep it"
 msgstr "Le garder"
 
@@ -712,7 +704,7 @@ msgstr "Un autre vol"
 msgid "Settings"
 msgstr "Réglages"
 
-#: land_page.gd
+#: start_page.gd
 msgid "Quit"
 msgstr "Quitter"
 
@@ -1035,33 +1027,17 @@ msgstr "Haut, bas"
 msgid "faster or slower"
 msgstr "plus vite ou moins vite"
 
-#: main.gd
-msgid "Land"
-msgstr "Paysages"
-
-#: land_page.gd
-msgid "Search an airfield or a country"
-msgstr "Chercher un aérodrome ou un pays"
-
-#: land_page.gd
-msgid "Look for more"
-msgstr "Chercher du nouveau"
-
-#: start_page.gd
-msgid "Back"
-msgstr "Retour"
-
-#: land_page.gd
-msgid "Fly here"
-msgstr "Voler ici"
-
-#: land_page.gd
+#: land_part.gd
 msgid "How much land around it"
 msgstr "Étendue du paysage autour"
 
-#: land_page.gd
+#: land_part.gd
 msgid "Delete"
 msgstr "Supprimer"
+
+#: land_part.gd
+msgid "Look for more"
+msgstr "Chercher du nouveau"
 
 #: rig.gd
 msgid "Pause"
@@ -1071,119 +1047,107 @@ msgstr "Pause"
 msgid "Stop"
 msgstr "Arrêt"
 
-#: land_page.gd
-msgid "Coasts and borders: Natural Earth"
-msgstr "Côtes et frontières : Natural Earth"
-
-#: land_page.gd
-msgid "Nothing of that name"
-msgstr "Rien de ce nom"
-
-#: land_page.gd
-msgid "1 square of land"
-msgstr "1 carré"
-
-#: land_page.gd
-msgid "%d squares of land"
-msgstr "%d carrés"
-
-#: land_page.gd
-msgid "all here"
-msgstr "tout est là"
-
-#: land_page.gd
-msgid "none here yet"
-msgstr "rien n’est encore là"
-
-#: land_page.gd
-msgid "%d here"
-msgstr "%d déjà là"
-
-#: land_page.gd
-msgid "There is no land for the game here yet."
-msgstr "Le jeu n’a pas encore de paysage ici."
-
-#: land_page.gd
+#: land_part.gd
 msgid "%s to download"
 msgstr "%s à télécharger"
 
-#: land_page.gd
+#: land_part.gd
 msgid "Download %s"
 msgstr "Télécharger %s"
 
-#: land_page.gd
-msgid "On its way"
-msgstr "En chemin"
-
-#: land_page.gd
-msgid "Download"
-msgstr "Télécharger"
-
-#: land_page.gd
+#: land_part.gd
 msgid "Downloaded land: %s"
 msgstr "Téléchargé : %s"
 
-#: land_page.gd
+#: land_part.gd
+msgid "There is no better land for the game here yet."
+msgstr "Le jeu n’a pas encore de meilleur paysage ici."
+
+#: land_part.gd
+msgid "There is no land for the game here yet."
+msgstr "Le jeu n’a pas encore de paysage ici."
+
+#: land_part.gd
+msgid "1 square of land"
+msgstr "1 carré"
+
+#: land_part.gd
+msgid "%d squares of land"
+msgstr "%d carrés"
+
+#: land_part.gd
+msgid "all here"
+msgstr "tout est là"
+
+#: land_part.gd
+msgid "none here yet"
+msgstr "rien n’est encore là"
+
+#: land_part.gd
+msgid "%d here"
+msgstr "%d déjà là"
+
+#: land_part.gd
 msgid "This land is known, but nobody offers it for download yet."
 msgstr "Ce paysage est connu, mais personne ne le propose encore au téléchargement."
 
-#: land_page.gd
+#: land_part.gd
 msgid "There is not enough room: only %s are free on this disk."
 msgstr "Il n’y a pas assez de place : seulement %s de libre sur ce disque."
 
-#: land_page.gd
+#: land_part.gd
 msgid "%s are free on this disk."
 msgstr "%s de libre sur ce disque."
 
-#: land_page.gd
+#: land_part.gd
 msgid "It comes from %s, which then sees the internet address of this computer."
 msgstr "Il vient de %s, qui voit alors l’adresse internet de cet ordinateur."
 
-#: land_page.gd
+#: land_part.gd
 msgid "This square"
 msgstr "Ce carré"
 
-#: land_page.gd
+#: land_part.gd
 msgid "All of the country"
 msgstr "Tout le pays"
 
-#: land_page.gd
+#: land_part.gd
 msgid "%.1f GB"
 msgstr "%.1f Go"
 
-#: land_page.gd
+#: land_part.gd
 msgid "%s GB"
 msgstr "%s Go"
 
-#: land_page.gd
+#: land_part.gd
 msgid "%d MB"
 msgstr "%d Mo"
 
-#: land_page.gd
+#: land_part.gd
 msgid "Delete this land?"
 msgstr "Supprimer ce paysage ?"
 
-#: land_page.gd
+#: land_part.gd
 msgid "This frees %s. You can download it again."
 msgstr "Cela libère %s. Vous pourrez le télécharger à nouveau."
 
-#: land_page.gd
+#: land_part.gd
 msgid "Where to keep downloaded land"
 msgstr "Où garder les paysages téléchargés"
 
-#: land_page.gd
+#: land_part.gd
 msgid "This folder cannot be used."
 msgstr "Ce dossier ne peut pas servir."
 
-#: land_page.gd
+#: land_part.gd
 msgid "%s of %s"
 msgstr "%s sur %s"
 
-#: land_page.gd
+#: land_part.gd
 msgid "Go on"
 msgstr "Reprendre"
 
-#: land_page.gd
+#: land_part.gd
 msgid "%.1f MB/s"
 msgstr "%.1f Mo/s"
 
@@ -1191,7 +1155,11 @@ msgstr "%.1f Mo/s"
 msgid "Paused"
 msgstr "Pause"
 
-#: land_page.gd
+#: main.gd
+msgid "Land"
+msgstr "Paysages"
+
+#: land_part.gd
 msgid "You know of all the land there is."
 msgstr "Vous connaissez déjà tous les paysages qui existent."
 
@@ -1263,7 +1231,11 @@ msgstr "%d sur %d bien"
 msgid "Lesson %d"
 msgstr "Leçon %d"
 
-#: start_page.gd
+#: lessons_page.gd
+msgid "the terrain"
+msgstr "votre terrain"
+
+#: lessons_page.gd
 msgid "900 m above %s"
 msgstr "900 m au-dessus de %s"
 
@@ -1537,6 +1509,10 @@ msgstr "du %03d°"
 msgid "camera (mouse wheel)"
 msgstr "caméra (molette)"
 
+#: start_page.gd
+msgid "Back"
+msgstr "Retour"
+
 #: panel_page.gd
 msgid "5″ wide"
 msgstr "5″ large"
@@ -1798,6 +1774,38 @@ msgid "glass and carbon fibre"
 msgstr "fibres de verre et de carbone"
 
 #: plan.gd
+msgid "%d km north of %s"
+msgstr "à %d km au nord de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km north-east of %s"
+msgstr "à %d km au nord-est de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km east of %s"
+msgstr "à %d km à l’est de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km south-east of %s"
+msgstr "à %d km au sud-est de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km south of %s"
+msgstr "à %d km au sud de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km south-west of %s"
+msgstr "à %d km au sud-ouest de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km west of %s"
+msgstr "à %d km à l’ouest de l’aérodrome %s"
+
+#: plan.gd
+msgid "%d km north-west of %s"
+msgstr "à %d km au nord-ouest de l’aérodrome %s"
+
+#: plan.gd
 msgid "Two seats"
 msgstr "Biplace"
 
@@ -1805,13 +1813,21 @@ msgstr "Biplace"
 msgid "One seat"
 msgstr "Monoplace"
 
+#: start_page.gd
+msgid "%s above %s"
+msgstr "%s au-dessus de %s"
+
 #: plan.gd
-msgid "High above the middle of the terrain"
-msgstr "Haut au-dessus du milieu du terrain"
+msgid "%s high, %s"
+msgstr "%s de hauteur, %s"
 
 #: plan.gd
 msgid "at %s"
 msgstr "à %s"
+
+#: plan.gd
+msgid "near %s"
+msgstr "près de %s"
 
 #: real_weather.gd
 msgid "The air at all heights is known since %d only."
@@ -2343,24 +2359,16 @@ msgid "Behind an aeroplane"
 msgstr "Derrière un avion"
 
 #: start_page.gd
-msgid "High above"
-msgstr "Haut au-dessus"
+msgid "From the ground, towed to %s"
+msgstr "Depuis le sol, remorqué jusqu’à %s"
 
 #: start_page.gd
-msgid "900 m above the airfield"
-msgstr "900 m au-dessus du terrain"
+msgid "%s above the ground"
+msgstr "%s au-dessus du sol"
 
 #: start_page.gd
-msgid "Very high"
-msgstr "Très haut"
-
-#: start_page.gd
-msgid "2,500 m above, for waves"
-msgstr "2 500 m au-dessus, pour l’onde"
-
-#: start_page.gd
-msgid "2,500 m above %s"
-msgstr "2 500 m au-dessus de %s"
+msgid "As high as you like"
+msgstr "À la hauteur voulue"
 
 #: start_page.gd
 msgid "Circuit"
@@ -2383,32 +2391,64 @@ msgid "On final approach to %s"
 msgstr "En finale vers %s"
 
 #: start_page.gd
-msgid "at the start"
-msgstr "au départ"
-
-#: start_page.gd
-msgid "More land"
-msgstr "Plus de paysages"
-
-#: start_page.gd
-msgid "Airfield"
-msgstr "Aérodrome"
-
-#: start_page.gd
-msgid "How you begin"
-msgstr "Comment vous commencez"
-
-#: start_page.gd
-msgid "Towed up to"
-msgstr "Remorqué jusqu’à"
+msgid "Search an airfield or a country"
+msgstr "Chercher un aérodrome ou un pays"
 
 #: start_page.gd
 msgid "Start here"
 msgstr "Partir d’ici"
 
 #: start_page.gd
+msgid "Closer"
+msgstr "Plus près"
+
+#: start_page.gd
+msgid "Farther"
+msgstr "Plus loin"
+
+#: start_page.gd
+msgid "The whole world"
+msgstr "Le monde entier"
+
+#: start_page.gd
+msgid "How you begin"
+msgstr "Comment vous commencez"
+
+#: start_page.gd
+msgid "Land around it"
+msgstr "Paysage autour"
+
+#: start_page.gd
+msgid "Towed up to"
+msgstr "Remorqué jusqu’à"
+
+#: start_page.gd
+msgid "Above the ground"
+msgstr "Au-dessus du sol"
+
+#: start_page.gd
 msgid "%s, %s, runway %s"
 msgstr "%s, %s, piste %s"
+
+#: start_page.gd
+msgid "Coasts and borders: Natural Earth"
+msgstr "Côtes et frontières : Natural Earth"
+
+#: start_page.gd
+msgid "Nothing of that name"
+msgstr "Rien de ce nom"
+
+#: start_page.gd
+msgid "The land here is only good from afar: from low down, it is blurred."
+msgstr "Ici, le paysage n’est bon que vu de loin : près du sol, il est flou."
+
+#: start_page.gd
+msgid "On its way"
+msgstr "En chemin"
+
+#: start_page.gd
+msgid "Download"
+msgstr "Télécharger"
 
 #: start_page.gd
 msgid "From %d°, %d km/h"
@@ -2417,6 +2457,10 @@ msgstr "Du %d°, %d km/h"
 #: start_page.gd
 msgid "Facing this wind, you use runway %s"
 msgstr "Face à ce vent, vous prenez la piste %s"
+
+#: start_page.gd
+msgid "at the start"
+msgstr "au départ"
 
 #: values_page.gd
 msgctxt "moist air"

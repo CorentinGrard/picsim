@@ -78,17 +78,20 @@ func refresh() -> void:
 	_weather.name.text = plan.weather.title()
 	_weather.lines.text = plan.weather.lines(menu.flight)
 	_sky.show_day(plan.weather, menu.flight, menu.section())
-	_start.name.text = plan.field.get("title", Words.say("No airfield"))
-	var said: Array[String] = [Words.say(StartPage.BEGINNINGS[plan.begin].says) if plan.begin != "tow" else Words.say("From the ground, towed to %s", Words.metres(plan.tow))]
+	_start.name.text = plan.field.get("title", Words.say("In the sky"))
+	var how: String = StartPage.BEGINNINGS[plan.begin].says
+	var said: Array[String] = [Words.say(how, Words.metres(plan.tow if plan.begin == "tow" else plan.above)) if "%s" in how else Words.say(how)]
 	if not plan.runway.is_empty():
 		said.append(StartPage.about(plan.runway))
+	else:
+		said.append(Plan.large_first(plan.where()))
 	_start.lines.text = "\n".join(said)
-	if not plan.field.is_empty():
-		_map.use(menu.land)
-		_map.fields = [plan.field]
-		_map.field = plan.field
-		_map.wind_from = plan.weather.at().wind_from
-		_map.look_at_place(plan.field.at, 11000.0)
+	_map.use(menu.land.near(plan.home(), 12000.0))
+	_map.fields = [] if plan.field.is_empty() else [plan.field]
+	_map.field = plan.field
+	_map.in_sky = plan.home() if plan.field.is_empty() else []
+	_map.wind_from = plan.weather.at().wind_from
+	_map.look_at_place(plan.home(), 11000.0)
 	var is_ready := menu.is_air_ready(plan)
 	_ready_sign.texture = Look.icon("check" if is_ready else "clock")
 	_ready_sign.modulate = Look.SOFT

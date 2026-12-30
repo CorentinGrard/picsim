@@ -108,7 +108,7 @@ func _show() -> void:
 	_name.text = lesson.title
 	_aim.text = lesson.aim
 	_sky.show_day(menu.plan.bring(weather_of(lesson)), menu.flight, menu.section())
-	var place: String = menu.plan.field.get("title", Words.say("the terrain"))
+	var place: String = menu.plan.from_airfield().field.get("title", Words.say("the terrain"))
 	var from: String = {
 		"high": "900 m above %s", "winch": "Behind a winch at %s", "tow": "Behind an aeroplane at %s",
 		"circuit": "In the circuit of %s", "fields": "Low above open country near %s"}[lesson.begin]

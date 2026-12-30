@@ -1,9 +1,7 @@
 class_name MapView
 extends Control
-## A relief map with airfields, the wind and the way of a flight. The mouse pulls it, and its wheel makes it larger.
-
-## An airfield was clicked.
-signal chosen(field: Dictionary)
+## A relief map of the land that is open, with airfields, the wind and the way of a flight. The mouse pulls it, and its wheel
+## makes it larger. `WorldMap` is the one where the start is chosen.
 
 ## So many units of the page for the widest and the narrowest view, metres across.
 const NEAREST := 4000.0
@@ -13,6 +11,8 @@ var land: Land
 ## Each has a `title`, `at`, and `runways` with their `ends`. The chosen one is yellow.
 var fields: Array = []
 var field := {}
+## Latitude and longitude of a start in the sky, or nothing.
+var in_sky := []
 ## Whether names are written.
 var named := true
 ## Whether the mouse moves it.
@@ -115,11 +115,6 @@ func _gui_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP: _enlarge(0.8, event.position)
 			MOUSE_BUTTON_WHEEL_DOWN: _enlarge(1.25, event.position)
-			MOUSE_BUTTON_LEFT:
-				for near: Dictionary in fields:
-					if spot(near.at).distance_to(event.position) < 26.0:
-						chosen.emit(near)
-						break
 			_: return
 		accept_event()
 
@@ -152,14 +147,37 @@ func _draw_marks() -> void:
 			_draw_field(one)
 	if not field.is_empty():
 		_draw_field(field)
-	if wind_from >= 0.0 and not field.is_empty():
-		# It blows towards the airfield.
-		var from := Vector2.UP.rotated(deg_to_rad(wind_from))
-		var tip := spot(field.at) + from * 44.0
-		var tail := tip + from * 46.0
-		var aside := from.orthogonal() * 10.0
-		_marks.draw_line(tail, tip, Look.MAP.ink, 5.0, true)
-		_marks.draw_polyline([tip + from * 13.0 + aside, tip, tip + from * 13.0 - aside], Look.MAP.ink, 5.0, true)
+	if not in_sky.is_empty():
+		draw_glider(_marks, spot(in_sky), 1.6)
+	if wind_from >= 0.0 and not (field.is_empty() and in_sky.is_empty()):
+		draw_wind(_marks, spot(in_sky if field.is_empty() else field.at), wind_from)
+
+
+## An arrow that blows towards a point.
+static func draw_wind(on: Control, at: Vector2, wind_from: float) -> void:
+	var from := Vector2.UP.rotated(deg_to_rad(wind_from))
+	var tip := at + from * 44.0
+	var tail := tip + from * 46.0
+	var aside := from.orthogonal() * 10.0
+	on.draw_line(tail, tip, Look.MAP.ink, 5.0, true)
+	on.draw_polyline([tip + from * 13.0 + aside, tip, tip + from * 13.0 - aside], Look.MAP.ink, 5.0, true)
+
+
+## A glider seen from above, on a yellow disc: a flight begins in the sky here.
+static func draw_glider(on: Control, at: Vector2, larger := 1.0) -> void:
+	on.draw_circle(at, 15.0 * larger, Look.MAP.ink, true, -1.0, true)
+	on.draw_circle(at, 13.2 * larger, Look.NEXT, true, -1.0, true)
+	for part: Array in [[Vector2(0, -7), Vector2(0, 7.5), 2.2], [Vector2(-10, -2), Vector2(10, -2), 2.4], [Vector2(-3, 7), Vector2(3, 7), 1.8]]:
+		on.draw_line(at + part[0] * larger, at + part[1] * larger, Look.MAP.ink, part[2] * larger, true)
+
+
+## A runway has its true direction, but not its true size.
+static func draw_runway(on: Control, at: Vector2, runway: Dictionary, half: float) -> void:
+	var along := (Places.metres(runway.ends[0], runway.ends[1]) * Vector2(1, -1)).normalized() * half
+	for how: Array in [[Look.MAP.ink, 5.5], [Color.WHITE, 2.7]]:
+		on.draw_line(at - along, at + along, how[0], 2.0 * how[1], true)
+		for end: Vector2 in [at - along, at + along]:
+			on.draw_circle(end, how[1], how[0], true, -1.0, true)
 
 
 func _draw_place(place: Dictionary) -> void:
@@ -176,7 +194,6 @@ func _draw_place(place: Dictionary) -> void:
 	_write(spot(there) + Vector2(6, 16), words, 15, Look.MAP.soft, 0.55)
 
 
-## A runway has its true direction, but not its true size.
 func _draw_field(one: Dictionary) -> void:
 	var at := spot(one.at)
 	if not Rect2(Vector2.ZERO, size).grow(30.0).has_point(at):
@@ -185,12 +202,7 @@ func _draw_field(one: Dictionary) -> void:
 	if here:
 		_marks.draw_circle(at, 22.0, Look.MAP.ink, true, -1.0, true)
 		_marks.draw_circle(at, 20.0, Look.NEXT, true, -1.0, true)
-	var ends: Array = one.runways[0].ends
-	var along := (Places.metres(ends[0], ends[1]) * Vector2(1, -1)).normalized() * (11.0 if named else 20.0)
-	for how: Array in [[Look.MAP.ink, 5.5], [Color.WHITE, 2.7]]:
-		_marks.draw_line(at - along, at + along, how[0], 2.0 * how[1], true)
-		for end: Vector2 in [at - along, at + along]:
-			_marks.draw_circle(end, how[1], how[0], true, -1.0, true)
+	draw_runway(_marks, at, one.runways[0], 11.0 if named else 20.0)
 	if named:
 		var letters := 21 if here else 16
 		var wide := Look.STRONG.get_string_size(one.title, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x

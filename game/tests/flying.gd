@@ -158,7 +158,7 @@ func run() -> void:
 		return
 	if await ready(DAYS[0]):
 		done("air for " + DAYS[0])
-		var all: Array[Callable] = [_flight, _beginnings, _lessons, _still_air]
+		var all: Array[Callable] = [_flight, _beginnings, _lessons, _still_air, _in_the_sky]
 		var days: Array = Weather.DAYS.keys() if "--all" in OS.get_cmdline_user_args() else DAYS.slice(1)
 		for day: String in days:
 			all.append(_day.bind(day))
@@ -270,6 +270,48 @@ func _beginnings() -> void:
 			check(absf(flight.readings().height - start) < 400.0, "%s: from %.0f to %.0f m" % [from, start, flight.readings().height])
 		Engine.time_scale = 1.0
 		done("start: " + from)
+
+
+## Starts over a place without an airfield, chosen on the map: as high as asked, over a summit and below one.
+func _in_the_sky() -> void:
+	var menu: Menu = main.menu
+	var before: Plan = menu.plan.copy()
+	var home: Array = menu.plan.home()
+	var top := menu.land.summit(home, 8000.0)
+	# Low beside the summit, it stands in the way of whoever flies on without looking.
+	for start: Array in [[top.slice(0, 2), 3000.0], [Land.moved(top, Vector2(-900, 900)), 200.0]]:
+		main._open_menu("home")
+		menu.go("flight")
+		menu.go("start")
+		var page := menu.starts
+		page._map.chosen.emit(start[0], {})
+		page._above.value = start[1]
+		check(not page._go.disabled and not page._ways.winch.visible, "one can start on the ground without an airfield")
+		page._go.pressed.emit()
+		check(menu.page() == "flight" and menu.plan.spot == start[0] and menu.plan.begin == "high", "the start is not taken over: %s, %s" % [menu.page(), menu.plan.spot])
+		menu.fly_plan()
+		check(await until(func() -> bool: return main.flying or menu.page() == "waiting", 30.0), "nothing says that the air is being prepared")
+		if not main.flying:
+			main._fly_in_still_air()
+		check(await until(func() -> bool: return flight.readings().time > 0.5, 20.0), "time stands still")
+		var now := flight.readings()
+		check(absf(now.clearance - start[1]) < 40.0, "%.0f m above the ground, the flight begins at %.0f m" % [start[1], now.clearance])
+		check(absf(now.height - now.clearance - flight.ground_height(start[0][0], start[0][1])) < 40.0 and main._home() == start[0], "the flight begins elsewhere: %s" % [main._home()])
+		Engine.time_scale = FAST
+		await fly(25.0)
+		Engine.time_scale = 1.0
+		check(flight.landing().is_empty() and flight.readings().clearance > 20.0, "it flies into the hill")
+		var again := Plan.new()
+		again.is_land = menu.plan.is_land
+		again.use(main.settings, flight, menu.plan.service, menu.plan.place, menu.plan.station, main.runways)
+		check(Places.metres(again.home(), start[0]).length() < 1.0 and again.above == start[1] and again.title().length() > 5, "the start is forgotten: %s, %s" % [again.home(), again.above])
+	# Lessons begin at an airfield all the same.
+	check(main.runways.is_empty() or menu.plan.from_airfield().runway.has("ends"), "there is no airfield for a lesson")
+	menu.last.take(before)
+	menu.last.remember()
+	menu.plan.take(before)
+	main._take_plan(before)
+	done("starts in the sky")
 
 
 func _day(day: String) -> void:

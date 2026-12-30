@@ -1,8 +1,10 @@
 # How to fly
 
-The first time, the simulator asks whether you have flown a glider before. If not, it begins with a lesson. Later, "Fly again" starts your last flight again, and "Another flight" lets you change the glider, the weather and where to start: on the ground behind a winch or an aeroplane, high above an airfield, in the circuit, or on the final approach facing the wind.
+The first time, the simulator asks whether you have flown a glider before. If not, it begins with a lesson. Later, "Fly again" starts your last flight again, and "Another flight" lets you change the glider, the weather and where to start: anywhere in the sky, or at an airfield on the ground behind a winch or an aeroplane, in the circuit, or on the final approach facing the wind.
 
-**More land.** On the page where you choose the start, "More land" opens a map of the world. Pick an airfield or a square, then how much land around it. The page says how large the download is before anything begins. You can fly meanwhile, stop it, and go on another day. "Fly here" takes you there. Downloaded land works without the internet, and can be deleted on the same page.
+**Where to start.** One map shows the whole world and every runway: turn the wheel of the mouse or use its three buttons to come closer or go farther, and pull it with the mouse. Click an airfield to start from it, or any other place to start in the sky there, as high above the ground as you like. You can also search for an airfield or a country.
+
+**More land.** Pale parts of the map are not on your computer yet. Click there, or choose "Land around it", then how much. The page says how large the download is before anything begins. You can fly meanwhile, stop it, and go on another day. Just around the land that you have, there is coarser land: you can start in its sky, but from low down it is blurred. Downloaded land works without the internet, and can be deleted on the same page.
 
 **Preparing the air** takes one to four minutes for new weather, the longest in a strong wind; the same weather then starts in a few seconds. The air of your last flight is prepared while you look at the first page. If the flight begins in the air, "Fly now, in still air" starts at once, and the wind and the lift come as soon as they are ready. A flight that you watch again can start at once too, before its clouds.
 
@@ -54,7 +56,7 @@ Both need room: on short runways, or with trees at the end, the other one takes 
 
 **Real flights.** Drop the IGC file of a flight recorder on the window, or bring it in from the Flights page. Choose which glider to show, and the weather of that day or another. A recorder only knows where the glider was, so its bank, its speed through the air and the wind are worked out from its track. A line compares the lift that the real glider had with that of the simulated air at the same place and time. Don't expect them to agree for each thermal.
 
-**Mountain wave.** Choose the day of that name and start 2,500 m above the airfield. Fly north-west until the variometer rises, then turn into the wind and tack across it, like a boat, to stay in the same place over the ground. Smooth lens-shaped clouds mark the crests, higher than the cumulus.
+**Mountain wave.** Choose the day of that name and start in the sky, 2,500 m above the airfield. Fly north-west until the variometer rises, then turn into the wind and tack across it, like a boat, to stay in the same place over the ground. Smooth lens-shaped clouds mark the crests, higher than the cumulus.
 
 **Rotor.** On the "Wave and rotor" day, the wind under the crests turns back near the ground and the air is rough up to about 1,000 m. Look for torn clouds below the smooth ones. Fly through it with speed in hand, and expect sudden sink. Real rotors can be much more violent.
 

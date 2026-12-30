@@ -1,7 +1,7 @@
 class_name WorldMap
 extends Control
-## The whole earth, with the land that can be downloaded and that which is on this computer already. The mouse pulls the map,
-## and its wheel makes it larger. A click chooses an airfield, or any place.
+## The whole earth down to single runways, with the land that can be downloaded and that which is on this computer already.
+## The mouse pulls the map, and its wheel makes it larger. A click chooses an airfield, or any place.
 
 ## `field` is empty where there is no airfield.
 signal chosen(place: Array, field: Dictionary)
@@ -12,10 +12,12 @@ signal moved
 const FILE := "res://world/world.bin"
 const EARTH := 40075017.0
 ## The least that is seen from left to right, metres.
-const NEAREST := 30000.0
+const NEAREST := 5000.0
 ## Up to so many metres from left to right, airfields are drawn, and their names. Names of countries are drawn above that.
 const DOTS := 900000.0
 const NAMES := 260000.0
+## The same for runways in their true direction, and for summits and towns.
+const RUNWAYS := 130000.0
 const SQUARES := 1 << Shelf.ZOOM
 
 static var _earth := {}
@@ -27,7 +29,9 @@ var fetcher: Fetcher
 var fields: Array[Dictionary] = []
 var field := {}
 var place := []
-## Names of the chosen squares, and how far they go around the place, metres, or 0.
+## Where the wind comes from at the chosen place, degrees, or less than 0.
+var wind_from := -1.0
+## Names of the squares that are framed, and how far they go around the place, metres, or 0.
 var names: Array = []
 var reach := 0.0
 ## The middle of the map on Mercator's square map, and the width of the whole earth, pixels.
@@ -35,9 +39,17 @@ var middle := Vector2(0.5, 0.4)
 var side := 1000.0
 var _ground := Control.new()
 var _reliefs: Array[ColorRect] = []
+## The land that is open, whose relief is known best, with the names of its squares and who made it.
+var _land: Land
+var _open := {}
+var _open_credits := []
+var _finest: ColorRect
+var _summits := {}
 var _marks := Control.new()
 var _of: Catalogue
 var _pressed := Vector2.INF
+## The place to look at and how far around it, metres, until the player moves the map: its size may not be known yet.
+var _wanted := []
 
 
 func _init() -> void:
@@ -48,7 +60,11 @@ func _init() -> void:
 		add_child(part)
 	_ground.draw.connect(_draw_ground)
 	_marks.draw.connect(_draw_marks)
-	resized.connect(refresh)
+	resized.connect(func() -> void:
+		if _wanted.is_empty():
+			refresh()
+		else:
+			look_at_place(_wanted[0], _wanted[1]))
 
 
 static func _read_earth() -> void:
@@ -89,6 +105,44 @@ func use(new_catalogue: Catalogue, new_shelf: Shelf, new_fetcher: Fetcher) -> vo
 	show_what_is_here()
 
 
+## The land that is open now: its relief covers that of the catalogue. `squares` is empty for loose tiles, which have none.
+func open_land(land: Land, squares: Dictionary, credits_of_it: Array) -> void:
+	_open_credits = credits_of_it
+	_open = squares
+	if land != _land:
+		_land = land
+		_summits.clear()
+		if _finest:
+			_finest.queue_free()
+			_finest = null
+		if land and land.texture:
+			_finest = _new_relief(land.texture, land.corners, land.metres_wide(land_middle()[0]) / land.width)
+	if _finest:
+		_finest.material.set_shader_parameter("paler", ImageTexture.create_from_image(_only_open()))
+	refresh()
+
+
+## The middle of the open land.
+func land_middle() -> Array:
+	return Shelf.place_of(_land.corners.get_center())
+
+
+## Hides what the relief shows around the squares that are open: it is known better, or at least evenly, from the catalogue.
+func _only_open() -> Image:
+	if _open.is_empty():
+		return Image.create_empty(1, 1, false, Image.FORMAT_RF)
+	# The edges of the relief lie on this grid.
+	var fine := 1 << 13
+	var first := Vector2i((_land.corners.position * fine).round())
+	var on := Image.create_empty(maxi(roundi(_land.corners.size.x * fine), 1), maxi(roundi(_land.corners.size.y * fine), 1), false, Image.FORMAT_RF)
+	on.fill(Color(1, 0, 0))
+	var each := fine / SQUARES
+	for name_of_it: String in _open:
+		if shelf.whole.has(name_of_it):
+			on.fill_rect(Rect2i(Shelf.at_of(name_of_it) * each - first, Vector2i(each, each)), Color(0, 0, 0))
+	return on
+
+
 ## Land that is not on this computer is paler, and paler still where nobody can fly.
 func show_what_is_here() -> void:
 	for relief in _reliefs:
@@ -97,7 +151,7 @@ func show_what_is_here() -> void:
 		var pale := Image.create_empty(on.size.x, on.size.y, false, Image.FORMAT_RF)
 		for name_of_it: String in country.squares:
 			var offered: bool = not country.squares[name_of_it].whole.is_empty()
-			pale.set_pixelv(Shelf.at_of(name_of_it) - on.position, Color(0.0 if shelf.whole.has(name_of_it) else 0.42 if offered else 0.78, 0, 0))
+			pale.set_pixelv(Shelf.at_of(name_of_it) - on.position, Color(0.0 if shelf.whole.has(name_of_it) else 0.42 if offered or shelf.coarse.has(name_of_it) else 0.78, 0, 0))
 		relief.material.set_shader_parameter("paler", ImageTexture.create_from_image(pale))
 	refresh()
 
@@ -105,19 +159,29 @@ func show_what_is_here() -> void:
 func _add_relief(country: Catalogue.Country, chart: Dictionary) -> void:
 	if chart.is_empty():
 		return
+	var on := Rect2(Vector2(chart.first) / SQUARES, Vector2(chart.size) / SQUARES)
+	var relief := _new_relief(ImageTexture.create_from_image(chart.image), on, EARTH * cos(deg_to_rad(Shelf.place_of(on.get_center())[0])) / SQUARES / Catalogue.POINTS)
+	relief.set_meta("country", country)
+	relief.set_meta("squares", Rect2i(chart.first, chart.size))
+	_reliefs.append(relief)
+	if _finest:
+		move_child(_finest, _marks.get_index() - 1)
+
+
+## Heights drawn on this part of Mercator's square map, with points so many metres wide.
+func _new_relief(heights: Texture2D, on: Rect2, metres: float) -> ColorRect:
 	var relief := ColorRect.new()
 	relief.set_anchors_preset(Control.PRESET_FULL_RECT)
 	relief.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shader := MapView.relief_of(relief, Vector4.ZERO)
-	shader.set_shader_parameter("heights", ImageTexture.create_from_image(chart.image))
+	shader.set_shader_parameter("heights", heights)
 	shader.set_shader_parameter("has_holes", true)
 	shader.set_shader_parameter("elsewhere", Look.MAP.elsewhere)
-	relief.set_meta("country", country)
-	relief.set_meta("squares", Rect2i(chart.first, chart.size))
-	relief.set_meta("on", Rect2(Vector2(chart.first) / SQUARES, Vector2(chart.size) / SQUARES))
+	shader.set_shader_parameter("metres", metres)
+	relief.set_meta("on", on)
 	add_child(relief)
 	move_child(relief, _marks.get_index())
-	_reliefs.append(relief)
+	return relief
 
 
 ## Metres from left to right.
@@ -126,6 +190,7 @@ func across() -> float:
 
 
 func look_at_place(there: Array, metres: float) -> void:
+	_wanted = [there, metres]
 	middle = Land.flat(there)
 	side = size.x / metres * EARTH * cos(deg_to_rad(there[0]))
 	refresh()
@@ -138,6 +203,7 @@ func look_at_squares(wanted: Array) -> void:
 	var all := Rect2(Vector2(Shelf.at_of(wanted[0])), Vector2.ONE)
 	for name_of_it: String in wanted:
 		all = all.merge(Rect2(Vector2(Shelf.at_of(name_of_it)), Vector2.ONE))
+	_wanted = []
 	middle = all.get_center() / SQUARES
 	side = minf(size.x / all.size.x, size.y / all.size.y) * SQUARES * 0.6
 	refresh()
@@ -150,7 +216,7 @@ func refresh() -> void:
 	middle.x = fposmod(middle.x, 1.0)
 	var room := minf(size.y / 2.0 / side, 0.5)
 	middle.y = clampf(middle.y, room, 1.0 - room)
-	for relief in _reliefs:
+	for relief in _reliefs + ([_finest] if _finest else []):
 		var on: Rect2 = relief.get_meta("on")
 		var shader: ShaderMaterial = relief.material
 		var from := middle - size / 2.0 / side - on.position
@@ -158,7 +224,6 @@ func refresh() -> void:
 		from.x -= roundf(from.x + size.x / 2.0 / side - on.size.x / 2.0)
 		shader.set_shader_parameter("from", from / on.size)
 		shader.set_shader_parameter("wide", size / side / on.size)
-		shader.set_shader_parameter("metres", EARTH * cos(deg_to_rad(Shelf.place_of(on.get_center())[0])) / SQUARES / Catalogue.POINTS)
 	_ground.queue_redraw()
 	_marks.queue_redraw()
 	moved.emit()
@@ -170,7 +235,20 @@ func credits() -> Array:
 	for country in catalogue.countries:
 		if country.chart != "" and not country.chart in found and Rect2(Vector2.ZERO, size).intersects(_around(country.squares.keys())):
 			found.append(country.chart)
+	if _finest and Rect2(Vector2.ZERO, size).intersects(Rect2(_spot(_land.corners.position), _land.corners.size * side)):
+		found.append_array(_open_credits.filter(func(line: String) -> bool: return not line in found))
 	return found
+
+
+## Larger or smaller, around the middle.
+func enlarge(factor: float) -> void:
+	_enlarge(factor, size / 2.0)
+
+
+func show_the_earth() -> void:
+	_wanted = []
+	side = 0.0
+	refresh()
 
 
 ## Where a point of Mercator's square map is in this picture.
@@ -192,6 +270,7 @@ func _gui_input(event: InputEvent) -> void:
 	if catalogue == null:
 		return
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_wanted = []
 		middle -= event.relative / side
 		if _pressed.distance_to(event.position) > 6.0:
 			_pressed = Vector2.INF
@@ -213,6 +292,7 @@ func _gui_input(event: InputEvent) -> void:
 
 ## What is under the mouse stays there.
 func _enlarge(factor: float, around: Vector2) -> void:
+	_wanted = []
 	var there := _flat_of(around)
 	side = clampf(side * factor, size.x, maxf(size.x / NEAREST * EARTH * cos(deg_to_rad(Shelf.place_of(there)[0])), size.x))
 	middle = there - (around - size / 2.0) / side
@@ -294,6 +374,9 @@ func _draw_marks() -> void:
 	_draw_earth(_marks, [["borders", Look.MAP.border]])
 	if across() > DOTS:
 		_draw_countries()
+		if place.size() == 2:
+			_marks.draw_circle(spot(place), 7.0, Look.MAP.ink, true, -1.0, true)
+			_marks.draw_circle(spot(place), 5.0, Look.NEXT, true, -1.0, true)
 		return
 	_draw_chosen(seen)
 	for name_of_it: String in names:
@@ -356,34 +439,70 @@ func _draw_sign(name_of_it: String, seen: Rect2) -> void:
 
 func _draw_fields(seen: Rect2) -> void:
 	var named := across() < NAMES
+	var with_runways := across() < RUNWAYS
 	var taken: Array[Rect2] = []
 	var others := fields.filter(func(one: Dictionary) -> bool: return seen.has_point(spot(one.at)) and one != field)
 	for one: Dictionary in others:
+		if with_runways and one.has("runways"):
+			MapView.draw_runway(_marks, spot(one.at), one.runways[0], 9.0)
+			continue
 		_marks.draw_circle(spot(one.at), 4.6, Look.MAP.ink, true, -1.0, true)
 		_marks.draw_circle(spot(one.at), 2.9, Color.WHITE, true, -1.0, true)
 	if place.size() == 2:
 		var at := spot(place)
-		_marks.draw_circle(at, 11.0, Look.MAP.ink, true, -1.0, true)
-		_marks.draw_circle(at, 9.0, Look.NEXT, true, -1.0, true)
-		if not field.is_empty():
-			taken.append(_write(_beside(at, field.title, others), field.title, 21))
+		if wind_from >= 0.0 and with_runways:
+			MapView.draw_wind(_marks, at, wind_from)
+		if field.is_empty():
+			MapView.draw_glider(_marks, at)
+			taken.append(Rect2(at - Vector2(16, 16), Vector2(32, 32)))
+		else:
+			var large := with_runways and field.has("runways")
+			_marks.draw_circle(at, 20.0 if large else 11.0, Look.MAP.ink, true, -1.0, true)
+			_marks.draw_circle(at, 18.0 if large else 9.0, Look.NEXT, true, -1.0, true)
+			if large:
+				MapView.draw_runway(_marks, at, field.runways[0], 11.0)
+			taken.append(_write(_beside(at, field.title, others, 28.0 if large else 18.0), field.title, 21))
 	if not named:
 		return
 	# The long runways first. Names never lie on each other.
-	others.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.get("length", 0.0) > b.get("length", 0.0))
+	others.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _length(a) > _length(b))
 	for one: Dictionary in others.slice(0, 200):
-		var at := spot(one.at) + Vector2(10, 5)
+		var at := spot(one.at) + Vector2(17 if with_runways and one.has("runways") else 10, 5)
 		var box := Rect2(at - Vector2(2, 14), Vector2(Look.STRONG.get_string_size(one.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 4.0, 19))
 		if not taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
 			taken.append(_write(at, one.title, 15))
+	if with_runways and _finest:
+		for known: Dictionary in Places.KNOWN:
+			_draw_place(known, taken)
+
+
+static func _length(one: Dictionary) -> float:
+	return one.length if one.has("length") else Plan.length_of(one.runways[0]) if one.has("runways") else 0.0
+
+
+## A summit or a town of the open land, where no airfield is written.
+func _draw_place(known: Dictionary, taken: Array[Rect2]) -> void:
+	if _land.at(known.at) < 0.0:
+		return
+	var there: Array = known.at
+	var words: String = known.name
+	if known.has("summit"):
+		if not _summits.has(known.name):
+			_summits[known.name] = _land.summit(there, 1500.0)
+		there = _summits[known.name]
+		words = "▲ %s %s" % [known.name, Words.number(there[2])]
+	var at := spot(there) + Vector2(6, 16)
+	var box := Rect2(at - Vector2(2, 14), Vector2(Look.STRONG.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 4.0, 19))
+	if Rect2(Vector2.ZERO, size).intersects(box) and not taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
+		taken.append(_write(at, words, 15, Look.MAP.soft))
 
 
 ## Where the name of the chosen place hides the fewest other airfields.
-func _beside(at: Vector2, words: String, others: Array) -> Vector2:
+func _beside(at: Vector2, words: String, others: Array, away: float) -> Vector2:
 	var takes := Look.STRONG.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
 	var best := Vector2.ZERO
 	var fewest := INF
-	for there: Vector2 in [Vector2(18, 7), Vector2(-18 - takes, 7), Vector2(-takes / 2.0, -18), Vector2(-takes / 2.0, 33)]:
+	for there: Vector2 in [Vector2(away, 7), Vector2(-away - takes, 7), Vector2(-takes / 2.0, -away), Vector2(-takes / 2.0, away + 15)]:
 		var room := Rect2(at + there - Vector2(5, 20), Vector2(takes + 10, 29))
 		var hidden: float = others.filter(func(one: Dictionary) -> bool: return room.has_point(spot(one.at))).size()
 		if not Rect2(Vector2.ZERO, size).encloses(room):
@@ -395,7 +514,7 @@ func _beside(at: Vector2, words: String, others: Array) -> Vector2:
 
 
 ## Returns the room that the words take.
-func _write(at: Vector2, words: String, letters: int) -> Rect2:
+func _write(at: Vector2, words: String, letters: int, color: Color = Look.MAP.ink) -> Rect2:
 	_marks.draw_string_outline(Look.STRONG, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, letters, 6, Color(1, 1, 1, 0.75))
-	_marks.draw_string(Look.STRONG, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, letters, Look.MAP.ink)
+	_marks.draw_string(Look.STRONG, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, letters, color)
 	return Rect2(at - Vector2(0, letters), Vector2(Look.STRONG.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x, letters * 1.3))

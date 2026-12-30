@@ -947,7 +947,7 @@ With the detail of the flying area of 2026, metropolitan France would take about
 | In which form? | [PMTiles](https://docs.protomaps.com/pmtiles/), an open one. Each file knows what is in it, so nobody needs a list of the whole world |
 | Who hosts them? | GitHub first: its rules allow it, and its releases have [no limit on size or traffic](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). But it may slow down or stop [a use that it finds excessive](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies), so the address is written in a catalogue and never in the game |
 | What may online detail change? | Only the picture. Relief always comes from the offline base, or the ground could move under a glider in flight, and the wind with it |
-| Where does online detail come from? | Straight from IGN's open service: at 0.4 m, France takes about 600 GB. IGN then sees roughly where somebody flies, so the game says that first. Its [terms](https://cartes.gouv.fr/cgu/) allow apps, but we ask IGN before publishing it |
+| Where does online detail come from? | Straight from IGN's open service: at 0.4 m, France takes about 600 GB. IGN then sees roughly where somebody flies, so the game says that first. Its [terms](https://cartes.gouv.fr/cgu/), read on 2026-12-30, allow it without asking anybody: its open services need no account, key or declaration, apps are foreseen, and tiles of images have no limit on use. IGN may slow down or block a use that it finds abusive, and doesn't promise that the service always works. So the game fetches no tile twice while it has it, and flies on without them. The terms don't speak of keeping copies |
 | What does it take on the disk? | As much as the player allows, 10 GB by default. Beyond that, the images not used for longest go. It stops when the disk is nearly full, and never touches the regions |
 | And other countries? | A catalogue says for each one where its squares are, which service has finer images, and under which licence. Without open images, a country only has the coarse land and what the game draws |
 
@@ -1041,7 +1041,7 @@ At the same clock of the graphics card, it takes some 0.2 to 0.4 ms more at 1538
 
 Still French: houses have shutters and doors as in Languedoc.
 
-**Choosing and downloading land, 2026-12-30.** Asked for by the project owner; how it works is proposed. "More land", beside the map where one chooses the start, opens a map of the world. There one picks an airfield or any square, then how much around it: this square, 50, 100 or 200 km, or the whole country. The page says how large the download is, how much room the disk has, and which server it comes from. The same page deletes land and changes its folder. Without any land, the game begins with this page instead of an error.
+**Choosing and downloading land, 2026-12-30.** Asked for by the project owner; how it works is proposed. On the map where one chooses the start ([question 47](#47-what-does-the-new-interface-look-like)), one picks an airfield or any place, then how much land around it: this square, 50, 100 or 200 km, or the whole country. The page says how large the download is, how much room the disk has, and which server it comes from. The same page deletes land and changes its folder. Without any land, the game begins with this page instead of an error. At first, this was a page of its own with a second map. The project owner tried it and asked for a single one, the same day.
 
 | Choice | Reason |
 | --- | --- |
@@ -1801,6 +1801,19 @@ Steps 1 to 8 were done on 2026-12-29. Each page was compared with its drawing, a
 | Can the pages be read in a headset? | Not those through which the landscape shows: soft words vanished before a bright sky. There, all pages have a dark background, and the panel has room for whole pages. Both eyes agree, seen with Godot's simple stereo; Monado was not available |
 | What happens if a glider hits a tree in the air? | The page about the landing failed, because there was no landing. It now says what broke, and a test covers it |
 | What if one watches a flight, or leaves it, before its air is ready? | The air began from nothing again, which took minutes. Now its preparation goes on, and a flight can be watched at once, without clouds until they are there |
+
+**One map for every start, 2026-12-30.** Reason: the project owner asked for it, after trying two maps: one of the open land, for the start, and one of the world, for downloads. How it works is proposed.
+
+| Choice | Reason |
+| --- | --- |
+| **One map from the whole earth down to a single runway.** The wheel of the mouse or three buttons make it larger and smaller | Asked for |
+| **A flight starts anywhere in the sky.** At an airfield, it can also start behind a winch or an aeroplane, in the circuit or on final approach | Asked for. Elsewhere there is no runway |
+| **One start in the sky, 200 to 4,000 m above the ground,** instead of two at 900 and 2,500 m | The same slider serves everywhere. Settings and kept flights that still say 2,500 m are understood |
+| **It begins towards free air.** The glider heads south-east as before, or else for the nearest of eight directions with 120 m of room over the next 3 km | One can now start beside a mountain |
+| **Coarse land is good enough for the sky,** that is up to two squares around those in full detail. The page says that it is blurred from low down | One could already fly there from a runway. It also makes the choice much larger: 280 km around LFNL instead of 110 |
+| **Where there is no land, the same panel downloads it.** Where there is some, "Land around it" is beside "How you begin" | One place for both, without a second page |
+| **A place has a name:** over a summit, or so many kilometres from the nearest airfield. Farther than 150 km from any, latitude and longitude | People say it like that |
+| **Lessons still begin at an airfield,** the nearest one | They need its runway. The flight computer leads back there too |
 
 **Still open:** who takes part in the trial, and whether a function is missing from the new pages. Reading a map with the headset, or with a cockpit's buttons only, has not been tried.
 

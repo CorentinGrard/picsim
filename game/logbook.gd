@@ -113,7 +113,7 @@ static func _sound(text: String) -> Dictionary:
 	var usual := {place = "", lesson = "", highest = 0.0}
 	for key: String in usual:
 		said[key] = Settings.sound(said.get(key), usual[key])
-	for key: String in ["begin", "tow", "people", "water", "detail"]:
+	for key: String in ["begin", "tow", "above", "people", "water", "detail"]:
 		said[key] = Settings.right(key, said.get(key))
 	return said
 

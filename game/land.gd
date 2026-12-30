@@ -1,10 +1,13 @@
 class_name Land
 extends RefCounted
-## The relief of the whole terrain: for the map, and for the section through the sky.
+## The relief of the whole terrain, or of a part of it: for the maps, and for the section through the sky.
 
 ## Points along the longer side of the map, and along the section.
 const FINE := 2048
 const POINTS := 240
+## The same for the land around a place, where the whole is too coarse, with points farther apart than this, metres.
+const NEAR := 1024
+const COARSE := 200.0
 ## The section goes so far to each side of the airfield, metres, unless the terrain ends before. What stands within some
 ## distance of it counts too: from far away, one sees the highest behind the others.
 const REACH := 42000.0
@@ -18,11 +21,18 @@ var height := 0
 var corners := Rect2()
 var texture: ImageTexture
 var _sections := {}
+var _flight: GliderFlight
+var _near: Land
 
 
 static func of(flight: GliderFlight) -> Land:
+	var made := _drawn(flight.relief(FINE))
+	made._flight = flight
+	return made
+
+
+static func _drawn(relief: Dictionary) -> Land:
 	var made := Land.new()
-	var relief := flight.relief(FINE)
 	if relief.is_empty():
 		return made
 	made.heights = relief.heights
@@ -30,8 +40,27 @@ static func of(flight: GliderFlight) -> Land:
 	made.height = relief.height
 	var first := flat([relief.north, relief.west])
 	made.corners = Rect2(first, flat([relief.south, relief.east]) - first)
-	made.texture = ImageTexture.create_from_image(Image.create_from_data(made.width, made.height, false, Image.FORMAT_RF, made.heights.to_byte_array()))
+	var image := Image.create_from_data(made.width, made.height, false, Image.FORMAT_RF, made.heights.to_byte_array())
+	# For whoever sees it from farther away.
+	image.generate_mipmaps()
+	made.texture = ImageTexture.create_from_image(image)
 	return made
+
+
+## Relief that goes at least so many metres in all directions from a place: this one, or a smaller part of the terrain that
+## is sharp there.
+func near(place: Array, reach: float) -> Land:
+	if _flight == null or not texture or _goes(place, reach):
+		return self
+	if _near == null or not _near._goes(place, reach):
+		_near = _drawn(_flight.relief_around(place[0], place[1], reach * 1.2, NEAR))
+	return _near
+
+
+func _goes(place: Array, reach: float) -> bool:
+	if metres_wide(place[0]) / width > COARSE:
+		return false
+	return corners.encloses(Rect2(flat(place), Vector2.ZERO).grow(reach / 40075017.0 / cos(deg_to_rad(place[0]))))
 
 
 ## A latitude and a longitude, degrees, on Mercator's square map.
@@ -81,7 +110,7 @@ static func moved(place: Array, east_north: Vector2) -> Array:
 func section(place: Array) -> Dictionary:
 	var key := "%.3f %.3f" % [place[0], place[1]]
 	if not _sections.has(key):
-		_sections[key] = _cut(place)
+		_sections[key] = near(place, REACH)._cut(place)
 	return _sections[key]
 
 

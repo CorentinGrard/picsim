@@ -38,6 +38,8 @@ const SAID_FOR := 5.0
 ## A lesson above open country begins so high above it, metres, and lessons are towed up to so many metres.
 const IN_COUNTRY := {height = 400.0}
 const LESSON_TOW := 500.0
+## Room above the ground that a flight needs ahead when it begins in the sky, metres.
+const AHEAD := 120.0
 ## Seconds between the end of a lesson and the words of the instructor.
 const LOOKS_BACK := 3.0
 ## Seconds of a climb that are drawn afterwards.
@@ -92,9 +94,12 @@ var waiting := false
 var asking := false
 var weather := {}
 var detail := 32.0
-## Name of one of the `BEGINNINGS`, and how far an aeroplane tows, metres.
+## Name of one of the `BEGINNINGS`, how far an aeroplane tows, and how high a flight begins in the sky, metres.
 var begin := "high"
 var tow := 600.0
+var above := Plan.ABOVE
+## Latitude and longitude of a start in the sky away from airfields. Then there is no `runway`.
+var spot := []
 var runways: Array = []
 ## The one the flight starts from.
 var runway := {}
@@ -163,7 +168,7 @@ func _ready() -> void:
 	if option("--land=", "") != "":
 		downloads.append(option("--land=", ""))
 	elif only == "":
-		downloads = LandPage.folders(settings)
+		downloads = LandPart.folders(settings)
 	shelf = Shelf.new(Shelf.usual() if only == "" else Shelf.below(only), downloads)
 	catalogue = Catalogue.newest(shelf.folders)
 	fetcher = Fetcher.new(shelf)
@@ -173,7 +178,8 @@ func _ready() -> void:
 	fetcher.changed.connect(func() -> void: settings.store("wanted", fetcher.names()))
 	work = AirWork.new(settings, flight)
 	work.saved = option("--air=", ProjectSettings.globalize_path("user://air"))
-	_open_land(shelf.at(settings.value("home")))
+	if _open_land(shelf.at(settings.value("home"))) and not Shelf.is_place(settings.value("home")):
+		settings.store("home", _start())
 	add_child(pulls)
 	add_child(trail)
 	add_child(headset)
@@ -196,6 +202,7 @@ func _ready() -> void:
 	menu.shelf = shelf
 	menu.catalogue = catalogue
 	menu.fetcher = fetcher
+	menu.squares = land.get("names", {})
 	menu.chart_credits = land.get("chart", [])
 	menu.build(settings, flight, _start(), _station(), runways, rig, logbook, real_weather, work)
 	add_child(messages)
@@ -224,6 +231,11 @@ func _ready() -> void:
 	menu.left.connect(_leave)
 	menu.land_wanted.connect(_go_to)
 	menu.land_changed.connect(_see_changed)
+	menu.start_chosen.connect(func() -> void:
+		settings.store("home", menu.plan.home())
+		menu.last.take(menu.plan)
+		menu.last.remember_start()
+		_open_first_page())
 	settings.changed.connect(_apply)
 	get_window().size_changed.connect(_size_words)
 	# Words only get smaller then: other lines would break, and sizes could go back and forth.
@@ -241,7 +253,8 @@ func _ready() -> void:
 	if known != "":
 		_load = {glider = known, name = menu.last.name_of(known), people = settings.value("people"), water = 0.0}
 		_choose_glider()
-	begin = option("--start=", begin)
+	above = Plan.above_for(option("--start=", begin), above)
+	begin = Plan.start_called(option("--start=", begin))
 	if not StartPage.BEGINNINGS.has(begin):
 		begin = "high"
 	_put_glider()
@@ -394,9 +407,10 @@ func _change_land(place: Array) -> void:
 			menu.tell("Land", "This land cannot be read. Delete it, and download it again.")
 		if found.is_empty() or land.is_empty():
 			land = {}
+			menu.lose_land()
 			_ask_for_land()
 		return
-	menu.use_land(_start(), _station(), runways, land.chart)
+	menu.use_land(_start(), _station(), runways, land.names, land.chart)
 	_tell_credits()
 	_prepare_behind()
 	_build_model()
@@ -404,29 +418,23 @@ func _change_land(place: Array) -> void:
 		_show(View.OUTSIDE)
 
 
+## Where the last flight began, if that land is still there.
+func _last_home() -> Array:
+	var kept: Variant = settings.value("home")
+	return kept if Shelf.is_place(kept) and shelf.knows(kept) else _start()
+
+
 ## Whether the land that is open goes there, and is as good there as it can be.
 func _reaches(place: Array) -> bool:
-	return not land.is_empty() and not _land_changed and (land.names.has(Shelf.name_at(place)) or not shelf.holds(place)) and Places.metres(_start(), place).length() < Shelf.REACH / 2.0
+	return not land.is_empty() and not _land_changed and (land.names.has(Shelf.name_at(place)) or not shelf.knows(place)) and Places.metres(_start(), place).length() < Shelf.REACH / 2.0
 
 
-## The player wants to fly from there next.
+## The player wants to fly from there next, and that is not in the land that is open.
 func _go_to(place: Array) -> void:
-	_stop_flying()
-	settings.store("home", place)
-	var had_none := land.is_empty()
-	if not _reaches(place):
-		_change_land(place)
-	if land.is_empty():
-		return
-	var field := menu.plan.field_near(place, Shelf.REACH)
-	if not field.is_empty():
-		menu.plan.start_from(field)
-	if had_none:
-		menu.last.take(menu.plan)
-		_open_first_page()
-	else:
-		_open_menu("home")
-		menu.go("flight")
+	if flying or waiting:
+		_stop_flying()
+		menu.forget_flight()
+	_change_land(place)
 
 
 ## Without any land, there is nothing to show but the page where it is chosen.
@@ -434,7 +442,7 @@ func _ask_for_land() -> void:
 	paused = true
 	model.visible = false
 	_free_mouse()
-	menu.open("land")
+	menu.open("start")
 	_size_words()
 
 
@@ -554,9 +562,12 @@ func _resume() -> void:
 
 ## Another page is shown, or none.
 func _follow_page(page: String) -> void:
-	if _land_changed and not flying and not waiting and not page in ["", "land"]:
-		_change_land(_start())
-		menu.refresh()
+	if not flying and not waiting and not page in ["", "start"] and not land.is_empty():
+		# Other land may have been opened for a flight that was then not flown: the first page offers the last one again.
+		var home := _last_home() if page == "home" else _start()
+		if _land_changed or not _reaches(home):
+			_change_land(home)
+			menu.refresh()
 	# These pages show a glider of their own.
 	model.visible = (not page in ["glider", "panel"] or headset.on) and not land.is_empty()
 	_size_words.call_deferred()
@@ -578,6 +589,7 @@ func _open_first_page() -> void:
 func _prepare_behind(is_known := true) -> void:
 	_take_plan(menu.last)
 	begin = "high"
+	above = Plan.ABOVE
 	weather = menu.last.weather.for_air() if is_known else menu.last.bring(LessonsPage.weather_of(menu.lessons.lessons[0])).for_air()
 	detail = work.detail()
 	if settings.value("prepare") or work.is_ready(_home(), weather):
@@ -602,7 +614,7 @@ func _same_again() -> void:
 ## Back to the first page. The glider waits in the sky behind it.
 func _leave() -> void:
 	_stop_flying()
-	var home: Array = settings.value("home") if Shelf.is_place(settings.value("home")) else _start()
+	var home := _last_home()
 	if _reaches(home):
 		_prepare_behind()
 	else:
@@ -631,8 +643,10 @@ func _take_plan(plan: Plan) -> void:
 	_load = plan.load_of()
 	_choose_glider()
 	runway = plan.runway
+	spot = plan.spot
 	begin = plan.begin
 	tow = plan.tow
+	above = plan.above
 
 
 func _fly() -> void:
@@ -641,9 +655,10 @@ func _fly() -> void:
 	lesson = {}
 	_take_plan(menu.plan)
 	var chosen := menu.plan.weather.for_air()
-	# The land around this airfield is opened next time.
-	if not runway.is_empty() and Places.metres(_start(), runway.ends[0]).length() > Plan.TOLD_FOR:
-		settings.store("home", Plan.middle_of(runway))
+	# The land around this place is opened next time.
+	var known: Array = settings.value("home")
+	if not Shelf.is_place(known) or Places.metres(known, _home()).length() > Plan.TOLD_FOR:
+		settings.store("home", _home())
 	menu.close()
 	_prepare_air(chosen, work.detail())
 
@@ -654,11 +669,13 @@ func _teach(new_lesson: Dictionary) -> void:
 	_stop_watching()
 	flying = false
 	lesson = new_lesson
-	_take_plan(menu.plan)
+	var plan := menu.plan.from_airfield()
+	_take_plan(plan)
 	begin = lesson.begin
 	tow = LESSON_TOW
 	menu.close()
-	weather = menu.plan.bring(LessonsPage.weather_of(lesson)).for_air()
+	above = Plan.ABOVE
+	weather = plan.bring(LessonsPage.weather_of(lesson)).for_air()
 	if begin == "fields":
 		var home: Array = _start() if runway.is_empty() else runway.ends[0]
 		_country = Array(flight.open_country(home[0], home[1], randf()))
@@ -710,7 +727,7 @@ func _choose_glider() -> void:
 func _about() -> Dictionary:
 	return _load.merged({
 		weather = weather, detail = detail, date = _date(), hour = _began, at = _home(), place = runway.get("name", ""),
-		begin = begin, tow = tow, highest = _highest, lesson = lesson.get("title", "")})
+		begin = begin, tow = tow, above = above, highest = _highest, lesson = lesson.get("title", "")})
 
 
 ## Year, month and day of the flight.
@@ -730,11 +747,14 @@ func _watch(about: Dictionary) -> void:
 	_keep_flight()
 	flying = false
 	lesson = {}
-	if not _reaches(about.at) and shelf.holds(about.at):
+	if not _reaches(about.at) and shelf.knows(about.at):
 		_change_land(about.at)
 	replayed = about
 	_load = {glider = about.glider, name = menu.last.name_of(about.glider), people = about.people, water = about.water}
 	_choose_glider()
+	# The same air, so the same place.
+	runway = {}
+	spot = about.at if menu.is_open_land(about.at) else []
 	for r: Dictionary in runways:
 		if r.name == about.get("place", ""):
 			runway = r
@@ -802,7 +822,8 @@ func _take_over() -> void:
 	pilot.airbrakes = flight.airbrakes
 	_stop_watching()
 	_began = again.hour
-	begin = again.get("begin", "high")
+	above = Plan.above_for(again.get("begin", "high"), again.get("above", Plan.ABOVE))
+	begin = Plan.start_called(again.get("begin", "high"))
 	logbook.begin()
 	paused = false
 	_note(Words.say("You fly"), flight.readings().time)
@@ -1022,13 +1043,25 @@ func _begin_to_glide() -> void:
 	_glides = 1.0
 
 
-## Where the air is prepared, and most flights start: the middle of the runway, or of the terrain.
+## Where the air is prepared, and most flights start: the middle of the runway, the place in the sky, or that of the land.
 func _home() -> Array:
 	if not replayed.is_empty():
 		return replayed.at
 	if runway.is_empty():
-		return _start()
+		return _start() if spot.is_empty() else spot
 	return Plan.middle_of(runway)
+
+
+## The airfield that the flight computer leads back to: that of the start, or the nearest one.
+func _airfield_near(place: Array) -> Array:
+	var best := place
+	var least := 100000.0
+	for one: Dictionary in runways:
+		var away := Places.metres(place, one.ends[0]).length()
+		if away < least:
+			least = away
+			best = Plan.middle_of(one)
+	return best
 
 
 ## Draws the glider with the panel that the player has chosen for it.
@@ -1058,7 +1091,7 @@ func _change_panel() -> void:
 
 
 func _start_computer() -> void:
-	var home := _home()
+	var home := _airfield_near(_home()) if runway.is_empty() else _home()
 	computer.tall = _apart.tall() if _apart else 0.0
 	computer.begin(flight, model.cockpit.panel, _load, _date(), _began, weather.get("pressure", 1013.0), Vector2(home[0], home[1]))
 
@@ -1105,10 +1138,11 @@ func _put_glider() -> void:
 		# The air follows the glider to the open country of a lesson, sooner than new air would be ready there.
 		var home := _country if begin == "fields" and not _country.is_empty() else _home()
 		var ground := flight.ground_height(home[0], home[1])
-		var height := flight.clear_height(home[0], home[1], ground + from.height)
-		if absf(height - ground - from.height) > 1.0:
+		var wanted: float = above if begin == "high" else from.height
+		var height := flight.clear_height(home[0], home[1], ground + wanted)
+		if absf(height - ground - wanted) > 1.0:
 			_note(Words.say("Clouds are in the way: you start %s above the ground", Words.metres(roundi((height - ground) / 10.0) * 10)))
-		flight.start(home[0], home[1], height, from.get("heading", 135.0), flight.usual_speed())
+		flight.start(home[0], home[1], height, _free_heading(home, height, from.get("heading", 135.0)), flight.usual_speed())
 	# Low down, pilots have already lowered it.
 	if not from.has("height") or from.has("before"):
 		flight.wheel_up = false
@@ -1118,6 +1152,25 @@ func _put_glider() -> void:
 		_asked = ""
 		var ends := [] if runway.is_empty() else _ends_in_use()
 		flight.teach(lesson.id, PackedFloat64Array([] if ends.is_empty() else ends[0] + ends[1]), runway.get("width", 0.0))
+
+
+## The heading nearest to the wanted one with no high ground ahead, or the one with most room, degrees.
+func _free_heading(place: Array, height: float, wanted: float) -> float:
+	var best := wanted
+	var most := -INF
+	for turn: float in [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
+		var heading := deg_to_rad(wanted + turn)
+		var room := INF
+		for away: float in [250.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0]:
+			var there := Land.moved(place, Vector2(sin(heading), cos(heading)) * away)
+			# It sinks on the way.
+			room = minf(room, height - away / 25.0 - flight.ground_height(there[0], there[1]))
+		if room > most + 1.0:
+			most = room
+			best = wanted + turn
+		if room > AHEAD:
+			break
+	return fposmod(best, 360.0)
 
 
 ## Puts the glider where the kept flight starts. Returns whether it could be read.
