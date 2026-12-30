@@ -117,7 +117,7 @@ impl Polar {
 
 fn middle(numbers: impl Iterator<Item = f64>) -> Option<f64> {
     let (sum, count) = numbers.fold((0.0, 0), |(sum, count), n| (sum + n, count + 1));
-    (count > 0).then(|| sum / count as f64)
+    (count > 0).then_some(sum / count as f64)
 }
 
 /// The same for a type, from all its polars: those that were measured, or else the maker's. None if none was found.
