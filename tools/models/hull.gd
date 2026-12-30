@@ -10,7 +10,7 @@ func _initialize() -> void:
 	GliderModel.only_outlines = true
 	var model := GliderModel.new()
 	model.build(flight, false)
-	var hull := {rings = [], glass = [], fin = [], wheels = [], eye = _list(model.seat()), boxy = look.boxy, stern = model._stern()}
+	var hull := {rings = [], glass = [], fin = [], wheels = [], eye = _list(model.eyes()[0]), boxy = look.boxy, stern = model._stern()}
 	for ring: Vector4 in look.rings:
 		hull.rings.append([ring.x, ring.y, ring.z, ring.w])
 	for name: String in ["glass", "fin"]:

@@ -27,6 +27,7 @@ const KINDS := {
 	load = {name = "Load factor", made = ["57", "52"], about = "How many times your weight you feel now, and the most and the least so far."},
 	clock = {name = "Clock", made = ["57", "52"], about = "The time of the day, UTC."},
 	thermometer = {name = "Thermometer", made = ["57", "52"], about = "The air outside. Below 0 °C, drops freeze on the wing."},
+	radio = {name = "Radio", made = ["57"], about = "For talking to others and to the airfield. Nobody answers yet."},
 	logger = {name = "Flight recorder", made = ["80x59"], about = "Records the flight. It shows how long you have flown, the flaps and the wheel."},
 	computer = {name = "Flight computer", made = ["arm"], about = "The real program that glider pilots use. It knows only what instruments measure."},
 }
@@ -328,6 +329,20 @@ func _face_thermometer() -> void:
 	for degrees in range(-40, 51, 20):
 		_number(_degree_angle(degrees), str(degrees), 0.25, 0.60)
 	_words(Vector2(0, 0.50), "°C", 0.21)
+
+
+## The frequency that gliders share in most of Europe is only an example.
+func _face_radio() -> void:
+	_disc(Vector2.ZERO, 0.97, Color(0.045, 0.046, 0.05))
+	_plate_with_rim(Rect2(-0.66, -0.46, 1.32, 0.62), Color(0.10, 0.045, 0.01))
+	_words(Vector2(0, -0.12), "122.500", 0.34, Color(1.0, 0.55, 0.12), 1.2, FIGURES)
+	_words(Vector2(-0.36, 0.08), "RX", 0.13, Color(1.0, 0.55, 0.12))
+	_words(Vector2(0, -0.62), "VHF", 0.14, DIM)
+	for side: float in [-1.0, 1.0]:
+		_disc(Vector2(side * 0.36, 0.50), 0.215, Color(0.004, 0.004, 0.004))
+		_disc(Vector2(side * 0.36, 0.49), 0.19, Color(0.12, 0.12, 0.125))
+		_line(Vector2(side * 0.36, 0.49), Vector2(side * 0.36 - 0.05, 0.33), 0.035, INK)
+	_disc(Vector2(0, 0.76), 0.07, Color(0.55, 0.06, 0.04))
 
 
 func _face_logger() -> void:

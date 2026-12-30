@@ -3,14 +3,12 @@ extends RefCounted
 ## The panels that can be chosen: those that come with the game, and the player's own files. It remembers which one each glider has.
 
 const READY := "res://panels/"
-## Those that come with the game, for each board, and what the player reads.
+## Those that come with the game, for each glider, and what the player reads. A few are kept as files, `Boards` makes the others.
 const NAMES := {"delivered" = "As delivered", "school" = "School", "cross-country" = "Cross-country", "vintage" = "Vintage"}
 ## The one that the player has made, for each glider.
 const OWN := "own"
 const OWN_NAME := "Mine"
 const ENDING := ".panel"
-## The board of gliders that have no model of their own.
-const ORDINARY := "ordinary"
 
 var folder: String
 var _settings: Settings
@@ -21,16 +19,15 @@ func _init(settings: Settings, new_folder: String) -> void:
 	folder = new_folder
 
 
-static func board_of(glider: String) -> String:
-	return glider if ResourceLoader.exists(READY + glider + "/delivered.json") else ORDINARY
-
-
-static func ready_made(board: String, name: String) -> InstrumentPanel:
-	return InstrumentPanel.read(READY + board + "/" + name + ".json")
+static func ready_made(glider: String, name: String) -> InstrumentPanel:
+	var file := READY + glider + "/" + name + ".json"
+	var made := InstrumentPanel.read(file) if ResourceLoader.exists(file) else Boards.panel(glider, name)
+	made.title = NAMES[name]
+	return made
 
 
 static func as_delivered(glider: String) -> InstrumentPanel:
-	return ready_made(board_of(glider), "delivered")
+	return ready_made(glider, "delivered")
 
 
 ## The panel that the player has chosen for a glider.
@@ -53,9 +50,9 @@ func choose(glider: String, key: String) -> void:
 ## One of them, or nothing if it is gone or made for another board.
 func panel(glider: String, key: String) -> InstrumentPanel:
 	if NAMES.has(key):
-		return ready_made(board_of(glider), key)
+		return ready_made(glider, key)
 	var found := InstrumentPanel.read(file_of(glider) if key == OWN else folder.path_join(key.validate_filename()))
-	return found if found and found.board == board_of(glider) else null
+	return found if found and found.board == glider else null
 
 
 func has_own(glider: String) -> bool:

@@ -42,7 +42,7 @@ func _check_files() -> void:
 
 func _check_panels() -> void:
 	_expect(FlightComputer.on_panel(Panels.as_delivered("twin3")).is_empty(), "a glider is delivered with a computer")
-	for board: String in ["twin3", "ordinary"]:
+	for board: String in ["twin3", "ls4"]:
 		_expect(FlightComputer.on_panel(Panels.ready_made(board, "cross-country")) == FlightComputer.USUAL, board + ": no computer on the panel for cross-country")
 	var odd := FlightComputer.sound({kind = "computer", screen = 7, side = "roof", light = NAN})
 	_expect(odd == FlightComputer.USUAL, "a damaged panel gives " + str(odd))

@@ -58,7 +58,7 @@ void fragment() {
 	vec3 seen = world_seen(at_world, bounced, 0.0);
 	float falls = (edge - place.y) / min(inside.y, -0.001);
 	vec3 hit = place + inside * falls;
-	float within = inside.y < 0.0 ? smoothstep(0.02, -0.02, hit.z - sill.w) * smoothstep(-0.02, 0.02, hit.z - sill.z) : 0.0;
+	float within = inside.y < 0.0 ? smoothstep(0.02, -0.02, hit.z - sill.w) * smoothstep(-0.10, 0.45, hit.z - sill.z) : 0.0;
 	if (within > 0.0) {
 		vec3 light = glider_around * 0.55 + glider_sunlight * 0.5 * max(dot(haze_to_sun, turned * vec3(0.0, 1.0, 0.0)), 0.0);
 		vec2 from_body = (hit.xz - vec2(eyes.x, eyes.z + 0.02)) / vec2(0.21, 0.24);

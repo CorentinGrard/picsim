@@ -1,0 +1,286 @@
+{
+	"family mushroom": {
+		"source": "estimated",
+		"front": {"shape": "mushroom", "wide": 284, "high": 239, "neck": 60, "leans": 12, "screws": [[118, 30], [88, 215], [52, 330]], "knob": [-34, 330], "holes": {"1": [-86, 72, "80", "airspeed"], "2": [0, 58, "80", "vane"], "3": [86, 72, "80", "altimeter"], "4": [-74, 164, "80", "indicator"], "5": [0, 135, "57", "ball"], "6": [74, 164, "80", "averager"], "7": [0, 203, "57", "clock"], "8": [0, 274, "57", "radio"]}},
+		"back": {"shape": "mushroom", "wide": 276, "high": 170, "neck": 60, "leans": 12, "screws": [[112, 28], [92, 142]], "holes": {"1": [-85, 68, "80", "airspeed"], "2": [0, 52, "80", "vane"], "3": [85, 68, "80", "altimeter"], "4": [0, 130, "57", "ball"], "5": [0, 216, "80", "indicator"]}}
+	},
+	"family small mushroom": {
+		"like": "family mushroom",
+		"front": {"wide": 272, "high": 212, "screws": [[112, 26], [84, 192], [52, 300]], "knob": [-34, 300], "holes": {"1": [-82, 68, "80", "airspeed"], "2": [0, 54, "80", "vane"], "3": [82, 68, "80", "altimeter"], "4": [-62, 154, "80", "indicator"], "5": [24, 146, "57", "ball"], "6": [84, 146, "57", "clock"], "7": [0, 240, "57", "radio"]}}
+	},
+	"family stem": {
+		"source": "estimated",
+		"front": {"shape": "stem", "wide": 292, "high": 236, "neck": 60, "leans": 14, "screws": [[136, 100], [104, 206], [52, 340]], "knob": [-34, 340], "holes": {"1": [-92, 62, "80", "airspeed"], "2": [0, 56, "80", "electronic"], "3": [92, 62, "80", "altimeter"], "4": [-88, 153, "80", "vane"], "5": [0, 146, "57", "ball"], "6": [88, 153, "80", "averager"], "7": [0, 212, "57", "radio"], "8": [0, 282, "80x59", "logger"]}},
+		"back": {"shape": "stem", "wide": 272, "high": 166, "neck": 60, "leans": 12, "screws": [[126, 100], [104, 140]], "holes": {"1": [-88, 60, "80", "airspeed"], "2": [0, 54, "80", "electronic"], "3": [88, 60, "80", "altimeter"], "4": [0, 130, "57", "ball"], "5": [0, 214, "80", "vane"]}}
+	},
+	"family low stem": {
+		"like": "family stem",
+		"front": {"wide": 262, "high": 206, "leans": 16, "below": 158, "screws": [[121, 96], [92, 180], [52, 320]], "knob": [-34, 320],
+			"holes": {"1": [-84, 54, "80", "airspeed"], "2": [0, 52, "80", "electronic"], "3": [84, 54, "80", "altimeter"], "4": [-64, 131, "57", "clock"], "5": [0, 128, "57", "ball"], "6": [64, 131, "57", "load"], "7": [0, 192, "57", "radio"], "8": [0, 262, "80x59", "logger"]}}
+	},
+	"family wide stem": {
+		"like": "family stem",
+		"front": {"wide": 316, "high": 250, "leans": 16, "neck": 66, "lip": 46, "screws": [[148, 104], [112, 220], [58, 340]], "holes": {"1": [-98, 64, "80", "airspeed"], "2": [0, 58, "80", "electronic"], "3": [98, 64, "80", "altimeter"], "4": [-94, 160, "80", "vane"], "5": [0, 152, "57", "ball"], "6": [94, 160, "80", "averager"], "7": [0, 216, "57", "radio"], "8": [0, 286, "80x59", "logger"]}}
+	},
+	"family arch": {
+		"source": "estimated",
+		"stick": "plain",
+		"colours": {"board": "3c4043"},
+		"front": {"shape": "arch", "wide": 440, "high": 200, "leans": 8, "screws": [[196, 120], [110, 28]], "knob": [-170, 160], "holes": {"1": [-104, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [104, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [165, 142, "57", "clock"]}},
+		"back": {"shape": "arch", "wide": 400, "high": 180, "leans": 8, "screws": [[176, 110], [100, 26]], "holes": {"1": [-100, 80, "80", "airspeed"], "2": [0, 62, "80", "vane"], "3": [100, 80, "80", "altimeter"], "4": [0, 138, "57", "ball"]}}
+	},
+	"family full arch": {
+		"like": "family arch",
+		"front": {"wide": 470, "high": 214, "screws": [[210, 128], [120, 28]], "knob": [-188, 172], "holes": {"1": [-108, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [108, 84, "80", "altimeter"], "4": [0, 150, "57", "ball"], "5": [178, 150, "57", "radio"], "6": [-76, 162, "57", "clock"], "7": [82, 162, "57", "load"]}}
+	},
+	"family plank": {
+		"source": "estimated",
+		"stick": "plain",
+		"microphone": false,
+		"front": {"shape": "plank", "wide": 372, "high": 128, "leans": 4, "below": 215, "cowl": 70, "lip": 20, "screws": [[170, 64]], "knob": [164, 102], "holes": {"1": [-120, 60, "80", "airspeed"], "2": [-28, 60, "80", "vane"], "3": [64, 60, "80", "altimeter"], "4": [135, 46, "57", "ball"]}}
+	},
+	"family beside": {
+		"source": "estimated",
+		"stick": "plain",
+		"front": {"shape": "arch", "wide": 760, "high": 214, "leans": 8, "screws": [[340, 120], [190, 20]], "knob": [0, 176], "holes": {"1": [-268, 110, "80", "airspeed"], "2": [-176, 84, "80", "vane"], "3": [-84, 72, "80", "altimeter"], "4": [-222, 176, "57", "ball"], "5": [0, 66, "57", "clock"], "6": [84, 72, "80", "altimeter"], "7": [176, 84, "80", "vane"], "8": [268, 110, "80", "airspeed"], "9": [70, 152, "57", "radio"]}}
+	},
+	"family schweizer": {
+		"like": "family arch",
+		"colours": {"board": "1d1e20", "primer": "8f968c", "fabric": "3b3f45"},
+		"front": {"shape": "plank", "wide": 400, "high": 190, "screws": [[186, 95]], "knob": [-170, 160], "holes": {"1": [-120, 62, "80", "airspeed@kt"], "2": [-28, 62, "80", "vane@kt"], "3": [64, 62, "80", "altimeter@ft"], "4": [-28, 144, "57", "ball"], "5": [142, 62, "57", "clock"]}}
+	},
+	"twin3": {
+		"seats": "tandem",
+		"colours": {"fabric": "7a2a1c"},
+		"source": "flight manual of the Grob Twin II, pages 17 to 20, drawings to scale; depths estimated",
+		"ledge": "dark",
+		"arches": [[-0.868, -0.767], [-0.762, -0.662]],
+		"front": {"wide": 285, "neck": 59.5, "leans": 12, "outline": [[0, 0], [45, 0], [78, 1], [103, 7], [122, 19], [135, 37], [142, 62], [142.5, 92], [139, 124], [131, 158], [117, 190], [97, 215], [76, 230], [62, 239]], "screws": [[118, 30], [88, 215]], "knob": [-82, 330], "holes": {"2": [0, 58, "80", "indicator"], "3": [-86, 75, "80", "airspeed"], "4": [87, 75, "80", "vane"], "5": [-74, 167, "80", "altimeter"], "6": [75, 167, "80", "averager"], "8": [0, 135, "57", "ball"], "9": [0, 203, "52", "thermometer"], "7": [0, 344, "57", "load"], "10": [0, 276, "80x59", "logger"]}, "beside": {"3": [-86, 70, "80"], "4": [86, 70, "80"], "5": [-78, 162, "80"], "6": [78, 162, "80"], "8": [0, 203, "57"], "7": [0, 344, "57"], "10": [0, 276, "80x59"], "arm": [0, 78, "70x115"]}},
+		"back": {"wide": 275, "neck": 60, "leans": 12, "outline": [[0, 0], [40, 1.5], [75, 7], [105, 17], [126, 32], [136, 52], [137.5, 74], [133, 98], [120, 122], [99, 143], [76, 157], [62, 164]], "screws": [[112, 26], [99, 128]], "holes": {"1": [0, 49, "80", "altimeter"], "2": [-86, 69, "80", "airspeed"], "3": [86, 69, "80", "vane"], "5": [0, 126, "57", "ball"], "4": [0, 226, "80", "electronic"], "6": [0, 316, "57", "load"]}}
+	},
+	"twin2": {
+		"seats": "tandem",
+		"colours": {"fabric": "6d2a22"},
+		"source": "its flight manual, pages 17 to 20, drawings to scale; depths estimated",
+		"front": {"wide": 285, "neck": 59.5, "leans": 12, "outline": [[0, 0], [45, 0], [78, 1], [103, 7], [122, 19], [135, 37], [142, 62], [142.5, 92], [139, 124], [131, 158], [117, 190], [97, 215], [76, 230], [62, 239]], "screws": [[118, 30], [88, 215]], "knob": [-82, 330], "holes": {"2": [0, 58, "80", "indicator"], "3": [-86, 75, "80", "airspeed"], "4": [87, 75, "80", "vane"], "5": [-74, 167, "80", "altimeter"], "6": [75, 167, "80", "averager"], "8": [0, 135, "57", "ball"], "9": [0, 203, "52", "thermometer"], "7": [0, 344, "57", "load"], "10": [0, 276, "80x59", "logger"]}},
+		"back": {"wide": 275, "neck": 60, "leans": 12, "outline": [[0, 0], [40, 1.5], [75, 7], [105, 17], [126, 32], [136, 52], [137.5, 74], [133, 98], [120, 122], [99, 143], [76, 157], [62, 164]], "screws": [[112, 26], [99, 128]], "holes": {"1": [0, 49, "80", "altimeter"], "2": [-86, 69, "80", "airspeed"], "3": [86, 69, "80", "vane"], "5": [0, 126, "57", "ball"], "4": [0, 226, "80", "electronic"], "6": [0, 316, "57", "load"]}}
+	},
+	"twin-astir": {"like": "twin2", "seats": "tandem", "colours": {"fabric": "27406b"}},
+	"astir": {"like": "family mushroom", "colours": {"fabric": "27406b", "board": "2c2d30"}},
+	"ask21": {
+		"like": "family stem",
+		"seats": "tandem",
+		"colours": {"fabric": "7c2a22", "board": "2a2b2e"},
+		"front": {"wide": 288, "high": 240, "leans": 12, "holes": {"1": [-90, 64, "80", "airspeed"], "2": [0, 57, "80", "electronic"], "3": [90, 64, "80", "altimeter"], "4": [-86, 156, "80", "vane"], "5": [0, 150, "57", "ball"], "6": [86, 156, "80", "averager"], "7": [0, 216, "57", "radio"], "8": [0, 286, "80x59", "logger"]}}
+	},
+	"ask23": {"like": "family small mushroom", "colours": {"fabric": "27406b", "board": "2a2b2e"}},
+	"ask13": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "37503c", "board": "26282a", "tubes": "6d7672"}},
+	"ka7": {"like": "family arch", "seats": "tandem", "colours": {"fabric": "5d4431", "board": "4a4e50", "tubes": "5f6a66"}},
+	"ka8": {
+		"like": "family arch",
+		"colours": {"fabric": "27406b", "board": "53585b", "tubes": "6a7470"},
+		"front": {"wide": 420}
+	},
+	"ka6": {
+		"like": "family arch",
+		"colours": {"fabric": "7c2a22", "board": "2f3234", "plywood": "a87a48"},
+		"style": "ply",
+		"front": {"wide": 412, "screws": [[186, 120], [106, 28]], "knob": [-162, 158], "holes": {"1": [-98, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [98, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [156, 142, "57", "clock"]}}
+	},
+	"ask18": {
+		"like": "family arch",
+		"colours": {"fabric": "4d5560", "board": "2b2d30", "tubes": "767e7a"},
+		"front": {"holes": {"1": [-104, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [104, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [165, 142, "57", "radio"]}}
+	},
+	"asw15": {"like": "family small mushroom", "colours": {"fabric": "27406b", "board": "33363a"}},
+	"asw17": {"like": "family mushroom", "colours": {"fabric": "4d5560", "board": "2b2d30"}},
+	"asw19": {
+		"like": "family small mushroom",
+		"colours": {"fabric": "7c2a22", "board": "2a2c2f"},
+		"front": {"high": 216}
+	},
+	"asw20": {"like": "family mushroom", "colours": {"fabric": "27406b", "board": "2a2c2f"}},
+	"asw22": {"like": "family stem", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "242528"}},
+	"asw24": {"like": "family stem", "colours": {"fabric": "27406b", "gelcoat": "b4b5b2", "board": "242528"}},
+	"asw27": {"like": "family wide stem", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "242528"}},
+	"asw28": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "242528"}},
+	"asw28-18": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "242528"}},
+	"asg29": {"like": "family wide stem", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "242528"}},
+	"ash26": {"like": "family wide stem", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "242528"}},
+	"ash31": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "242528"}},
+	"asg32": {"like": "family wide stem", "seats": "tandem", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "242528"}},
+	"ash25": {"like": "family wide stem", "seats": "tandem", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "242528"}},
+	"ash30": {"like": "family wide stem", "seats": "tandem", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "242528"}},
+	"std-cirrus": {"like": "family small mushroom", "colours": {"fabric": "27406b", "board": "1f2022", "gelcoat": "a9aaa6"}},
+	"cirrus": {
+		"like": "family small mushroom",
+		"colours": {"fabric": "7c2a22", "board": "222326"},
+		"front": {"wide": 268, "high": 208}
+	},
+	"shk": {"like": "family small mushroom", "colours": {"fabric": "5d4431", "board": "2b2c2e", "plywood": "9b6e40"}, "style": "ply"},
+	"mini-nimbus": {"like": "family mushroom", "colours": {"fabric": "27406b", "board": "222326"}},
+	"nimbus2": {"like": "family mushroom", "colours": {"fabric": "4d5560", "board": "222326"}},
+	"janus": {"like": "family mushroom", "seats": "tandem", "colours": {"fabric": "27406b", "board": "222326"}},
+	"nimbus3": {"like": "family stem", "colours": {"fabric": "4d5560", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"ventus": {"like": "family low stem", "colours": {"fabric": "27406b", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"discus": {"like": "family stem", "colours": {"fabric": "27406b", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"discus2": {"like": "family low stem", "colours": {"fabric": "4d5560", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"ventus2": {"like": "family low stem", "colours": {"fabric": "2a2b2e", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"duo": {"like": "family stem", "seats": "tandem", "colours": {"fabric": "4d5560", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"arcus": {"like": "family wide stem", "seats": "tandem", "colours": {"fabric": "2a2b2e", "board": "1f2022", "gelcoat": "aeb0ae"}},
+	"ls1": {"like": "family small mushroom", "colours": {"fabric": "7c2a22", "board": "2d2e31"}},
+	"ls3": {"like": "family mushroom", "colours": {"fabric": "5d4431", "board": "27282b"}},
+	"ls4": {
+		"like": "family stem",
+		"colours": {"fabric": "27406b", "board": "27282b", "carpet": "3a3c40"},
+		"front": {"wide": 286, "holes": {"1": [-90, 62, "80", "airspeed"], "2": [0, 56, "80", "electronic"], "3": [90, 62, "80", "altimeter"], "4": [-86, 153, "80", "vane"], "5": [0, 146, "57", "ball"], "6": [86, 153, "80", "averager"], "7": [0, 212, "57", "radio"], "8": [0, 282, "80x59", "logger"]}}
+	},
+	"ls6": {
+		"like": "family stem",
+		"colours": {"fabric": "4d5560", "board": "27282b", "carpet": "3a3c40"},
+		"front": {"wide": 286, "holes": {"1": [-90, 62, "80", "airspeed"], "2": [0, 56, "80", "electronic"], "3": [90, 62, "80", "altimeter"], "4": [-86, 153, "80", "vane"], "5": [0, 146, "57", "ball"], "6": [86, 153, "80", "averager"], "7": [0, 212, "57", "radio"], "8": [0, 282, "80x59", "logger"]}}
+	},
+	"ls7": {
+		"like": "family stem",
+		"colours": {"fabric": "4d5560", "board": "27282b", "carpet": "3a3c40"},
+		"front": {"wide": 286, "holes": {"1": [-90, 62, "80", "airspeed"], "2": [0, 56, "80", "electronic"], "3": [90, 62, "80", "altimeter"], "4": [-86, 153, "80", "vane"], "5": [0, 146, "57", "ball"], "6": [86, 153, "80", "averager"], "7": [0, 212, "57", "radio"], "8": [0, 282, "80x59", "logger"]}}
+	},
+	"ls8": {
+		"like": "family stem",
+		"colours": {"fabric": "27406b", "board": "27282b", "carpet": "3a3c40"},
+		"front": {"wide": 286, "holes": {"1": [-90, 62, "80", "airspeed"], "2": [0, 56, "80", "electronic"], "3": [90, 62, "80", "altimeter"], "4": [-86, 153, "80", "vane"], "5": [0, 146, "57", "ball"], "6": [86, 153, "80", "averager"], "7": [0, 212, "57", "radio"], "8": [0, 282, "80x59", "logger"]}}
+	},
+	"ls8-18": {
+		"like": "family stem",
+		"colours": {"fabric": "27406b", "board": "27282b", "carpet": "3a3c40"},
+		"front": {"wide": 286, "holes": {"1": [-90, 62, "80", "airspeed"], "2": [0, 56, "80", "electronic"], "3": [90, 62, "80", "altimeter"], "4": [-86, 153, "80", "vane"], "5": [0, 146, "57", "ball"], "6": [86, 153, "80", "averager"], "7": [0, 212, "57", "radio"], "8": [0, 282, "80x59", "logger"]}}
+	},
+	"ls10": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "board": "232427"}},
+	"dg100": {"like": "family small mushroom", "colours": {"fabric": "27406b", "board": "1c1d1f"}},
+	"dg200": {"like": "family mushroom", "colours": {"fabric": "27406b", "board": "1c1d1f", "carpet": "3d4046"}},
+	"dg400": {"like": "family mushroom", "colours": {"fabric": "4d5560", "board": "1c1d1f", "carpet": "3d4046"}},
+	"dg300": {"like": "family stem", "colours": {"fabric": "27406b", "board": "1c1d1f", "carpet": "3d4046"}},
+	"dg600": {"like": "family stem", "colours": {"fabric": "4d5560", "board": "1c1d1f", "carpet": "3d4046"}},
+	"dg800": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "board": "1c1d1f", "carpet": "3d4046"}},
+	"dg500": {"like": "family stem", "seats": "tandem", "colours": {"fabric": "27406b", "board": "1c1d1f", "carpet": "3d4046"}},
+	"dg1000": {"like": "family stem", "seats": "tandem", "colours": {"fabric": "27406b", "board": "1c1d1f", "carpet": "3d4046"}},
+	"libelle301": {"like": "family small mushroom", "colours": {"fabric": "7c2a22", "board": "303235"}},
+	"club-libelle": {"like": "family small mushroom", "colours": {"fabric": "7c2a22", "board": "303235"}},
+	"hornet": {"like": "family small mushroom", "colours": {"fabric": "27406b", "board": "303235"}},
+	"mosquito": {"like": "family mushroom", "colours": {"fabric": "4d5560", "board": "2a2c2f"}},
+	"304": {"like": "family mushroom", "colours": {"fabric": "27406b", "board": "2a2c2f"}},
+	"604": {"like": "family mushroom", "colours": {"fabric": "5d4431", "board": "2a2c2f"}},
+	"pegase": {"like": "asw20", "colours": {"fabric": "5d4431", "board": "2a2c2f"}},
+	"marianne": {"like": "family mushroom", "seats": "tandem", "colours": {"fabric": "27406b", "board": "2a2c2f"}},
+	"squale": {"like": "family small mushroom", "colours": {"fabric": "8b7f68", "board": "3a3c3f"}},
+	"edelweiss": {"like": "family small mushroom", "colours": {"fabric": "8b7f68", "board": "44474a", "plywood": "b08a5a"}, "style": "ply"},
+	"nymphale": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "37503c", "board": "5a5f60"}, "style": "ply"},
+	"fauvette": {
+		"like": "family arch",
+		"colours": {"fabric": "8b7f68", "board": "54595b"},
+		"style": "ply",
+		"front": {"wide": 412, "knob": [-162, 158], "screws": [[186, 120], [106, 28]], "holes": {"1": [-98, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [98, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [156, 142, "57", "clock"]}}
+	},
+	"bijave": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "7c2a22", "board": "46494b"}},
+	"puchacz": {
+		"like": "family mushroom",
+		"seats": "tandem",
+		"colours": {"fabric": "5d4431", "board": "303133", "gelcoat": "aaa89f"},
+		"front": {"wide": 296, "high": 244, "holes": {"1": [-88, 74, "80", "airspeed"], "2": [0, 58, "80", "vane"], "3": [88, 74, "80", "altimeter"], "4": [-76, 168, "80", "indicator"], "5": [0, 136, "57", "ball"], "6": [76, 168, "57", "load"], "7": [0, 206, "57", "clock"], "8": [0, 278, "57", "radio"]}}
+	},
+	"perkoz": {"like": "family stem", "seats": "tandem", "colours": {"fabric": "4d5560", "board": "2a2b2e", "gelcoat": "b0b0aa"}},
+	"junior": {"like": "family small mushroom", "colours": {"fabric": "5d4431", "board": "303133", "gelcoat": "aaa89f"}},
+	"szd55": {"like": "family stem", "colours": {"fabric": "4d5560", "board": "2b2c2f"}},
+	"diana": {
+		"like": "family low stem",
+		"colours": {"fabric": "2a2b2e", "board": "222326"}
+	},
+	"jantar2": {"like": "family mushroom", "colours": {"fabric": "5d4431", "board": "2d2e30", "gelcoat": "aaa89f"}},
+	"jantar-std": {"like": "family mushroom", "colours": {"fabric": "5d4431", "board": "2d2e30", "gelcoat": "aaa89f"}},
+	"pirat": {"like": "family arch", "colours": {"fabric": "5d4431", "board": "232426", "plywood": "96693c"}, "style": "ply"},
+	"foka": {"like": "family small mushroom", "colours": {"fabric": "5d4431", "board": "232426", "plywood": "96693c"}, "style": "ply"},
+	"bocian": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "5d4431", "board": "232426", "plywood": "96693c"}, "style": "ply"},
+	"l13": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "5d4431", "board": "6b7470", "primer": "a3ada0"}},
+	"l23": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "27406b", "board": "33373a", "primer": "a3ada0"}},
+	"l33": {
+		"like": "family arch",
+		"colours": {"fabric": "27406b", "board": "33373a", "primer": "a9b0a6"},
+		"front": {"holes": {"1": [-104, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [104, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [165, 142, "57", "radio"]}}
+	},
+	"lak12": {"like": "family mushroom", "colours": {"fabric": "5d4431", "board": "2b2c2e"}},
+	"lak17": {"like": "family low stem", "colours": {"fabric": "4d5560", "board": "232427"}},
+	"lak19": {"like": "family low stem", "colours": {"fabric": "4d5560", "board": "232427"}},
+	"bergfalke": {"like": "family arch", "seats": "tandem", "colours": {"fabric": "37503c", "board": "5b6062", "tubes": "59635f"}},
+	"sf27": {"like": "family arch", "colours": {"fabric": "7c2a22", "board": "36393b", "tubes": "6a7470"}},
+	"spatz": {
+		"like": "family arch",
+		"colours": {"fabric": "8b7f68", "board": "62676a", "tubes": "59635f"},
+		"front": {"wide": 412, "knob": [-162, 158], "screws": [[186, 120], [106, 28]], "holes": {"1": [-98, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [98, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [156, 142, "57", "clock"]}}
+	},
+	"meise": {
+		"like": "family arch",
+		"colours": {"fabric": "6d5a41", "board": "7a5230", "plywood": "a5743f", "leather": "4a2f1f"},
+		"style": "ply",
+		"front": {"wide": 412, "knob": [-162, 158], "screws": [[186, 120], [106, 28]], "holes": {"1": [-98, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [98, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"]}}
+	},
+	"weihe": {
+		"like": "family arch",
+		"colours": {"fabric": "6d5a41", "board": "7a5230", "plywood": "a5743f", "leather": "4a2f1f"},
+		"style": "ply",
+		"front": {"wide": 412, "knob": [-162, 158], "screws": [[186, 120], [106, 28]], "holes": {"1": [-98, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [98, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"]}}
+	},
+	"grunau": {"like": "family plank", "colours": {"fabric": "6d5a41", "board": "7a5230", "plywood": "a5743f", "leather": "4a2f1f"}, "style": "ply"},
+	"rhonbussard": {"like": "family plank", "colours": {"fabric": "6d5a41", "board": "7a5230", "plywood": "a5743f", "leather": "4a2f1f"}, "style": "ply"},
+	"t21": {
+		"like": "family beside",
+		"seats": "beside",
+		"colours": {"fabric": "4a4d3a", "board": "6b4a2c", "plywood": "a5743f", "leather": "4a2f1f"},
+		"style": "ply",
+		"front": {"wide": 740, "holes": {"1": [-254, 110, "80", "airspeed@kt"], "2": [-162, 84, "80", "vane@kt"], "3": [-70, 72, "80", "altimeter@ft"], "4": [-208, 176, "57", "ball"], "5": [24, 62, "57", "clock"]}, "knob": [70, 150]}
+	},
+	"m200": {"like": "family beside", "seats": "beside", "colours": {"fabric": "27406b", "board": "3a3d40"}, "style": "ply"},
+	"calif": {"like": "family beside", "seats": "beside", "colours": {"fabric": "7c2a22", "board": "26282a", "primer": "9aa29c"}},
+	"dart": {
+		"like": "family arch",
+		"colours": {"fabric": "27406b", "board": "2b2d2f"},
+		"style": "ply",
+		"front": {"holes": {"1": [-104, 84, "80", "airspeed@kt"], "2": [0, 66, "80", "vane@kt"], "3": [104, 84, "80", "altimeter@ft"], "4": [0, 146, "57", "ball"], "5": [165, 142, "57", "clock"]}}
+	},
+	"sgs126": {
+		"like": "family schweizer",
+		"front": {"wide": 372, "screws": [[174, 95]], "knob": [-156, 160], "holes": {"1": [-118, 62, "80", "airspeed@kt"], "2": [-28, 62, "80", "vane@kt"], "3": [62, 62, "80", "altimeter@ft"], "4": [-28, 144, "57", "ball"], "5": [134, 62, "57", "clock"]}}
+	},
+	"sgs134": {"like": "family schweizer", "colours": {"fabric": "27406b", "board": "1d1e20", "primer": "8f968c"}},
+	"sgs232": {
+		"like": "family schweizer",
+		"seats": "tandem",
+		"back": {"shape": "plank", "wide": 360, "high": 120, "screws": [[168, 60]], "holes": {"1": [-104, 60, "80", "airspeed@kt"], "2": [0, 60, "80", "vane@kt"], "3": [104, 60, "80", "altimeter@ft"]}}
+	},
+	"sgs233": {
+		"like": "family schweizer",
+		"seats": "tandem",
+		"back": {"shape": "plank", "wide": 360, "high": 120, "screws": [[168, 60]], "holes": {"1": [-104, 60, "80", "airspeed@kt"], "2": [0, 60, "80", "vane@kt"], "3": [104, 60, "80", "altimeter@ft"]}}
+	},
+	"sparrowhawk": {
+		"like": "family small mushroom",
+		"colours": {"fabric": "2a2b2e", "board": "222326"},
+		"front": {"holes": {"1": [-82, 68, "80", "airspeed@kt"], "2": [0, 54, "80", "vane@kt"], "3": [82, 68, "80", "altimeter@ft"], "4": [-62, 154, "80", "indicator@kt"], "5": [24, 146, "57", "ball"], "6": [84, 146, "57", "clock"], "7": [0, 240, "57", "radio"]}}
+	},
+	"b4": {
+		"like": "family arch",
+		"colours": {"fabric": "7c2a22", "board": "2a2c2e", "primer": "9aa29c"},
+		"front": {"holes": {"1": [-104, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [104, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [165, 142, "57", "radio"]}}
+	},
+	"phoebus": {"like": "family small mushroom", "colours": {"fabric": "8b7f68", "board": "36383b"}},
+	"pik20": {"like": "family mushroom", "colours": {"fabric": "5d4431", "board": "2a2c2f"}},
+	"antares": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "board": "202124"}},
+	"js1": {"like": "family wide stem", "colours": {"fabric": "2a2b2e", "board": "202124"}},
+	"eta": {"like": "family wide stem", "seats": "tandem", "colours": {"fabric": "4d5560", "board": "202124"}},
+	"eb28": {"like": "family wide stem", "seats": "tandem", "colours": {"fabric": "4d5560", "board": "202124"}},
+	"fox": {
+		"like": "family stem",
+		"seats": "tandem",
+		"colours": {"fabric": "7c2a22", "board": "202124"},
+		"front": {"holes": {"1": [-92, 62, "80", "airspeed"], "2": [0, 56, "80", "vane"], "3": [92, 62, "80", "altimeter"], "4": [-88, 153, "80", "turn"], "5": [0, 146, "57", "ball"], "6": [88, 153, "57", "load"], "7": [0, 212, "57", "radio"], "8": [0, 280, "57", "clock"]}}
+	}
+}

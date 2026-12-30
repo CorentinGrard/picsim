@@ -67,6 +67,7 @@ func _take() -> void:
 			continue
 		if not _kept.has(next.name):
 			_flight.choose(next.id, 0.0, 0.0)
+			_model.small = true
 			_model.build(_flight, false)
 			_view.size = next.size
 			aim(_camera, _flight, float(next.size.x) / next.size.y, next.above)

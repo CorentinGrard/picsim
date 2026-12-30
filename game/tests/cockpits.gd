@@ -1,12 +1,20 @@
 extends SceneTree
-## Checks the cockpits of all gliders: godot --headless --path game -s tests/cockpits.gd
+## Checks the cockpits of all gliders:
 ##
-## Every panel that comes with the game must suit its board, and any other panel must do no harm. Where a glider has a detailed
-## model, its hull must be the one that the simulation flies, and hands and feet must stay on what they hold wherever it moves. In
-## front of a real cockpit, nothing of the drawn one may show.
+##   godot --headless --path game -s tests/cockpits.gd
+##   godot --headless --path game -s tests/cockpits.gd -- --part=1/4       only a quarter of them: the others can run at the same time
+##   godot --headless --path game -s tests/cockpits.gd -- --only=ls4,ka8   only these
+##
+## Every panel that comes with the game must suit its board, and any other panel must do no harm. Nothing inside may go through the
+## hull, and hands and feet must stay on what they hold wherever it moves. In front of a real cockpit, nothing of the drawn one may
+## show. Where a glider has a detailed model, its hull must be the one that the simulation flies.
 
 ## A model may differ from the data by so much, metres: it has curves where the data has straight pieces.
 const NEAR := 0.025
+## So much may go through the hull, metres: less than its skin is thick.
+const THROUGH := 0.004
+## Hands and feet may be so far from what they hold, metres.
+const OFF := 0.02
 
 ## Nothing flies here, so the dials show this.
 const READINGS := {hour = 12.5, time = 600.0, flown = 600.0}
@@ -31,18 +39,24 @@ func _initialize() -> void:
 	OS.add_logger(_faults)
 	_check_files()
 	var found := 0
-	var boards := {}
-	for known in GliderFlight.gliders():
-		# Other gliders with the same board only differ in where it is.
-		_check_board(known.id, not boards.has(Panels.board_of(known.id)))
-		boards[Panels.board_of(known.id)] = true
-		if Detail.exists(known.id):
+	var part := [1, 1]
+	var only: PackedStringArray = []
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--part="):
+			part = [int(argument.get_slice("=", 1).get_slice("/", 0)), int(argument.get_slice("/", 1))]
+		elif argument.begins_with("--only="):
+			only = argument.trim_prefix("--only=").split(",")
+	var all := GliderFlight.gliders()
+	for i in all.size():
+		var id: String = all[i].id
+		_expect(Boards.known().has(id), id + " is missing in boards.json")
+		if i % part[1] == part[0] - 1 and (only.is_empty() or id in only):
 			found += 1
-			await _check(known.id)
-	_expect(found > 0, "there is no detailed model at all")
+			await _check(id)
+	_expect(found > 0, "there is nothing to check")
 	_expect(_faults.count == 0, "%d errors in scripts" % _faults.count)
 	OS.remove_logger(_faults)
-	print("cockpits: %s" % ("ok, %d models, %d checks" % [found, _checks] if _wrong == 0 else "%d wrong" % _wrong))
+	print("cockpits: %s" % ("ok, %d gliders, %d checks" % [found, _checks] if _wrong == 0 else "%d wrong" % _wrong))
 	quit(1 if _wrong else 0)
 
 
@@ -69,17 +83,12 @@ func _check_files() -> void:
 
 
 ## Every panel that comes with the game on this glider, and one after the other in the same cockpit.
-func _check_board(id: String, thorough: bool) -> void:
-	var flight := GliderFlight.new()
-	flight.choose(id, 90.0, 0.0)
-	var model := GliderModel.new()
-	root.add_child(model)
-	model.build(flight)
+func _check_board(id: String, model: GliderModel, flight: GliderFlight) -> void:
 	var cockpit := model.cockpit
 	_expect(not cockpit.holes.is_empty(), id + " has a board without holes")
-	for name: String in Panels.NAMES if thorough else ["delivered"]:
-		var panel := Panels.ready_made(Panels.board_of(id), name)
-		_expect(panel != null and panel.board == Panels.board_of(id), "%s: the panel %s is missing" % [id, name])
+	for name: String in Panels.NAMES:
+		var panel := Panels.ready_made(id, name)
+		_expect(panel != null and panel.board == id and panel.title == Panels.NAMES[name], "%s: the panel %s is missing" % [id, name])
 		cockpit.fit(panel)
 		for place: String in panel.places:
 			_expect(cockpit.holes.has(place), "%s, %s: there is no place called %s" % [id, name, place])
@@ -101,21 +110,20 @@ func _check_board(id: String, thorough: bool) -> void:
 		var row := cockpit.dials_in_front(5)
 		_expect(row.size() <= 5 and row.all(func(face: String) -> bool: return face in cockpit.faces.used), "%s, %s: the large dials are %s" % [id, name, row])
 		_expect(row.any(func(face: String) -> bool: return Instruments.kind_of(face) == "airspeed") and row.any(func(face: String) -> bool: return Instruments.kind_of(face) == "altimeter"), "%s, %s: the large dials have no airspeed or no altitude: %s" % [id, name, row])
-	if thorough:
-		_check_computer_in_board(id, cockpit)
-		_check_everything(id, cockpit, flight)
-	model.free()
+	_check_computer_in_board(id, cockpit)
+	_check_everything(id, cockpit, flight)
+	cockpit.fit(Panels.as_delivered(id))
 
 
 ## With the flight computer in the board, others make room for it, and come back when it goes. A board that is not cut for one keeps
 ## it on the arm.
 func _check_computer_in_board(id: String, cockpit: Cockpit) -> void:
-	var panel := Panels.ready_made(Panels.board_of(id), "cross-country").copy()
+	var panel := Panels.ready_made(id, "cross-country")
 	cockpit.fit(panel)
+	_check_arm(id, cockpit)
 	var usual := cockpit.holes.keys()
 	var room := cockpit.room_for_computer()
-	if cockpit is ModelCockpit:
-		_check_rims(id, cockpit, 0.0012)
+	_check_rims(id, cockpit, 0.0012)
 	panel.places.front_arm.side = "board"
 	cockpit.fit(panel)
 	if room.is_empty():
@@ -138,10 +146,22 @@ func _check_computer_in_board(id: String, cockpit: Cockpit) -> void:
 	_expect(room.all(func(place: String) -> bool: return cockpit.holes[place].at.get_child_count() == 1), id + ": what made room does not come back")
 
 
+## On its arm, the computer may not hide a dial from the pilot.
+func _check_arm(id: String, cockpit: Cockpit) -> void:
+	var eye: Vector3 = cockpit._model.interior.seats[0].eye
+	for place: String in cockpit.holes:
+		var hole: Dictionary = cockpit.holes[place]
+		if not place.begins_with("front") or hole.size == "arm":
+			continue
+		var face: Transform3D = (cockpit.holes.front_arm.at as Node3D).transform * cockpit.arm().transform
+		var free := Cockpit.beside_screen(face, eye, hole.at.position)
+		_expect(free > hole.wide / 2.0 * 0.75, "%s: the computer hides %s: %.0f mm" % [id, place, free * 1000.0])
+
+
 ## No instrument may cover another one. Rims reach so far over their holes: least of all those of dials, further the rings around
 ## smaller ones, and blank plates.
 func _check_rims(id: String, cockpit: Cockpit, over: float) -> void:
-	var board: Transform3D = cockpit.holes.front_3.at.transform
+	var board: Transform3D = cockpit.holes.values()[0].at.transform
 	var found := []
 	for place: String in cockpit.holes:
 		var hole: Dictionary = cockpit.holes[place]
@@ -180,13 +200,37 @@ func _check(id: String) -> void:
 	var model := GliderModel.new()
 	root.add_child(model)
 	model.build(flight)
-	_check_hull(id, model, flight.look().rings)
-	var cockpit: ModelCockpit = model.cockpit
-	_expect(cockpit != null, id + " has a model but not its cockpit")
+	if Detail.exists(id):
+		_check_hull(id, model, flight.look().rings)
+	var seats: String = Boards.of(id).seats
+	var there := "one" if flight.shape().seats < 2 else "beside" if model.eyes()[1].x != model.eyes()[0].x else "tandem"
+	_expect(seats == there, "%s: boards.json has seats %s instead of %s" % [id, seats, there])
+	_check_board(id, model, flight)
 	await process_frame
+	_check_inside(id, model)
 	_check_hands(id, model, flight)
 	_check_real_cockpit(id, model)
 	model.free()
+
+
+## Nothing from inside may show outside, not even with the pedals at the end of their way.
+func _check_inside(id: String, model: GliderModel) -> void:
+	var interior := model.interior
+	for name: String in interior.parts:
+		var thing: MeshInstance3D = interior.parts[name]
+		var worst := 0.0
+		var at := Vector3.ZERO
+		for i in thing.mesh.get_surface_count():
+			var points: PackedVector3Array = thing.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			for k in range(0, points.size(), 7):
+				for move: float in [-Interior.PEDALS, Interior.PEDALS] if name.contains("pedal") else [0.0]:
+					var p := thing.transform * points[k] + Vector3(0, 0, move)
+					if p.y < model.sill_at(p.z) or not model.is_open():
+						var out := interior._outside(p) if p.z > model.first_ring() else 1.0
+						if out > worst:
+							worst = out
+							at = p
+		_expect(worst < THROUGH, "%s: %s goes %.0f mm through the hull at %s" % [id, name, worst * 1000.0, at.snappedf(0.01)])
 
 
 ## Every point of the skin that is not part of a fairing or a fillet must be near the rings of the data, and reach as far.
@@ -223,12 +267,20 @@ func _check_hull(id: String, model: GliderModel, rings: PackedVector4Array) -> v
 	_expect(far == 0, "%s: %d of %d points are off the hull that the simulation flies" % [id, far, points.size()])
 
 
+static func _around_the_seat(model: GliderModel) -> Array:
+	var found := model.interior.parts.values()
+	for whole: Node in [model.cockpit, model.detailed] + model.crew.people:
+		if whole:
+			found.append_array(whole.find_children("*", "GeometryInstance3D", true, false))
+	return found
+
+
 func _check_real_cockpit(id: String, model: GliderModel) -> void:
-	var dials := model.detailed.find_children("*", "Dial", true, false)
+	var dials := model.cockpit.find_children("*", "Dial", true, false)
 	for real: bool in [true, false]:
 		model.set_inside(true, real)
 		var seen := PackedStringArray()
-		for part: GeometryInstance3D in model.detailed.find_children("*", "GeometryInstance3D", true, false):
+		for part: GeometryInstance3D in _around_the_seat(model):
 			if part.is_visible_in_tree() and part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 				seen.append(part.name)
 		if real:
@@ -238,26 +290,17 @@ func _check_real_cockpit(id: String, model: GliderModel) -> void:
 
 
 func _check_hands(id: String, model: GliderModel, flight: GliderFlight) -> void:
-	var cockpit: ModelCockpit = model.cockpit
-	# How far each hand is from the stick it holds, seen from the stick.
-	var held: Array[Vector3] = []
-	for person in cockpit._limbs:
-		held.append((person.stick as Node3D).transform.affine_inverse() * (person.body.hand as Node3D).position)
+	var crew := model.crew
+	_expect(crew.people.size() == model.eyes().size(), "%s: there are %d people on %d seats" % [id, crew.people.size(), model.eyes().size()])
 	for turn: Array in [[0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0], [-1.0, -1.0, -1.0, 1.0], [1.0, -1.0, 0.0, 0.5], [-1.0, 1.0, 0.0, 0.0]]:
 		flight.elevator = turn[0]
 		flight.aileron = turn[1]
 		flight.rudder = turn[2]
 		flight.airbrakes = turn[3]
-		cockpit._on_brake = 1.0 if turn[3] > 0.0 else 0.0
-		cockpit.update(READINGS, INSTRUMENTS, flight)
-		for i in cockpit._limbs.size():
-			var person: Dictionary = cockpit._limbs[i]
-			var where := "%s, seat %d, controls %s: " % [id, i + 1, turn]
-			var now: Vector3 = (person.stick as Node3D).transform.affine_inverse() * (person.body.hand as Node3D).position
-			_expect(now.distance_to(held[i]) < 0.002, where + "the hand leaves the stick by %.3f m" % now.distance_to(held[i]))
-			var left: Node3D = person.body.left_hand if person.body.left_hand.visible else person.body.left_fist
-			for limb: Array in [[person.arm, person.body.hand], [person.left_arm, left], [person.legs[0], person.body.shoe_left], [person.legs[1], person.body.shoe_right]]:
-				# Where the lower part ends, which must be where the hand or the foot starts.
-				var arm: Limb = limb[0]
-				var end: Vector3 = arm._lower.transform * (arm._lower_end)
-				_expect(end.distance_to(limb[1].position) < 0.015, where + "%s is %.3f m from its arm or leg" % [limb[1].name, end.distance_to(limb[1].position)])
+		crew._on_brake = 1.0 if turn[3] > 0.0 else 0.0
+		crew.update(flight, 0.0)
+		model.cockpit.update(READINGS, INSTRUMENTS, flight)
+		for i in crew.people.size():
+			for limb: String in crew.people[i].misses:
+				var off: float = crew.people[i].misses[limb]
+				_expect(off < OFF, "%s, seat %d, controls %s: %s is %.0f mm from where it should be" % [id, i + 1, turn, limb, off * 1000.0])

@@ -1,0 +1,286 @@
+class_name Person
+extends Node3D
+## Somebody in a glider: a real human shape with a skeleton, made by tools/models/people.py, that takes a seat and holds the controls.
+##
+## The person looks along -z, as the glider does. Hips, knees and elbows find their own place from where the eyes, the hands and the
+## feet have to be.
+
+const FOLDER := "res://models/people/"
+## Who can sit there. The first is the one whose eyes are used.
+const KNOWN: Array[String] = ["luc", "anne", "karim"]
+## Colour, how dull it is, how much like metal, how deep its bumps are, threads, and how deep they are.
+const LOOKS := {
+	body = [Color.WHITE, 0.52, 0.0, 0.0, 0.0, 0.0], face = [Color.WHITE, 0.50, 0.0, 0.0, 0.0, 0.0], eyes = [Color.WHITE, 0.10, 0.0, 0.0, 0.0, 0.0], brows = [Color(0.30, 0.24, 0.19), 0.8, 0.0, 0.0, 0.0, 0.0],
+	hair = [Color.WHITE, 0.62, 0.0, 0.0, 0.0, 0.0], shirt = [Color.WHITE, 0.92, 0.0, 0.0, 420.0, 0.07], trousers = [Color.WHITE, 0.93, 0.0, 0.8, 520.0, 0.10],
+	shoes = [Color.WHITE, 0.7, 0.0, 0.0, 0.0, 0.0], glasses = [Color(0.02, 0.02, 0.022), 0.10, 0.0, 0.0, 0.0, 0.0], bob = [Color(0.86, 0.83, 0.72), 0.95, 0.0, 0.0, 60.0, 0.10],
+	webbing = [Color(0.10, 0.13, 0.22), 0.88, 0.0, 0.0, 24.0, 0.22], steel = [Color(0.62, 0.63, 0.64), 0.30, 0.9, 0.0, 0.0, 0.0],
+}
+## Colours of the bob of each.
+const BOBS := {luc = Color(0.90, 0.87, 0.76), anne = Color(0.33, 0.42, 0.58), karim = Color(0.93, 0.92, 0.88)}
+const SIDES := ["r", "l"]
+## Upper and lower arm, then upper and lower leg of each, metres.
+const LIMBS := {luc = [0.248, 0.252, 0.417, 0.445], anne = [0.236, 0.216, 0.378, 0.391], karim = [0.272, 0.297, 0.445, 0.493]}
+## A shoulder goes so far towards what the arm alone does not reach, metres.
+const GIVES := 0.065
+
+var who := ""
+var skeleton: Skeleton3D
+var _bones := {}
+## How everything is at rest and now, in the space of the skeleton.
+var _rest: Array[Transform3D] = []
+var _now: Array[Transform3D] = []
+## Turns of the finger bones when a hand lies somewhere and when it holds something, from rest.
+var _grips := {}
+var _parts := {}
+## How far each hand and foot is from where it should be, metres: what is out of reach.
+var misses := {}
+
+
+func _init(called: String) -> void:
+	who = called
+	var scene: Node3D
+	if ResourceLoader.exists(FOLDER + who + ".glb"):
+		scene = (load(FOLDER + who + ".glb") as PackedScene).instantiate()
+	add_child(scene)
+	# The model looks the other way.
+	scene.rotation.y = PI
+	skeleton = scene.find_children("*", "Skeleton3D", true, false)[0]
+	for i in skeleton.get_bone_count():
+		_bones[skeleton.get_bone_name(i)] = i
+		_rest.append(skeleton.get_bone_global_rest(i))
+	_now = _rest.duplicate()
+	var player: AnimationPlayer
+	for node in scene.get_children():
+		if node is AnimationPlayer:
+			player = node
+	for grip: String in ["lies", "holds"]:
+		_grips[grip] = {}
+		var action := player.get_animation(grip)
+		for track in action.get_track_count():
+			var moved := String(action.track_get_path(track).get_concatenated_subnames())
+			# The file has all bones, of which only the fingers matter.
+			if action.track_get_type(track) == Animation.TYPE_ROTATION_3D and moved.get_slice("_", 0) in ["thumb", "index", "middle", "ring", "pinky"]:
+				_grips[grip][_bones[moved]] = action.rotation_track_interpolate(track, 0.0)
+	player.free()
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		for i in node.mesh.get_surface_count():
+			var called_so := node.mesh.surface_get_material(i).resource_name
+			if not _parts.has(called_so):
+				_parts[called_so] = {nodes = [], material = _material(called_so)}
+			node.set_surface_override_material(i, _parts[called_so].material)
+			_parts[called_so].nodes.append(node)
+		node.layers = 2
+
+
+## A skeleton forgets what it was told before it is in the tree.
+func _enter_tree() -> void:
+	# Not with a function in place, which the engine would still call after this person is gone.
+	show_pose.call_deferred()
+
+
+## Who sits on which seat of a glider: always the same.
+static func on_seat(id: String, number: int) -> String:
+	return KNOWN[0] if number == 0 else KNOWN[1 + absi(hash(id)) % (KNOWN.size() - 1)]
+
+
+func _material(called: String) -> ShaderMaterial:
+	var look: Array = LOOKS[called]
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://person.gdshader")
+	material.set_shader_parameter("colour", BOBS[who] if called == "bob" else look[0])
+	material.set_shader_parameter("sewn", 1.0 if called == "bob" else 0.0)
+	var values := {rough = look[1], metal = look[2], bumpy = look[3], threads = look[4], threads_deep = look[5], skin = 1.0 if called in ["body", "face"] else 0.0, cuts = 0.4 if called in ["hair", "brows"] else 0.0}
+	for key: String in values:
+		material.set_shader_parameter(key, values[key])
+	for kind: String in ["", "_bumps"]:
+		for ending: String in [".jpg", ".png"]:
+			var path := FOLDER + who + "_" + ("body" if called == "face" else called) + kind + ending
+			if ResourceLoader.exists(path):
+				material.set_shader_parameter("picture" if kind == "" else "bumps", load(path))
+	return material
+
+
+func set_studio(on: bool) -> void:
+	for part: Dictionary in _parts.values():
+		part.material.set_shader_parameter("studio", on)
+
+
+## Whether one looks through these eyes: then head, hat and glasses are not drawn, but still throw their shadow.
+func set_inside(inside: bool) -> void:
+	for part: String in ["face", "eyes", "brows", "hair", "glasses", "bob"]:
+		for node: MeshInstance3D in _parts[part].nodes:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if inside else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## Where the eyes are at rest, in the space of the skeleton.
+func _eyes() -> Vector3:
+	return (_parts.eyes.nodes[0] as MeshInstance3D).mesh.get_aabb().get_center()
+
+
+func bone(called: String) -> Vector3:
+	return _now[_bones[called]].origin
+
+
+## A place of the skeleton in the space of whoever holds this person.
+func placed(at: Vector3) -> Vector3:
+	return transform * Vector3(-at.x, at.y, -at.z)
+
+
+func _own(at: Vector3) -> Vector3:
+	var p := transform.affine_inverse() * at
+	return Vector3(-p.x, p.y, -p.z)
+
+
+## Sits down with the eyes there and the hips as high as given, all in the space of the parent. Returns how far the back leans, radians.
+func sit(eyes: Vector3, hips: float) -> float:
+	var pelvis := _rest[_bones.pelvis].origin
+	var way := _eyes() - pelvis
+	# In the plane of the back: how far it must lean more than at rest for this height.
+	var tall := clampf(eyes.y - hips, 0.30, way.length() * 0.995)
+	var leans := acos(tall / way.length()) - atan2(-way.z, way.y)
+	_now = _rest.duplicate()
+	_turn("pelvis", Quaternion(Vector3.RIGHT, -leans))
+	# The neck makes up for it: one looks ahead.
+	for part: Array in [["spine_03", 0.15], ["neck_01", 0.35], ["head", 0.5]]:
+		_turn(part[0], Quaternion(Vector3.RIGHT, leans * part[1]))
+	var now := _now[_bones.head] * (_rest[_bones.head].affine_inverse() * _eyes())
+	# Whoever is smaller sits on the same seat, so their eyes are lower.
+	var short := maxf(Interior.LONG - way.length(), 0.0)
+	position = eyes - Vector3(-now.x, now.y, -now.z) - Vector3(0, short * 0.8, 0)
+	return leans
+
+
+## Turns a bone and all that hangs on it.
+func _turn(called: String, by: Quaternion) -> void:
+	var at := _now[_bones[called]].origin
+	_carry(_bones[called], Transform3D(Basis(by), at - by * at))
+
+
+func _carry(index: int, by: Transform3D) -> void:
+	_now[index] = by * _now[index]
+	for child in skeleton.get_bone_children(index):
+		_carry(child, by)
+
+
+## Bends two bones so that the third one gets there. `aside` says which way the joint between them goes.
+func _reach(first: String, second: String, third: String, there: Vector3, aside: Vector3) -> void:
+	var a := bone(first)
+	var b := bone(second)
+	var c := bone(third)
+	var upper := a.distance_to(b)
+	var lower := b.distance_to(c)
+	var way := there - a
+	var far := clampf(way.length(), absf(upper - lower) + 0.005, (upper + lower) * 0.998)
+	way = way.normalized()
+	var along := (upper * upper - lower * lower + far * far) / (2.0 * far)
+	var out := (aside - way * aside.dot(way)).normalized()
+	var joint := a + way * along + out * sqrt(maxf(upper * upper - along * along, 0.0))
+	_turn(first, Quaternion((b - a).normalized(), (joint - a).normalized()))
+	_turn(second, Quaternion((bone(third) - joint).normalized(), (a + way * far - joint).normalized()))
+	misses[third] = bone(third).distance_to(there)
+
+
+## Puts a hand (0: right, 1: left) there. `turned`: its basis in the space of the parent, where x points to the thumb, y from the wrist
+## to the fingers and z out of the palm. `elbow`: which way that goes. `closed`: from 0, open, to 1, a fist.
+func put_hand(side: int, wrist: Vector3, turned: Basis, elbow: Vector3, closed: float) -> void:
+	var s: String = SIDES[side]
+	var shoulder := bone("upperarm_" + s)
+	var more: float = shoulder.distance_to(_own(wrist)) - 0.97 * (LIMBS[who][0] + LIMBS[who][1])
+	if more > 0.0:
+		var neck := bone("clavicle_" + s)
+		var ahead := shoulder + (_own(wrist) - shoulder).normalized() * minf(more * 1.3, GIVES)
+		_turn("clavicle_" + s, Quaternion((shoulder - neck).normalized(), (ahead - neck).normalized()))
+	_reach("upperarm_" + s, "lowerarm_" + s, "hand_" + s, _own(wrist), Vector3(-elbow.x, elbow.y, -elbow.z))
+	var flip := Basis(Vector3.UP, PI)
+	var goal := flip * turned
+	_turn("hand_" + s, (goal * _palm(s, _now).inverse()).orthonormalized().get_rotation_quaternion())
+	for index: int in _grips.lies:
+		if skeleton.get_bone_name(index).ends_with(s):
+			var parent := skeleton.get_bone_parent(index)
+			var local := _rest[parent].affine_inverse() * _rest[index]
+			local.basis = Basis((_grips.lies[index] as Quaternion).slerp(_grips.holds[index], closed))
+			var before := _now[index]
+			_carry(index, _now[parent] * local * before.affine_inverse())
+
+
+## Where the wrist is, and how the hand is turned as `put_hand` wants it, for a hand around something at `grip`, whose thumb points
+## `along` it, and whose fingers go `fingers`. `closed`: 0 if it only lies on it.
+static func hand_at(side: int, grip: Vector3, along: Vector3, fingers: Vector3, closed: float) -> Transform3D:
+	var y := fingers.normalized()
+	var x := (along - y * along.dot(y)).normalized()
+	if closed > 0.0:
+		# The fingers go around it, so they give way.
+		x = along.normalized()
+		y = (fingers - x * fingers.dot(x)).normalized()
+	var palm := x.cross(y) * (1.0 if side == 0 else -1.0)
+	return Transform3D(Basis(x, y, x.cross(y)), grip - y * lerpf(0.075, 0.082, closed) - palm * lerpf(0.022, 0.036, closed))
+
+
+func hold(side: int, grip: Vector3, along: Vector3, fingers: Vector3, elbow: Vector3, closed: float) -> void:
+	var there := hand_at(side, grip, along, fingers, closed)
+	put_hand(side, there.origin, there.basis, elbow, closed)
+
+
+## Rough triangles of the body as it sits, on which light falls and which leave shade.
+func faces() -> PackedVector3Array:
+	var found := PackedVector3Array()
+	for part: Array in [["pelvis", "spine_02", 0.13, 0.8], ["spine_02", "neck_01", 0.13, 0.75], ["thigh_r", "calf_r", 0.075, 1.0], ["thigh_l", "calf_l", 0.075, 1.0], ["calf_r", "foot_r", 0.055, 1.0],
+			["calf_l", "foot_l", 0.055, 1.0], ["upperarm_r", "lowerarm_r", 0.045, 1.0], ["upperarm_l", "lowerarm_l", 0.045, 1.0], ["neck_01", "head", 0.055, 1.0]]:
+		var a := placed(bone(part[0]))
+		var b := placed(bone(part[1]))
+		var way := (b - a).normalized()
+		var x := (Vector3.RIGHT - way * way.x).normalized()
+		var y: Vector3 = way.cross(x) * part[3]
+		var rings: Array[PackedVector3Array] = []
+		for t: float in [0.0, 0.33, 0.67, 1.0]:
+			var ring := PackedVector3Array()
+			for k in 10:
+				ring.append(a.lerp(b, t) + (x * cos(TAU * k / 10.0) * (1.35 if part[2] > 0.1 else 1.0) + y * sin(TAU * k / 10.0)) * part[2])
+			rings.append(ring)
+		for i in 3:
+			for k in 10:
+				var l := (k + 1) % 10
+				found.append_array(PackedVector3Array([rings[i][k], rings[i][l], rings[i + 1][l], rings[i][k], rings[i + 1][l], rings[i + 1][k]]))
+	var top := placed(bone("head")) + Vector3(0, 0.10, 0)
+	var ball := SphereMesh.new()
+	ball.radius = 0.11
+	ball.height = 0.24
+	ball.radial_segments = 10
+	ball.rings = 5
+	found.append_array(Transform3D(Basis.IDENTITY, top) * ball.get_faces())
+	return found
+
+
+## Light inside this box of the parent, see `Daylight.field`.
+func lit_by(field: Texture3D, box: AABB) -> void:
+	for part: Dictionary in _parts.values():
+		part.material.set_shader_parameter("field", field)
+		# The skeleton looks the other way.
+		part.material.set_shader_parameter("field_from", box.position - position)
+		part.material.set_shader_parameter("field_size", box.size)
+
+
+## Which way a hand lies: x to the thumb, y to the fingers, z out of the palm of the right hand, and out of the back of the left one.
+func _palm(s: String, of: Array[Transform3D]) -> Basis:
+	var wrist := of[_bones["hand_" + s]].origin
+	var ahead := (of[_bones["middle_01_" + s]].origin - wrist).normalized()
+	var thumb := of[_bones["index_01_" + s]].origin - of[_bones["pinky_01_" + s]].origin
+	thumb = (thumb - ahead * thumb.dot(ahead)).normalized()
+	return Basis(thumb, ahead, thumb.cross(ahead))
+
+
+## Puts a foot (0: right, 1: left) with its ankle there, its sole leaning back so much, radians, and the knee `aside` of straight up.
+func put_foot(side: int, ankle: Vector3, sole: float, aside: float) -> void:
+	var s: String = SIDES[side]
+	_reach("thigh_" + s, "calf_" + s, "foot_" + s, _own(ankle), Vector3(aside * (1.0 if side == 1 else -1.0), 1.0, 0.15))
+	var way := (bone("ball_" + s) - bone("foot_" + s)).normalized()
+	_turn("foot_" + s, Quaternion(way, Vector3(0.06 * (1.0 if side == 1 else -1.0), sin(sole), cos(sole)).normalized()))
+
+
+## Shows all this. Call it once everything has its place.
+func show_pose() -> void:
+	for index in _now.size():
+		var parent := skeleton.get_bone_parent(index)
+		var local := _now[index] if parent < 0 else _now[parent].affine_inverse() * _now[index]
+		skeleton.set_bone_pose_position(index, local.origin)
+		skeleton.set_bone_pose_rotation(index, local.basis.get_rotation_quaternion())

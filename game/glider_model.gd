@@ -29,12 +29,19 @@ const FROSTED := 2.0
 const STREAMS := 0.05
 ## Metres, as in drops.gdshader.
 const PIECE := 0.15
+## From the first eyes to those behind them in the glider with a hull of its own.
+const BEHIND := Vector3(0, 0.03, 1.075)
+## How finely the edge of the canopy is kept, metres, and how many such steps its corners are round to each side.
+const SILL_STEP := 0.01
+const SILL_ROUND := 11
 
 ## Whether it stands on a page, which has a light of its own, instead of flying below the sky.
 @export var studio := true
 var cockpit: Cockpit
 ## Hull and cockpit of its own, if this glider has them: see `Detail`.
 var detailed: Node3D
+## Whether it is only for a small picture, in which nobody sees what is small in the cockpit.
+var small := false
 ## Draws every glider from its outlines alone. For the tool that makes the detailed models from them.
 static var only_outlines := false
 var _eye := Vector3.ZERO
@@ -54,15 +61,16 @@ var _behind_glass := false
 var _wet := 0.0
 var _frost := 0.0
 var _body: Node3D
-## The person whose eyes are used, and what surrounds them, for those who look from outside.
-var _pilot: Node3D
-## Where the pieces of a person go.
-var _person: Node3D
+## Everything inside that stands still or moves, and the people there.
+var interior: Interior
+var crew: Crew
 var _wheels: Array[Node3D] = []
 var _doors: Node3D
 var _shape: Dictionary
 var _look: Dictionary
 var _rings: PackedVector4Array
+## The lower edge of the canopy, every `SILL_STEP` metres.
+var _sill: PackedFloat32Array
 var _half := 7.5
 var _bending: Array[ShaderMaterial] = []
 var _brakes: Array[ShaderMaterial] = []
@@ -88,6 +96,8 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	for list: Array in [_yarn, _wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
 		list.clear()
 	cockpit = null
+	interior = null
+	crew = null
 	detailed = null
 	_wet_glass = null
 	_clear_glass = null
@@ -95,6 +105,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	_shape = flight.shape()
 	_look = flight.look()
 	_rings = _look.rings
+	_sill.clear()
 	_body = Node3D.new()
 	_body.position = flight.datum()
 	add_child(_body)
@@ -109,18 +120,19 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	var wings := _body.get_children().slice(before)
 	_add_tail()
 	_add_wheels(flight)
-	if not detailed:
-		_add_people()
 	_hull.clear()
 	for part in _body.get_children():
 		if not wings.has(part):
 			_hull.append_array(part.find_children("*", "GeometryInstance3D", true, false))
 			if part is GeometryInstance3D:
 				_hull.append(part)
+	if not only_outlines:
+		interior = Interior.new(self, _shape.id, flight.flap_settings(), flight.wheel_folds())
+		crew = Crew.new(interior, _body, studio)
+		interior.build(_body, crew.people, Interior.Care.FLIGHT if with_cockpit else Interior.Care.SKETCH if small else Interior.Care.PAGE)
 	if with_cockpit:
-		cockpit = ModelCockpit.new() if detailed else Cockpit.new()
+		cockpit = Cockpit.new()
 		_body.add_child(cockpit)
-		cockpit.position.x = _eye.x
 		cockpit.build(flight, self, panel if panel else Panels.as_delivered(_shape.id))
 		# Not a part of the hull, which throws a shadow.
 		_drops.shader = preload("res://drops.gdshader")
@@ -157,25 +169,43 @@ func eye() -> Vector3:
 	return _body.position + _eye
 
 
-## The same from the datum, for the cockpit, which has its own middle where two sit side by side.
-func seat() -> Vector3:
-	return Vector3(0, _eye.y, _eye.z)
+## Where the eyes of everybody are, from the datum. The first ones are those of the camera.
+func eyes() -> Array[Vector3]:
+	var found: Array[Vector3] = [_eye]
+	if _shape.seats > 1:
+		if _side_by_side() > 0.0:
+			found.append(_eye * Vector3(-1, 1, 1))
+		else:
+			found.append(_eye + (BEHIND if detailed else Vector3(0, 0, maxf(_look.glass[-1].x - 0.34 - _eye.z, 0.95))))
+	return found
 
 
-## How far the board is from the eye, forwards, and how far below it its middle lies, metres.
-func board_from_eye() -> Vector2:
-	if _look.open:
-		# Behind the windshield.
-		var ahead := clampf(_eye.z - _look.glass[0].x - 0.05, 0.38, 0.60)
-		return Vector2(ahead, _eye.y - _ring(_eye.z - ahead).y + 0.09)
-	return Vector2(0.60, 0.335)
+func is_open() -> bool:
+	return _look.open
+
+
+## Where the frame of the canopy crosses it.
+func posts() -> PackedFloat64Array:
+	return _look.posts
+
+
+## "wood", "metal", "glass" or "late".
+func build_kind() -> String:
+	return _shape.build
+
+
+## Where the hull begins.
+func first_ring() -> float:
+	return _rings[0].x
 
 
 ## Whether the camera is in the pilot's head, and whether that head sits in a real cockpit, which needs no other
 ## around it. The hull then only throws its shadow.
 func set_inside(is_inside: bool, real_cockpit := false) -> void:
-	if _pilot:
-		_pilot.visible = not is_inside
+	if crew:
+		crew.people[0].set_inside(is_inside)
+		crew.set_shown(not (is_inside and real_cockpit))
+		interior.set_shown(not (is_inside and real_cockpit))
 	# Seen from inside, it is another one. A head in a headset may go through it.
 	if _canopy:
 		_canopy.visible = not is_inside
@@ -186,8 +216,6 @@ func set_inside(is_inside: bool, real_cockpit := false) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if cockpit:
 		cockpit.set_shown(is_inside, real_cockpit)
-		if cockpit is ModelCockpit:
-			cockpit.set_inside(is_inside)
 
 
 ## Middle, half width and half height of the hull at a distance aft of the datum.
@@ -196,20 +224,28 @@ func hull_at(aft: float) -> Vector3:
 	return Vector3((r.y + r.z) / 2.0, r.w, (r.y - r.z) / 2.0)
 
 
-## The same around the pilot's seat only.
-func room_at(aft: float) -> Vector3:
-	return hull_at(aft) - Vector3(0, absf(_eye.x), 0)
-
-
 ## Height of the lower edge of the canopy, or of the opening.
 func sill_at(aft: float) -> float:
 	var glass: PackedVector2Array = _look.glass
 	if _look.open:
 		return _ring(aft).y - 0.11 * smoothstep(glass[0].x, glass[0].x + 0.08, aft) * (1.0 - smoothstep(glass[1].x - 0.08, glass[1].x, aft))
-	for i in glass.size() - 1:
-		if aft <= glass[i + 1].x:
-			return lerpf(glass[i].y, glass[i + 1].y, clampf(inverse_lerp(glass[i].x, glass[i + 1].x, aft), 0.0, 1.0))
-	return glass[-1].y
+	if _sill.is_empty():
+		# Its corners are round: each point is a mean of what is near, and more of what is nearest.
+		for i in ceili((glass[-1].x - glass[0].x) / SILL_STEP) + 2:
+			var sum := 0.0
+			for k in range(-SILL_ROUND, SILL_ROUND + 1):
+				sum += _straight_sill(glass, glass[0].x + (i + k) * SILL_STEP) * (1.0 + cos(PI * k / SILL_ROUND))
+			_sill.append(sum / (2.0 * SILL_ROUND))
+	var at := clampf((aft - glass[0].x) / SILL_STEP, 0.0, _sill.size() - 1.001)
+	return lerpf(_sill[int(at)], _sill[int(at) + 1], at - int(at))
+
+
+## From corner to corner, and straight on beyond the ends.
+static func _straight_sill(glass: PackedVector2Array, aft: float) -> float:
+	var i := 0
+	while i < glass.size() - 2 and aft > glass[i + 1].x:
+		i += 1
+	return lerpf(glass[i].y, glass[i + 1].y, inverse_lerp(glass[i].x, glass[i + 1].x, aft))
 
 
 ## Lower edge of the canopy.
@@ -220,17 +256,19 @@ func edge() -> PackedVector2Array:
 ## Half the width of the hull at this height.
 func half_width_at(aft: float, height: float) -> float:
 	var here := hull_at(aft)
-	var power := _power(aft)
+	var power := power_at(aft)
 	var up := clampf(absf(height - here.x) / maxf(here.z, 0.001), 0.0, 1.0)
 	return here.y * pow(1.0 - pow(up, power), 1.0 / power)
 
 
 ## Sections of the hull are round (2) at the nose, then as flat as this hull is.
-func _power(aft: float) -> float:
+func power_at(aft: float) -> float:
 	return 2.15 + 4.5 * _look.boxy * smoothstep(0.0, 0.9, aft - _rings[0].x)
 
 
 func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight, delta: float) -> void:
+	if crew:
+		crew.update(flight, delta)
 	if cockpit:
 		cockpit.update(readings, instruments, flight)
 		var yarn := flight.yarn()
@@ -310,7 +348,7 @@ func _place_eye() -> void:
 	if _look.open:
 		_eye = Vector3(-_side_by_side(), _ring(last).y + 0.17, last - 0.10)
 	else:
-		var back := last - 0.34
+		var back := last - (0.34 if _shape.seats > 1 else 0.29)
 		var beside := _side_by_side()
 		if _shape.seats > 1 and beside == 0.0:
 			back -= 1.08
@@ -339,7 +377,7 @@ func _add_detailed_hull() -> void:
 	var trim := _painted(_look.paint[2])
 	trim.set_shader_parameter("seam_at", -1.0)
 	var clear := _perspex()
-	detailed = Detail.open(_shape.id, {paint = paint, trim = trim, glass = clear})
+	detailed = Detail.open(_shape.id, {paint = paint, trim = trim, glass = clear, rubber = _plain(Color(0.05, 0.05, 0.052), 0.8)})
 	_body.add_child(detailed)
 	_canopy = detailed.find_child("glass")
 	_canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -399,7 +437,7 @@ func _add_hull() -> void:
 			at.append(r.x)
 	at.append(stern)
 	for i in glass.size() - 1:
-		var steps := clampi(ceili(maxf(glass[i + 1].x - glass[i].x, absf(glass[i + 1].y - glass[i].y)) / 0.03), 4, 24)
+		var steps := clampi(ceili(maxf(glass[i + 1].x - glass[i].x, absf(glass[i + 1].y - glass[i].y)) / 0.025), 4, 60)
 		for k in steps + 1:
 			at.append(lerpf(glass[i].x, glass[i + 1].x, k / float(steps)))
 	var posts: PackedFloat64Array = _look.posts
@@ -427,14 +465,14 @@ func _add_hull() -> void:
 			shell.join_last_two()
 	shell.close(Vector3.BACK)
 	if not _look.open:
-		var before := -1.0
+		var before := -INF
 		for aft in rings:
 			if aft < from - 0.0005 or aft > to + 0.0005:
 				continue
 			var framed := false
 			for post in posts:
 				framed = framed or absf((aft + before) / 2.0 - post) < 0.022
-			if before > -99.0 and before >= from - 0.0005:
+			if before > -INF:
 				var skin := shell if framed else panes
 				for ring: float in [before, aft]:
 					_add_ring(skin, ring, sill_at(ring), true, (ring - rings[0]) / long)
@@ -448,9 +486,6 @@ func _add_hull() -> void:
 	paint.set_shader_parameter("stripe", "s" in _look.trim)
 	var mesh := shell.commit()
 	_add(mesh, paint)
-	var inside := _plain(Color(0.20, 0.205, 0.21) if _shape.build != "wood" else Color(0.30, 0.22, 0.13), 0.95)
-	inside.cull_mode = BaseMaterial3D.CULL_FRONT
-	_add(mesh, inside)
 	var clear := _perspex()
 	if _look.open:
 		_add_windshield(clear)
@@ -458,11 +493,6 @@ func _add_hull() -> void:
 		var glazing := panes.commit()
 		_canopy = _add(glazing, clear)
 		_glazing = glazing
-	# A wall behind the seats.
-	var wall := Shell.new()
-	_add_ring(wall, to - 0.01, INF, false, 0.0)
-	wall.close(Vector3.FORWARD)
-	_add(wall.commit(true), _plain(Color(0.16, 0.165, 0.17), 0.95))
 
 
 ## Points around the hull. `above`: from one edge of the canopy over the top to the other; else, below it.
@@ -478,7 +508,7 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 	var rises := ((behind.y + behind.z) - (ahead.y + ahead.z)) / 2.0 / step
 	var grows := ((behind.y - behind.z) - (ahead.y - ahead.z)) / 2.0 / step
 	var widens := (behind.w - ahead.w) / step
-	var power := _power(aft)
+	var power := power_at(aft)
 	var edge := PI / 2.0
 	if sill < r.y:
 		var up := clampf((sill - middle) / tall, -1.0, 1.0)
@@ -917,78 +947,6 @@ func _add_wheels(flight: GliderFlight) -> void:
 		_add(skin.commit(true), _plain(Color(0.36, 0.22, 0.10), 0.7))
 
 
-## One person in each seat, with a hat against the sun, and what one sees around them through the canopy.
-func _add_people() -> void:
-	var beside := _side_by_side()
-	var seats: Array[Vector3] = [_eye]
-	if _shape.seats > 1:
-		seats.append(Vector3(-_eye.x, _eye.y, _eye.z) if beside > 0.0 else _eye + Vector3(0, 0, maxf(_look.glass[-1].x - 0.34 - _eye.z, 0.95)))
-	var shirts: Array[Color] = [Color(0.10, 0.20, 0.42), Color(0.55, 0.55, 0.50), Color(0.42, 0.10, 0.08), Color(0.12, 0.30, 0.20)]
-	for i in seats.size():
-		_person = Node3D.new()
-		_body.add_child(_person)
-		if i == 0:
-			_pilot = _person
-		var at := seats[i]
-		var r := _ring(at.z)
-		var top := r.y - 0.035 if not _look.open else at.y + 0.14
-		var head := Vector3(at.x, top - 0.135, at.z + 0.07)
-		var floor_at := r.z + 0.10
-		var shirt := shirts[(absi(hash(_shape.id)) + i) % shirts.size()]
-		var skin_colour := Color(0.62, 0.42, 0.30)
-		_blob(head, Vector3(0.155, 0.22, 0.20), skin_colour)
-		# Hat with its brim, and dark glasses.
-		_blob(head + Vector3(0, 0.055, 0.005), Vector3(0.185, 0.15, 0.215), Color(0.85, 0.84, 0.78))
-		_blob(head + Vector3(0, 0.035, -0.01), Vector3(0.29, 0.03, 0.32), Color(0.85, 0.84, 0.78))
-		_blob(head + Vector3(0, 0.0, -0.085), Vector3(0.13, 0.035, 0.05), Color(0.02, 0.02, 0.025))
-		var neck := head + Vector3(0, -0.14, 0.03)
-		var hip := Vector3(at.x, floor_at + 0.12, at.z - 0.20)
-		_limb(neck + Vector3(0, -0.10, 0.01), hip, 0.135, shirt)
-		for hand: float in [-1.0, 1.0]:
-			var shoulder := neck + Vector3(hand * 0.17, -0.07, 0.0)
-			var elbow := Vector3(at.x + hand * 0.21, lerpf(shoulder.y, hip.y, 0.75), at.z - 0.12)
-			_limb(shoulder, elbow, 0.048, shirt)
-			_limb(elbow, Vector3(at.x + hand * 0.07, hip.y + 0.12, at.z - 0.40), 0.038, skin_colour)
-			_limb(hip + Vector3(hand * 0.09, 0, 0), Vector3(at.x + hand * 0.13, hip.y + 0.13, at.z - 0.60), 0.075, Color(0.09, 0.11, 0.18))
-		# Seat, and the board with its hood.
-		var back := (neck.y - floor_at) * 0.95
-		_block(Vector3(0.40, back, 0.05), Vector3(at.x, floor_at + 0.55 * back, at.z + 0.19), Color(0.10, 0.10, 0.11), 0.42)
-		if i == 0 or beside == 0.0:
-			var board := Vector3(at.x if beside == 0.0 else 0.0, at.y - 0.27, at.z - 0.64)
-			if _look.open:
-				board = Vector3(0.0, _ring(_look.glass[0].x).y - 0.10, _look.glass[0].x - 0.02)
-			_block(Vector3(0.36 if beside == 0.0 else 0.7, 0.24, 0.10), board, Color(0.045, 0.045, 0.05), -0.25)
-
-
-func _blob(at: Vector3, box: Vector3, colour: Color) -> void:
-	var ball := SphereMesh.new()
-	ball.radius = 0.5
-	ball.height = 1.0
-	ball.radial_segments = 24
-	ball.rings = 12
-	var node := _add(ball, _plain(colour, 0.85), _person)
-	node.position = at
-	node.scale = box
-
-
-func _block(box: Vector3, at: Vector3, colour: Color, lean: float) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = box
-	var node := _add(mesh, _plain(colour, 0.9), _person)
-	node.position = at
-	node.rotation.x = lean
-
-
-func _limb(from: Vector3, to: Vector3, radius: float, colour: Color) -> void:
-	var limb := CapsuleMesh.new()
-	limb.radius = radius
-	limb.height = from.distance_to(to) + 2.0 * radius
-	limb.radial_segments = 16
-	limb.rings = 4
-	var node := _add(limb, _plain(colour, 0.95), _person)
-	node.position = (from + to) / 2.0
-	node.basis = Basis(Quaternion(Vector3.UP, (to - from).normalized()))
-
 
 # --- Pieces ---------------------------------------------------------------------------------------------
 
@@ -1180,7 +1138,7 @@ func _add_yarn(flight: GliderFlight) -> void:
 	# Where two sit side by side, each has one.
 	var top := func(aft: float, aside := 0.0) -> float:
 		var here := hull_at(aft)
-		var power := _power(aft)
+		var power := power_at(aft)
 		return here.x + here.z * pow(1.0 - pow(minf(absf(_eye.x + aside) / here.y, 1.0), power), 1.0 / power)
 	var place := Transform3D.IDENTITY
 	var bulge := Vector2.ZERO
@@ -1209,6 +1167,8 @@ func _add_yarn(flight: GliderFlight) -> void:
 		wool.material_override = material
 		wool.custom_aabb = AABB(Vector3.ONE * -0.2, Vector3.ONE * 0.4)
 		wool.transform = place
+		# Its shadow would be a ragged line across the arms of the pilot.
+		wool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_body.add_child(wool)
 	var tape := MeshInstance3D.new()
 	var piece := BoxMesh.new()
@@ -1221,6 +1181,7 @@ func _add_yarn(flight: GliderFlight) -> void:
 	white.backlight_enabled = true
 	white.backlight = Color(0.9, 0.9, 0.85)
 	tape.material_override = white
+	tape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(tape)
 
 

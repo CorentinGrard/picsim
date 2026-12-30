@@ -797,6 +797,22 @@ msgid "Clock"
 msgstr "Montre"
 
 #: instruments.gd
+msgid "Radio"
+msgstr "Radio"
+
+#: instruments.gd
+msgid "For talking to others and to the airfield. Nobody answers yet."
+msgstr "Pour parler aux autres et au terrain. Personne ne répond encore."
+
+#: instruments.gd
+msgid "RX"
+msgstr "RX"
+
+#: instruments.gd
+msgid "VHF"
+msgstr "VHF"
+
+#: instruments.gd
 msgid "The time of the day, UTC."
 msgstr "L’heure du jour, UTC."
 

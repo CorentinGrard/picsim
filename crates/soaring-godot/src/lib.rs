@@ -3,6 +3,7 @@
 mod blocks;
 mod clouds;
 mod computer;
+mod daylight;
 mod devices;
 mod flights;
 mod fog;

@@ -1702,7 +1702,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Light | How much of the sky each place sees, with what the other surfaces send back, is worked out in advance in Blender. The sun is not: it comes through the canopy, and frames and pilot throw shadows that move |
 | The pilots | Both have hands on the stick and feet on the pedals, which move with them. The first pilot's left hand takes the airbrakes, and goes back to the knee 2.5 seconds after they are closed |
 | Wings and tail | Still drawn from the outlines, as for all gliders, because they bend and turn. The Twin III has got its tips, which are turned down and have a small wheel |
-| The other 107 gliders | Keep their computed hull and cockpit, now with the same separate instruments |
+| The other 107 gliders | Keep their computed hull and cockpit, now with the same separate instruments. Changed on the same evening: see below |
 
 **What was found while building it:**
 
@@ -1723,8 +1723,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | What paint and glass mirror | The sky that is drawn, the simulated clouds, the haze and the ground, worked out in the shader for each point (`around.gdshaderinc`). The engine's own reflections knew no clouds and no ground. On a page, which has no sky, they see a plain studio |
 | Why it looked like a toy | Mostly because white paint in the sun was drawn as pure white, which has no shape. It is darker now, waves a little, as real skins do, and gets blue light from above and brown from below |
 | The canopy from the seat | Has a picture of its own: a weak mirror of shirt, legs and lining, and fine scratches that light up around the sun |
+| The people | Three real human shapes from [MakeHuman](http://www.makehumancommunity.org), a man, a woman and a younger man, with skin, eyes, hair and clothes that the community gave to the public domain. The bob, soft with a short sloping brim, and the four belts are made here. They have a skeleton: hands take the stick and the levers, feet the pedals, and the head looks where the player looks |
+| One cockpit for each glider, or one builder for all? | One builder, `game/interior.gd`. It fits seat, side walls, stick, pedals, levers, canopy frame and lining into the hull that the simulation flies, by the way the type is built: glass fibre, wood, or steel tubes with fabric. So all 108 have the same detail, and one that is added later has it by itself. Hand-made models of 108 types were never within reach |
+| The model of the Twin III | Only its hull, frame and glass are still made in Blender. Its cockpit comes from the builder, with the boards of the flight manual |
+| Which board | Each type has its own entry in `game/boards.json`: shape, holes, colours and the instruments it is delivered with. The Twin III and the Twin II have those of the manual. All others are **estimated**: 24 layouts by age and maker, not measured on each type |
+| Light inside | How much sky each point sees, and what the other surfaces send back, is worked out by the simulation library when the glider is built (`daylight.rs`), no longer in Blender. People get theirs from a coarse field in space, since they move |
+| How long that takes | 0.6 s for a single-seater and 1.1 s for a two-seater, when a flight begins; 0.25 to 0.4 s on the page of a glider; 0.15 to 0.2 s for a small picture in the list, which has no levers |
+| Is it proven for all types? | `tests/cockpits.gd` builds each one: no part goes through the hull, hands and feet are where they should be, and every dial has its hole. It found hands that did not reach the stick in about half of the types |
 
-**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Worn paint and labels beside the levers are not made yet. Photographs of a real one would help with the side walls and the seats.
+**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Boards that are true to each type need its manual or photographs. Hulls are still computed from outlines, without registration, seams or worn paint.
 
 ## 50. How do players choose their instruments, and which flight computer is there?
 
@@ -1735,7 +1742,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Which flight computer | XCSoar itself, shipped with the game. Its licence, GPL 2 or later, allows that, as long as we offer its source with our changes. A simple computer of our own would do far less |
 | How it runs | As a program of its own, without a window. The game sends it flight data over the network of the same computer, shows its picture on a device in the cockpit, and passes on touches. If it stops, the flight goes on |
 | What it knows | Only what instruments measure, with their delays and errors, and the polar and weight of the glider. Never the exact wind: it works that out itself, as in real life |
-| Where it sits | On an arm beside the board, in all 108 gliders. The Twin III has a second board, with the computer upright in its middle: see below |
+| Where it sits | On an arm beside the board, in all 108 gliders. The Twin III has a second board, with the computer upright in its middle: see below. Since the evening of 2026-12-29, the arm looks for the place where it hides no dial, for each type |
 | Is it there from the start? | Only in the panel for cross-country flights. "As delivered" stays like the real glider |
 | Its map | Made from the terrain of the game, so that both show the same hills. Airspace files are not ours to pass on: XCSoar downloads them when the player asks, or the player adds a file |
 | How a panel is kept | As one small text file, for each glider, which players can send to each other. An instrument that the game does not know becomes a blank plate |

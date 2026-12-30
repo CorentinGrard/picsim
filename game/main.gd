@@ -912,7 +912,7 @@ func _home() -> Array:
 func _build_model() -> void:
 	var asked := option("--panel=", "")
 	var id: String = flight.shape().id
-	model.build(flight, true, Panels.ready_made(Panels.board_of(id), asked) if Panels.NAMES.has(asked) else panels.chosen(id))
+	model.build(flight, true, Panels.ready_made(id, asked) if Panels.NAMES.has(asked) else panels.chosen(id))
 	_hear_vario()
 
 

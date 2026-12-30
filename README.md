@@ -112,6 +112,8 @@ The terrain is not covered by it and keeps its own licences:
 
 The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG](https://ambientcg.com), in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `tools/ground.py` prepares them. The trees in `game/trees` are pictures of scanned trees from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain too. `tools/trees/trees.py` takes them.
 
+The people in the gliders come from [MakeHuman](http://www.makehumancommunity.org) and are in the public domain (CC0): their shape, skin, eyes, hair and shoes by the MakeHuman team, shirts and one pair of trousers by MargaretToigo, the other trousers by Cortu, glasses by spamrakuen. `tools/models/people.py` dresses and seats them.
+
 The letters of the menu are [Barlow](https://github.com/jpt/barlow), under the [SIL Open Font License 1.1](game/fonts/LICENSE-Barlow.txt), and its icons are from [Lucide](https://lucide.dev), under the [ISC licence](game/icons/LICENSE-Lucide.txt).
 
 The flight computer is [XCSoar](https://xcsoar.org), by the XCSoar project, under the GNU General Public License, version 2 or later. It is a program of its own, with small changes that are in [tools/xcsoar](tools/xcsoar/README.md). Its map is made from the same open data of IGN as the landscape.

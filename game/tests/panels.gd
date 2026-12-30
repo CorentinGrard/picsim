@@ -81,7 +81,7 @@ static func _remove(there: String) -> void:
 
 ## Every glider may fly with those that come with the game: they have what the law wants, and each instrument fits.
 func _check_ready_made() -> void:
-	for board: String in ["twin3", "ordinary"]:
+	for board: String in ["twin3", "ls4", "ka8", "sgs233", "m200"]:
 		var holes := {}
 		for key: String in Panels.NAMES:
 			var panel := Panels.ready_made(board, key)
@@ -279,7 +279,7 @@ func _try_airspaces() -> void:
 func _try_files() -> void:
 	var there := folder.path_join("elsewhere")
 	DirAccess.make_dir_recursive_absolute(there)
-	var friend := Panels.ready_made("ordinary", "vintage")
+	var friend := Panels.ready_made("ls4", "vintage")
 	friend.title = "Anna"
 	friend.places.front_4 = {kind = "clock"}
 	friend.write(there.path_join("Anna's.panel"))
@@ -299,7 +299,7 @@ func _try_files() -> void:
 		file.store_string(words)
 		file.close()
 		_expect(menu.panels.bring_in(there.path_join("bad.panel")) == "", "a damaged file is taken for a panel: " + words)
-	var odd := InstrumentPanel.of({format = InstrumentPanel.FORMAT, board = "ordinary", places = {front_1 = {kind = "teapot"}, front_2 = 7, front_99 = {kind = "vane"}, front_arm = {kind = "computer", screen = []}, front_3 = {}}})
+	var odd := InstrumentPanel.of({format = InstrumentPanel.FORMAT, board = "ls4", places = {front_1 = {kind = "teapot"}, front_2 = 7, front_99 = {kind = "vane"}, front_arm = {kind = "computer", screen = []}, front_3 = {}}})
 	odd.write(folder.path_join("panels/odd.panel"))
 	menu.settings.store("panels", {"ls4" = "odd.panel"})
 	await _open("ls4")

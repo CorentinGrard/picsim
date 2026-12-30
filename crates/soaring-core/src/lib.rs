@@ -12,6 +12,7 @@ pub mod canopy;
 pub mod chart;
 pub mod computer;
 pub mod cover;
+pub mod daylight;
 pub mod fields;
 pub mod flight;
 pub mod gear;

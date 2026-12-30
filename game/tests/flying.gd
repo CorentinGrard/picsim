@@ -21,9 +21,14 @@ const DAYS: Array[String] = ["Cumulus", "Storms", "Wave and rotor", "Fog in the 
 class Faults extends Logger:
 	var count := 0
 
-	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _editor: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _editor: bool, type: int, traces: Array[ScriptBacktrace]) -> void:
 		if type != ERROR_TYPE_WARNING:
 			count += 1
+			# Which script was running, for faults that the engine itself reports.
+			print("after %.1f s in thread %d:" % [Time.get_ticks_msec() / 1000.0, OS.get_thread_caller_id()])
+			for trace in traces:
+				if not trace.is_empty():
+					print(trace.format(2))
 
 
 var faults := Faults.new()
