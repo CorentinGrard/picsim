@@ -316,7 +316,7 @@ impl GliderFlight {
     /// Where cumulus stand over the country, and the place around which the simulated ones are.
     pub fn sky(&self) -> Option<(Arc<Sky>, Geodetic)> {
         let air = self.air.as_ref()?;
-        Some((air.sky()?, air.place()))
+        Some((air.sky()?, air.glider()))
     }
 
     /// Fog and low cloud of the country, if there are any, and the hour, UTC.
@@ -802,7 +802,8 @@ impl GliderFlight {
         self.arrived = 1.0;
     }
 
-    /// Lets `seconds` pass in the air around the camera while the glider hangs still. It may be 0, during a pause.
+    /// Tells the air that somebody looks from the camera while the glider hangs still or is shown in a replay, and lets
+    /// `seconds` pass. That is 0 during a pause and in the free camera.
     #[func]
     fn watch(&mut self, terrain: Gd<Terrain>, camera: Vector3, seconds: f64) {
         let (Some(flight), Some(air)) = (&self.flight, &mut self.air) else { return };

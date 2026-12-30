@@ -37,7 +37,7 @@ Priority: **1** = first milestone, **2** = first public version, **3** = later.
 | G25 | Each version is built and published automatically from its tag, and numbered by semantic versioning. |
 | G26 | It is fluid, without giving up quality for it. |
 | G27 | The air near the ground is disturbed by woods and buildings. Wings are flexible. The yaw string looks like wool. The sky and the haze look real. |
-| G28 | The free camera is the centre of what is worked out: the air and its threads follow it. |
+| G28 | With the free camera, time stands still for the glider, the clouds and the sun, however fast it moves. The threads of wind follow it wherever it goes. In a replay, time goes on. |
 | G29 | Flights are recorded, and can be shown again. |
 | G30 | Real flights can be brought in from their IGC files. |
 | G31 | Gliders are launched by winch and by aeroplane. |

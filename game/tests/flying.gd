@@ -202,12 +202,30 @@ func _views() -> void:
 	await create_timer(0.5).timeout
 	check(flight.readings().time == still, "time goes on during a pause")
 	await press(KEY_SPACE)
+	await _look_around()
 	await press(KEY_ESCAPE)
 	check(main.menu.is_open() and main.paused, "Escape does not open the menu")
 	await press(KEY_ESCAPE)
 	check(not main.menu.is_open() and not main.paused, "Escape does not close the menu")
 	await fly(1.0)
 	done("views and keys")
+
+
+## With the free camera, time stands still, however far and fast it goes, and the glider flies on at once afterwards.
+func _look_around() -> void:
+	await press(KEY_F)
+	var before := flight.readings()
+	for i in 40:
+		main.camera.global_position += Vector3(700, 0, 300)
+		await create_timer(0.05).timeout
+	var after := flight.readings()
+	check(after.hour == before.hour and after.time == before.time, "with the free camera, %.1f s pass" % ((after.hour - before.hour) * 3600.0))
+	await press(KEY_F)
+	await process_frame
+	check(not flight.waits_for_air(), "the glider waits for the air after a look around")
+	await fly(1.0)
+	var now := flight.readings()
+	check(now.hour - before.hour < 5.0 / 3600.0, "after a look around, it is %.1f s later" % ((now.hour - before.hour) * 3600.0))
 
 
 func _again() -> void:

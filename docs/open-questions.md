@@ -522,6 +522,8 @@ Still open: **signing** the Windows program, so that it doesn't warn. It takes a
 
 **Decided, 2026-12-25:** make the game more fluid without losing quality. Then add wind disturbed by woods and buildings, flexible wings, finer air, a yaw string that looks like wool, and a real sky and haze. The free camera becomes the centre of what is worked out. Reason: project owner's request. Longer shadows, finer ground close up and more kinds of trees are left out for now, because the project owner is worried about their cost. (They came later the same day, with levels of quality in the menu: question 32.)
 
+**Decided, 2026-12-30:** the free camera freezes time. Reason: project owner's request, who saw clouds go faster when the camera did. The simulated air had followed the camera, and each time that it had to hurry, its clock went on by as much as it had worked out. Now the air stays with the glider, with its clouds and its clock. If the camera goes more than 2 km away, a copy of the air on cells twice as wide goes with it and tells the threads and the windsocks there how the wind blows. The copy takes an eighth of the memory of the air itself, and no time passes in it. The glider has nothing to wait for any more when the pilot comes back. In a replay, time goes on, and never faster because of the camera.
+
 Measured in the same flight, on a laptop with an RTX 3060 and a screen of 3840 × 2400, with wind threads:
 
 | | Before | After, with everything below |

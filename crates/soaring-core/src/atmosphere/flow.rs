@@ -853,6 +853,46 @@ impl Flow {
         flow
     }
 
+    /// The same air on a grid with cells twice as wide, and any levels.
+    pub fn coarser(&self, grid: Grid, open: Openings, background: Background, ground: Ground) -> Self {
+        let mut flow = Self::new(grid, open, background, ground);
+        let (fine, g) = (&self.grid, &flow.grid);
+        let (n, nz, m) = (g.n, g.nz, fine.n);
+        assert_eq!(m, 2 * n);
+        // For each new level, the old one below it and how far it is towards the next.
+        let between = |old: &[f32], z: f32| {
+            let k = old.partition_point(|&a| a <= z).clamp(1, old.len() - 1) - 1;
+            (k, ((z - old[k]) / (old[k + 1] - old[k])).clamp(0.0, 1.0))
+        };
+        let centres: Vec<_> = g.centres.iter().map(|&z| between(&fine.centres, z)).collect();
+        let faces: Vec<_> = g.faces[..nz].iter().map(|&z| between(&fine.faces[..fine.nz], z)).collect();
+        // The average of the old columns that a new one stands for, or of those along its west or south face.
+        let average = |to: &mut [f32], from: &[f32], [wide, long]: [usize; 2], levels: &[(usize, f32)]| {
+            to.par_chunks_mut(nz).enumerate().for_each(|(c, to)| {
+                let (i, j) = (2 * (c % n), 2 * (c / n));
+                for (to, &(k, z)) in to.iter_mut().zip(levels) {
+                    let at = |a: usize| {
+                        let a = ((j + a / wide) * m + i + a % wide) * fine.nz + k;
+                        from[a] * (1.0 - z) + from[a + 1] * z
+                    };
+                    *to = (0..wide * long).map(at).sum::<f32>() / (wide * long) as f32;
+                }
+            });
+        };
+        average(&mut flow.now.u, &self.now.u, [1, 2], &centres);
+        average(&mut flow.now.v, &self.now.v, [2, 1], &centres);
+        average(&mut flow.now.w, &self.now.w, [2, 2], &faces);
+        average(&mut flow.now.t, &self.now.t, [2, 2], &centres);
+        average(&mut flow.now.q, &self.now.q, [2, 2], &centres);
+        flow.time = self.time;
+        flow.gusts = self.gusts;
+        fill(&flow.grid, &flow.open, &mut flow.now);
+        flow.project(1.0, 4);
+        flow.p.fill(0.0);
+        flow.settle();
+        flow
+    }
+
     /// The air far around has become `next`. The wind changes with it everywhere, as the pressure that drives it does.
     /// Temperature and water do so at levels where `above` is 1. The averages of whole levels then go a part of the way
     /// that is left to those of `next`: `drawn` in each level, and `together` for what the others have in common.

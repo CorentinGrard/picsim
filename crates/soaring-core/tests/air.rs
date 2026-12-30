@@ -380,7 +380,7 @@ fn threads_show_the_wind_as_it_is() {
     while air.flow.time < 900.0 {
         air.step(place);
     }
-    let patch = Patch::wide(&air, place);
+    let patch = Patch::wide(&air, place, 2);
     let mut threads = Threads::new(1000);
     threads.advance(&patch, place, 0.0);
     let start: Vec<[f32; 8]> = threads.heads().collect();

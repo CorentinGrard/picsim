@@ -148,6 +148,8 @@ var _glides_from := Transform3D.IDENTITY
 var _glides := 0.0
 ## How far the view is turned for a page, from 0 to 1.
 var _aside := 0.0
+## Seconds that have passed for the ripples on water.
+var _rippled := 0.0
 ## Something that the player should know, and until when, in seconds of flight.
 var _notice := ""
 var _notice_until := 0.0
@@ -1284,12 +1286,19 @@ func _show_windsocks(delta: float) -> void:
 		sock.global_position = terrain.position_at(at[0], at[1], at[2])
 		sock.visible = sock.global_position.distance_to(camera.global_position) < 2500.0
 		if sock.visible:
-			sock.hang(flight.blow_windsock(sock.number, at[2], 0.0 if paused else delta))
+			sock.hang(flight.blow_windsock(sock.number, at[2], delta))
+
+
+## Whether time stands still: during a pause, and while somebody looks around with the free camera. A replay goes on.
+func _is_still() -> bool:
+	return paused or view == View.FREE and flying and not flight.is_replay()
 
 
 func _process(delta: float) -> void:
 	if land.is_empty():
 		return
+	# What passes in the world.
+	var passes := 0.0 if _is_still() else delta
 	if not placed and not is_nan(terrain.ground_height(camera.global_position)):
 		placed = true
 	if waiting:
@@ -1303,9 +1312,9 @@ func _process(delta: float) -> void:
 		pilot.watch(flight, delta)
 		# The air follows whoever looks.
 		flight.watch(terrain, camera.global_position if view == View.FREE else model.global_position, step)
-	elif flying and (paused or view == View.FREE):
-		# The free camera leaves the glider hanging in the air until the pilot is back, and takes the air with it.
-		flight.watch(terrain, camera.global_position, 0.0 if paused else delta)
+	elif flying and _is_still():
+		# The glider hangs in the air until the pilot is back.
+		flight.watch(terrain, camera.global_position, 0.0)
 	elif flying:
 		pilot.move(flight, delta)
 		flight.advance(delta)
@@ -1331,7 +1340,7 @@ func _process(delta: float) -> void:
 
 	var readings := flight.readings()
 	var instruments := flight.instruments()
-	model.update(readings, instruments, flight, delta)
+	model.update(readings, instruments, flight, passes)
 	t = _count("glider", t)
 	if flying:
 		computer.follow(flight, view == View.COCKPIT or computer_window.visible or _apart != null, delta)
@@ -1341,7 +1350,10 @@ func _process(delta: float) -> void:
 	$Controls.offset_top = -170.0 - replay.height()
 	if _dials.visible:
 		_dials.update(model.cockpit, instruments.compass)
-	_show_windsocks(delta)
+	_show_windsocks(passes)
+	# All ripples are back where they were after so many seconds.
+	_rippled = fmod(_rippled + passes, 1000.0)
+	RenderingServer.global_shader_parameter_set("water_time", _rippled)
 	t = _count("dials, socks", t)
 	wind.update(flight, terrain, camera, delta)
 	t = _count("wind", t)

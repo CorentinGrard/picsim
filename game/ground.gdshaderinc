@@ -39,6 +39,8 @@ const float REACH = 4.0;
 // How uneven the slopes of waves are: the mean of their squares. Cox and Munk (1954) measured 0.003 + 0.00512 for each
 // metre per second of wind.
 global uniform float water_slopes;
+/// Seconds that have passed for the ripples on it.
+global uniform float water_time;
 /// See sky.gdshader. Red: the part of the light straight from the sun that clouds leave.
 global uniform vec3 haze_shaded;
 

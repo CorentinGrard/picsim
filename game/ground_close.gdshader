@@ -146,7 +146,7 @@ void fragment() {
 	if (wet > 0.0) {
 		vec3 up = normalize(MODEL_MATRIX[1].xyz);
 		if (close > 0.0) {
-			vec2 slope = texture(waves, at * 3.0 + TIME * vec2(0.021, 0.013)).xy + texture(waves, at.yx * 4.0 - TIME * vec2(0.017, 0.027)).xy - 1.0;
+			vec2 slope = texture(waves, at * 3.0 + water_time * vec2(0.021, 0.013)).xy + texture(waves, at.yx * 4.0 - water_time * vec2(0.017, 0.027)).xy - 1.0;
 			slope *= close * 3.0 * sqrt(water_slopes);
 			up = normalize(up + MODEL_MATRIX[0].xyz * slope.x - MODEL_MATRIX[2].xyz * slope.y);
 		}

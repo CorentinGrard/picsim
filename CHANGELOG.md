@@ -41,6 +41,7 @@ Better:
 - **Clouds on mountains look right.** Summits fade into them instead of being cut out, and cumulus that touch a ridge are no longer drawn as grey blocks of fog.
 - **Ready-made days suit the airfield you start from.** At a higher one, thermals go as much higher, and the air is cooler. South of the equator, they fall in the month of the same season, and everywhere they begin at the same part of the day. Real days can have thermals up to 6,000 m instead of 4,000.
 - **The altimeter is right about the day from the first second,** also in the still air before the weather is ready. On a hot day it shows less than the true height, as in life.
+- **The free camera freezes time.** Clouds, sun and glider stand still while you look around, however fast you go, and the glider flies on at once when you come back. Before, clouds ran faster as the camera did. When you watch a flight again, time still goes on.
 - **Four levels of quality** in the settings, instead of six things to choose one by one. Those are still there. Changes show at once in the picture behind.
 - **The menu without a keyboard:** the hat of a stick or the cross of a gamepad goes from one thing to the next, the first button chooses and the second goes back.
 - **Larger words** in the set-up of the stick and pedals, to read them from the seat of a cockpit. The Controls page shows your keyboard, with the letters that are printed on it.

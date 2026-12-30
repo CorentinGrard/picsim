@@ -214,6 +214,7 @@ fn blur(columns: &[Column], n: usize, weights: &[f32]) -> Vec<Column> {
 }
 
 /// Where the chosen weather is true.
+#[derive(Clone)]
 enum Origin {
     /// Over ordinary land at the start of the flight, which was like this.
     Land(Box<(Weather, Column)>),
@@ -378,6 +379,19 @@ impl Around {
             }
             away => away,
         };
+    }
+
+    /// The same country at the present time, for whoever only looks at it.
+    pub fn seen(&self) -> Self {
+        Self {
+            work: None,
+            views: self.views.clone(),
+            origin: self.origin.clone(),
+            course: self.course.clone(),
+            centres: self.centres.clone(),
+            levels: self.levels.clone(),
+            flying: false,
+        }
     }
 
     /// The weather goes on like this from now on.

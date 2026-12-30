@@ -237,3 +237,7 @@ water_slopes={
 "type": "float",
 "value": 0.02
 }
+water_time={
+"type": "float",
+"value": 0.0
+}

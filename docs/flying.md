@@ -14,7 +14,9 @@ The first time, the simulator asks whether you have flown a glider before. If no
 
 With the usual weather, the wind blows on the north face of Pic Saint-Loup. The best lift is about 150 m in front of the crest. Cumulus form when the thermals reach the height where the air's moisture condenses, which depends on the temperature and the dew point. The weather page shows it.
 
-**Seeing the wind.** Press V, or turn on "Show the wind" in the settings. Threads flow with the air for about 3 km around you, three times faster than it does, so that the eye catches them. They are red where it rises, blue where it sinks, and white where it does neither. They go on flowing while the flight is paused, and they follow the free camera (F) wherever it goes. After a long way, the glider hangs still for a few seconds when you come back, until the air around it is ready.
+**Seeing the wind.** Press V, or turn on "Show the wind" in the settings. Threads flow with the air for about 3 km around you, three times faster than it does, so that the eye catches them. They are red where it rises, blue where it sinks, and white where it does neither. They go on flowing while the flight is paused, and they follow the free camera wherever it goes.
+
+**The free camera (F)** goes wherever you like, while time stands still for everything else: the glider, the clouds, the sun and the windsocks. Press F again, and the flight goes on where it was. While you watch a flight again, the free camera leaves time alone, and you can follow the glider from outside.
 
 ![Threads of wind over Pic Saint-Loup, red where the air climbs the cliff and blue where it sinks behind it](media/wind.jpg)
 

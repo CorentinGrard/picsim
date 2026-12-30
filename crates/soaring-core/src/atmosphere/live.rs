@@ -1,6 +1,7 @@
 //! Runs the simulation in the background, a little ahead of the glider, and tells the wind anywhere near it.
 //!
-//! The simulated square follows the glider, or whoever looks around on their own while it hangs still.
+//! The simulated square follows the glider. For whoever looks around far from it, a copy goes there and tells the wind,
+//! while the clouds and the clock stay those of the glider.
 
 use super::clouds::{Clouds, EXTINCTION, Layer, Picture, depth_of, opens, passes};
 use super::country::{self, soaked};
@@ -586,6 +587,33 @@ impl Atmosphere {
         dt
     }
 
+    /// A copy of this air that can go and see what the wind is like elsewhere (see `scout`). Its cells are twice as wide
+    /// and as thick: it takes an eighth of the memory, and `Patch::wide` shows no finer ones.
+    fn coarser(&self) -> Self {
+        let (thickness, waves) = (2.0 * self.flow.grid.dz[0] as f64, self.guide.waves.clone());
+        let (clock, around) = ((self.began, self.flow.time), self.around.as_ref().map(Around::seen));
+        let mut coarse =
+            Self::within(self.region.coarser(), self.far.clone(), thickness, clock, waves, around);
+        let ground = Ground::even(&coarse.flow.grid, 0.0, 0.05);
+        let open = Openings::new(&coarse.flow.grid, &coarse.region.survey().0);
+        let (grid, background) = (coarse.flow.grid.clone(), coarse.flow.background.clone());
+        coarse.flow = self.flow.coarser(grid, open, background, ground);
+        (coarse.sunned, coarse.fresh) = (f64::MIN, true);
+        coarse.shine();
+        coarse
+    }
+
+    /// Goes to `place` and lets the air there get used to the ground, at the present time of `air`: its own time does
+    /// not pass.
+    fn scout(&mut self, air: &Self, place: Geodetic) {
+        self.flow.time = air.flow.time;
+        self.far = air.far.clone();
+        self.around = air.around.as_ref().map(Around::seen);
+        self.flow.single = None;
+        self.step(place);
+        self.flow.time = air.flow.time;
+    }
+
     /// Middle of the square, at sea level.
     fn middle(&self) -> Geodetic {
         let (lat, lon) = self.region.middle();
@@ -930,9 +958,9 @@ impl Patch {
         Self::cut(air, place, SIDE, 1)
     }
 
-    /// A larger and coarser part, to look at the wind from afar.
-    pub fn wide(air: &Atmosphere, place: Geodetic) -> Self {
-        Self::cut(air, place, WIDE.min(air.region.n / MERGED), MERGED)
+    /// A larger and coarser part, to look at the wind from afar. A cell stands for `merged` ones each way.
+    pub fn wide(air: &Atmosphere, place: Geodetic, merged: usize) -> Self {
+        Self::cut(air, place, WIDE.min(air.region.n / merged), merged)
     }
 
     /// `side` cells each way, each of them the average of `merged` ones each way.
@@ -1425,6 +1453,8 @@ const ELSEWHERE: f64 = 1500.0;
 const SAVED_VERSION: u32 = 24;
 /// Seconds between two looks at the cumulus of the whole country.
 const SKY_CHANGES: f64 = 30.0;
+/// While time passes, as in a replay, seconds between two looks at the wind around whoever watches far from the glider.
+const SCOUTS: f64 = 15.0;
 /// Prepared skies kept on disk, about 160 MB each.
 const SAVED_SKIES: usize = 6;
 
@@ -1540,9 +1570,14 @@ impl LiveAir {
         state.patches[1].clone().map(|p| (p, state.glider.height as f32))
     }
 
-    /// Where the square is wanted: around the glider, or around whoever watches without it.
+    /// Where somebody looks from: the glider, or wherever they watch without it.
     pub fn place(&self) -> Geodetic {
         self.shared.state.lock().unwrap().place
+    }
+
+    /// Where the glider is, and the simulated square around it.
+    pub fn glider(&self) -> Geodetic {
+        self.shared.state.lock().unwrap().glider
     }
 
     /// The wind for a few kilometres around, for `Threads`. It costs a little, so it is only kept while
@@ -1582,7 +1617,8 @@ impl LiveAir {
         near
     }
 
-    /// Lets time pass around `place`, where somebody looks from, while the glider hangs still at `glider`.
+    /// Somebody looks from `place`, while the glider is at `glider` without needing the air. So many seconds pass, or
+    /// none at all: wherever they go, and however fast, the time of the air does not.
     pub fn watch(&mut self, seconds: f64, place: Geodetic, glider: Geodetic) {
         {
             let mut state = self.shared.state.lock().unwrap();
@@ -1594,8 +1630,8 @@ impl LiveAir {
         self.shared.news.notify_all();
     }
 
-    /// Whether the glider can fly on from `place`: false for the seconds that the air takes to come back around it
-    /// after somebody has looked far away. Call it again meanwhile, which hurries the air.
+    /// Whether the glider can fly on from `place`: false for the seconds that the air takes to come around it when it is
+    /// suddenly somewhere else. Call it again meanwhile, which hurries the air.
     pub fn surrounds(&mut self, place: Geodetic) -> bool {
         {
             let mut state = self.shared.state.lock().unwrap();
@@ -1857,6 +1893,9 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
     let mut last = (Arc::new(Patch::new(&air, place)), pool.install(|| picture(&air)));
     shared.state.lock().unwrap().wanted = last.0.time;
     let mut seen = f64::MIN;
+    // The copy that goes where somebody looks from, if that is far away, and when it last went, in seconds of the air.
+    let mut scout: Option<Atmosphere> = None;
+    let mut scouted = f64::MIN;
     // What is no longer in use. To give megabytes back takes milliseconds: nobody must wait for that, neither because the
     // state is locked nor because they are the last to use them.
     let mut old = Old::default();
@@ -1867,11 +1906,11 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
             air.step(place);
             picture(&air)
         });
-        let look = |place| {
-            let half = (WIDE.min(air.region.n / MERGED) * MERGED / 2) as i64;
+        let look = |air: &Atmosphere, place, merged| {
+            let half = (WIDE.min(air.region.n / merged) * merged / 2) as i64;
             // A square that small has no more to show.
             let known = air.region.holds(place, half.min(air.region.n as i64 / 2 - 8));
-            known.then(|| (place, Arc::new(Patch::wide(&air, place))))
+            known.then(|| (place, Arc::new(Patch::wide(air, place, merged))))
         };
         // The glider has moved during the step.
         let (glider, looking) = {
@@ -1880,7 +1919,11 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         };
         let next = (near(&air, place, glider), clouds);
         let sky = (air.flow.time - seen >= SKY_CHANGES).then(|| air.sky().map(Arc::new));
-        let wide = looking.and_then(look);
+        let wide = looking.and_then(|place| look(&air, place, MERGED));
+        if looking.is_none() || wide.is_some() {
+            // Whoever looked elsewhere is back.
+            scout = None;
+        }
         let mut state = shared.state.lock().unwrap();
         state.coming = next.1.clone();
         if let Some(sky) = sky {
@@ -1891,6 +1934,8 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
             && let Some(wide) = wide
         {
             old.patches.extend(state.wide.replace(wide).map(|(_, wide)| wide));
+        } else if scout.is_some() && air.flow.time - scouted > SCOUTS {
+            state.wide = None;
         }
         let done = Instant::now();
         // Hand it over once the glider has used up the one before.
@@ -1898,13 +1943,17 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
             if state.needs_wide() && state.wide().is_none() {
                 let place = state.place;
                 drop(state);
-                let wide = look(place);
+                let mut wide = look(&air, place, MERGED);
+                if wide.is_some() {
+                    scout = None;
+                } else {
+                    let scout = scout.get_or_insert_with(|| pool.install(|| air.coarser()));
+                    scouted = air.flow.time;
+                    pool.install(|| scout.scout(&air, place));
+                    wide = look(scout, place, 1);
+                }
                 state = shared.state.lock().unwrap();
                 state.wide = wide.filter(|_| state.needs_wide());
-                if state.wide.is_none() && state.place == place {
-                    // Somebody looks from outside the square, perhaps during a pause: it has to go there.
-                    break;
-                }
                 continue;
             }
             state = shared.news.wait(state).unwrap();
@@ -1922,7 +1971,7 @@ fn run(shared: &Shared, region: Region, course: Course, detail: &Detail, place: 
         state.pictures = [last.1, next.1.clone()];
         state.progress = 1.0;
         state.convection = air.convective_velocity();
-        place = state.place;
+        place = state.glider;
         last = next;
     }
 }
@@ -2019,6 +2068,49 @@ mod tests {
         let (a, b) = (&air.flow.now, &other.flow.now);
         assert!(a.w.iter().any(|w| w.abs() > 0.01));
         assert!(a.u == b.u && a.v == b.v && a.w == b.w && a.t == b.t && a.q == b.q);
+    }
+
+    /// Whoever looks around far away sees the same thermals, on wider cells.
+    #[test]
+    fn the_copy_that_goes_elsewhere_blows_alike() {
+        let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
+        let place = Geodetic::from_degrees(44.0, 3.8, 0.0);
+        let weather = Weather { station: 0.0, ..Weather::default() };
+        let mut air = Atmosphere::new(Region::new(nowhere, place, 128, 80.0), weather, 60.0, 12.0);
+        while air.flow.time < 1500.0 {
+            air.step(place);
+        }
+        let own = Patch::wide(&air, place, MERGED);
+        let mut copy = air.coarser();
+        // How alike two parts are that hold the same cells: 1 if in all, 0 if in nothing. On levels of thermals.
+        let alike = |other: &Patch, of: usize| {
+            assert!(other.corner == own.corner && other.width == own.width && other.side == own.side);
+            let level = |p: &Patch, z: f32| p.centres.partition_point(|c| *c < z);
+            let (mut both, mut mine, mut its) = (0.0f64, 0.0f64, 0.0f64);
+            for z in [400.0, 700.0] {
+                let (k, l) = (level(&own, z), level(other, z));
+                let columns =
+                    own.values.chunks(own.centres.len()).zip(other.values.chunks(other.centres.len()));
+                for (a, b) in columns {
+                    let (a, b) = (a[k][of] as f64, b[l][of] as f64);
+                    (both, mine, its) = (both + a * b, mine + a * a, its + b * b);
+                }
+            }
+            assert!((its / mine).sqrt() > 0.6 && (its / mine).sqrt() < 1.4, "{}", (its / mine).sqrt());
+            both / (mine * its).sqrt()
+        };
+        let lift = alike(&Patch::wide(&copy, place, 1), 2);
+        assert!(lift > 0.85, "at first: {lift}");
+        copy.scout(&air, place);
+        assert!(copy.flow.time == air.flow.time);
+        let lift = alike(&Patch::wide(&copy, place, 1), 2);
+        assert!(lift > 0.75, "after a step: {lift}");
+        // Some kilometres away and back, over the sea everywhere: thermals are some steps older, and as strong.
+        for east in [0.04, 0.08, 0.04, 0.0] {
+            copy.scout(&air, Geodetic::from_degrees(44.0, 3.8 + east, 0.0));
+        }
+        let lift = alike(&Patch::wide(&copy, place, 1), 2);
+        assert!(lift > 0.2, "after a trip: {lift}");
     }
 
     /// The levels were made when the air of the country was another one, so that they cannot be worked out again.
@@ -2216,7 +2308,7 @@ mod tests {
 
     /// Somebody leaves the glider hanging and looks around far away, then comes back.
     #[test]
-    fn the_air_follows_whoever_looks_and_comes_back_to_the_glider() {
+    fn the_wind_is_known_wherever_somebody_looks_while_time_stands_still() {
         let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
         let place = |north: f64| Geodetic::from_degrees(43.8 + north, 3.8, 500.0);
         let detail =
@@ -2231,29 +2323,56 @@ mod tests {
         };
         wait(&mut || air.is_ready());
         let glider = place(0.0);
-        assert!(air.surrounds(glider) && !air.surrounds(place(0.2)));
-        wait(&mut || air.surrounds(glider));
-        // 22 km away, even without letting any time pass, as in a pause: the threads and the windsocks have wind.
-        for (seconds, there) in [(0.0, place(0.2)), (0.02, place(0.4)), (0.02, place(0.401))] {
+        assert!(air.surrounds(glider));
+        // Until the air is ahead of the glider again.
+        wait(&mut || air.patch().is_some_and(|(patch, _)| patch.time > air.clouds().0));
+        air.advance(0.02, glider, None).expect("ready");
+        // Far away, the threads and the windsocks have wind, but neither the clock nor the clouds move, however far and fast
+        // somebody goes.
+        let (time, clouds) = air.clouds();
+        for there in [place(0.2), place(0.4), place(0.401), place(-0.8)] {
             wait(&mut || {
-                air.watch(seconds, there, glider);
+                air.watch(0.0, there, glider);
                 air.wind_at(there, 0.0).is_some() && air.wide(true).is_some_and(|w| w.surrounds(there))
             });
-            assert!(air.place() == there);
+            assert!(air.place() == there && air.glider() == glider);
         }
+        for i in 0..400 {
+            air.watch(0.0, place(0.01 * i as f64), glider);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let (after, same) = air.clouds();
+        assert!(after == time, "{} s have passed", after - time);
+        let alike = |i: usize| match (&clouds[i], &same[i]) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        assert!(alike(0) && alike(1), "other clouds");
+        // The glider flies on at once.
+        assert!(air.surrounds(glider));
+        // In a replay, time passes, but no faster because somebody looks from far away.
+        for i in 0..200 {
+            air.watch(0.02, place(0.2 + 0.01 * i as f64), glider);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let passed = air.clouds().0 - time;
+        assert!(passed <= 200.0 * 0.02 + 1e-6, "{passed} s have passed");
         // Nobody looks at the threads any more, but there may still be windsocks.
         air.wide(false);
         wait(&mut || {
             air.watch(0.02, place(0.4), glider);
             air.wind_at(place(0.4), 0.0).is_some()
         });
-        wait(&mut || air.surrounds(glider));
+        assert!(air.surrounds(glider));
         assert!(air.advance(0.02, glider, None).is_some() && air.place() == glider);
-        // Close by, the glider keeps its own wind and has nothing to wait for.
+        // Close by, it is the same.
         for _ in 0..40 {
             air.watch(0.1, place(0.01), glider);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert!(air.surrounds(glider));
+        // A glider that is suddenly somewhere else has to wait for the air.
+        assert!(!air.surrounds(place(0.2)));
+        wait(&mut || air.surrounds(place(0.2)));
     }
 }
