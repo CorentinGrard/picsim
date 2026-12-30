@@ -3477,6 +3477,30 @@ msgstr "Espèces d’arbres : IGN BD Forêt. Licence ouverte Etalab 2.0."
 msgid "Trees, buildings and power lines: IGN LiDAR HD, BD TOPO and CoSIA. Etalab 2.0 open licence."
 msgstr "Arbres, bâtiments et lignes électriques : IGN LiDAR HD, BD TOPO et CoSIA. Licence ouverte Etalab 2.0."
 
+#: swisstopo.py
+msgid "Relief and images of Switzerland: © swisstopo, swissALTI3D and SWISSIMAGE."
+msgstr "Relief et images de la Suisse : © swisstopo, swissALTI3D et SWISSIMAGE."
+
+#: swisstopo.py
+msgid "Relief: © swisstopo and Copernicus. Airfields: © OpenStreetMap contributors"
+msgstr "Relief : © swisstopo et Copernicus. Aérodromes : © contributeurs d’OpenStreetMap"
+
+#: swisstopo.py
+msgid "Trees, buildings and cables of Switzerland: © swisstopo, swissSURFACE3D and swissTLM3D."
+msgstr "Arbres, bâtiments et câbles de la Suisse : © swisstopo, swissSURFACE3D et swissTLM3D."
+
+#: swisstopo.py
+msgid "Kinds of trees in Switzerland: © BAFU and WSL, Waldmischungsgrad LFI."
+msgstr "Espèces d’arbres de la Suisse : © OFEV et WSL, Waldmischungsgrad LFI."
+
+#: swisstopo.py
+msgid "Roads, water and vineyards of Switzerland: © swisstopo, swissTLM3D."
+msgstr "Routes, eau et vignes de la Suisse : © swisstopo, swissTLM3D."
+
+#: world.py
+msgid "Relief: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Images: contains modified Copernicus Sentinel data (2021 to 2026)."
+msgstr "Relief : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre de COPERNICUS par l’Union européenne et l’ESA ; tous droits réservés. Images : contient des données Copernicus Sentinel modifiées (2021 à 2026)."
+
 #: terrain.py
 msgid "Relief: IGN LiDAR HD and RGE ALTI. Images: IGN BD ORTHO. Etalab 2.0 open licence."
 msgstr "Relief : IGN LiDAR HD et RGE ALTI. Images : IGN BD ORTHO. Licence ouverte Etalab 2.0."

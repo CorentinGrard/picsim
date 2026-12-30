@@ -109,7 +109,7 @@ static func _sound(text: String) -> Dictionary:
 			return {}
 	# Whatever is missing there is as usual for the air too. These are read by the pages.
 	var known: Dictionary = Weather.USUAL
-	said.weather = Weather.sound(said.weather).merged({wind_from = known.wind_from, wind_speed = known.wind_speed, temperature = known.temperature, hour = said.hour, visibility = known.visibility, station = 0.0})
+	said.weather = Weather.sound(said.weather).merged({wind_from = known.wind_from, wind_speed = known.wind_speed, temperature = known.temperature, hour = said.hour, visibility = known.visibility, station = Weather.TOLD_AT})
 	var usual := {place = "", lesson = "", highest = 0.0}
 	for key: String in usual:
 		said[key] = Settings.sound(said.get(key), usual[key])

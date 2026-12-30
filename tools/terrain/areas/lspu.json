@@ -1,0 +1,22 @@
+{
+  "name": "lspu",
+  "title": "LSPU Münster",
+  "source": "swisstopo",
+  "start": { "lat": 46.480012, "lon": 8.263294 },
+  "runways": [
+    {
+      "name": "05/23", "surface": "asphalt", "width": 18,
+      "ends": [[46.477373, 8.25905], [46.48265, 8.267537]],
+      "note": "measured on the images of swisstopo, 0.2 m a pixel"
+    }
+  ],
+  "regions": [
+    { "zoom": 12, "align": 9, "half_width_km": 100, "note": "distant background, from the data of the whole world" },
+    { "zoom": 16, "square": "9-267-181", "note": "flying area, from the lower Goms to the Jungfrau and Zermatt's valley" },
+    { "zoom": 18, "align": 15, "half_width_km": 1.2, "note": "airfield" }
+  ],
+  "around_airfields": [
+    { "zoom": 16, "half_width_km": 5, "note": "3.3 m relief, 0.8 m images" },
+    { "zoom": 18, "half_width_km": 1, "note": "0.8 m relief, 0.2 m images" }
+  ]
+}

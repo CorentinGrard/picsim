@@ -8,7 +8,8 @@ const MADE := {wood = "wood and fabric", metal = "metal", glass = "glass fibre",
 
 var settings: Settings
 var flight: GliderFlight
-## Knows real days, and the place they are asked for: latitude and longitude, with the height of the ground there.
+## Knows real days, and the place they are asked for: latitude and longitude, with the height of the ground there. Any other
+## day is told for the airfield of the start: see `ground`.
 var service: RealWeather
 var place := [0.0, 0.0]
 var station := 0.0
@@ -62,7 +63,6 @@ func recall() -> void:
 	water = clampf(settings.value("water"), 0.0, glider.water)
 	var kept: Dictionary = settings.value("weather")
 	var said: RealWeather.Day = service.of_day(place[0], place[1], kept.date) if service and RealWeather.is_date(kept.get("date")) else null
-	weather = Weather.from_kept(kept, said, station)
 	field = {}
 	runway = {}
 	for near in fields:
@@ -70,6 +70,7 @@ func recall() -> void:
 			if runway.is_empty() or one.name == settings.value("runway"):
 				field = near
 				runway = one
+	weather = Weather.from_kept(kept, said, station).lift(ground())
 	begin = settings.value("begin")
 	if not StartPage.BEGINNINGS.has(begin) or (runway.is_empty() and not StartPage.BEGINNINGS[begin].has("height")):
 		begin = "high"
@@ -95,6 +96,12 @@ func load_of() -> Dictionary:
 ## Where its air is prepared, and most flights start: the middle of the runway, or of the terrain.
 func home() -> Array:
 	return middle_of(runway) if not runway.is_empty() else place
+
+
+## Height of the ground there, metres.
+func ground() -> float:
+	var at := home()
+	return station if runway.is_empty() else flight.ground_height(at[0], at[1])
 
 
 static func middle_of(one: Dictionary) -> Array:

@@ -123,8 +123,9 @@ pub struct Hour {
 const CLEAR: f64 = 60.0;
 /// The flight goes on while the day gets warmer: thermals reach the height of the warmest of the next hours.
 const AHEAD: f64 = 3.0;
-/// Lowest and highest top of thermals and cumulus that the simulation can follow, metres.
-const TOPS: (f64, f64) = (600.0, 4000.0);
+/// Lowest and highest top of thermals and cumulus that the simulation can follow, metres. Over high mountains and hot
+/// highlands, they reach far above 4000 m.
+const TOPS: (f64, f64) = (600.0, 6000.0);
 /// Humidity from which waves may make clouds, and the heights where that is looked for, metres.
 const MOIST: f64 = 0.65;
 const WAVES: f64 = 8000.0;

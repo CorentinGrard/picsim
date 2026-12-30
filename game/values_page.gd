@@ -7,7 +7,7 @@ const WIDE := 190.0
 ## Rows by group: what each number is called, and its limits.
 const GROUPS := {
 	"Wind": ["wind", {wind_from = ["From", [0, 350, 10]], wind_speed = ["Above the thermals", [0, 70, 5]], wind_aloft = ["At 5,000 m", [0, 140, 5]]}],
-	"Sun and heat": ["sun", {month = ["Month", [1, 12, 1]], hour = ["Start, UTC", [7, 19, 0.5]], temperature = ["Temperature", [0, 40, 1]], dew_point = ["Dew point", [-10, 25, 1]], mixed_to = ["Thermals stop at", [600, 4000, 100]]}],
+	"Sun and heat": ["sun", {month = ["Month", [1, 12, 1]], hour = ["Start, UTC", [7, 19, 0.5]], temperature = ["Temperature", [0, 40, 1]], dew_point = ["Dew point", [-10, 25, 1]], mixed_to = ["Thermals stop at", [600, 6000, 100]]}],
 	"Clouds and rain": ["cloud", {storms = ["Growing into storms", [0, 1, 0.1]], low = ["Low grey sheets", [0, 1, 0.1]], middle = ["At 3 to 8 km", [0, 1, 0.1]], high = ["Above 8 km", [0, 1, 0.1]], rain = ["Steady rain", [0, 5, 0.1]]}],
 	"Air, sea and soil": ["", {moist_at = ["Moist air for wave clouds", [0, 7000, 250]], visibility = ["Visibility in the haze", [10, 150, 5]], pressure = ["Pressure at sea level", [985, 1040, 1]],
 		sea = ["Temperature of the sea", [Weather.SEA_USUAL, 30, 1]], soil = ["Water in the soil", [Weather.SOIL_USUAL, 1, 0.1]]}]}

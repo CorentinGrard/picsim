@@ -145,7 +145,7 @@ func refresh() -> void:
 	_aim.text = Words.say(menu.lessons.lessons[next_one].aim)
 	for i in _passed.size():
 		_passed[i].color = Look.GREEN if menu.lessons.is_passed(i) else Look.LINE
-	_sky.show_day(Weather.called("The wind gets up"), menu.flight, menu.section())
+	_sky.show_day(Weather.called("The wind gets up").lift(menu.plan.ground()), menu.flight, menu.section())
 	var kept := menu.logbook.newest()
 	_curve.visible = not kept.is_empty()
 	if kept.is_empty():

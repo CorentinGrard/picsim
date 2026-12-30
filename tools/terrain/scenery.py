@@ -22,7 +22,8 @@ from PIL import Image, ImageDraw
 
 import buildings
 import photos
-from terrain import HALF, ROOT, describe, fetch, read_tile, region_tiles, tile_at, tile_path, write_atomic
+from terrain import (HALF, ROOT, describe, fetch, raw, read_area, read_tile, region_tiles, source, tile_at, tile_path,
+                     write_atomic)
 
 # Height of everything above the bare ground.
 HEIGHTS = "IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"
@@ -54,7 +55,6 @@ COARSE, FINE = 256, 512
 # Roofs need the finer ones everywhere. They are asked for by squares, this many per tile each way: 80 m wide in France.
 SQUARES = 4
 SMALLEST_YARD = 9           # square metres: smaller ones are shafts
-RAW = ROOT / "data" / "raw" / "ign"
 
 # Classes of CoSIA, from 1. 0 is not known.
 CLASSES = (("building", 0xce7079), ("sealed", 0xa6aab7), ("gravel", 0x987752), ("pool", 0x62d0ff), ("water", 0x3375a1),
@@ -117,11 +117,11 @@ def rectangles(squares):
 
 
 def heights_path(samples, x, y):
-    return RAW / "heights" / str(samples) / f"{x}_{y}.npz"
+    return raw() / "heights" / str(samples) / f"{x}_{y}.npz"
 
 
 def roofs_path(x, y):
-    return RAW / "heights" / "roofs" / f"{x}_{y}.npz"
+    return raw() / "heights" / "roofs" / f"{x}_{y}.npz"
 
 
 def fetch_heights(samples, x, y, width, height):
@@ -153,7 +153,7 @@ def download_roofs(x, y, squares):
 
 
 def cover_path(samples, x, y):
-    return RAW / "cover" / str(samples) / f"{x}_{y}.npz"
+    return raw() / "cover" / str(samples) / f"{x}_{y}.npz"
 
 
 def classes_of(picture):
@@ -181,7 +181,7 @@ def download_cover(samples, x, y):
 
 
 def topo_path(kind, x, y):
-    return RAW / "topo" / kind / f"{x}_{y}.json.gz"
+    return raw() / "topo" / kind / f"{x}_{y}.json.gz"
 
 
 def corner(x, y, zoom):
@@ -232,6 +232,8 @@ def wide_tiles(area):
 
 
 def download(area, workers):
+    if source():
+        return source().download_scenery(area, workers)
     get([(download_topo, (kind, x, y)) for kind in TOPO for x, y in (wide_tiles if kind in WIDE else topo_tiles)(area)
          if not topo_path(kind, x, y).exists()], workers)
     get([(download_heights, b) for b in blocks(area) if not heights_path(*b).exists()]
@@ -662,6 +664,8 @@ def build_block(args):
     supports = {}
     for line in load_topo("ligne_electrique", x, y, n):
         path = [(*tile_at(q[1], q[0], ZOOM), q[2]) for q in line["geometry"]["coordinates"]]
+        # Cable cars have other cables than power lines, where the source knows them.
+        sides, sag = (line["properties"].get(*fact) for fact in (("sides", (-1, 0, 1)), ("sag", SAG)))
         for a, b in zip(path, path[1:]):
             along = np.array([b[0] - a[0], b[1] - a[1]]) * metres
             length = np.hypot(*along)
@@ -674,13 +678,13 @@ def build_block(args):
             count = math.ceil(length / 50)
             at = [i / count for i in range(count + 1)]
             points = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
-                       a[2] + (b[2] - a[2]) * t - length * length * t * (1 - t) / 2 / SAG) for t in at]
+                       a[2] + (b[2] - a[2]) * t - length * length * t * (1 - t) / 2 / sag) for t in at]
             for p, q in zip(points, points[1:]):
                 tile = (math.floor((p[0] + q[0]) / 2), math.floor((p[1] + q[1]) / 2))
                 low = [ground_at(*e[:2]) for e in (p, q)]
                 if tile not in files or None in low:
                     continue
-                for k in (-1, 0, 1):
+                for k in sides:
                     shift = side * k
                     ends = [v for e in (p, q) for v in (e[0] + shift[0] - tile[0], e[1] + shift[1] - tile[1])]
                     files[tile][2].append(short(ends) + tenths(p[2] - low[0]) + tenths(q[2] - low[1]))
@@ -715,8 +719,16 @@ def wood(kind):
     return PINES if trees.startswith("Pin") or trees == "Conifères" else BROADLEAVED
 
 
+def woods_path(x, y):
+    """The same map, ready, from a source that has it as a picture."""
+    return raw() / "topo" / "woods" / f"{x}_{y}.npy"
+
+
 def build_woods(args):
     out, x, y = args
+    if woods_path(x, y).exists():
+        write_atomic(out / "woods" / str(TOPO_ZOOM) / str(x) / f"{y}.woods", np.load(woods_path(x, y)).tobytes())
+        return True
     path = topo_path("foret", x, y)
     if not path.exists():
         return False
@@ -741,7 +753,7 @@ def woods(area, workers):
     out = ROOT / "data" / "terrain" / area["name"]
     with ProcessPoolExecutor(workers) as pool:
         made = sum(pool.map(build_woods, [(out, x, y) for x, y in topo_tiles(area)]))
-    describe(area, woods_credits=WOODS_CREDITS)
+    describe(area, woods_credits=source().WOODS_CREDITS if source() else WOODS_CREDITS)
     print(made, "maps of woods")
 
 
@@ -751,7 +763,7 @@ def lines(area, workers):
     near = set(topo_tiles(area))
     with ProcessPoolExecutor(workers) as pool:
         made = np.array(list(pool.map(ways.build_tile, [(out, x, y, (x, y) in near) for x, y in wide_tiles(area)], chunksize=4)))
-    describe(area, ways_credits=ways.CREDITS)
+    describe(area, ways_credits=source().WAYS_CREDITS if source() else ways.CREDITS)
     print("{:,} outlines of water, {:,} roads and tracks, {:,} vineyards".format(*made.sum(0)))
 
 
@@ -770,7 +782,7 @@ def build(area, workers):
             totals += counts
             if i % 40 == 0 or i == len(jobs):
                 print(f"{i}/{len(jobs)} blocks, {time.time() - start:.0f} s", flush=True)
-    describe(area, scenery_credits=CREDITS)
+    describe(area, scenery_credits=source().SCENERY_CREDITS if source() else CREDITS)
     print("{:,} trees, {:,} buildings, {:,} pieces of cable, {:,} pylons. {:,} of the buildings are not on the map.".format(*totals))
 
 
@@ -780,7 +792,7 @@ def main():
     parser.add_argument("area", type=Path)
     parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
     args = parser.parse_args()
-    area = json.loads(args.area.read_text())
+    area = read_area(args.area)
     if args.command == "download":
         download(area, args.workers or 8)
     else:

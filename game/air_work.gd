@@ -35,6 +35,12 @@ static func _name(home: Array, weather: Dictionary, detail: float) -> String:
 	return "%.5f %.5f %s %s" % [home[0], home[1], detail, JSON.stringify(weather, "", true, true)]
 
 
+## A day that says of no height that its temperatures belong to it is that of the start.
+func _say_where(home: Array, weather: Dictionary) -> void:
+	if not weather.has("station"):
+		weather.station = flight.ground_height(home[0], home[1])
+
+
 ## The cells that the player has chosen, metres.
 func detail() -> float:
 	return settings.value("detail")
@@ -42,7 +48,7 @@ func detail() -> float:
 
 ## Prepares this air unless it is there already, or on its way. Returns whether anything had to begin.
 func start(home: Array, weather: Dictionary, with_detail: float) -> bool:
-	weather.station = flight.ground_height(home[0], home[1])
+	_say_where(home, weather)
 	var wanted := _name(home, weather, with_detail)
 	if wanted == _for and not used:
 		return false
@@ -115,7 +121,7 @@ static func _key(cells: float) -> String:
 
 ## Whether this air needs no waiting.
 func is_ready(home: Array, weather: Dictionary) -> bool:
-	weather.station = flight.ground_height(home[0], home[1])
+	_say_where(home, weather)
 	return _name(home, weather, detail()) == _for and not used and flight.air_progress() >= 1.0 or flight.is_air_kept(home[0], home[1], weather, detail(), saved)
 
 

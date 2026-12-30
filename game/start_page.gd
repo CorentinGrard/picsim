@@ -20,6 +20,8 @@ var _field := {}
 var _runway := {}
 var _begin := "high"
 var _map := MapView.new()
+## Who made what the chart shows. Another country has another source.
+var credit := Look.label("Relief: IGN. Airfields: © OpenStreetMap contributors", Look.SMALL)
 var _wind := Look.label("", Look.STRONG_WORDS)
 var _arrow := Control.new()
 var _name := Look.label("", Look.HEADING)
@@ -63,7 +65,6 @@ func build() -> void:
 	wind_line.add_child(words)
 	column.add_child(_paper(wind_line, 17, 9))
 	column.add_child(Look.spring())
-	var credit := Look.label("Relief: IGN. Airfields: © OpenStreetMap contributors", Look.SMALL)
 	credit.modulate = Look.MAP.soft
 	column.add_child(credit)
 
@@ -204,6 +205,7 @@ func _show() -> void:
 func _take() -> void:
 	menu.plan.field = _field
 	menu.plan.runway = _runway
+	menu.plan.weather.lift(menu.plan.ground())
 	menu.plan.begin = _begin
 	menu.plan.tow = _tow.value
 	menu.plan.changed.emit()

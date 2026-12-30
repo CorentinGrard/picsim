@@ -11,7 +11,7 @@ import argparse, json, math, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 from scenery import TOPO_ZOOM, corner, topo_tiles
-from terrain import ROOT, describe, write_atomic
+from terrain import ROOT, describe, read_area, source, write_atomic
 
 SERVER = "https://overpass-api.de/api/interpreter"
 CREDITS = "Windsocks, runways, masts and small power lines: © OpenStreetMap contributors, Open Database Licence 1.0."
@@ -27,8 +27,10 @@ out tags geom;"""
 # Heights in metres where nobody gave one. Estimated.
 USUAL = {"mast": 15, "water_tower": 25, "chimney": 30, "windmill": 9, "turbine": 90}
 HARD = ("asphalt", "paved", "concrete")
-# "Aérodrome de Tornac" is Tornac.
-KIND_OF_FIELD = re.compile(r"^(Aérodrome|Aéroport|Altiport|Base ULM|Piste ULM) (de la |de l'|des |de |du )?", re.I)
+# "Aérodrome de Tornac" is Tornac, and "Flugplatz Raron" is Raron.
+KIND_OF_FIELD = re.compile(
+    r"^(Aérodrome|Aéroport|Altiport|Base ULM|Piste ULM|(Segel)?Flug(platz|hafen|feld|gelände)|Landestelle|Aviosuperficie"
+    r"|Aeroporto|Aerodromo|Campo di volo) (de la |de l'|des |de |du |di |del |della )?", re.I)
 SHORTEST_RUNWAY = 150.0     # metres; shorter ones are for models
 
 
@@ -129,7 +131,7 @@ def build(area):
             if same:
                 continue
             known.append(ends)
-            hard = tags.get("surface") in HARD
+            hard = tags["surface"] in HARD if "surface" in tags else bool(source()) and source().is_paved(*place)
             width = number(tags.get("width"), 12.0 if hard else 20.0)
             add("runway", runway_name(tags, place, fields), "asphalt" if hard else "grass", width, *ends[0], *ends[1])
         elif tags.get("power") == "minor_line":
@@ -150,7 +152,7 @@ def main():
     parser.add_argument("command", choices=["download", "build"])
     parser.add_argument("area", type=Path)
     args = parser.parse_args()
-    area = json.loads(args.area.read_text())
+    area = read_area(args.area)
     download(area) if args.command == "download" else build(area)
 
 

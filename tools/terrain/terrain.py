@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare terrain for the simulator from IGN open data (Etalab 2.0 licence).
+"""Prepare terrain for the simulator from open data: of IGN in France, or of the `source` that the area file names.
 
     terrain.py plan     areas/lfnl.json            show what would be downloaded
     terrain.py download areas/lfnl.json            fetch what is missing into data/raw
@@ -10,7 +10,7 @@
 Tiles follow the world-wide Web Mercator grid used by online maps (zoom, x, y),
 so every area shares one numbering. The file format is described in README.md.
 """
-import argparse, io, json, math, os, struct, sys, time
+import argparse, importlib, io, json, math, os, struct, sys, time
 import urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -39,6 +39,24 @@ MAX_SHIFT = 5               # finest relief step is 2^-5 m, about 3 cm
 SEA = (38, 66, 84)          # colour given to the sea where there is no image
 
 
+def read_area(path):
+    """What an area file says. Also remembers its source, for the processes that work on it too."""
+    area = json.loads(path.read_text(encoding="utf-8"))
+    os.environ["TERRAIN_SOURCE"] = area.get("source", "ign")
+    return area
+
+
+def raw():
+    """Where the things from the source of this area are kept."""
+    return ROOT / "data" / "raw" / os.environ.get("TERRAIN_SOURCE", "ign")
+
+
+def source():
+    """The file beside this one that knows the source, or nothing for IGN, which this one knows."""
+    name = os.environ.get("TERRAIN_SOURCE", "ign")
+    return None if name == "ign" else importlib.import_module(name)
+
+
 # --- Tile grid ---------------------------------------------------------------
 
 def tile_at(lat, lon, zoom):
@@ -48,8 +66,18 @@ def tile_at(lat, lon, zoom):
     return x, y
 
 
+def align_of(region):
+    """The zoom whose whole tiles a region is made of."""
+    return int(region["square"].split("-")[0]) if "square" in region else region["align"]
+
+
 def region_tiles(area, region):
-    """Tile range (x0, y0, x1, y1), end excluded, widened to whole tiles of the `align` zoom."""
+    """Tile range (x0, y0, x1, y1), end excluded: the square that a region names, or so far around the start, widened
+    to whole tiles of the `align` zoom."""
+    if "square" in region:
+        z, x, y = map(int, region["square"].split("-"))
+        k = 2 ** (region["zoom"] - z)
+        return x * k, y * k, (x + 1) * k, (y + 1) * k
     lat, lon = area["start"]["lat"], area["start"]["lon"]
     x, y = tile_at(lat, lon, region["align"])
     width_km = 2 * HALF * math.cos(math.radians(lat)) / 2 ** region["align"] / 1000
@@ -65,7 +93,7 @@ def metatiles(area):
     for region in sorted(area["regions"], key=lambda r: -r["zoom"]):
         x0, y0, x1, y1 = region_tiles(area, region)
         z = region["zoom"]
-        assert 2 ** (z - region["align"]) % META == 0, "align must leave whole requests"
+        assert 2 ** (z - align_of(region)) % META == 0, "align must leave whole requests"
         for y in range(y0, y1, META):
             for x in range(x0, x1, META):
                 if covered:
@@ -108,7 +136,7 @@ def write_atomic(path, data):
 
 
 def raw_paths(z, x, y):
-    base = ROOT / "data" / "raw" / "ign" / str(z)
+    base = raw() / str(z)
     return base / f"{x}_{y}.jpg", base / f"{x}_{y}.npy"
 
 
@@ -142,6 +170,8 @@ def download_relief(z, x, y):
 
 
 def download(area, workers):
+    if source():
+        return source().download(area, workers)
     jobs = []
     for key in metatiles(area):
         image, relief = raw_paths(*key)
@@ -239,7 +269,7 @@ def build(area, workers):
     by_zoom = {}
     for key in metatiles(area):
         by_zoom.setdefault(key[0], []).append(key)
-    root = min(r["align"] for r in area["regions"])
+    root = min(align_of(r) for r in area["regions"])
     start = time.time()
     with ProcessPoolExecutor(workers) as pool:
         for z in range(max(by_zoom), root - 1, -1):
@@ -252,7 +282,11 @@ def build(area, workers):
             print(f"zoom {z}: {sum(k[0] == z for k in tiles)} tiles, {time.time() - start:.0f} s", flush=True)
     records = b"".join(struct.pack("<IIIff", *t) for t in sorted(tiles.values()))
     write_atomic(out / "index.bin", b"SSI1" + struct.pack("<I", len(tiles)) + records)
-    describe(area, root_zoom=root, credits=CREDITS, built=time.strftime("%Y-%m-%d"))
+    # What fills in beyond the border of a country has a source of its own.
+    around = {"world_credits": source().AROUND} if hasattr(source(), "AROUND") else {}
+    if source():
+        around["chart_credits"] = source().CHART_CREDITS
+    describe(area, root_zoom=root, credits=source().CREDITS if source() else CREDITS, built=time.strftime("%Y-%m-%d"), **around)
     print(f"{len(tiles)} tiles in {out}")
 
 
@@ -313,7 +347,7 @@ def main():
     parser.add_argument("area", type=Path)
     parser.add_argument("--workers", type=int, help="parallel requests (default 8) or processes (default: all but two)")
     args = parser.parse_args()
-    area = json.loads(args.area.read_text())
+    area = read_area(args.area)
     if args.command == "plan":
         keys = metatiles(area)
         for z in sorted({k[0] for k in keys}):

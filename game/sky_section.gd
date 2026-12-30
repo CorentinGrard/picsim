@@ -244,9 +244,9 @@ func _draw_waves(grey: float) -> void:
 			var under := _quadratic(at - Vector2(wide, 0), at + Vector2(0, size.y * 0.012), at + Vector2(wide, 0))
 			_between(over, under, _fade(Look.SKY.cloud, Look.SKY.below.lerp(Look.SKY.grey_below, grey), at.y - size.y * 0.04, at.y))
 			draw_polyline(over, Color.WHITE, 1.2, true)
-	if day.mixed_to <= 1100.0 and day.wind_aloft >= 1.5 * day.wind_speed:
+	if day.mixed_to - day.station <= Weather.ROTORS_BELOW and day.wind_aloft >= 1.5 * day.wind_speed:
 		for k in 3:
-			var at := Vector2(size.x * (0.27 + 0.143 * k), _y(1150.0) - size.y * 0.02)
+			var at := Vector2(size.x * (0.27 + 0.143 * k), _y(day.station + 970.0) - size.y * 0.02)
 			var round_it := size.y * 0.030
 			draw_arc(at, round_it, -PI, 0.75 * PI, 24, Color(1, 1, 1, 0.85), 1.6 * unit, true)
 			var tip := at + Vector2.from_angle(0.75 * PI) * round_it

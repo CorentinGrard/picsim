@@ -170,10 +170,11 @@ func _ready() -> void:
 	runways.append_array(flight.more_runways())
 	for place in flight.windsocks():
 		_add_windsock(place[0], place[1])
-	for key: String in ["credits", "scenery_credits", "woods_credits", "ways_credits", "landmark_credits", "land_credits"]:
+	for key: String in ["credits", "world_credits", "scenery_credits", "woods_credits", "ways_credits", "landmark_credits", "land_credits"]:
 		if info.has(key):
 			_credits.append(info[key])
 	_credits.append_array(CREDITS)
+	menu.starts.credit.text = info.get("chart_credits", menu.starts.credit.text)
 	Words.speak(settings.value("language"))
 	add_child(pulls)
 	add_child(trail)
@@ -258,7 +259,7 @@ func _ready() -> void:
 		for pair in option("--set=", "").split(",", false):
 			other[pair.get_slice(":", 0)] = float(pair.get_slice(":", 1))
 		var day := option("--day=", "")
-		var chosen := Weather.of(day, other) if Weather.DAYS.has(day) else menu.last.weather.for_air().merged(other, true)
+		var chosen := Weather.of(day, menu.last.ground(), other) if Weather.DAYS.has(day) else menu.last.weather.for_air().merged(other, true)
 		if not chosen.has("levels"):
 			chosen.day = chosen.month * 30.4 - 15.0
 		var cells := float(option("--detail=", str(work.detail())))
@@ -469,7 +470,7 @@ func _open_first_page() -> void:
 func _prepare_behind(is_known := true) -> void:
 	_take_plan(menu.last)
 	begin = "high"
-	weather = menu.last.weather.for_air() if is_known else LessonsPage.weather_of(menu.lessons.lessons[0]).for_air()
+	weather = menu.last.weather.for_air() if is_known else LessonsPage.weather_of(menu.lessons.lessons[0]).lift(menu.last.ground()).for_air()
 	detail = work.detail()
 	if settings.value("prepare") or work.is_ready(_home(), weather):
 		work.start(_home(), weather, detail)
@@ -537,7 +538,7 @@ func _teach(new_lesson: Dictionary) -> void:
 	begin = lesson.begin
 	tow = LESSON_TOW
 	menu.close()
-	weather = LessonsPage.weather_of(lesson).for_air()
+	weather = LessonsPage.weather_of(lesson).lift(menu.plan.ground()).for_air()
 	if begin == "fields":
 		var home: Array = [start.lat, start.lon] if runway.is_empty() else runway.ends[0]
 		_country = Array(flight.open_country(home[0], home[1], randf()))
@@ -743,7 +744,7 @@ func _wait(delta: float) -> void:
 	if not menu.is_open():
 		_free_mouse()
 		var from: Dictionary = StartPage.BEGINNINGS.get(begin, IN_COUNTRY)
-		var forecast := Weather.words_of(Weather.USUAL.merged({station = 0.0}).merged(weather, true), flight) if not weather.is_empty() else []
+		var forecast := Weather.words_of(Weather.USUAL.merged({station = Weather.TOLD_AT}).merged(weather, true), flight) if not weather.is_empty() else []
 		var hurry := ""
 		if not replayed.is_empty():
 			hurry = Words.say("Watch now, without clouds")

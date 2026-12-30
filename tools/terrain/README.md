@@ -1,8 +1,15 @@
 # Terrain tool
 
-Turns IGN open data into the tiles that the simulator displays. It covers metropolitan France; other countries need other sources.
+Turns open data into the tiles that the simulator displays. Each country has its own sources, and `source` in the file of an area says which to use:
 
-It needs Python 3, NumPy and Pillow.
+| `source` | Covers | Written in |
+| --- | --- | --- |
+| none | Metropolitan France, from IGN | `terrain.py`, `scenery.py`, `ways.py` |
+| `swisstopo` | Switzerland, from swisstopo; what lies beyond its border from the data of the whole world | `swisstopo.py`, `world.py` |
+
+Another country needs a file like `swisstopo.py`. It only fetches things and writes them to `data/raw/<source>` in the form that IGN's have there; all that follows is the same everywhere.
+
+It needs Python 3, NumPy and Pillow, and GDAL with its Python module for the land cover and for anything but France.
 
 ```
 python3 tools/terrain/terrain.py plan     tools/terrain/areas/lfnl.json
@@ -15,7 +22,7 @@ python3 tools/terrain/terrain.py describe tools/terrain/areas/lfnl.json
 - `plan` shows how much would be downloaded.
 - `download` skips what is already there, so it can be stopped and run again.
 - `build` writes the tiles to `data/terrain/<name>`.
-- `land` adds the land cover (woods, garrigue, crops, water, and so on), which decides how much the ground heats the air and what a glider lands on. It also needs GDAL with its Python module, and covers the whole world. Without it, everything counts as grass.
+- `land` adds the land cover (woods, garrigue, crops, water, and so on), which decides how much the ground heats the air and what a glider lands on. It needs GDAL, and covers the whole world. Without it, everything counts as grass.
 - `describe` only copies the name, the start position and the runways, after changing them. `build` and `land` do it too.
 
 Then what stands on the ground, with `scenery.py`:
@@ -92,6 +99,7 @@ Squares have less detail away from airfields: relief every 7 m and images of 1.7
 | | Loose tiles | Squares |
 | --- | --- | --- |
 | Terrain around LFNL | 4.6 GB | 0.7 GB |
+| Terrain around Münster in the Swiss Alps, one square | 2.7 GB | 0.5 GB |
 
 ## Adding an area
 
@@ -102,6 +110,7 @@ Copy `areas/lfnl.json`, then change the name, the start position and the regions
 | `zoom` | Finest detail in the region. Each step up halves the size of a tile. |
 | `align` | The region is widened to whole tiles of this zoom. Use the `zoom` of the next coarser region, or one of the zooms below it that exists there, and stay at least 3 below `zoom`. |
 | `half_width_km` | Distance from the start position to the edge of the square, at least. |
+| `square` | Instead of `half_width_km`: the region is this tile, such as `9-267-181`, and needs no `align`. |
 
 At the latitude of LFNL:
 
@@ -138,6 +147,25 @@ The [OurAirports](https://ourairports.com/data/) list (public domain) helps to f
 | Land cover | [ESA WorldCover 2021](https://doi.org/10.5281/zenodo.7254221), 10 m | CC BY 4.0 |
 
 Where neither source has relief, the height is set to 0 (sea).
+
+For Switzerland, instead of those of IGN:
+
+| Data | Source | Licence |
+| --- | --- | --- |
+| Relief | [swissALTI3D](https://www.swisstopo.admin.ch/en/height-model-swissalti3d), 2 m, and 0.5 m around airfields | [Free use](https://www.swisstopo.admin.ch/en/conditions-geodata), if the source is named |
+| Images | [SWISSIMAGE](https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10) | The same |
+| Heights of trees and roofs | [swissSURFACE3D raster](https://www.swisstopo.admin.ch/en/height-model-swisssurface3d-raster), minus the relief | The same |
+| Buildings, roads, water, glaciers, vineyards, power lines, cable cars, towns | [swissTLM3D](https://www.swisstopo.admin.ch/en/landscape-model-swisstlm3d) | The same |
+| Leaves or needles | [Waldmischungsgrad LFI](https://opendata.swiss/en/dataset/waldmischungsgrad-lfi) of BAFU and WSL, 10 m | Free use, if the source is named |
+| Relief beyond the border | [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), 30 m | [Free use](https://docs.sentinel-hub.com/api/latest/static/files/data/dem/resources/license/License-COPDEM-30.pdf), if the source is named |
+| Images beyond the border | [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), 10 m, from the clearest summer days | [Free use](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice), if the source is named |
+
+- swisstopo offers squares of 1 km as files that also hold coarser versions of themselves. Only the version that is needed is fetched, as its [terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi) ask to take files rather than its map service for use without the internet.
+- The relief of the world is moved to meet the Swiss one, less and less over 3 km, so that there is no step at the border. The satellite images get the brightness and the tint of the Swiss ones. They come from single days, not from a mosaic such as ESA WorldCover's: that takes glaciers for clouds and leaves them out.
+- The height of a tree compares two surveys of different years. Around glaciers and above 2,500 m that shows lost ice, so only trees that the map knows too stand there.
+- Runways are measured on the images: the outlines of the map are up to 5 m off.
+- No trees and buildings stand beyond the border yet.
+- All that is fetched for one square and what is seen from it takes 17 GB of disk in `data/raw/swisstopo`. Building it from that takes about ten minutes.
 
 The OpenStreetMap licence asks that data derived from it stay under the same licence. So `landmarks.csv` is kept apart from the other files, and says so on its first lines.
 

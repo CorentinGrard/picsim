@@ -1,7 +1,8 @@
 //! How fast the air is simulated: seconds of air for each second of computing, once the day has started.
 //!
 //! Usage: speed <terrain folder> <width of a cell, metres> <processor threads> [wave] [cells along a side]
-//! Air that has never been prepared takes about a minute more. It is kept in `target/air`.
+//! Air that has never been prepared takes about a minute more. It is kept in `target/air`. For another place than LFNL, say
+//! where with `LAT` and `LON`, and how high its ground and the top of the thermals are with `GROUND` and `TOP`, metres.
 
 use soaring_core::atmosphere::live::{Detail, Weather, prepare};
 use soaring_core::atmosphere::region::Region;
@@ -40,7 +41,10 @@ fn main() {
         saved: Some("target/air".into()),
         local: true,
     };
-    let place = Geodetic::from_degrees(43.8008, 3.7825, 1000.0);
+    let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
+    let place = Geodetic::from_degrees(of("LAT").unwrap_or(43.8008), of("LON").unwrap_or(3.7825), 1000.0);
+    weather.station = of("GROUND").unwrap_or(weather.station);
+    weather.mixed_to = of("TOP").unwrap_or(weather.mixed_to);
     let region = Region::new(tiles, place, cells, width);
     let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).build().unwrap();
     let mut air = pool(10).install(|| prepare(region, weather, &detail, place, |_| true)).unwrap();

@@ -136,8 +136,7 @@ func shown() -> Weather:
 
 ## Shows another weather. A ready-made one keeps nothing of the one before.
 func choose(other: Weather) -> void:
-	other.station = menu.plan.station
-	weather = other
+	weather = other.lift(menu.plan.ground())
 	_show()
 
 
@@ -153,8 +152,9 @@ func take() -> void:
 func refresh() -> void:
 	if weather == null:
 		weather = menu.plan.weather.copy()
+	var ground := menu.plan.ground()
 	for day: String in _cards:
-		_cards[day].get_meta("sky").show_day(Weather.called(day), menu.flight, menu.section())
+		_cards[day].get_meta("sky").show_day(Weather.called(day).lift(ground), menu.flight, menu.section())
 	_go.text = "Fly" if flies else "Take this weather"
 	_go.icon = Look.icon("play") if flies else null
 	var where := Words.say("In the %s: %s", [Plan.short(menu.plan.glider.name), menu.plan.beginning()])

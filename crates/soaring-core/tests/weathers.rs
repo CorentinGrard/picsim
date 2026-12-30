@@ -37,7 +37,7 @@ fn weather(dice: &mut Dice) -> Weather {
         wind_from: dice.slider(0.0, 350.0),
         wind_speed: dice.slider(0.0, 70.0) / 3.6,
         wind_aloft: dice.slider(0.0, 140.0) / 3.6,
-        mixed_to: dice.slider(600.0, 4000.0),
+        mixed_to: dice.slider(600.0, 6000.0),
         temperature: dice.slider(0.0, 40.0),
         dew_point: dice.slider(-10.0, 25.0),
         moist_at: dice.slider(0.0, 7000.0),

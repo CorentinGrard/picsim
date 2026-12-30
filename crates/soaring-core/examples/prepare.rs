@@ -3,7 +3,9 @@
 //!     cargo run --release -p soaring-core --example prepare -- [file with a real day, like those of the tests]
 //!
 //! `HOUR` changes when the flight starts, UTC, and `THREADS` how many processor threads work: all but two if not said, as
-//! in the game. `CELL` is the width of a cell, metres: 32 is usual in the game, with 320 of them each way. For each twentieth of the progress that players see, it prints the steps and the time they took.
+//! in the game. `CELL` is the width of a cell, metres: 32 is usual in the game, with 320 of them each way. `LAND` is a folder
+//! with other terrain, with `LAT` and `LON` for the place. For each twentieth of the progress that players see, it prints the
+//! steps and the time they took.
 #[path = "shared/mod.rs"]
 mod shared;
 
@@ -16,8 +18,9 @@ use std::{path::Path, sync::Arc, time::Instant};
 
 fn main() {
     let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
-    let tiles = Arc::new(Tileset::open(Path::new("data/terrain/lfnl")).expect("no terrain"));
-    let place = Geodetic::from_degrees(43.8008, 3.7825, 1000.0);
+    let land = std::env::var("LAND").unwrap_or("data/terrain/lfnl".into());
+    let tiles = Arc::new(Tileset::open(Path::new(&land)).expect("no terrain"));
+    let place = Geodetic::from_degrees(of("LAT").unwrap_or(43.8008), of("LON").unwrap_or(3.7825), 1000.0);
     let usual = Weather::default();
     let weather = Weather {
         hour: of("HOUR").unwrap_or(usual.hour),

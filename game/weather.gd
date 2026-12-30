@@ -25,6 +25,13 @@ const USUAL_AFTER := 3
 ## Air that condenses less than so many metres above the ground makes fog or low cloud somewhere in the country. Found by
 ## simulating three such mornings.
 const DAMP := 450.0
+## Metres that the airfield of the `DAYS` lies above the sea. Above a higher one, thermals and the moist air over them reach
+## as much higher, and the air is cooler by so many °C for each metre, as in the standard atmosphere: clouds are then as far
+## above it, and as warm as they would be. Estimated: see question 39 of docs/open-questions.md.
+const TOLD_AT := 180.0
+const COOLER := 0.0065
+## Rotors form under waves if thermals stop less than so many metres above the ground.
+const ROTORS_BELOW := 950.0
 ## Typical days in the south of France. Whatever is not listed is as in `USUAL`, and stays as at the start unless it is
 ## in `later`, which says `after` how many hours. Nine of the 14 have clouds far above the thermals, as was measured on
 ## days with cumulus: see question 44 of docs/open-questions.md. How much of the sky they cover is estimated.
@@ -54,10 +61,10 @@ var later := {}
 ## A real day: its `date` and what the service `said`. Empty for others.
 var real_day := {}
 ## Height of the ground where the day is described.
-var station := 0.0
+var station := TOLD_AT
 
 
-## One of the `DAYS`.
+## One of the `DAYS`, as told for `TOLD_AT`: see `lift`.
 static func called(name_of_day: String) -> Weather:
 	var made := Weather.new()
 	made.values = USUAL.duplicate()
@@ -71,28 +78,54 @@ static func called(name_of_day: String) -> Weather:
 	return made
 
 
-## What was kept of a weather, see `kept`. `said` is what the service said of its date, if it has one.
-static func from_kept(day: Dictionary, said: RealWeather.Day = null, height := 0.0) -> Weather:
+## The same kind of day at an airfield of another height, metres: see `TOLD_AT`. A real day stays that of the place it was
+## asked for.
+func lift(height: float) -> Weather:
+	if real_day.is_empty():
+		_raise(values, station, height)
+		station = height
+	return self
+
+
+## In the steps of the page with all values, and the same on any way from one height to another.
+static func _raise(day: Dictionary, from: float, to: float) -> void:
+	var steps := Vector2(roundf(from / 100.0), roundf(to / 100.0)) * 100.0
+	var up := steps.y - steps.x
+	var cooler := roundf(steps.y * COOLER) - roundf(steps.x * COOLER)
+	day.mixed_to += up
+	if day.moist_at >= 1.0:
+		day.moist_at += up
+	day.temperature -= cooler
+	day.dew_point -= cooler
+
+
+## What was kept of a weather, see `kept`, for an airfield at this `height`, or for that where it was kept. `said` is what the
+## service said of its date, if it has one.
+static func from_kept(day: Dictionary, said: RealWeather.Day = null, height := NAN) -> Weather:
 	day = sound(day)
 	var made := called("Cumulus")
-	made.station = height
+	var told_at := float(day.get("station", TOLD_AT))
+	if is_nan(height):
+		height = told_at
 	if day.is_empty():
-		return made
+		return made.lift(height)
 	for key: String in USUAL:
 		made.values[key] = float(day.get(key, USUAL[key]))
 	var then: Array = day.get("later", [])
 	if day.has("date"):
+		made.station = height
 		if said and not said.hours.is_empty() and made.show_real(day.date, said):
 			made.values.visibility = float(day.get("visibility", USUAL.visibility))
 			return made
 		then = []
+	made.station = told_at
 	if then.is_empty():
 		made.later = {}
 	else:
 		made.later = {after = clampi(roundi(then[0].hour - day.get("hour", USUAL.hour)), 1, AFTER.back())}
 		for key: String in CHANGES:
 			made.later[key] = float(then[0].get(key, made.values[key]))
-	return made
+	return made.lift(height)
 
 
 ## Another one that can be changed without changing this one.
@@ -188,7 +221,6 @@ func for_air() -> Dictionary:
 ## What the settings keep of it.
 func kept() -> Dictionary:
 	var day := for_air()
-	day.erase("station")
 	if day.has("date"):
 		# It is read again from what the service said.
 		for part: String in ["later", "earlier", "around"]:
@@ -201,7 +233,7 @@ func kind() -> String:
 	if not real_day.is_empty():
 		return ""
 	for day: String in DAYS:
-		var other := called(day)
+		var other := called(day).lift(station)
 		if later.size() != other.later.size():
 			continue
 		var same := func(key: String) -> bool: return key == "hour" or is_equal_approx(values[key], other.values[key])
@@ -223,7 +255,11 @@ func title() -> String:
 static func title_of(day: Dictionary) -> String:
 	if RealWeather.is_date(day.get("date")):
 		return date_words(day.date)
-	return from_kept(day).title()
+	var told := from_kept(day)
+	if told.kind() == "":
+		# Older flights kept the height of their own airfield, in a day that was told for this one.
+		told.station = TOLD_AT
+	return told.title()
 
 
 func clock() -> String:
@@ -322,9 +358,12 @@ static func _whole(day: Dictionary) -> Dictionary:
 	return day
 
 
-## One of the `DAYS`, without its `station`, but for what is `other`.
-static func of(name_of_day: String, other := {}) -> Dictionary:
-	return _whole(DAYS[name_of_day].duplicate(true).merged(USUAL).merged(other, true))
+## One of the `DAYS` at an airfield of this height, metres, but for what is `other`.
+static func of(name_of_day: String, height: float, other := {}) -> Dictionary:
+	var day: Dictionary = DAYS[name_of_day].duplicate(true).merged(USUAL)
+	_raise(day, TOLD_AT, height)
+	day.station = height
+	return _whole(day.merged(other, true))
 
 
 ## The same weather, beginning at another hour of the day.
@@ -377,7 +416,7 @@ static func words_of(w: Dictionary, flight: GliderFlight) -> Array:
 	if w.wind_speed >= 30.0 and w.wind_aloft >= 0.9 * w.wind_speed:
 		lines.append(Words.say("Mountain waves behind the hills, well above the thermals."))
 		# The lower the thermals stop and the more the wind grows with height, the more waves slow the low wind.
-		if w.mixed_to <= 1100.0 and w.wind_aloft >= 1.5 * w.wind_speed:
+		if w.mixed_to - w.station <= ROTORS_BELOW and w.wind_aloft >= 1.5 * w.wind_speed:
 			lines.append(Words.say("Rotors under their crests: rough air, and sudden sink."))
 	if w.moist_at >= 1.0 and w.moist_at < w.mixed_to + 550.0:
 		lines.append(Words.say("The moist layer is too close to the thermals to show wave clouds."))

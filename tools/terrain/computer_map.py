@@ -28,7 +28,6 @@ import terrain
 import ways
 
 ROOT = terrain.ROOT
-RAW = scenery.RAW / "computer"
 # Written into the map. The game says the same in `CREDITS` of main.gd.
 SOURCES = "Relief, water, roads and towns: IGN RGE ALTI, BD TOPO and ADMIN EXPRESS. Etalab 2.0 open licence."
 STEP = 1 / 600                  # degrees between two heights: 185 m southwards
@@ -81,7 +80,7 @@ def ask(layer, box, count, start=0):
 
 
 def raw_path(kind, i, j):
-    return RAW / f"{kind}_{i}_{j}.json.gz"
+    return terrain.raw() / "computer" / f"{kind}_{i}_{j}.json.gz"
 
 
 def pieces(area):
@@ -105,12 +104,16 @@ def download_piece(kind, i, j):
 
 
 def download(area):
+    if terrain.source():
+        return print("Nothing to do: scenery.py fetched it already.")
     scenery.get([(download_piece, (kind, i, j)) for kind in ("roads", "towns", "people") for i, j in pieces(area)
                  if not raw_path(kind, i, j).exists()], 6)
 
 
 def kept(area, kind):
     """What was downloaded, each thing once: those on a border are in several pieces."""
+    if terrain.source():
+        return terrain.source().computer(area, kind)
     found = {}
     for piece in pieces(area):
         for f in json.loads(gzip.decompress(raw_path(kind, *piece).read_bytes())):
@@ -324,7 +327,9 @@ def build(area):
         files[name + ".dbf"] = names_file(names)
     files["topology.tpl"] = "* filename, range, icon, label_index, r, g, b, pen_width, label_range, label_important_range\n" \
         + "".join(f"{name},{how}\n" for name, how in LAYERS.items() if name in shown)
-    files["info.txt"] = f"map name: {area['title']}\ngenerator: tools/terrain/computer_map.py of PicSim\n{SOURCES}\n{terrain.LAND_CREDITS}\n"
+    from_where = terrain.source()
+    sources = f"{from_where.CREDITS}\n{from_where.COMPUTER_SOURCES}\n{getattr(from_where, 'AROUND', '')}" if from_where else SOURCES
+    files["info.txt"] = f"map name: {area['title']}\ngenerator: tools/terrain/computer_map.py of PicSim\n{sources}\n{terrain.LAND_CREDITS}\n"
     made = io.BytesIO()
     with zipfile.ZipFile(made, "w") as z:
         for name, content in files.items():
@@ -341,7 +346,7 @@ def build(area):
 def main():
     if len(sys.argv) != 3 or sys.argv[1] not in ("download", "build"):
         sys.exit(__doc__)
-    area = json.loads(Path(sys.argv[2]).read_text())
+    area = terrain.read_area(Path(sys.argv[2]))
     {"download": download, "build": build}[sys.argv[1]](area)
 
 

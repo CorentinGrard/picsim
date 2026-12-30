@@ -181,9 +181,20 @@ func _land(menu: Menu, language: String) -> void:
 
 ## What is said of a day must agree with itself and with the day.
 func _read(menu: Menu, day: String, language: String) -> void:
-	var weather := Weather.called(day)
-	weather.station = STATION
+	var weather := Weather.called(day).lift(STATION)
 	check(weather.kind() == day, "%s: it takes itself for '%s'" % [day, weather.kind()])
+	# The same day in high mountains, and back. Every number stays within its limits.
+	var high := Weather.from_kept(weather.kept(), null, STATION + 1200.0)
+	check(high.kind() == day and Weather.title_of(high.kept()) == Words.say(day), "%s: in the mountains, it takes itself for '%s'" % [day, high.title()])
+	for group: Array in ValuesPage.GROUPS.values():
+		for key: String in group[1]:
+			var limits: Array = group[1][key][1]
+			check(high.values[key] >= limits[0] and high.values[key] <= limits[1], "%s: %s is %s in the mountains" % [day, key, high.values[key]])
+	var gap := func(w: Weather) -> float: return minf(menu.flight.cloud_base(w.at()), w.values.mixed_to) - w.station
+	check(absf(gap.call(high) - gap.call(weather)) < 150.0, "%s: clouds or tops are %.0f m above the ground, in the mountains %.0f m" % [day, gap.call(weather), gap.call(high)])
+	for height: float in [STATION + 50.0, STATION + 100.0, STATION + 150.0, STATION]:
+		high.lift(height)
+	check(high.values == weather.values, "%s: it comes back changed from the mountains" % day)
 	var words := " ".join(weather.forecast(menu.flight)) + " / " + weather.lines(menu.flight).replace("\n", ", ")
 	if "--show" in OS.get_cmdline_user_args():
 		print("%s, %s: %s" % [language, day, words])

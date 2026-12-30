@@ -27,7 +27,7 @@ WEBP, OTHER = 4, 0          # kinds of tiles in PMTiles
 PLAIN, ZIPPED = 1, 2        # how they are packed
 # Which lines of `tileset.json` name the sources of each kind.
 SOURCES = {
-    "images": ["credits"], "relief": ["credits"], "cover": ["land_credits", "woods_credits", "ways_credits"],
+    "images": ["credits", "world_credits"], "relief": ["credits", "world_credits"], "cover": ["land_credits", "woods_credits", "ways_credits"],
     "scenery": ["scenery_credits"],
 }
 
@@ -198,7 +198,8 @@ def images(square, finer, pool):
     jobs += [(NEAREST, *at, finer) for at in blocks(NEAREST)
              if any(is_wanted(finer, NEAREST, at[0] + i, at[1] + j) for i in range(t.META) for j in range(t.META))]
     k = 2 ** (FAR - SQUARE)
-    far = np.array(original(FAR, x * k, y * k))
+    # Where finer blocks cover the whole square, there is no other.
+    far = np.array(original(FAR, x * k, y * k)) if is_there(FAR, x * k, y * k) else np.zeros((t.META * t.PIXELS, t.META * t.PIXELS, 3), "u1")
     tiles = {}
     for more, shown in pool.map(block_of_images, jobs):
         tiles |= more
@@ -426,7 +427,7 @@ def main():
     parser.add_argument("--workers", type=int, help="processes (default: all but two)")
     parser.add_argument("--only", nargs="+", metavar="SQUARE", help="build only these, such as 9-261-186")
     args = parser.parse_args()
-    area = json.loads(args.area.read_text(encoding="utf-8"))
+    area = t.read_area(args.area)
     if args.command == "build":
         build(area, args.workers or max(1, (os.cpu_count() or 4) - 2), args.only)
     else:
