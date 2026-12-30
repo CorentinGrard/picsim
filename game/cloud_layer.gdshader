@@ -134,7 +134,7 @@ void fragment() {
 	} else {
 		float far = cloud_distance(c.b / hidden);
 		// In front of the cloud there is only the mist the camera is in, if any.
-		float share = seen < far ? min((1.0 - exp(-mist * seen)) / hidden, 1.0) : 1.0;
+		float share = mix(min((1.0 - exp(-mist * seen)) / hidden, 1.0), 1.0, cloud_before(seen, far));
 		// Below a sheet of low cloud, less light gets there, but eyes are used to that.
 		vec3 lights = fog_lights(CAMERA_POSITION_WORLD + straight * far);
 		float sunny = c.r * lights.x + c.g * lights.y * max(dot(haze_to_sun, haze_up.xyz), 0.0);

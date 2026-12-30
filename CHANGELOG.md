@@ -37,6 +37,8 @@ Better:
 - **A new look for all pages.** They let you see the landscape, and have new letters, icons and switches. Red only removes something or warns.
 - **Easier with the keyboard.** A yellow frame shows where it is, on sliders too, and Enter presses what is in it. Escape always leads one page back. A question that could remove something starts on the safe answer.
 - **A panel without an electric variometer is silent,** as in life: the beeping comes from that instrument.
+- **Clouds on mountains look right.** Summits fade into them instead of being cut out, and cumulus that touch a ridge are no longer drawn as grey blocks of fog.
+- **Ready-made days suit the airfield you start from.** At a higher one, thermals go as much higher, and the air is cooler. Real days can have thermals up to 6,000 m instead of 4,000.
 - **The altimeter is right about the day from the first second,** also in the still air before the weather is ready. On a hot day it shows less than the true height, as in life.
 - **Four levels of quality** in the settings, instead of six things to choose one by one. Those are still there. Changes show at once in the picture behind.
 - **The menu without a keyboard:** the hat of a stick or the cross of a gamepad goes from one thing to the next, the first button chooses and the second goes back.

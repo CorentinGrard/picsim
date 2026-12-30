@@ -41,6 +41,7 @@ var cloud_scale := 0.5:
 		_march.set_shader_parameter("stride", level[1])
 var view := CloudView.new()
 var _storm_view := StormView.new()
+var _land_view := LandView.new()
 ## What storms do where the camera is, see `update` in storm.rs. Empty without any.
 var storms := {}
 ## How far one sees in the haze, and its top, metres.
@@ -223,6 +224,11 @@ func _show_sky(flight: GliderFlight, terrain: Terrain, camera: Camera3D, lens: V
 	if not clouded:
 		return
 	_march.set_shader_parameter("cumulus", cumulus)
+	var land := _land_view.update(flight, terrain, camera.global_position)
+	_march.set_shader_parameter("land_top", land.get("top", -1000.0))
+	if not land.is_empty():
+		_march.set_shader_parameter("land_map", land.map)
+		_march.set_shader_parameter("land_place", land.place)
 	_march.set_shader_parameter("lenses", not lenses.is_empty())
 	if not lenses.is_empty():
 		_march.set_shader_parameter("lens_map", lenses.map)

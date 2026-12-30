@@ -106,6 +106,12 @@ uniform vec4 storm_bends[6];
 /// Lightning: metres from the camera eastwards and northwards, height above the sea, and how bright.
 uniform vec4 storm_flashes[4];
 
+/// Heights of the land around, and the highest of them, metres. Then where the eye is on that map, eastwards and southwards,
+/// and the parts of it that a metre crosses in both directions.
+uniform sampler2D land_map : filter_linear, repeat_disable;
+uniform float land_top = -1000.0;
+uniform vec4 land_place;
+
 const float EARTH = 6371000.0;
 const float FAR = 60000.0;
 /// How far storms are drawn, metres, and in how many steps at most.
@@ -178,6 +184,13 @@ const float PUFFS_SHADED = 160.0;
 const vec2 SHEETS_MIST = vec2(1000.0, 5000.0);
 /// The round earth hides them further than this, even seen from the height where gliders fly, metres.
 const float SHEETS_FAR = 800000.0;
+/// Metres that land climbs for each metre at most, as one looks for it: steeper walls are small. Then the shortest steps,
+/// metres, and for each metre of distance.
+const float LAND_STEEP = 1.7;
+const vec2 LAND_STEP = vec2(60.0, 0.008);
+const int LAND_STEPS = 128;
+/// There is no land on the way of a ray.
+const float NOWHERE = 1e9;
 
 // Distances at which a ray goes up and down through a height above the round earth; negative if never.
 vec2 crossings(float climb, float height) {
@@ -265,6 +278,35 @@ vec2 between(float climb, float bottom, float top, float furthest) {
 		to = min(to, sea.x);
 	}
 	return vec2(from, min(to, furthest));
+}
+
+/// How far a ray goes before it meets the land, metres, or `NOWHERE`.
+float land_on_way(vec3 ray) {
+	float t = 0.0;
+	if (eye.z > land_top) {
+		t = crossings(ray.z, land_top).x;
+		if (t <= 0.0) {
+			return NOWHERE;
+		}
+	}
+	float level = length(ray.xy);
+	vec2 last = vec2(0.0, -1.0);
+	for (int i = 0; i < LAND_STEPS; i++) {
+		float height = eye.z + ray.z * t + level * level * t * t / (2.0 * EARTH);
+		float climbs = ray.z + level * level * t / EARTH;
+		vec2 at = land_place.xy + vec2(ray.x, -ray.y) * t * land_place.zw;
+		if ((height > land_top + 1.0 && climbs >= 0.0) || any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) {
+			break;
+		}
+		float over = height - textureLod(land_map, at, 0.0).r;
+		// The map is coarse: the eye may begin below what it shows of the slope beside it.
+		if (over <= 0.0 && last.y > 0.0) {
+			return mix(last.x, t, last.y / (last.y - over));
+		}
+		last = vec2(t, over);
+		t += max(over / max(LAND_STEEP * level - climbs, 0.05), LAND_STEP.x + LAND_STEP.y * t);
+	}
+	return NOWHERE;
 }
 
 /// Light, distance and transparency of the clouds that stand in the waves. They are smooth: no eddies.
@@ -364,8 +406,10 @@ float storm_dense(float cloud, float height) {
 }
 
 /// Light, distance and transparency of showers and storms, with the clouds `among` them, drawn before: rain may fall in
-/// front of these, and storms take their sunlight.
-vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
+/// front of these, and storms take their sunlight. `hides` is how much is hidden before the `land`: by those, then by all.
+vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among, float land, inout float hides) {
+	float others = hides;
+	hides = 0.0;
 	float where = 1e9;
 	if (among.a < 0.999) {
 		where = cloud_distance(among.z / (1.0 - among.a));
@@ -389,6 +433,8 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 		if (t > where) {
 			light += through * among.xy;
 			near += through * among.z;
+			hides += through * others;
+			others = 0.0;
 			through *= among.a;
 			where = 1e9;
 			among = vec4(0.0, 0.0, 0.0, 1.0);
@@ -473,9 +519,11 @@ vec4 storm_clouds(vec3 ray, float once, float jitter, float pixel, vec4 among) {
 		float share = through * stopped * (1.0 - smoothstep(0.7 * STORM_FAR, STORM_FAR, t));
 		light += share * source;
 		near += share * cloud_nearness(t);
+		hides += t < land ? share : 0.0;
 		through -= share;
 		t += pace;
 	}
+	hides += through * others;
 	return vec4(light + through * among.xy, near + through * among.z, through * among.a);
 }
 
@@ -485,6 +533,17 @@ vec4 together(vec4 a, vec4 b) {
 	vec4 front = first ? a : b;
 	vec4 behind = first ? b : a;
 	return vec4(front.rgb + front.a * behind.rgb, front.a * behind.a);
+}
+
+/// How much `a` and `b` together hide before the `land`, if `a` alone `hides` so much. All of `b` is at one distance.
+float hidden_before(vec4 a, float hides, vec4 b, float land) {
+	float other = 1.0 - b.a;
+	if (other < 1e-4) {
+		return hides;
+	}
+	bool first = a.z * other > b.z * (1.0 - a.a);
+	other = cloud_distance(b.z / other) < land ? other : 0.0;
+	return first ? hides + a.a * other : other + b.a * hides;
 }
 
 /// The picture that sheets are drawn from, made so many `times` smaller. `pixels` says how far on it the next pixels of the
@@ -655,6 +714,11 @@ void fragment() {
 	float t = way.x;
 	float end = way.y;
 
+	// Where land reaches the clouds, how much of them is before it.
+	float lowest = min(cumulus ? bottom : 1e9, min(lenses ? lens_heights.x : 1e9, storms ? storm_heights.x : 1e9));
+	float land = land_top > lowest ? land_on_way(ray) : NOWHERE;
+	float before_land = 0.0;
+
 	float pixel = 2.0 * lens.y * SCREEN_PIXEL_SIZE.y;
 	float towards = dot(ray, sun);
 	// Light bounced once goes mostly forwards (Henyey and Greenstein 1941): bright edges near the sun.
@@ -805,16 +869,18 @@ void fragment() {
 		float share = through * stopped * fade;
 		light += share * source;
 		near += share * cloud_nearness(t);
+		before_land += t < land ? share : 0.0;
 		through -= share;
 		t += pace;
 	}
 	vec4 low_ones = vec4(light, near, through);
 	if (lenses) {
 		vec4 high_ones = lens_clouds(ray, once, jitter);
+		before_land = hidden_before(low_ones, before_land, high_ones, land);
 		low_ones = together(low_ones, high_ones);
 	}
 	if (storms) {
-		low_ones = storm_clouds(ray, once, jitter, pixel, low_ones);
+		low_ones = storm_clouds(ray, once, jitter, pixel, low_ones, land, before_land);
 	}
 	if (sheets) {
 		if (low_ones.a < 0.999) {
@@ -826,7 +892,15 @@ void fragment() {
 		for (int i = 1; i < 4; i++) {
 			all = together(all, sheet(i, ray, once, next_rays));
 		}
+		before_land = hidden_before(low_ones, before_land, all, land);
 		low_ones = together(low_ones, all);
+	}
+	float hidden = 1.0 - low_ones.a;
+	if (land < NOWHERE && hidden > 0.002) {
+		// cloud_layer.gdshader knows better where the land is, but not how much of a cloud is before it. All the light of the
+		// ray stays in: the points beside this one see past the edge of the land.
+		float part_before = clamp(before_land / hidden, 0.0, 1.0);
+		low_ones.z = hidden * cloud_nearness(cloud_with_before(part_before, land, cloud_distance(low_ones.z / hidden)));
 	}
 	COLOR = low_ones;
 }

@@ -190,6 +190,22 @@ fn the_chart_shows_the_relief() {
     }
     let tiles = Tileset::from_index(folder.clone(), &index).unwrap();
     let chart = Chart::new(&tiles, 200).unwrap();
+    // Only what is around a place, wherever it is.
+    let place = square(43.8f64.to_radians(), 3.8f64.to_radians());
+    let near = Chart::around(&tiles, place, 10_000.0, 256);
+    let [(west, north), (east, south)] = near.corners;
+    let metres = soaring_core::geo::EQUATOR * 43.8f64.to_radians().cos();
+    for beside in [place.0 - west, east - place.0, place.1 - north, south - place.1] {
+        assert!((10_000.0..14_000.0).contains(&(beside * metres)), "{} m", beside * metres);
+    }
+    assert!((129..=256).contains(&near.width) && near.heights.len() == near.width * near.height);
+    for (row, column) in [(0, 0), (near.height / 2, near.width / 2), (near.height - 1, near.width - 1)] {
+        let there = near.heights[row * near.width + column] as f64;
+        let wanted = height(west + (east - west) * (column as f64 + 0.5) / near.width as f64);
+        assert!((there - wanted).abs() < 20.0, "{there} m instead of {wanted}");
+    }
+    let across = Chart::around(&tiles, (0.0, 0.5), 10_000.0, 256);
+    assert!(across.corners[0].0 < 0.0 && across.heights.iter().all(|h| h.is_finite()));
     std::fs::remove_dir_all(&folder).unwrap();
     assert!(chart.width.max(chart.height) <= 200 && chart.heights.len() == chart.width * chart.height);
     let [(west, north), (east, south)] = chart.corners;

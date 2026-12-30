@@ -953,6 +953,46 @@ With the detail of the flying area of 2026, metropolitan France would take about
 
 **Order of work:** LFNL in the new form, judged by the project owner beside the old one; a square in the Swiss Alps and one in the southern hemisphere, to prove that nothing is tied to France; online detail; then France, region by region.
 
+**Judged, 2026-12-30:** the project owner finds LFNL in the new form sharp enough, with images of 1.6 m away from airfields. So these sizes stay.
+
+**The square in the Swiss Alps, 2026-12-30:** `9-267-181`, from the lower Goms to the Jungfrau and Zermatt's valley, around the airfield of Münster (LSPU).
+
+| Choice | Reason |
+| --- | --- |
+| **Data of [swisstopo](https://www.swisstopo.admin.ch/en/conditions-geodata)**, the Swiss survey | Free for any use if it is named, and as fine as IGN's: relief of 0.5 m, images of 0.1 m, the height of trees and roofs, and a map with buildings, roads, glaciers and cable cars |
+| **Files, not its map service** | Its [terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi) ask for that for use without the internet |
+| **A country only fetches,** the rest is shared | `swisstopo.py` writes its data in the form that IGN's have. What finds trees, shapes roofs and packs squares is then the same everywhere |
+| **Beyond the border, the data of the whole world** | A quarter of the square is Italy. Relief every 30 m, moved to meet the Swiss one, and satellite images of 10 m, in the colours of the Swiss images. The same can later end France's Alps and Pyrenees |
+| **Satellite images of single clear days,** straight from [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | The ready-made mosaic of ESA WorldCover takes glaciers for clouds, so it has holes there and patches around them. On 8 August 2025 the whole region was 99 % clear, so it has the light of one day |
+| **Cable cars, gondolas and chair lifts are there** | They are a danger to gliders in the Alps, and the Swiss map has the height of their supports |
+| **Near ice and above 2,500 m, only trees that the map knows too** | The height of trees compares two surveys of different years. Where ice melted in between, 90 hectares of false trees stood on glaciers and moraines, and 63 on a reservoir |
+
+**What was tied to France after all, 2026-12-30:** no change of the game was expected, but this land needed six.
+
+| Found | Now |
+| --- | --- |
+| **The ready-made days were told for LFNL,** 180 m above the sea. In Münster, at 1,335 m, thermals stopped below most ridges on the usual day, and below the ground on five others | They are lifted with the airfield: thermals, and the moist air of wave clouds, reach as much higher, and the air is 6.5 °C cooler for each 1,000 m, as in the standard atmosphere. Clouds are then as far above the airfield as at LFNL. Estimated: real days over the Alps are deeper than that. At LFNL, nothing changes |
+| **Real days had no thermals above 4,000 m** | 6,000 m. The Alps in August and the highlands of Africa need that |
+| **From another airfield of the same land, a day kept its numbers,** 25 °C at 900 m as at 100 m | They change with the height of that airfield too, as the day is told for where the flight starts. Real days stay those of the place that the weather service was asked about |
+| **The first page named IGN** as the source of its map | Each land says where its data come from |
+| **Cumulus on a mountain were taken for fog.** What lies less than 250 m above the ground counted as fog or a low layer. On a summit, that is any cloud that touches it. So grey blocks of 2 km hung on the ridges, a grey veil lay before the other clouds, and there were no real cumulus in these places | What counts is how far the cloud, with those that it is part of, is above the lowest land within 6 km. Fog that fills a valley stays fog up its slopes |
+| **Mountains were cut out of the clouds.** The picture of the clouds knows one distance for each point, so land was either wholly before a cloud or wholly behind it. Summits floated in the sky. It showed at LFNL too, on hillsides on foggy mornings | The land fades into a cloud. A map of the relief for 68 km around tells how much of the cloud is before the land. It is only used where land is higher than the lowest clouds, and takes no time that could be measured |
+
+**Measured on the Swiss square, 2026-12-30:**
+
+| | Münster | LFNL |
+| --- | --- | --- |
+| Size of the square | 395 MB | 501 MB |
+| Air prepared before a flight, 10 threads | 156 s | about 95 s |
+| Air during the flight, 4 threads | 2.4 times as fast as the flight | 3.2 times |
+| Drawing, 1538 × 639 points, RTX 3060 laptop | 1.1 to 2.5 ms for the scene, 1.1 to 3.0 for the clouds | 1.1 to 1.6 and 0.8 to 1.5 |
+
+Pictures of LFNL on the usual day are the same as before the changes: 0.4 % of the points differ at most, by a little. The flying test passes over both. Over the Alps, the lesson "Landing in a field" does not begin, because no field near Münster is both long and open enough. The game says so.
+
+Rough: no trees, houses or roads in the Italian part; the breezes of narrow valleys are lost in the air's cells of 2 km; how far cables sag is estimated.
+
+Still tied to LFNL: the few summits and towns that the pages name ("over Mont Aigoual") are a list in the game. Elsewhere, they name the airfield only. They must come from each square before the first region is published.
+
 What it takes, worked out from the new form of LFNL, so only roughly right elsewhere:
 
 | All of metropolitan France | Size |

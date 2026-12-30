@@ -1,6 +1,6 @@
-//! The relief of a whole terrain, small enough to draw a map of it, and to cut through it.
+//! The relief of a whole terrain or of the land around a place, small enough to draw a map of it, and to cut through it.
 
-use crate::geo::TileId;
+use crate::geo::{EQUATOR, TileId, from_square};
 use crate::tileset::Tileset;
 use rayon::prelude::*;
 
@@ -11,7 +11,8 @@ const AROUND: u32 = 4;
 
 /// Heights on a square grid of the Web Mercator map, rows from north to south.
 pub struct Chart {
-    /// Corner in the north-west and corner in the south-east (see `geo::square`).
+    /// Corner in the north-west and corner in the south-east (see `geo::square`). Eastwards, they may lie outside of 0 to 1:
+    /// the map goes on there from its other side.
     pub corners: [(f64, f64); 2],
     pub width: usize,
     pub height: usize,
@@ -31,15 +32,38 @@ impl Chart {
         let across = (east - west).max(south - north) as usize;
         // Whole points in each tile, so that neighbours meet.
         let each = (most / across).max(1);
-        let (width, height) = ((east - west) as usize * each, (south - north) as usize * each);
+        Some(Self::of(
+            tiles,
+            [west as i64, north as i64],
+            [(east - west) as usize, (south - north) as usize],
+            each,
+        ))
+    }
+
+    /// The land around a place (see `geo::square`), at least so many metres each way, in about `most` points along each side.
+    /// Where nothing is known, it is as high as the sea.
+    pub fn around(tiles: &Tileset, (x, y): (f64, f64), metres: f64, most: usize) -> Self {
+        let n = (1u64 << KNOWN) as f64;
+        let reach = (metres / (EQUATOR / n * from_square(x, y).0.cos())).ceil() as i64;
+        let [west, north] = [x, y].map(|v| (v * n) as i64 - reach);
+        let across = 2 * reach + 1;
+        let (first, last) = (north.max(0), (north + across).min(n as i64));
+        let size = [across as usize, (last - first) as usize];
+        Self::of(tiles, [west, first], size, (most / across as usize).max(1))
+    }
+
+    /// So many tiles from one in the north-west, each with so many points along its sides.
+    fn of(tiles: &Tileset, [west, north]: [i64; 2], size: [usize; 2], each: usize) -> Self {
+        let [width, height] = size.map(|n| n * each);
         // The coarsest level that has about one sample for each point.
         let coarser = (128.0 / each as f64).log2().floor().max(0.0) as u32;
         let zoom = KNOWN - coarser.min(KNOWN);
         let mut heights = vec![0.0; width * height];
         heights.par_chunks_mut(width * each).enumerate().for_each(|(row, strip)| {
             let mut last: Option<(TileId, Option<_>)> = None;
-            for column in 0..(east - west) as usize {
-                let tile = TileId::new(KNOWN, west + column as u32, north + row as u32);
+            for column in 0..size[0] {
+                let x = (west + column as i64).rem_euclid(1 << KNOWN) as u32;
+                let tile = TileId::new(KNOWN, x, (north + row as i64) as u32);
                 // The finest tile there is that covers it.
                 let mut id = tile;
                 while id.z > zoom || (id.z > 0 && tiles.height_range(id).is_none()) {
@@ -61,8 +85,9 @@ impl Chart {
             }
         });
         let n = (1u64 << KNOWN) as f64;
-        let corners = [(west as f64 / n, north as f64 / n), (east as f64 / n, south as f64 / n)];
-        Some(Self { corners, width, height, heights })
+        let corner =
+            |from: [usize; 2]| ((west + from[0] as i64) as f64 / n, (north + from[1] as i64) as f64 / n);
+        Self { corners: [corner([0, 0]), corner(size)], width, height, heights }
     }
 
     fn known(tiles: &Tileset) -> Vec<TileId> {

@@ -29,13 +29,14 @@ const LOW: f32 = 2500.0;
 /// built, metres. Layers of simulated days with fog or low cloud from the sea are up to some 800 m thick, clouds around
 /// storms 1,000 m and more. Sheets that the weather has may be thicker.
 const FLAT: (f32, f32) = (1000.0, 1500.0);
-/// How high above the ground the lower side of a cloud is, metres, for it to be fog or a layer that lies on the land, and
-/// from which on it is one of those that the air makes at the top of thermals. The layers of simulated days with fog or low
-/// cloud from the sea begin 100 to 250 m above the ground, and their patches go on over hundreds of kilometres. Clouds at the
-/// top of thermals begin above 1,000 m, in patches of some kilometres. These are lumps with gaps between them, not sheets:
-/// the more, the stronger the thermals are and the less cloud there is around.
+/// How high above the lowest land around the lower side of a cloud is, metres, for it to be fog or a layer that lies on the
+/// land, and from which on it is one of those that the air makes at the top of thermals. The layers of simulated days with
+/// fog or low cloud from the sea begin 100 to 250 m above the ground, and their patches go on over hundreds of kilometres.
+/// Clouds at the top of thermals begin above 1,000 m, in patches of some kilometres. These are lumps with gaps between them,
+/// not sheets: the more, the stronger the thermals are and the less cloud there is around. On a mountain they touch the
+/// ground and are no fog for all that, so its own height doesn't count.
 const LIFTED: (f32, f32) = (250.0, 600.0);
-/// Cells each way in which one looks for others of them.
+/// Cells each way in which one looks for others of them, and for the lowest land: from a ridge down to the valley.
 const AROUND: usize = 3;
 /// Where they would cover less of the sky than this, there are cumulus instead, and the more above it, the more lumps: both
 /// in the same place would stick out of each other. Estimated.
@@ -74,6 +75,24 @@ pub struct Bank {
     pub stops: f32,
     /// How much of the sky it covers: there are gaps if that is less than 1.
     pub cover: f32,
+}
+
+/// Cloud or mist of a column near the ground, before one knows what it is part of.
+#[derive(Clone, Copy, Default)]
+struct Near {
+    /// Lower side and top above the sea, metres. The lower side is the ground if it touches it.
+    base: f32,
+    top: f32,
+    stops: f32,
+    on_ground: bool,
+    /// Without any droplets.
+    mist: bool,
+    /// How whole the thermals leave it.
+    whole: f32,
+    /// How much of the sky it covers if it is a sheet that the weather has.
+    sheet: Option<f32>,
+    /// The part of it that belongs to no storm.
+    left: f32,
 }
 
 /// What fog does at one place.
@@ -134,7 +153,7 @@ impl Fog {
             banks: vec![],
         };
         let ground: Vec<f32> = (0..n * n).map(|c| flow.open.height[square.index([c % n, c / n])]).collect();
-        let mut banks: Vec<(Bank, f32)> = (0..n * n)
+        let near: Vec<Near> = (0..n * n)
             .into_par_iter()
             .map_init(
                 || vec![0.0; nz],
@@ -157,13 +176,16 @@ impl Fog {
                     let Some(low) = (first..last).find(|k| drops[*k] > CLOUD) else {
                         let full = |k: usize| q[k] / flow.vapour.holds(k, t[k]);
                         let moist = (first..last).take_while(|k| full(*k) > SWELLS).last();
-                        let mist = moist.map_or(Bank::default(), |k| Bank {
-                            base: UNDER,
+                        return moist.map_or(Near::default(), |k| Near {
+                            base: ground,
                             top: g.faces[k + 1],
                             stops: mist(full(first)) * whole,
-                            cover: 1.0,
+                            on_ground: true,
+                            mist: true,
+                            whole,
+                            sheet: None,
+                            left: 1.0,
                         });
-                        return (mist, 0.0);
                     };
                     let high = (low..nz).find(|k| drops[*k] <= CLOUD).unwrap_or(nz) - 1;
                     // The lowest and highest cells are partly filled: the more droplets, the more.
@@ -177,44 +199,14 @@ impl Fog {
                     let depth: f32 = (low..=high).map(|k| dense(k) * g.dz[k]).sum();
                     let most = (low..=high).map(dense).fold(0.0, f32::max);
                     let stops = (depth / (top - base)).min(most);
-                    // Thermals don't break a sheet that the weather has, as they do with others.
                     let sheet = country.sheets()[c];
                     let its = (low..=high).any(|k| sheet.has(k));
-                    let lifted = if its || on_ground {
-                        0.0
-                    } else {
-                        ((base - ground - LIFTED.0) / (LIFTED.1 - LIFTED.0)).clamp(0.0, 1.0)
-                    };
-                    // Thermals open gaps in those, and thin out fog.
-                    let thinner = whole + (1.0 - whole) * lifted;
-                    let cover = if its { sheet.left.min(LUMPED) } else { 1.0 + (whole - 1.0) * lifted };
-                    let flat = ((FLAT.1 - (top - base)) / (FLAT.1 - FLAT.0)).clamp(0.0, 1.0);
-                    let bank = Bank {
-                        base: if on_ground { UNDER } else { base },
-                        top,
-                        stops: left * if its { stops / cover } else { stops * thinner * flat },
-                        cover,
-                    };
-                    (bank, lifted)
+                    let sheet = its.then(|| sheet.left.min(LUMPED));
+                    Near { base, top, stops, on_ground, mist: false, whole, sheet, left }
                 },
             )
             .collect();
-        if banks.iter().any(|(_, lifted)| *lifted > 0.0) {
-            let there: Vec<bool> = banks.iter().map(|(b, _)| b.stops > 0.0 && b.cover > 0.0).collect();
-            let lifted = banks.par_iter_mut().enumerate().filter(|(_, (_, lifted))| *lifted > 0.0);
-            lifted.for_each(|(c, (bank, lifted))| {
-                let [i, j] = [c % n, c / n].map(|a| a.saturating_sub(AROUND)..(a + AROUND + 1).min(n));
-                let all = (i.len() * j.len()) as f32;
-                let with = j.flat_map(|j| i.clone().map(move |i| j * n + i)).filter(|c| there[*c]).count();
-                let cover = bank.cover * (1.0 + (with as f32 / all - 1.0) * *lifted);
-                let lumps = ((cover - FEWEST) / (1.0 - FEWEST)).clamp(0.0, LUMPED);
-                bank.cover = cover + (lumps - cover) * *lifted;
-                if bank.cover < 0.01 {
-                    bank.stops = 0.0;
-                }
-            });
-        }
-        let banks: Vec<Bank> = banks.into_iter().map(|(bank, _)| bank).collect();
+        let banks = layers(&near, &ground, n);
         if banks.iter().any(|b| b.stops > 0.0) {
             fog.banks = into_hills(banks, &ground, n);
         }
@@ -238,6 +230,62 @@ impl Fog {
         let of = |i: usize, j: usize| &self.banks[j * self.n + i];
         of(i, j).mix(of(i + 1, j), fx).mix(&of(i, j + 1).mix(of(i + 1, j + 1), fx), fy)
     }
+}
+
+/// The columns around one, itself included.
+fn around(c: usize, n: usize) -> impl Iterator<Item = usize> {
+    let [i, j] = [c % n, c / n].map(|a| a.saturating_sub(AROUND)..(a + AROUND + 1).min(n));
+    j.flat_map(move |j| i.clone().map(move |i| j * n + i))
+}
+
+/// Tells fog and layers that lie on the land from clouds at the top of thermals, by what each column is part of.
+fn layers(near: &[Near], ground: &[f32], n: usize) -> Vec<Bank> {
+    let mut banks: Vec<(Bank, f32)> = near
+        .par_iter()
+        .enumerate()
+        .map(|(c, own)| {
+            if own.stops <= 0.0 {
+                return Default::default();
+            }
+            // How low the same cloud or mist reaches around, and the land.
+            let same = |o: &&Near| {
+                o.stops > 0.0 && o.left >= 1.0 && o.mist == own.mist && o.base < own.top && o.top > own.base
+            };
+            let base = around(c, n).map(|c| &near[c]).filter(same).map(|o| o.base).fold(own.base, f32::min);
+            let land = around(c, n).map(|c| ground[c]).fold(ground[c], f32::min);
+            let over = ((base - land - LIFTED.0) / (LIFTED.1 - LIFTED.0)).clamp(0.0, 1.0);
+            let under = match own.on_ground {
+                true if over > 0.0 => base,
+                true => UNDER,
+                false => own.base,
+            };
+            let bank = Bank { base: under, top: own.top, stops: own.stops, cover: 1.0 };
+            if own.mist {
+                return (bank, 0.0);
+            }
+            // Thermals don't break a sheet that the weather has, as they do with others.
+            if let Some(cover) = own.sheet {
+                return (Bank { stops: own.left * own.stops / cover, cover, ..bank }, 0.0);
+            }
+            // They open gaps in clouds that they have made, and thin out fog.
+            let thinner = own.whole + (1.0 - own.whole) * over;
+            let flat = ((FLAT.1 - (own.top - own.base)) / (FLAT.1 - FLAT.0)).clamp(0.0, 1.0);
+            let stops = own.left * own.stops * thinner * flat;
+            (Bank { stops, cover: 1.0 + (own.whole - 1.0) * over, ..bank }, over)
+        })
+        .collect();
+    let there: Vec<bool> = banks.iter().map(|(b, _)| b.stops > 0.0 && b.cover > 0.0).collect();
+    let lifted = banks.par_iter_mut().enumerate().filter(|(_, (_, lifted))| *lifted > 0.0);
+    lifted.for_each(|(c, (bank, lifted))| {
+        let (all, with) = (around(c, n).count() as f32, around(c, n).filter(|c| there[*c]).count() as f32);
+        let cover = bank.cover * (1.0 + (with / all - 1.0) * *lifted);
+        let lumps = ((cover - FEWEST) / (1.0 - FEWEST)).clamp(0.0, LUMPED);
+        bank.cover = cover + (lumps - cover) * *lifted;
+        if bank.cover < 0.01 {
+            bank.stops = 0.0;
+        }
+    });
+    banks.into_iter().map(|(bank, _)| bank).collect()
 }
 
 /// Continues layers beside them, without any droplets, or with them where the ground is higher than their top. So the
@@ -458,6 +506,55 @@ mod tests {
         let banks = into_hills(banks, &ground, n);
         assert_eq!(banks[5 * n + 6], bank);
         assert_eq!(banks[5 * n + 4], Bank { stops: 0.0, ..bank });
+    }
+
+    /// A ridge 2,000 m above a valley, and what is in the columns whose ground is between two heights.
+    fn ridge(between: [f32; 2], near: impl Fn(f32) -> Near) -> (Vec<Bank>, Vec<f32>) {
+        let n: usize = 15;
+        let ground: Vec<f32> =
+            (0..n * n).map(|c| 3300.0 - 400.0 * (c % n).abs_diff(7).min(5) as f32).collect();
+        let of = |g: &f32| if (between[0]..=between[1]).contains(g) { near(*g) } else { Near::default() };
+        (layers(&ground.iter().map(of).collect::<Vec<_>>(), &ground, n), ground)
+    }
+
+    #[test]
+    fn cumulus_on_a_mountain_are_no_fog() {
+        let cloud = |whole: f32| {
+            move |ground: f32| Near {
+                base: ground.max(2700.0),
+                top: 3500.0,
+                stops: 0.03,
+                on_ground: ground >= 2700.0,
+                whole,
+                left: 1.0,
+                ..Near::default()
+            }
+        };
+        // Those of thermals are left to the thermals.
+        let (banks, _) = ridge([2000.0, 4000.0], cloud(0.0));
+        assert!(banks.iter().all(|b| b.stops == 0.0));
+        // Others are a layer, and don't reach down into the valley where they touch the ridge.
+        let (banks, ground) = ridge([0.0, 4000.0], cloud(1.0));
+        assert!(banks.iter().all(|b| b.stops > 0.0 && b.base == 2700.0));
+        assert!(ground.iter().any(|g| *g > 3000.0));
+    }
+
+    #[test]
+    fn fog_in_a_valley_lies_on_its_slopes() {
+        let fog = |ground: f32| Near {
+            base: ground,
+            top: 2200.0,
+            stops: 0.03,
+            on_ground: true,
+            whole: 1.0,
+            left: 1.0,
+            ..Near::default()
+        };
+        let (banks, ground) = ridge([0.0, 2199.0], fog);
+        for (bank, ground) in banks.iter().zip(ground) {
+            let there = Bank { base: UNDER, top: 2200.0, stops: 0.03, cover: 1.0 };
+            assert_eq!(*bank, if ground < 2200.0 { there } else { Bank::default() });
+        }
     }
 
     #[test]

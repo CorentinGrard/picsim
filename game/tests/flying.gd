@@ -275,7 +275,7 @@ func _beginnings() -> void:
 
 func _day(day: String) -> void:
 	main.begin = "high"
-	var chosen := Weather.of(day)
+	var chosen := Weather.of(day, main.menu.plan.ground())
 	# What the day would bring after hours is there from the start.
 	if chosen.has("later"):
 		chosen = chosen.later[0]
@@ -313,14 +313,18 @@ func _watch_in_still_air() -> void:
 
 func _still_air() -> void:
 	main.begin = "high"
-	main._prepare_air(Weather.called("Strong wind on the ridges").for_air(), DETAIL)
+	main._prepare_air(Weather.called("Strong wind on the ridges").lift(main.menu.plan.ground()).for_air(), DETAIL)
 	check(await until(func() -> bool: return main.menu.page() == "waiting", 20.0), "nothing says that the air is being prepared")
 	main.menu.waiting.hurried.emit()
 	check(main.flying and not main.waiting and not main.menu.is_open(), "the flight does not begin in still air")
 	await fly(3.0)
 	check(flight.readings().wind_speed < 1.0 and main.messages.is_saying(), "still air blows at %.0f km/h" % flight.readings().wind_speed)
 	await _watch_in_still_air()
-	if not await until(func() -> bool: return not main._still_air, 600.0):
+	# Without a pilot, the glider would meet a mountain meanwhile.
+	main._open_menu("pause")
+	var came := await until(func() -> bool: return not main._still_air, 600.0)
+	main._resume()
+	if not came:
 		check(false, "the air never comes")
 		return
 	await fly(40.0)
@@ -333,7 +337,10 @@ func _lessons() -> void:
 	for lesson: Dictionary in main.menu.lessons.lessons:
 		main.menu.taught.emit(lesson)
 		if main.menu.is_open():
-			check(false, "%s: the lesson does not begin" % lesson.title)
+			# In a narrow valley there is no field for it, and the game says so.
+			var from: Array = main._home() if main.runway.is_empty() else main.runway.ends[0]
+			var no_field: bool = lesson.begin == "fields" and flight.open_country(from[0], from[1], 0.0).is_empty()
+			check(no_field and main.menu._question != null, "%s: the lesson does not begin" % lesson.title)
 			main.menu.close()
 			continue
 		var air := [lesson.calm, main._home()]
