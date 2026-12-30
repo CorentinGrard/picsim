@@ -76,8 +76,12 @@ void fragment() {
 	}
 	vec3 upwards = studio ? vec3(0.0, 1.0, 0.0) : haze_up.xyz;
 	IRRADIANCE = vec4(light_around(normalize(outwards * 0.5 + upwards)) * open, 1.0);
-	vec3 ray = normalize(at_world - CAMERA_POSITION_WORLD);
+	vec3 ray = from_eye(VIEW, INV_VIEW_MATRIX);
 	RADIANCE = vec4(light_around(reflect(ray, outwards)) * open, 1.0);
+	if (CAMERA_VISIBLE_LAYERS == SEAT_MIRROR) {
+		IRRADIANCE = vec4(vec3(open), 1.0);
+		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+	}
 }
 
 void light() {

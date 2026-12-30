@@ -20,9 +20,11 @@ void vertex() {
 
 void fragment() {
 	vec3 facing = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec3 ray = normalize(at_world - CAMERA_POSITION_WORLD);
+	vec3 ray = from_eye(VIEW, INV_VIEW_MATRIX);
+	// Which side one sees is asked of the round shape, not of each flat piece, or its outline would have bright teeth.
+	float towards = -dot(ray, FRONT_FACING ? facing : -facing);
 	facing = dot(facing, ray) > 0.0 ? -facing : facing;
-	float cosine = -dot(ray, facing);
+	float cosine = max(abs(towards), 0.05);
 	float back = mirrors(cosine, STRAIGHT);
 	vec3 bounced = reflect(ray, facing);
 	vec3 shown = world_seen(at_world, bounced, 0.0) * back * BRIGHTER;
@@ -33,9 +35,7 @@ void fragment() {
 	// The sun itself, much brighter than a screen, then its glow on the polished and slightly scratched surface.
 	shown += light * back * (60.0 * smoothstep(0.99985, 0.99997, near_sun) + 5.0 * pow(near_sun, 2500.0) + 0.35 * pow(near_sun, 90.0));
 	shown += (light * max(dot(facing, sun), 0.0) + (studio ? vec3(0.5) : glider_around)) * DUSTY / max(cosine, 0.25);
-	if (!FRONT_FACING) {
-		shown *= 0.45;
-	}
+	shown *= mix(0.45, 1.0, smoothstep(-0.12, 0.12, towards));
 	// Longer ways through the glass take more light.
 	float thick = 1.0 / sqrt(max(1.0 - (1.0 - cosine * cosine) / (1.49 * 1.49), 0.1));
 	vec3 left = pow(tint, vec3(thick)) * (1.0 - back);

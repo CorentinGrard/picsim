@@ -52,7 +52,11 @@ void fragment() {
 	vec3 upwards = studio ? vec3(0.0, 1.0, 0.0) : haze_up.xyz;
 	// Most of it came in from above, whatever this place faces.
 	IRRADIANCE = vec4(light_around(normalize(outwards * 0.5 + upwards)) * l, 1.0);
-	vec3 ray = reflect(normalize(at_world - CAMERA_POSITION_WORLD), outwards);
+	vec3 ray = reflect(from_eye(VIEW, INV_VIEW_MATRIX), outwards);
 	vec3 mirrored = rough < 0.35 ? world_seen(at_world, ray, rough) : light_around(ray);
 	RADIANCE = vec4(mirrored * l * mix(1.0, l, 0.5), 1.0);
+	if (CAMERA_VISIBLE_LAYERS == SEAT_MIRROR) {
+		IRRADIANCE = vec4(vec3(l), 1.0);
+		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+	}
 }

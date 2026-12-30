@@ -20,6 +20,9 @@ global uniform vec3 cloud_north;
 global uniform float cloud_part;
 global uniform float cloud_on;
 
+/// The only layer that the camera of seat_mirror.gd sees: its picture has no light in it.
+const uint SEAT_MIRROR = 1024u;
+
 /// For the pictures of gliders on the pages, which have no sky of their own: a bright one without a cloud.
 uniform bool studio = false;
 const vec3 STUDIO_SUN = vec3(0.43, 0.74, 0.51);
@@ -28,6 +31,12 @@ vec3 studio_seen(float climb, float blurred) {
 	vec3 sky = mix(vec3(0.86, 0.90, 0.95), vec3(0.30, 0.46, 0.72), smoothstep(0.0, 0.8, climb));
 	vec3 land = mix(vec3(0.42, 0.44, 0.44), vec3(0.17, 0.18, 0.15), smoothstep(0.0, 0.3, -climb));
 	return mix(land, sky, smoothstep(-0.02 - blurred, 0.02 + blurred, climb));
+}
+
+/// The way from the eye to what it sees, in the world. In a headset, `CAMERA_POSITION_WORLD` is the middle between both eyes, so
+/// with it, anything mirrored would seem to be painted on the surface.
+vec3 from_eye(vec3 view, mat4 inverse_view) {
+	return -normalize(mat3(inverse_view) * view);
 }
 
 /// From a place of the world along a ray. `blurred`: how much, from 0 to 1.
@@ -68,7 +77,7 @@ vec3 world_seen(vec3 place_seen_from, vec3 ray, float blurred) {
 /// Light that a dull surface gets from all of this together, without the sun itself.
 vec3 light_around(vec3 facing) {
 	if (studio) {
-		return mix(vec3(0.30, 0.31, 0.31), vec3(0.58, 0.66, 0.78), 0.5 + 0.5 * facing.y);
+		return mix(vec3(0.25, 0.26, 0.26), vec3(0.47, 0.53, 0.63), 0.5 + 0.5 * facing.y);
 	}
 	vec3 sky = glider_around * vec3(1.08, 1.12, 1.20);
 	// The haze below sends light up too: from high above, the ground is paler and bluer.

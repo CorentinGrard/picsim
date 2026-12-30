@@ -16,6 +16,11 @@ const COLOURS := {
 const ROUGH := {wood = 0.36, metal = 0.30, glass = 0.15, late = 0.09}
 ## How far its surface waves, as a slope.
 const WAVES := {wood = 0.012, metal = 0.010, glass = 0.0045, late = 0.0022}
+## How much dust and grass sticks to the hull, by age, from 0 to 1. By eye.
+const GRIME := {wood = 0.42, metal = 0.42, glass = 0.34, late = 0.18}
+## What is written on light paint, and on dark paint.
+const DARK_INK := Color(0.10, 0.11, 0.14)
+const LIGHT_INK := Color(0.86, 0.84, 0.76)
 ## Thickness of the wing compared with its chord.
 const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
 ## Where ailerons, flaps and elevators start, compared with the chord.
@@ -44,6 +49,7 @@ var detailed: Node3D
 var small := false
 ## Draws every glider from its outlines alone. For the tool that makes the detailed models from them.
 static var only_outlines := false
+static var _names := {}
 var _eye := Vector3.ZERO
 var _yarn: Array[ShaderMaterial] = []
 ## Everything except the wings and the yaw string: what a real cockpit replaces.
@@ -54,6 +60,7 @@ var _canopy: GeometryInstance3D
 var _wet_glass: GeometryInstance3D
 ## The same from inside, with what it reflects.
 var _clear_glass: GeometryInstance3D
+var _seat_mirror: SeatMirror
 var _glazing: Mesh
 var _drops := ShaderMaterial.new()
 ## Whether the camera is behind that glass, and how much rain and frost there is on it, from 0 to 1.
@@ -64,8 +71,11 @@ var _body: Node3D
 ## Everything inside that stands still or moves, and the people there.
 var interior: Interior
 var crew: Crew
-var _wheels: Array[Node3D] = []
-var _doors: Node3D
+var _outside: Outside
+var _marks: Marks
+var _hull_paint: ShaderMaterial
+## Upper edge of the windscreen of an open cockpit.
+var _rim: Array[Vector3] = []
 var _shape: Dictionary
 var _look: Dictionary
 var _rings: PackedVector4Array
@@ -80,8 +90,6 @@ var _ailerons: Array[Array] = []
 var _flaps: Array[Array] = []
 var _elevators: Array[Array] = []
 var _rudder: Array = []
-## How far the main wheel is folded away, from 0 to 1.
-var _folded := 0.0
 var _driven := 0.0
 ## How many set off in each `PIECE` of that way, from 0 to 1, the newest first.
 var _setting_off := PackedFloat32Array()
@@ -93,7 +101,7 @@ var _drop_time := 0.0
 func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = null) -> void:
 	if _body:
 		_body.free()
-	for list: Array in [_yarn, _wheels, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
+	for list: Array in [_yarn, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
 		list.clear()
 	cockpit = null
 	interior = null
@@ -101,7 +109,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	detailed = null
 	_wet_glass = null
 	_clear_glass = null
-	_doors = null
+	_seat_mirror = null
 	_shape = flight.shape()
 	_look = flight.look()
 	_rings = _look.rings
@@ -109,8 +117,9 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	_body = Node3D.new()
 	_body.position = flight.datum()
 	add_child(_body)
-	_place_eye()
+	_place_eye(flight.wing_shape()[0].z)
 	_canopy = null
+	_marks = Marks.new(_shape.id, _name_of(flight))
 	if Detail.exists(_shape.id) and not only_outlines:
 		_add_detailed_hull()
 	else:
@@ -118,14 +127,23 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	var before := _body.get_child_count()
 	_add_wings(flight)
 	var wings := _body.get_children().slice(before)
+	_outside = Outside.new(self, _body, _hull_paint, flight, _shape.folds, detailed != null)
+	if _look.open:
+		_outside.add_rim(_rim)
 	_add_tail()
-	_add_wheels(flight)
+	_write_on_hull(flight.wing_shape())
+	if _shape.skid:
+		_add_skid(flight.wheels()[0])
 	_hull.clear()
 	for part in _body.get_children():
 		if not wings.has(part):
 			_hull.append_array(part.find_children("*", "GeometryInstance3D", true, false))
 			if part is GeometryInstance3D:
 				_hull.append(part)
+	var inside: Array[Node] = []
+	if detailed:
+		inside.append(detailed)
+	before = _body.get_child_count()
 	if not only_outlines:
 		interior = Interior.new(self, _shape.id, flight.flap_settings(), flight.wheel_folds())
 		crew = Crew.new(interior, _body, studio)
@@ -134,6 +152,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 		cockpit = Cockpit.new()
 		_body.add_child(cockpit)
 		cockpit.build(flight, self, panel if panel else Panels.as_delivered(_shape.id))
+		inside.append_array(_body.get_children().slice(before))
 		# Not a part of the hull, which throws a shadow.
 		_drops.shader = preload("res://drops.gdshader")
 		# Over the glass of the dials, and never before the clouds.
@@ -150,8 +169,23 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 			inner.shader = preload("res://perspex_inside.gdshader")
 			inner.render_priority = 9
 			var edges: PackedVector2Array = _look.glass
-			inner.set_shader_parameter("sill", Vector4(edges[0].y, edges[-1].y, edges[0].x, edges[-1].x))
+			var low := INF
+			var high := -INF
+			for ring in _rings:
+				high = maxf(high, ring.y)
+			for corner in edges:
+				low = minf(low, corner.y)
+			_seat_mirror = SeatMirror.new(_body, edges[0].x, edges[-1].x, maxf(high, _eye.y + 0.2))
+			_body.add_child(_seat_mirror)
+			inner.set_shader_parameter("seat", _seat_mirror.get_texture())
+			# Most of what is there is about as high as the lower edge at the pilot.
+			inner.set_shader_parameter("seat_at", Vector4(SeatMirror.WIDE, minf(sill_at(_eye.z - 0.35), low + 0.1) - 0.03, edges[0].x, edges[-1].x))
+			if interior:
+				inner.set_shader_parameter("front", maxf(edges[0].x + 0.16, interior.front_wall() + 0.06))
 			inner.set_shader_parameter("eyes", _eye)
+			if crew:
+				inner.set_shader_parameter("bob", Person.BOBS[crew.people[0].who])
+				inner.set_shader_parameter("face", Person.FACES[crew.people[0].who])
 			inner.set_shader_parameter("worn", {wood = 0.8, metal = 0.8, glass = 0.6, late = 0.35}[_shape.build])
 			_clear_glass = _add(_glazing, inner)
 			_clear_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -160,8 +194,23 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	# Lit by its own sun, which clouds dim where the glider is.
 	for part: VisualInstance3D in _body.find_children("*", "VisualInstance3D", true, false):
 		part.layers = 2
-	_folded = 1.0 if flight.wheel_up else 0.0
+	if _seat_mirror:
+		for thing in inside:
+			var parts := thing.find_children("*", "VisualInstance3D", true, false)
+			if thing is VisualInstance3D:
+				parts.append(thing)
+			for part: VisualInstance3D in parts:
+				if part != _canopy:
+					part.layers |= SeatMirror.LAYER
 	_show_controls(flight)
+
+
+## The name of the glider that `flight` has chosen.
+static func _name_of(flight: GliderFlight) -> String:
+	if _names.is_empty():
+		for glider: Dictionary in flight.gliders():
+			_names[glider.id] = glider.name
+	return _names[flight.shape().id]
 
 
 ## Transform of the pilot's eye, before looking around, relative to the centre of gravity.
@@ -211,6 +260,8 @@ func set_inside(is_inside: bool, real_cockpit := false) -> void:
 		_canopy.visible = not is_inside
 	_behind_glass = is_inside and not real_cockpit
 	if _clear_glass:
+		if _behind_glass and not _clear_glass.visible:
+			_seat_mirror.take()
 		_clear_glass.visible = _behind_glass
 	for part in _hull:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if is_inside and real_cockpit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -238,6 +289,16 @@ func sill_at(aft: float) -> float:
 			_sill.append(sum / (2.0 * SILL_ROUND))
 	var at := clampf((aft - glass[0].x) / SILL_STEP, 0.0, _sill.size() - 1.001)
 	return lerpf(_sill[int(at)], _sill[int(at) + 1], at - int(at))
+
+
+## The same, straight on beyond both ends of the canopy.
+func _sill_beyond(aft: float) -> float:
+	var glass: PackedVector2Array = _look.glass
+	var end := clampf(aft, glass[0].x, glass[-1].x)
+	if aft == end:
+		return sill_at(aft)
+	var inner := end + signf(end - aft) * 0.02
+	return sill_at(end) + (sill_at(end) - sill_at(inner)) / (end - inner) * (aft - end)
 
 
 ## From corner to corner, and straight on beyond the ends.
@@ -274,18 +335,7 @@ func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight,
 		var yarn := flight.yarn()
 		for material in _yarn:
 			material.set_shader_parameter("points", yarn)
-	var pushed := flight.wheels_pushed()
-	_folded = move_toward(_folded, 1.0 if flight.wheel_up else 0.0, delta / 1.5)
-	for i in _wheels.size():
-		var wheel: Dictionary = _wheels[i].get_meta("wheel")
-		var up: float = pushed[i] if i < pushed.size() else 0.0
-		_wheels[i].position.y = wheel.middle.y + up
-		_wheels[i].rotation.y = -deg_to_rad(wheel.steering * flight.rudder)
-	if _shape.folds:
-		_wheels[0].position.y += _folded * 0.36
-		_wheels[0].visible = _folded < 0.95
-		if _doors:
-			_doors.visible = _folded < 0.95
+	_outside.update(flight, delta)
 	_show_controls(flight)
 	_show_drops(readings, delta)
 
@@ -342,11 +392,13 @@ func _show_controls(flight: GliderFlight) -> void:
 		plate.visible = flight.airbrakes > 0.01
 
 
-func _place_eye() -> void:
+## `wing`: where the leading edge is at the root.
+func _place_eye(wing: float) -> void:
 	var glass: PackedVector2Array = _look.glass
 	var last := glass[-1].x
 	if _look.open:
-		_eye = Vector3(-_side_by_side(), _ring(last).y + 0.17, last - 0.10)
+		# The head is as high as the wing, so in front of it.
+		_eye = Vector3(-_side_by_side(), _ring(last).y + 0.17, minf(last - 0.10, wing - 0.20))
 	else:
 		var back := last - (0.34 if _shape.seats > 1 else 0.29)
 		var beside := _side_by_side()
@@ -369,6 +421,7 @@ func _side_by_side() -> float:
 
 func _add_detailed_hull() -> void:
 	var paint := _painted(_look.paint[0])
+	_hull_paint = paint
 	paint.set_shader_parameter("seam_at", -1.0)
 	if "s" in _look.trim:
 		# From the tip of the nose to the wing, as on many of them.
@@ -386,19 +439,25 @@ func _add_detailed_hull() -> void:
 
 ## Distance aft, top, bottom and half width.
 func _ring(aft: float) -> Vector4:
-	var low := 0
-	var high := _rings.size() - 1
 	if aft <= _rings[0].x:
 		return _rings[0]
-	if aft >= _rings[high].x:
-		return _rings[high]
+	if aft >= _rings[-1].x:
+		return _rings[-1]
+	var low := _ring_before(aft)
+	return _rings[low].lerp(_rings[low + 1], inverse_lerp(_rings[low].x, _rings[low + 1].x, aft))
+
+
+## The last ring of the data in front of this place that has another behind it.
+func _ring_before(aft: float) -> int:
+	var low := 0
+	var high := _rings.size() - 1
 	while high - low > 1:
 		var middle := (low + high) >> 1
 		if _rings[middle].x <= aft:
 			low = middle
 		else:
 			high = middle
-	return _rings[low].lerp(_rings[high], inverse_lerp(_rings[low].x, _rings[high].x, aft))
+	return low
 
 
 ## Where the hull ends and the rudder starts.
@@ -448,6 +507,15 @@ func _add_hull() -> void:
 		for k in 9:
 			at.append(from + 0.01 * k)
 			at.append(to - 0.01 * k)
+	else:
+		# For the seam around the canopy, which goes over the top beyond both ends.
+		for k in range(1, 8):
+			at.append(from - 0.01 * k)
+			at.append(to + 0.01 * k)
+		# There the edge comes down the sides fastest.
+		for k in range(2, 11):
+			at.append(from + 0.0006 * k * k)
+			at.append(to - 0.0006 * k * k)
 	at.sort()
 	var rings: Array[float] = [at[0]]
 	for aft in at:
@@ -479,9 +547,13 @@ func _add_hull() -> void:
 				skin.join_last_two()
 			before = aft
 	var paint := _painted(_look.paint[0])
+	_hull_paint = paint
 	paint.set_shader_parameter("seam_at", 0.03)
+	if _shape.build in ["glass", "late"]:
+		# The tip itself is a point, so the hole is a little behind it.
+		paint.set_shader_parameter("inlet", Vector3(rings[0], (_rings[0].y + _rings[0].z) / 2.0, 0.014))
 	if "n" in _look.trim:
-		paint.set_shader_parameter("nose_to", from - 0.03 if not _look.open else rings[0] + 0.35)
+		paint.set_shader_parameter("nose_to", _nose_to())
 		paint.set_shader_parameter("nose_top", _ring(from).y)
 	paint.set_shader_parameter("stripe", "s" in _look.trim)
 	var mesh := shell.commit()
@@ -495,12 +567,20 @@ func _add_hull() -> void:
 		_glazing = glazing
 
 
+## Where the paint of the nose ends, at the height of the front of the canopy.
+func _nose_to() -> float:
+	return _rings[0].x + 0.35 if _look.open else _look.glass[0].x - 0.03
+
+
 ## Points around the hull. `above`: from one edge of the canopy over the top to the other; else, below it.
 func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) -> void:
-	var parts := 20 if above else 44
+	var parts := 48 if above else 72
 	var r := _ring(aft)
-	var ahead := _ring(aft - 0.01)
-	var behind := _ring(aft + 0.01)
+	# The slope over a whole step of the data: that inside one step jumps at each ring, which polished paint and glass show.
+	var near := _ring_before(aft)
+	var reach := clampf((_rings[near + 1].x - _rings[near].x) / 2.0, 0.005, 0.06)
+	var ahead := _ring(aft - reach)
+	var behind := _ring(aft + reach)
 	var step := maxf(behind.x - ahead.x, 0.001)
 	var middle := (r.y + r.z) / 2.0
 	var tall := maxf((r.y - r.z) / 2.0, 0.0005)
@@ -513,6 +593,10 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 	if sill < r.y:
 		var up := clampf((sill - middle) / tall, -1.0, 1.0)
 		edge = asin(pow(absf(up), power / 2.0) * signf(up))
+	var glass: PackedVector2Array = _look.glass
+	var seam: bool = not above and not _look.open and aft > glass[0].x - 0.075 and aft < glass[-1].x + 0.075
+	var line := _sill_beyond(aft) if seam else sill
+	var climbs := (_sill_beyond(aft + 0.004) - _sill_beyond(aft - 0.004)) / 0.008 if seam else 0.0
 	skin.start()
 	for k in parts + 1:
 		var part := k / float(parts)
@@ -527,7 +611,12 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 		var height := middle + s * tall
 		# Without a canopy, nowhere near its edge.
 		var below := sill - height if sill < r.y + 0.001 and not above else 1.0
-		skin.add(Vector3(c * wide, height, aft), normal.normalized(), Vector2(along, (height - r.z) / maxf(r.y - r.z, 0.01)), Vector2(below, 0))
+		normal = normal.normalized()
+		if seam:
+			# Along the skin: where the edge goes over the top, the height alone says nothing.
+			var way := Vector3(0, -1.0, climbs)
+			below = (line - height) / maxf((way - normal * normal.dot(way)).length(), 0.1)
+		skin.add(Vector3(c * wide, height, aft), normal, Vector2(along, (height - r.z) / maxf(r.y - r.z, 0.01)), Vector2(below, 0))
 
 
 ## Clear acrylic glass, seen from outside.
@@ -541,17 +630,22 @@ func _perspex() -> ShaderMaterial:
 func _add_windshield(material: Material) -> void:
 	var glass: PackedVector2Array = _look.glass
 	var skin := Shell.new()
+	_rim.clear()
 	for row in 7:
 		var up := row / 6.0
 		skin.start()
-		for k in 17:
-			var turn := lerpf(-1.25, 1.25, k / 16.0)
+		for k in 33:
+			var turn := lerpf(-1.25, 1.25, k / 32.0)
+			# Highest in the middle, with round corners.
+			var tall := 0.19 * up * (0.42 + 0.58 * cos(turn)) * pow(maxf(1.0 - pow(absf(turn) / 1.25, 5.0), 0.0), 0.4)
 			var foot := glass[0].x + 0.20 - 0.20 * cos(turn)
 			var r := _ring(foot)
 			var across := sin(turn) * r.w * 0.80
 			var base := (r.y + r.z) / 2.0 + (r.y - r.z) / 2.0 * sqrt(maxf(1.0 - 0.6 * pow(sin(turn), 4.0), 0.0))
-			skin.add(Vector3(across * (1.0 - 0.18 * up), base - 0.01 + 0.24 * up * (0.45 + 0.55 * cos(turn)), foot + 0.20 * up),
-				Vector3(sin(turn), 0.5, -cos(turn)).normalized(), Vector2.ZERO, Vector2.ONE)
+			var at := Vector3(across * (1.0 - 0.75 * tall), base - 0.01 + tall, foot + 0.45 * tall)
+			skin.add(at, Vector3(sin(turn), 0.5, -cos(turn)).normalized(), Vector2.ZERO, Vector2.ONE)
+			if row == 6:
+				_rim.append(at)
 		if row > 0:
 			skin.join_last_two()
 	var glazing := skin.commit()
@@ -653,6 +747,15 @@ func _add_wings(flight: GliderFlight) -> void:
 		var flapped: bool = not flight.flap_settings().is_empty()
 		var flaps_from := side + 0.12
 		var fixed: ShaderMaterial = paint.call(true)
+		if side > 0.0 and _shape.build in ["glass", "late"]:
+			fixed.set_shader_parameter("tape_at", side + 0.03)
+		if hand < 0.0:
+			# Below the left wing, half way out, with the head at the leading edge.
+			var here: Section = section.call(0.55 * _half)
+			var further: Section = section.call(0.60 * _half)
+			var high := 0.62 * hinge * here.chord / Marks.CAPITALS
+			var behind := (further.point(0.5 * hinge, 0.5).z - here.point(0.5 * hinge, 0.5).z) / (0.05 * _half)
+			_marks.lay(fixed, [["letters", 0.55 * _half, here.point(0.5 * hinge, 0.5).z, behind, high, _ink(_look.paint[1])]], true)
 		var skin := Shell.new()
 		var parts := [[root, ailerons.x, 1.0], [ailerons.x, ailerons.y, hinge], [ailerons.y, _half, 1.0]]
 		if flapped:
@@ -862,89 +965,127 @@ func _add_tail() -> void:
 			_add_foil(skin, sections, 0.0, 1.0, [], cuts)
 		return skin.commit()
 	var highest := maxf(top, fin[2].y)
-	_add(upright.call(fin[0].y - 0.10, highest, false), _painted(_look.paint[0]))
+	var fixed := _painted(_look.paint[0])
+	_add(upright.call(fin[0].y - 0.10, highest, false), fixed)
 	var rudder := _painted(_look.paint[2] if "r" in _look.trim else _look.paint[0])
 	_add(upright.call(foot.y, highest, true), rudder)
 	_hang(rudder, Vector3(0, foot.y, foot.x), Vector3(0, hinge_top.y, hinge_top.x), 1.0)
 	_rudder = [rudder]
-	_add_letters(across, fin[0].y, top)
+	_write_on_fin(across, fin[0].y, top, fixed, rudder)
+	if old:
+		_outside.add_pitot(Vector3(0, (_rings[0].y + _rings[0].z) / 2.0, _rings[0].x))
+	else:
+		var up := lerpf(fin[0].y, top, 0.70)
+		_outside.add_probe(Vector3(0, up, (across.call(up) as Vector3).x))
 
 
-## Letters of the glider on its fin, as in competitions. Invented.
-func _add_letters(across: Callable, foot: float, top: float) -> void:
-	var number := absi(hash(_shape.id))
-	var letters := String.chr(65 + number % 26) + String.chr(65 + (number / 26) % 26)
-	var up := lerpf(foot, top, 0.52)
+# --- What is written on it --------------------------------------------------------------------------------
+
+## A colour that shows on this paint.
+func _ink(paint: String) -> Color:
+	return LIGHT_INK if paint in ["red", "blue", "wood"] else DARK_INK
+
+
+## The colour of the trim, if it shows on the hull.
+func _trim_ink() -> Color:
+	return _ink(_look.paint[0]) if _look.paint[0] in [_look.paint[2], "wood", "yellow"] else COLOURS[_look.paint[2]]
+
+
+## The letters, as in competitions, and a flag above them.
+func _write_on_fin(across: Callable, foot: float, top: float, paint: ShaderMaterial, rudder: ShaderMaterial) -> void:
+	const NARROW := 0.36
+	var up := lerpf(foot, top, 0.50)
 	var lines: Vector3 = across.call(up)
-	var tall := minf(0.30, 0.62 * (lines.y - lines.x))
-	for hand: float in [-1.0, 1.0]:
-		var label := Label3D.new()
-		label.text = letters
-		label.font_size = 96
-		label.outline_size = 0
-		label.pixel_size = tall / 96.0
-		label.modulate = COLOURS[_look.paint[2]] if _look.paint[0] != _look.paint[2] else COLOURS.white
-		label.shaded = true
-		label.double_sided = false
-		label.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-		label.position = Vector3(hand * (0.058 * (lines.z - lines.x) + 0.006), up, lerpf(lines.x, lines.y, 0.56))
-		label.rotation.y = hand * PI / 2.0
-		_body.add_child(label)
+	# On old gliders the rudder is most of it: then across both.
+	var both := lines.y - lines.x < NARROW
+	if both:
+		lines.y = lines.z - 0.04
+	var free := lines.y - lines.x
+	# As high as leaves some room on both sides, and between the tailplane and the hull.
+	var high := minf(0.36 * (top - foot), 0.78 * free / _marks.wide("letters", 1.0))
+	var higher := lerpf(foot, top, 0.80)
+	var there: Vector3 = across.call(higher)
+	if both:
+		there.y = there.z - 0.04
+	var flag := minf(0.085, 0.42 * (there.y - there.x))
+	var ink := _ink(_look.paint[0]) if both and "r" in _look.trim else _trim_ink()
+	var written := [["letters", (lines.x + lines.y - _marks.wide("letters", high)) / 2.0 + 0.02 * free, up, 0.0, high, ink],
+		["flag", (there.x + there.y - _marks.wide("flag", flag)) / 2.0, higher, 0.0, flag, Color.WHITE]]
+	_marks.lay(paint, written)
+	if both:
+		_marks.lay(rudder, written)
+
+
+## The registration on the rear of the hull, and the type below the canopy.
+func _write_on_hull(wing: PackedVector4Array) -> void:
+	var fin: PackedVector2Array = _look.fin
+	var from := wing[0].z + wing[0].y + 0.10
+	var to := (fin[0].x if fin.size() >= 4 else _look.stabiliser_at.x as float) - 0.22
+	var middle := func(aft: float) -> float: return hull_at(aft).x
+	# The hull gets thinner, so its end says how high letters can be there.
+	var high := 0.30
+	var start := from
+	for turn in 6:
+		var long := _marks.wide("registration", high)
+		if long > 0.86 * (to - from):
+			high *= 0.86 * (to - from) / long
+			long = _marks.wide("registration", high)
+		start = lerpf(from, to - long, 0.45)
+		high = minf(high, 0.66 * 2.0 * hull_at(start + long).z / Marks.CAPITALS)
+	var long := _marks.wide("registration", high)
+	var slope: float = (middle.call(start + long) - middle.call(start)) / long
+	var written := [["registration", start, middle.call(start), slope, high, _ink(_look.paint[0])]]
+	_hull_paint.set_shader_parameter("stripe_to", (start - 0.14 - _rings[0].x) / (_rings[-1].x - _rings[0].x))
+	if not detailed:
+		var glass: PackedVector2Array = _look.glass
+		var name_high := 0.085 / Marks.CAPITALS
+		var name_long := _marks.wide("type", name_high)
+		var up := func(aft: float) -> float:
+			var hull := hull_at(aft)
+			var high_there := minf(sill_at(clampf(aft, glass[0].x, glass[-1].x)) - 0.105, hull.x + 0.45 * hull.z)
+			# Below the stripe, which is at half the height of the hull: see the shader.
+			return minf(high_there, hull.x - 0.06 * hull.z - 0.062) if "s" in _look.trim else high_there
+		var at: float = glass[0].x + 0.10
+		if "n" in _look.trim:
+			# Behind the paint of the nose, which reaches further back lower down, as in the shader.
+			for turn in 4:
+				at = _nose_to() + 0.8 * maxf(_ring(glass[0].x).y - (up.call(at) - 0.045), 0.0) + 0.07
+		var ends := at + name_long
+		var name_slope: float = (up.call(ends) - up.call(at)) / name_long
+		# The edge of the canopy may dip between both ends.
+		var lower := 0.0
+		for i in 9:
+			var aft := lerpf(at, ends, i / 8.0)
+			lower = maxf(lower, up.call(at) + name_slope * (aft - at) - up.call(aft))
+		written.append(["type", at, up.call(at) - lower, name_slope, name_high, _trim_ink()])
+	_marks.lay(_hull_paint, written)
 
 
 # --- Wheels and people ------------------------------------------------------------------------------------
 
-func _add_wheels(flight: GliderFlight) -> void:
-	for wheel in flight.wheels():
-		var holder := Node3D.new()
-		holder.position = wheel.middle
-		holder.set_meta("wheel", wheel)
-		var tyre := TorusMesh.new()
-		tyre.outer_radius = wheel.radius
-		tyre.inner_radius = wheel.radius * 0.50
-		tyre.rings = 32
-		var hub := CylinderMesh.new()
-		hub.top_radius = wheel.radius * 0.62
-		hub.bottom_radius = hub.top_radius
-		hub.height = wheel.radius * 0.30
-		for part: Array in [[tyre, _plain(Color(0.03, 0.03, 0.03), 0.9)], [hub, _plain(Color(0.55, 0.56, 0.57), 0.45)]]:
-			var node := MeshInstance3D.new()
-			node.mesh = part[0]
-			node.material_override = part[1]
-			node.rotation.z = PI / 2
-			holder.add_child(node)
-		_body.add_child(holder)
-		_wheels.append(holder)
-	var main: Dictionary = _wheels[0].get_meta("wheel")
-	var belly := _ring(main.middle.z).z
-	if _shape.folds:
-		# Doors hang on both sides of the wheel.
-		_doors = Node3D.new()
-		_body.add_child(_doors)
-		for hand: float in [-1.0, 1.0]:
-			var plate := BoxMesh.new()
-			plate.size = Vector3(0.006, 0.13, 0.56)
-			var door := MeshInstance3D.new()
-			door.mesh = plate
-			door.material_override = _plain(COLOURS[_look.paint[0]], 0.3)
-			door.position = Vector3(hand * 0.135, belly - 0.045, main.middle.z - 0.03)
-			door.rotation.z = hand * 0.12
-			_doors.add_child(door)
-	if _shape.skid:
+## A runner of ash below the nose, in front of the main wheel, on a cushion of dark rubber.
+func _add_skid(main: Dictionary) -> void:
+	var from := _rings[0].x + 0.30
+	var to: float = main.middle.z - main.radius - 0.03
+	# Half its width, how far below the hull it begins and ends, and its colour.
+	for layer: Array in [[0.034, -0.010, 0.035, Color(0.05, 0.05, 0.05)], [0.045, 0.035, 0.055, Color(0.36, 0.22, 0.10)]]:
 		var skin := Shell.new()
-		var from := _rings[0].x + 0.30
-		var to: float = main.middle.z - main.radius - 0.03
-		for face in 2:
-			for i in 13:
-				var t := i / 12.0
+		for face in 4:
+			for i in 25:
+				var t := i / 24.0
 				var aft := lerpf(from, to, t)
-				var low := _ring(aft).z - 0.055 * sin(minf(t * 3.0, 1.0) * PI / 2.0) - 0.025 * face
+				var deep := sin(minf(t * 3.0, 1.0) * PI / 2.0)
+				var hull := _ring(aft).z
+				var high: float = hull - layer[1] * deep
+				var low: float = hull - layer[2] * deep - (0.004 if layer[1] > 0.0 else 0.0)
+				var half: float = layer[0]
 				skin.start()
-				for hand: float in [-1.0, 1.0]:
-					skin.add(Vector3(hand * 0.05, low, aft), Vector3.UP if face == 0 else Vector3.DOWN, Vector2.ZERO, Vector2.ONE)
+				var corners: Array = [[Vector2(-half, high), Vector2(half, high)], [Vector2(half, high), Vector2(half, low)], [Vector2(half, low), Vector2(-half, low)], [Vector2(-half, low), Vector2(-half, high)]][face]
+				for corner: Vector2 in corners:
+					skin.add(Vector3(corner.x, corner.y, aft), [Vector3.UP, Vector3.RIGHT, Vector3.DOWN, Vector3.LEFT][face], Vector2.ZERO, Vector2.ONE)
 				if i > 0:
 					skin.join_last_two()
-		_add(skin.commit(true), _plain(Color(0.36, 0.22, 0.10), 0.7))
+		_add(skin.commit(true), _plain(layer[3], 0.7))
 
 
 
@@ -958,6 +1099,11 @@ func _add(mesh: Mesh, material: Material, parent: Node3D = _body) -> MeshInstanc
 	node.extra_cull_margin = 3.0
 	parent.add_child(node)
 	return node
+
+
+## The paint of the hull, without anything on it.
+func plain_paint() -> ShaderMaterial:
+	return _painted(_look.paint[0])
 
 
 static func _plain(colour: Color, roughness: float) -> StandardMaterial3D:
@@ -975,6 +1121,7 @@ func _painted(colour: String) -> ShaderMaterial:
 	material.set_shader_parameter("studio", studio)
 	material.set_shader_parameter("rough", ROUGH[_shape.build])
 	material.set_shader_parameter("waves", WAVES[_shape.build])
+	material.set_shader_parameter("grime", GRIME[_shape.build])
 	material.set_shader_parameter("metal", 0.65 if colour == "silver" else 0.0)
 	material.set_shader_parameter("skin", {wood = 1, metal = 2}.get(_shape.build, 0))
 	return material
@@ -1143,8 +1290,12 @@ func _add_yarn(flight: GliderFlight) -> void:
 	var place := Transform3D.IDENTITY
 	var bulge := Vector2.ZERO
 	if _look.open:
-		# On top of the windshield.
-		place.origin = Vector3(_eye.x, _ring(_look.glass[0].x).y + 0.235, _look.glass[0].x + 0.20)
+		# On the edge of the windscreen.
+		var nearest := _rim[0]
+		for point in _rim:
+			if absf(point.x - _eye.x) < absf(nearest.x - _eye.x):
+				nearest = point
+		place.origin = nearest + Vector3(0, 0.005, 0)
 	else:
 		# Where it shows above the compass.
 		while top.call(ahead) < _eye.y - 0.06 * (_eye.z - ahead) and ahead < _eye.z - 0.35:

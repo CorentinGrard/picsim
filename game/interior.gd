@@ -65,6 +65,13 @@ var _to := 0.0
 static var _materials := {}
 
 
+## How far a point is inside the hull, to the side, metres. Above the edge of an open cockpit, there is nothing in the way.
+func room_at(at: Vector3) -> float:
+	if _of.is_open() and at.y > _of.sill_at(at.z):
+		return 1.0
+	return _of.half_width_at(at.z, at.y) - absf(at.x)
+
+
 func _init(model: GliderModel, id: String, flaps: PackedFloat64Array, folds: bool) -> void:
 	_of = model
 	# Its own, since holes move to where there is room.
@@ -187,7 +194,7 @@ func _seat(eye: Vector3, number: int, who: String) -> Dictionary:
 ## How far the pedals can be from the middle where the nose is narrow: at the height of the toes too, also right forward.
 func _pedals_apart(eye: Vector3, foot: Vector3) -> float:
 	var tip := foot.z - 0.165 - PEDALS
-	return minf(_wall(tip, foot.y + 0.11), _wall(tip, foot.y - 0.02)) - absf(eye.x) - 0.050
+	return minf(_wall(tip, foot.y + 0.11), _wall(tip, foot.y - 0.02)) - absf(eye.x) - 0.053
 
 
 ## Where the knee comes.
@@ -297,7 +304,7 @@ func _rest_height(seat: Dictionary) -> float:
 func _lining() -> void:
 	var style := _style()
 	var walls: String = {tubes = "linen", metal = "primer", ply = "plywood"}.get(style, "carpet")
-	var front := maxf(_front_wall(), _of.first_ring() + 0.12)
+	var front := maxf(front_wall(), _of.first_ring() + 0.12)
 	var rows: Array[PackedVector3Array] = []
 	var steps := 46
 	for i in steps + 1:
@@ -326,7 +333,8 @@ func _lining() -> void:
 		_floor_board(front)
 
 
-func _front_wall() -> float:
+## Where the lining begins aft, in front of the feet.
+func front_wall() -> float:
 	return seats[0].foot.z - 0.24
 
 
@@ -534,12 +542,13 @@ func _head_rest(seat: Dictionary, line: PackedVector3Array) -> void:
 	if _of.hull_at(at.z).x + _of.hull_at(at.z).z < at.y + 0.05:
 		at.y = _roof(at.z, 0.10) - 0.07
 	var rings: Array[PackedVector3Array] = []
-	for j in 17:
-		var t := lerpf(-1.0, 1.0, j / 16.0)
+	for j in 25:
+		# Closer to each other at both ends, where it is round.
+		var t := sin(PI / 2.0 * lerpf(-1.0, 1.0, j / 24.0))
 		var fat := pow(maxf(1.0 - pow(absf(t), 4.0), 0.0004), 0.35)
 		var ring := PackedVector3Array()
-		for k in 24:
-			var a := TAU * k / 24.0
+		for k in 32:
+			var a := TAU * k / 32.0
 			ring.append(at + lean * Vector3(t * 0.105, 0.052 * fat * signf(sin(a)) * pow(absf(sin(a)), 0.6), 0.024 * fat * signf(cos(a)) * pow(absf(cos(a)), 0.6)))
 		rings.append(ring)
 	forms.body(rings, "fabric", 80.0)
@@ -740,10 +749,15 @@ func _slot(at: Vector3, long: float, tall: float) -> void:
 
 # --- The edge of the opening ------------------------------------------------------------------------------
 
-## Along the edge of the opening, from the right rear over the nose to the left rear: points, and the ways outwards and up.
+## Along the edge of the opening, from its rear end on top, down the right side, over the nose and back: points, and the ways
+## outwards and up.
 func _along_edge() -> Array:
 	var side := PackedVector3Array()
-	var aft := _to - 0.016
+	for i in 14:
+		var z := _to - 0.10 * pow(i / 13.0, 2.0)
+		side.append(_point(z, _angle(z, _edge_at(z)), 0.0))
+	side[0].x = 0.0
+	var aft := _to - 0.12
 	while aft > _from + 0.10:
 		side.append(_point(aft, _angle(aft, _edge_at(aft)), 0.0))
 		aft -= 0.02
@@ -759,6 +773,9 @@ func _along_edge() -> Array:
 	for i in line.size():
 		var p := line[i]
 		var along := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+		if i == 0 or i == line.size() - 1:
+			# Both ends meet there.
+			along = Vector3.RIGHT if i == 0 else Vector3.LEFT
 		var here := _of.hull_at(p.z)
 		# Outwards of the hull, from its own curve.
 		var a := _angle(p.z, p.y)
@@ -810,7 +827,7 @@ func _rim() -> void:
 	for k in 8:
 		seal.append(Vector2(0.013, 0.002) + Vector2.from_angle(TAU * k / 8.0) * 0.0042)
 	_follow(edge, seal, "rubber", 60.0)
-	_follow(edge.slice(3, -3), [Vector2(0.0035, 0.006), Vector2(0.0035, 0.038), Vector2(0.007, 0.040), Vector2(0.012, 0.037), Vector2(0.023, 0.022), Vector2(0.025, 0.013), Vector2(0.021, 0.006)], _spec.get("canopy", "dark" if shell else "metal"))
+	_follow(edge, [Vector2(0.0035, 0.006), Vector2(0.0035, 0.038), Vector2(0.007, 0.040), Vector2(0.012, 0.037), Vector2(0.023, 0.022), Vector2(0.025, 0.013), Vector2(0.021, 0.006)], _spec.get("canopy", "dark" if shell else "metal"))
 	for post in _of.posts() if not _spec.has("arches") else PackedFloat64Array():
 		var rows: Array[PackedVector3Array] = []
 		for given: Array in [[-0.021, 0.004], [-0.021, 0.010], [-0.013, 0.020], [0.013, 0.020], [0.021, 0.010], [0.021, 0.004]]:
@@ -821,16 +838,6 @@ func _rim() -> void:
 				row.append(_point(aft, lerpf(a, PI - a, k / 40.0), given[1]))
 			rows.append(row)
 		forms.sheet(rows, _spec.get("canopy", "dark" if shell else "metal"), 30.0)
-	# Its rear end, over the top.
-	var ends: Array[PackedVector3Array] = []
-	for given: Array in [[-0.040, 0.004], [-0.040, 0.010], [-0.032, 0.018], [-0.008, 0.018], [-0.002, 0.010], [-0.002, 0.004]]:
-		var aft: float = _to + given[0]
-		var a := _angle(aft, minf(_edge_at(aft), _of.hull_at(aft).x + _of.hull_at(aft).z * 0.995))
-		var row := PackedVector3Array()
-		for k in 41:
-			row.append(_point(aft, lerpf(a, PI - a, k / 40.0), given[1]))
-		ends.append(row)
-	forms.shell(ends, _spec.get("canopy", "dark" if shell else "metal"), 0.002, 30.0, Vector3(0, _of.hull_at(_to).x, _to - 0.02))
 	# Wide frames, between two panes.
 	for arch: Array in _spec.get("arches", []):
 		var rows: Array[PackedVector3Array] = []
@@ -887,7 +894,12 @@ func _boards() -> void:
 		var corner: float = board.outline.filter(func(p: Vector2) -> bool: return p.y < 0.012).back().x
 		var top: float = minf(seat.eye.y - board.get("below", 0.185), _roof(aft - 0.02, minf(corner, wide * 0.7)) - 0.030)
 		var lean := deg_to_rad(board.get("leans", 12.0))
-		if not _open:
+		if _open:
+			# Below the line of sight over the front edge of the opening and its padding.
+			var edge := _roof(_from, 0.0) + 0.012
+			var before := _from + 0.035
+			top = minf(top, seat.eye.y - (seat.eye.y - edge) * (seat.eye.z - aft) / (seat.eye.z - before) - 0.012)
+		else:
 			# Low enough to be seen without looking through the canopy, which may have a dent in front.
 			var upper: Array = board.outline.filter(func(p: Vector2) -> bool: return p.y < 0.075)
 			for turn in 24:
@@ -1293,11 +1305,9 @@ func _compass(seat: Dictionary) -> void:
 		# Below the canopy, or the skin before it.
 		foot.y = minf(foot.y, minf(_roof(foot.z - 0.03, 0.03), _roof(foot.z + 0.03, 0.03)) - 0.088)
 	else:
-		# On the deck, behind the windshield.
-		# On the right, where it hides no dial.
-		foot.z = _from + 0.055
-		foot.x = 0.128 if seat.eye.x == 0.0 else 0.0
-		foot.y = _of.sill_at(foot.z) - (_of.hull_at(foot.z).x + _of.hull_at(foot.z).z - _roof(foot.z, foot.x)) - 0.012
+		# On the deck, ahead of the windscreen, where it hides no dial.
+		foot = Vector3(0, 0, _from - 0.055)
+		foot.y = _roof(foot.z, 0.0)
 	forms.turned([Vector2(0.024, -0.012), Vector2(0.022, 0.002), Vector2(0.011, 0.006), Vector2(0.009, 0.018)], foot, Vector3.UP, "dark", 24)
 	var middle := foot + Vector3(0, 0.044, 0)
 	var look := Vector3(0, 0.18, 1.0).normalized()

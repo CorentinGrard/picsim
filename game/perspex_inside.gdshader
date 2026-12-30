@@ -5,12 +5,16 @@ render_mode unshaded, cull_front, depth_draw_never, shadows_disabled, fog_disabl
 #include "res://around.gdshaderinc"
 
 const float STRAIGHT = 0.075;
-/// Lower edge of the canopy: its height at its front end, at its rear end, and where these are along the hull, metres.
-uniform vec4 sill = vec4(0.1, 0.1, -2.0, 0.0);
-/// Where the eyes are, and light sent back by what is around the seat, for each of three parts: shirt, lining, light seats.
+/// What is in the cockpit from straight above, without light, as seat_mirror.gd takes it: how wide that is, how high most of it is,
+/// and where it begins and ends aft, metres.
+uniform sampler2D seat : source_color, filter_linear, repeat_disable;
+uniform vec4 seat_at = vec4(0.96, 0.0, -2.0, 0.0);
+/// Behind its front edge, where there is something in all of its width.
+uniform float front = -1.84;
+/// The pilot's own head is not in that picture: where the eyes are, and its colours.
 uniform vec3 eyes = vec3(0.0, 0.4, -1.0);
-uniform vec3 shirt : source_color = vec3(0.75, 0.77, 0.80);
-uniform vec3 lining : source_color = vec3(0.30, 0.30, 0.31);
+uniform vec3 bob : source_color = vec3(0.8, 0.8, 0.7);
+uniform vec3 face : source_color = vec3(0.7, 0.5, 0.4);
 /// How worn the canopy is, from 0 to 1.
 uniform float worn = 0.5;
 
@@ -44,35 +48,49 @@ float scratches(vec2 at, vec2 to_sun, float wide) {
 	return there * smoothstep(0.80, 1.0, across) * min(0.012 / pixel, 1.0);
 }
 
+/// How much of a ray from this place meets something as round as an egg, half as large as `half_size` says.
+float meets(vec3 ray, vec3 middle, vec3 half_size) {
+	vec3 from = (place - middle) / half_size;
+	vec3 along = ray / half_size;
+	float far = max(-dot(from, along) / dot(along, along), 0.0);
+	return smoothstep(1.0, 0.92, length(from + along * far));
+}
+
 void fragment() {
 	mat3 turned = mat3(MODEL_MATRIX);
+	// From the middle between both eyes, on purpose: this hollow mirror is so near that each eye would see another picture in it, too
+	// far apart to become one. So it lies on the glass for both.
 	vec3 ray = normalize(at_world - CAMERA_POSITION_WORLD);
 	vec3 facing = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	facing = dot(facing, ray) > 0.0 ? -facing : facing;
 	float back = mirrors(-dot(ray, facing), STRAIGHT);
 	vec3 bounced = reflect(ray, facing);
+	vec3 seen = world_seen(at_world, bounced, 0.0);
 	// The same in the glider's own directions.
 	vec3 inside = bounced * turned;
-	float along_sill = clamp((place.z - sill.z) / max(sill.w - sill.z, 0.01), 0.0, 1.0);
-	float edge = mix(sill.x, sill.y, along_sill);
-	vec3 seen = world_seen(at_world, bounced, 0.0);
-	float falls = (edge - place.y) / min(inside.y, -0.001);
-	vec3 hit = place + inside * falls;
-	float within = inside.y < 0.0 ? smoothstep(0.02, -0.02, hit.z - sill.w) * smoothstep(-0.10, 0.45, hit.z - sill.z) : 0.0;
-	if (within > 0.0) {
-		vec3 light = glider_around * 0.55 + glider_sunlight * 0.5 * max(dot(haze_to_sun, turned * vec3(0.0, 1.0, 0.0)), 0.0);
-		vec2 from_body = (hit.xz - vec2(eyes.x, eyes.z + 0.02)) / vec2(0.21, 0.24);
-		vec2 from_legs = (hit.xz - vec2(eyes.x, eyes.z - 0.52)) / vec2(0.24, 0.42);
-		vec3 what = lining * 0.35;
-		what = mix(what, shirt * vec3(0.22, 0.25, 0.34), 0.7 * smoothstep(1.2, 0.7, length(from_legs)));
-		what = mix(what, shirt, smoothstep(1.15, 0.75, length(from_body)));
-		seen = mix(seen, what * light, within);
+	float sun_above = max(dot(haze_to_sun, turned * vec3(0.0, 1.0, 0.0)), 0.0);
+	vec3 light = glider_around * 0.75 + glider_sunlight * 0.8 * sun_above;
+	if (inside.y < 0.0) {
+		// Where this ray meets all that, as if it were flat.
+		vec3 hit = place + inside * (max(place.y - seat_at.y, 0.0) / max(-inside.y, 0.001));
+		// The front edge shows once, low in front. The outlines of the gliders are too coarse for what else would come back from it.
+		hit.z = max(hit.z, mix(seat_at.z, front, smoothstep(0.08, 0.28, place.z - seat_at.z)));
+		vec2 at = vec2(hit.x / seat_at.x + 0.5, (hit.z - seat_at.z) / (seat_at.w - seat_at.z));
+		if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) {
+			vec4 there = textureLod(seat, at, 0.0);
+			// Its colour is already multiplied by how much is there.
+			seen = mix(seen, there.rgb / max(there.a, 0.01) * light, there.a);
+		}
 	}
-	vec3 shown = seen * back * 1.4;
+	// The head is much nearer to the glass than all the rest.
+	seen = mix(seen, face * light * 0.35, meets(inside, eyes + vec3(0.0, -0.035, 0.080), vec3(0.075, 0.115, 0.095)));
+	float hat = max(meets(inside, eyes + vec3(0.0, 0.045, 0.085), vec3(0.160, 0.030, 0.180)), meets(inside, eyes + vec3(0.0, 0.085, 0.085), vec3(0.100, 0.085, 0.120)));
+	seen = mix(seen, bob * light * (inside.y < 0.0 ? 1.0 : 0.35), hat);
+	vec3 shown = seen * back * 1.1;
 	// Towards the sun, all that is on the glass lights up.
 	float near_sun = dot(ray, haze_to_sun);
 	if (near_sun > 0.55) {
-		vec2 at = vec2(place.z, atan(place.x, max(place.y - edge, 0.02)) * 0.34);
+		vec2 at = vec2(place.z, atan(place.x, max(place.y - seat_at.y, 0.02)) * 0.34);
 		vec3 aside = (haze_to_sun - ray * near_sun) * turned;
 		vec2 to_sun = normalize(vec2(aside.z, aside.x) + vec2(1e-4));
 		float glow = pow(max((near_sun - 0.55) / 0.45, 0.0), 6.0);

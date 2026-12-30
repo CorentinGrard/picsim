@@ -122,8 +122,19 @@
 		"front": {"wide": 420, "high": 214, "neck": 60, "leans": 12, "below": 180, "knob": [-34, 330], "holes": {"1": [-66, 63, "80", "airspeed"], "2": [69, 60, "80", "altimeter"], "3": [-150, 135, "57", "clock"], "4": [-47, 155, "80", "vane"], "5": [54, 152, "80", "electronic"], "6": [154, 132, "57", "ball"], "7": [0, 246, "57", "radio"]}}
 	},
 	"ask23": {"like": "ask21", "source": "estimated, after its relative", "seats": "one", "colours": {"fabric": "27406b", "board": "333438"}},
-	"ask13": {"like": "family trapeze", "seats": "tandem", "colours": {"fabric": "37503c", "board": "9a7048", "tubes": "6d7672"}},
-	"ka7": {"like": "family trapeze", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "5d4431", "board": "5a5f60", "tubes": "5f6a66"}},
+	"ask13": {
+		"like": "family trapeze",
+		"seats": "tandem",
+		"colours": {"fabric": "37503c", "board": "9a7048", "tubes": "6d7672"},
+		"front": {"below": 222}
+	},
+	"ka7": {
+		"like": "family trapeze",
+		"source": "estimated, after a relative",
+		"seats": "tandem",
+		"colours": {"fabric": "5d4431", "board": "5a5f60", "tubes": "5f6a66"},
+		"front": {"below": 250}
+	},
 	"ka8": {
 		"like": "family arch",
 		"colours": {"fabric": "27406b", "board": "53585b", "tubes": "6a7470"},
@@ -281,7 +292,12 @@
 		"style": "ply",
 		"front": {"wide": 412, "knob": [-162, 158], "screws": [[186, 120], [106, 28]], "holes": {"1": [-98, 84, "80", "airspeed"], "2": [0, 66, "80", "vane"], "3": [98, 84, "80", "altimeter"], "4": [0, 146, "57", "ball"], "5": [156, 142, "57", "clock"]}}
 	},
-	"bijave": {"like": "family full arch", "seats": "tandem", "colours": {"fabric": "7c2a22", "board": "46494b"}},
+	"bijave": {
+		"like": "family full arch",
+		"seats": "tandem",
+		"colours": {"fabric": "7c2a22", "board": "46494b"},
+		"front": {"below": 384}
+	},
 	"puchacz": {
 		"like": "family mushroom",
 		"seats": "tandem",
@@ -327,7 +343,13 @@
 	"lak12": {"like": "family ellipse", "source": "estimated, after a relative", "colours": {"fabric": "5d4431", "board": "343638"}},
 	"lak17": {"like": "family narrow angular", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "323438"}},
 	"lak19": {"like": "family narrow angular", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "323438"}},
-	"bergfalke": {"like": "family trapeze", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "37503c", "board": "5b6062", "tubes": "59635f"}},
+	"bergfalke": {
+		"like": "family trapeze",
+		"source": "estimated, after a relative",
+		"seats": "tandem",
+		"colours": {"fabric": "37503c", "board": "5b6062", "tubes": "59635f"},
+		"front": {"below": 216}
+	},
 	"sf27": {"like": "family arch", "colours": {"fabric": "7c2a22", "board": "36393b", "tubes": "6a7470"}},
 	"spatz": {
 		"like": "family arch",
@@ -392,6 +414,7 @@
 	"sgs233": {
 		"like": "family schweizer",
 		"seats": "tandem",
+		"front": {"below": 286},
 		"back": {"shape": "plank", "wide": 360, "high": 120, "screws": [[168, 60]], "holes": {"1": [-104, 60, "80", "airspeed@kt"], "2": [0, 60, "80", "vane@kt"], "3": [104, 60, "80", "altimeter@ft"]}}
 	},
 	"sparrowhawk": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "board": "323438"}},

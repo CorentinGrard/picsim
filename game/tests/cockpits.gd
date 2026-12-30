@@ -13,6 +13,8 @@ extends SceneTree
 const NEAR := 0.025
 ## So much may go through the hull, metres: less than its skin is thick.
 const THROUGH := 0.004
+## How high the middle of a compass is above its foot, as `_compass` in interior.gd builds it.
+const COMPASS_FOOT := 0.044
 ## Hands and feet may be so far from what they hold, metres.
 const OFF := 0.02
 
@@ -234,6 +236,17 @@ func _check_inside(id: String, model: GliderModel) -> void:
 							worst = out
 							at = p
 		_expect(worst < THROUGH, "%s: %s goes %.0f mm through the hull at %s" % [id, name, worst * 1000.0, at.snappedf(0.01)])
+	# Below a flat canopy, the compass would sink into the cowl: then the board has to be lower.
+	var first: Dictionary = interior.seats[0]
+	if first.has("cowl") and not model.is_open():
+		var sunk: float = first.cowl.y - (first.compass.y - COMPASS_FOOT)
+		_expect(sunk < 0.02, "%s: the compass is %.0f mm deep in the cowl, lower its board" % [id, sunk * 1000.0])
+	# Neither may an elbow or a knee, which are so thick.
+	for i in model.crew.people.size():
+		var person := model.crew.people[i]
+		for joint: Array in [["lowerarm_r", 0.045], ["lowerarm_l", 0.045], ["calf_r", 0.055], ["calf_l", 0.055]]:
+			var room := interior.room_at(person.placed(person.bone(joint[0]))) - (joint[1] as float)
+			_expect(room > 0.0, "%s: %s of seat %d goes %.0f mm through the hull" % [id, joint[0], i + 1, -room * 1000.0])
 
 
 ## Every point of the skin that is not part of a fairing or a fillet must be near the rings of the data, and reach as far.

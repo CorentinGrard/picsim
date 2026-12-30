@@ -17,6 +17,8 @@ const LOOKS := {
 }
 ## Colours of the bob of each.
 const BOBS := {luc = Color(0.90, 0.87, 0.76), anne = Color(0.33, 0.42, 0.58), karim = Color(0.93, 0.92, 0.88)}
+## About that of the face of each, for what a canopy mirrors.
+const FACES := {luc = Color(0.78, 0.60, 0.50), anne = Color(0.80, 0.63, 0.54), karim = Color(0.40, 0.27, 0.20)}
 const SIDES := ["r", "l"]
 ## Upper and lower arm, then upper and lower leg of each, metres.
 const LIMBS := {luc = [0.248, 0.252, 0.417, 0.445], anne = [0.236, 0.216, 0.378, 0.391], karim = [0.272, 0.297, 0.445, 0.493]}

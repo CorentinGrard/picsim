@@ -36,7 +36,13 @@ static func light(view: SubViewport) -> void:
 	view.add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, 40, 0)
-	sun.light_energy = 1.35
+	# White paint in it must stay darker than pure white, or it loses its shape.
+	sun.light_energy = 0.72
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 2.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 100.0
 	view.add_child(sun)
 
 
@@ -98,4 +104,7 @@ static func aim(camera: Camera3D, flight: GliderFlight, shape: float, above := f
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.fov = 24.0
 	var away := span * 0.52 / tan(deg_to_rad(12.0))
+	# Nothing is nearer, and depth is finer this way: the frame of the canopy lies only millimetres below the skin.
+	camera.near = away * 0.3
+	camera.far = away * 2.0
 	camera.look_at_from_position(Vector3(0, 0.24, 1.0).normalized() * away, Vector3(0, 0.2, 0))

@@ -19,11 +19,33 @@ uniform float nose_to = -1000.0;
 uniform float nose_top = 0.0;
 uniform float tips_from = 1000.0;
 uniform bool stripe = false;
+// How far aft the stripe goes, from 0 to 1: as far as the registration.
+uniform float stripe_to = 0.93;
 // A stripe on the side of a detailed hull, that gets wider: its lower and upper edge, metres, where it starts and where it ends aft.
 uniform vec3 band_from = vec3(0.0);
 uniform vec3 band_to = vec3(0.0);
 // Width of the dark line at the edge given by UV2.x, and how far it is from it, metres.
 uniform float seam_at = 0.0;
+
+// What is written on it, as in marks.gd: all in one picture. Where each one is on the glider, in the picture, and its ink and width.
+group_uniforms marks;
+const int MARKS = 2;
+uniform sampler2D marks : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec4 mark_at[MARKS];
+uniform vec4 mark_part[MARKS];
+uniform vec4 mark_ink[MARKS];
+uniform bool marks_below = false;
+
+group_uniforms wear;
+// How much wax, dust and grass sticks to it, from 0 to 1.
+uniform float grime = 0.0;
+// Openings below the hull: from and to, metres aft, half their width, and 1 if doors close it.
+const int WELLS = 3;
+uniform vec4 wells[WELLS];
+// Hole in the nose: metres aft and up, and its radius.
+uniform vec3 inlet = vec3(0.0);
+// Where white tape covers the gap between wing and hull, metres out.
+uniform float tape_at = 0.0;
 
 group_uniforms shape;
 uniform float half_span = 7.5;
@@ -38,6 +60,8 @@ uniform vec3 moved = vec3(0.0);
 
 varying vec3 place;
 varying vec3 at_world;
+// How much this side of the part looks up, before it turns or bends.
+varying float faces_up;
 
 vec3 turn(vec3 v, vec3 axis, float angle) {
 	return v * cos(angle) + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - cos(angle));
@@ -45,6 +69,7 @@ vec3 turn(vec3 v, vec3 axis, float angle) {
 
 void vertex() {
 	place = VERTEX;
+	faces_up = NORMAL.y;
 	if (turned != 0.0) {
 		VERTEX = hinge_at + turn(VERTEX - hinge_at, hinge_along, turned);
 		NORMAL = turn(NORMAL, hinge_along, turned);
@@ -80,18 +105,76 @@ float line(float x, float wide) {
 	return (1.0 - smoothstep(0.5 * wide, 0.5 * wide + soft, abs(x))) * min(1.0, wide / soft);
 }
 
+// Lays what is written over the colour.
+vec3 written(vec3 colour) {
+	for (int i = 0; i < MARKS; i++) {
+		if (mark_at[i].w <= 0.0) {
+			continue;
+		}
+		vec2 at;
+		float hidden = 0.0;
+		if (marks_below) {
+			// Read from below, with its head at the leading edge.
+			at.x = abs(place.x) - mark_at[i].x;
+			at.y = place.z - mark_at[i].y - mark_at[i].z * at.x;
+			hidden = step(-0.2, faces_up);
+		} else {
+			at.x = place.z - mark_at[i].x;
+			at.y = mark_at[i].y + mark_at[i].z * at.x - place.y;
+		}
+		at = vec2(at.x / mark_ink[i].w, at.y / mark_at[i].w + 0.5);
+		// From nose to tail on the left side, and the other way on the right one.
+		if (!marks_below && place.x > 0.0) {
+			at.x = 1.0 - at.x;
+		}
+		vec4 ink = texture(marks, mark_part[i].xy + at * mark_part[i].zw);
+		vec2 inside = step(vec2(0.0), at) * step(at, vec2(1.0));
+		colour = mix(colour, ink.rgb * mark_ink[i].rgb, ink.a * inside.x * inside.y * (1.0 - hidden));
+	}
+	return colour;
+}
+
+// Thin streaks along the flow, in patches, more of them below.
+float dirt(vec3 p) {
+	float streaks = 0.5 + 0.5 * sin(p.x * 61.0 + 1.3 * sin(p.z * 2.1)) * sin(p.y * 83.0 + 1.1 * sin(p.z * 1.7 + 1.0));
+	float patches = 0.6 + 0.4 * sin(p.x * 5.3 + p.z * 2.9) * sin(p.y * 7.1 - p.z * 1.9 + 0.7);
+	return grime * mix(1.0, 0.12, smoothstep(-0.9, 0.3, faces_up)) * mix(0.35, 1.0, streaks) * patches;
+}
+
+// How deep this is inside an opening below the hull, from 0 to 1 (x), and how much of its edge is here (y).
+vec2 opening() {
+	vec2 found = vec2(0.0);
+	for (int i = 0; i < WELLS; i++) {
+		vec4 well = wells[i];
+		if (well.y <= well.x || faces_up > -0.05) {
+			continue;
+		}
+		const float ROUND = 0.03;
+		vec2 off = abs(vec2(place.x, place.z - 0.5 * (well.x + well.y))) - vec2(well.z, 0.5 * (well.y - well.x)) + ROUND;
+		float far = length(max(off, 0.0)) + min(max(off.x, off.y), 0.0) - ROUND;
+		found.y = max(found.y, line(far, 0.004));
+		if (well.w > 0.5) {
+			// The gap between two doors.
+			found.y = max(found.y, line(place.x, 0.003) * (1.0 - beyond(0.0, far)));
+		} else {
+			found.x = max(found.x, 1.0 - beyond(0.0, far));
+		}
+	}
+	return found;
+}
+
 void fragment() {
 	float trimmed = max(1.0 - beyond(nose_to, place.z - 0.8 * max(nose_top - place.y, 0.0)), beyond(tips_from, abs(place.x)));
 	if (stripe) {
 		// Along the hull at half its height, thinner to the rear. UV holds distance aft and height from 0 to 1.
 		float wide = mix(0.05, 0.03, UV.x);
-		trimmed = max(trimmed, (1.0 - beyond(wide, abs(UV.y - 0.52))) * (1.0 - beyond(0.93, UV.x)));
+		trimmed = max(trimmed, (1.0 - beyond(wide, abs(UV.y - 0.52))) * (1.0 - beyond(stripe_to, UV.x + 0.35 * abs(UV.y - 0.52))));
 	}
 	if (band_to.x > band_from.x) {
 		vec2 edges = mix(band_from.yz, band_to.yz, (place.z - band_from.x) / (band_to.x - band_from.x));
 		trimmed = max(trimmed, beyond(edges.x, place.y) * (1.0 - beyond(edges.y, place.y)) * beyond(band_from.x, place.z) * (1.0 - beyond(band_to.x, place.z - 1.6 * (place.y - band_to.y))));
 	}
-	vec3 colour = mix(paint, trim, trimmed);
+	vec3 colour = written(mix(paint, trim, trimmed));
 	float dark = line(UV2.x - seam_at, 0.005);
 	if (skin == 1) {
 		// Fabric sinks a little between the ribs.
@@ -102,13 +185,25 @@ void fragment() {
 		float sheets = abs(fract(place.x / 0.9) - 0.5) * 0.9;
 		dark = max(dark, 0.4 * line(0.45 - sheets, 0.004));
 	}
-	ALBEDO = colour * (1.0 - 0.75 * dark);
-	ROUGHNESS = rough;
-	METALLIC = metal * (1.0 - trimmed);
+	if (tape_at > 0.0) {
+		float on = beyond(tape_at, abs(place.x)) * (1.0 - beyond(tape_at + 0.038, abs(place.x)));
+		colour = mix(colour, vec3(0.86, 0.87, 0.88), 0.55 * on);
+		dark = max(dark, 0.22 * max(line(abs(place.x) - tape_at, 0.0015), line(abs(place.x) - tape_at - 0.038, 0.0015)));
+	}
+	vec2 well = opening();
+	dark = max(dark, well.y);
+	float hole = well.x;
+	if (inlet.z > 0.0 && place.z < inlet.x + 0.15) {
+		hole = max(hole, 1.0 - beyond(inlet.z, length(vec2(place.x, place.y - inlet.y))));
+	}
+	colour *= mix(vec3(1.0), vec3(0.62, 0.55, 0.43), dirt(place));
+	ALBEDO = colour * (1.0 - 0.75 * dark) * (1.0 - 0.97 * hole);
+	ROUGHNESS = mix(rough, 1.0, hole);
+	METALLIC = metal * (1.0 - trimmed) * (1.0 - hole);
 	// What the polished surface reflects, and the light from the sky above and from the ground below.
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * uneven(place) * waves, 0.0)).xyz);
 	vec3 outwards = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec3 ray = normalize(at_world - CAMERA_POSITION_WORLD);
-	RADIANCE = vec4(world_seen(at_world, reflect(ray, outwards), rough * rough), 1.0);
-	IRRADIANCE = vec4(light_around(outwards), 1.0);
+	vec3 ray = from_eye(VIEW, INV_VIEW_MATRIX);
+	RADIANCE = vec4(world_seen(at_world, reflect(ray, outwards), rough * rough) * (1.0 - hole), 1.0);
+	IRRADIANCE = vec4(light_around(outwards) * (1.0 - 0.8 * hole), 1.0);
 }

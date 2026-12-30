@@ -13,6 +13,7 @@ New:
 - **A start screen of its own:** Pic Saint-Loup and the cliff of Hortus, with their real skyline, only drawn steeper. It stays until the landscape is there, instead of a grey screen and then empty haze. Any key ends it sooner.
 - **A real cockpit in all 108 gliders,** made for its type: seat and cushions, side walls of glass fibre, wood or steel tubes, stick with its boot, pedals, levers, cables, pockets, plates and a ball compass. Each has a board of its own kind instead of one for all. The boards of the Twin II and III follow the flight manual, those of 23 other types follow photographs, and the rest are estimated, mostly after a close relative. The sun shines in, and shadows move as you turn.
 - **Real people fly them,** with a bob, sunglasses and belts. You see your own hands: they move the stick, and the left one takes the blue lever when you open the airbrakes. The instructor behind you is another person than you.
+- **Gliders are complete outside too:** each has its registration, which is invented, its letters and a flag on the fin, and its name on the nose. Wheels fold into a well with doors, and there are seams, tape at the wing root, tubes for the instruments, wooden skids and a little dirt.
 - **The Twin III has its own hull,** drawn after the real one, with its frames, fairings and wing tips.
 - **A flight computer in the cockpit: the real [XCSoar](https://xcsoar.org).** It sits on an arm beside the board, where it hides no dial, or in the middle of it on the Twin III, with a map of the same landscape and the airfields within reach. Touch it with the mouse, or press N to see it larger. It knows only what the instruments measure, as in life.
 - **Your own instrument panel.** On the page of a glider, "Instrument panel" shows its real board. Drag instruments from place to place or from the shelf, take them out, or start from a ready-made panel: as delivered, school, cross-country or vintage. There is also a turn indicator, a radio, and dials in knots and feet. Each glider remembers its own, and you can send yours to a friend as a small file.
@@ -32,7 +33,7 @@ Better:
 
 - **Instruments of all gliders** lie behind glass, one by one, with clearer figures and needles.
 - **Gliders throw shadows on themselves,** from the wing on the hull, and from the canopy into the cockpit.
-- **Paint and canopies mirror what is around them:** the sky, the clouds that are really there, the sun and the ground. From the seat, the canopy shows a faint picture of your shirt and legs, and its fine scratches light up towards the sun.
+- **Paint and canopies mirror what is around them:** the sky, the clouds that are really there, the sun and the ground. From the seat, it faintly mirrors the cockpit below it, with your own hands and legs, and its fine scratches light up towards the sun.
 - **A new look for all pages.** They let you see the landscape, and have new letters, icons and switches. Red only removes something or warns.
 - **Easier with the keyboard.** A yellow frame shows where it is, on sliders too, and Enter presses what is in it. Escape always leads one page back. A question that could remove something starts on the safe answer.
 - **A panel without an electric variometer is silent,** as in life: the beeping comes from that instrument.
