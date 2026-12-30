@@ -140,7 +140,7 @@ What it does not do yet, or not well:
 
 Solved since: rain and ice (question 36), layers of cloud (questions 37 and 44), sea breeze and other weather of the whole country (question 35), and ground that dries, gets wet and follows the season (questions 35 and 44). Mountain waves are solved apart, over 190 km (question 17).
 
-To reproduce it: `cargo test --release -p soaring-core --test air`, and the `convection`, `sky` and `soar` examples.
+To reproduce it: `cargo test --release -p soaring-core --test air -- --include-ignored`, and the `convection`, `sky` and `soar` examples.
 
 Sources: [Sullivan and Patton 2011](https://doi.org/10.1175/JAS-D-10-05010.1) on cell size; [Allen 2006](https://ntrs.nasa.gov/citations/20060004052), which gives Lenschow's formula for the strength of thermals; [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221) for land cover. The methods are named in the code.
 
@@ -236,7 +236,7 @@ What it does not do yet:
 
 Sources: [CS-22](https://regulatorylibrary.caa.co.uk/2018-1976/Content/CS/CS%2022%20473%20Ground%20load%20conditions.htm) for the loads; the [Twin II manual](https://esgc.co.uk/wp-content/uploads/2014/01/Grob103_Flight_Manual.pdf) for wheels, brake and speeds; the [type certificate of the Twin III](https://www.easa.europa.eu/en/downloads/7216/en); [Wieselsberger 1922](https://ntrs.nasa.gov/citations/19930081293); Pacejka, *Tire and Vehicle Dynamics*, for tyres.
 
-To reproduce it: `cargo test --release -p soaring-core --test landing --test wild`.
+To reproduce it: `cargo test --release -p soaring-core --test landing --test wild -- --include-ignored`.
 
 ## 13. How is it flown without pedals?
 
@@ -376,7 +376,7 @@ What it does not do yet, or not well:
 - **Mountains further away** than about 95 km, such as the Alps and most of the Massif Central, are left out.
 - **Shade** of lens clouds on the ground.
 
-Sources for rotors: [Vosper, Sheridan and Brown 2006](https://www.chem.pmf.hr/_download/repository/Vosper_QJ2006_separation_rotor.pdf) for when they form, and [Strauss and others 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4810356) for measurements by aircraft. To reproduce it: `cargo test --release -p soaring-core --lib rotors`, then the same with `waves_break`.
+Sources for rotors: [Vosper, Sheridan and Brown 2006](https://www.chem.pmf.hr/_download/repository/Vosper_QJ2006_separation_rotor.pdf) for when they form, and [Strauss and others 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4810356) for measurements by aircraft. To reproduce it: `cargo test --release -p soaring-core --lib rotors -- --include-ignored`, then the same with `waves_break`.
 
 Sources: Vosper 2003 (Q. J. R. Meteorol. Soc. 129) and [Sheridan and Vosper 2006](https://www.atmos.albany.edu/facstaff/rfovell/NWP/sheridan-vosper-2006.pdf) for the method, and [a comparison of 3DVOM with measurements](https://www.mdpi.com/2073-4433/8/1/24/htm). To reproduce it: the `wave` example of `soaring-core`.
 
@@ -642,7 +642,7 @@ Checked with 14 June 2025 at LFNL, a hot blue day with wind from the south above
 
 **Still open:** the service belongs to somebody else. If it stops or changes, real days stop, and the rest goes on. A game that earns money would need another agreement.
 
-To reproduce it: `cargo test --release -p soaring-core --test real_day -- --nocapture`.
+To reproduce it: `cargo test --release -p soaring-core --test real_day -- --include-ignored --nocapture`.
 
 ## 31. What do the lessons teach?
 
@@ -800,7 +800,7 @@ What it does not do yet, or not well:
 - **The haze** stays that of the start: weather services say little of it.
 - **After midnight UTC,** the weather stays that of the last hour.
 
-Sources: R. Heinze and others, [Evaluation of large-eddy simulations forced with mesoscale model output](https://acp.copernicus.org/articles/17/7083/2017/), Atmospheric Chemistry and Physics 17, 2017, for how a small simulation follows a weather model. To reproduce it: `cargo test --release -p soaring-core --test changing -- --nocapture`.
+Sources: R. Heinze and others, [Evaluation of large-eddy simulations forced with mesoscale model output](https://acp.copernicus.org/articles/17/7083/2017/), Atmospheric Chemistry and Physics 17, 2017, for how a small simulation follows a weather model. To reproduce it: `cargo test --release -p soaring-core --test changing -- --include-ignored --nocapture`.
 
 ## 35. How does the weather differ from place to place?
 
@@ -834,7 +834,7 @@ Solved since, on 2026-12-28 (question 44): fronts come [from one side](#weather-
 
 **A trap for whoever changes it:** air that starts without the pressure that carries it falls during the first long step, and the simulation then fails on some days only. `Flow::settle` finds that pressure first.
 
-Sources: P. Drobinski and others, [Three-dimensional structure of the sea breeze in the south of France](https://angeo.copernicus.org/articles/24/1783/2006/angeo-24-1783-2006.pdf), Annales Geophysicae 24, 2006; A. Holtslag and B. Boville, Local versus nonlocal boundary-layer diffusion in a global climate model, Journal of Climate 6, 1993; NOAA's [sea](https://downloads.psl.noaa.gov/Datasets/noaa.oisst.v2/new/) and [soil](https://downloads.psl.noaa.gov/Datasets/cpcsoil/) tables. To reproduce it: `cargo test --release -p soaring-core local -- --nocapture`, the same with `--test real_day`, and `cargo run --release -p soaring-core --example places`.
+Sources: P. Drobinski and others, [Three-dimensional structure of the sea breeze in the south of France](https://angeo.copernicus.org/articles/24/1783/2006/angeo-24-1783-2006.pdf), Annales Geophysicae 24, 2006; A. Holtslag and B. Boville, Local versus nonlocal boundary-layer diffusion in a global climate model, Journal of Climate 6, 1993; NOAA's [sea](https://downloads.psl.noaa.gov/Datasets/noaa.oisst.v2/new/) and [soil](https://downloads.psl.noaa.gov/Datasets/cpcsoil/) tables. To reproduce it: `cargo test --release -p soaring-core local -- --include-ignored --nocapture`, the same with `--test real_day`, and `cargo run --release -p soaring-core --example places`.
 
 ## 36. How do rain, hail and storms come about?
 
@@ -868,7 +868,7 @@ What it does not do, or not well:
 - **Water on the wing** has the same effect on every type but for how smooth its wing is. Figures for real gliders in rain were not found, only wind tunnel measurements of aerofoils. How fast the wind blows drops off is estimated.
 - **Shapes of the clouds** finer than 2 km are drawn from a pattern, not simulated.
 
-Sources: M. Khairoutdinov and D. Randall, Cloud resolving modeling of the ARM summer 1997 IOP, Journal of the Atmospheric Sciences 60, 2003, for rain and snow; Y.-L. Lin, R. Farley and H. Orville, Bulk parameterization of the snow field in a cloud model, Journal of Climate and Applied Meteorology 22, 1983, for how fast they fall; M. Weisman and J. Klemp, The dependence of numerically simulated convective storms on vertical wind shear and buoyancy, Monthly Weather Review 110, 1982; E. McCaul and others, Forecasting lightning threat using cloud-resolving model simulations, Weather and Forecasting 24, 2009; D. Boccippio and others, Combined satellite- and surface-based estimation of the intracloud–cloud-to-ground lightning ratio, Monthly Weather Review 129, 2001; A. Craig and R. J. Hansman, [An experimental low Reynolds number comparison of three airfoils in simulated heavy rain](https://ntrs.nasa.gov/citations/19870016564), NASA CR-181119, 1987; A. Broeren and others, [Effect of high-fidelity ice accretion simulations on the performance of a full-scale airfoil model](https://ntrs.nasa.gov/citations/20100025845), NASA TM-2010-216344. To reproduce it: `cargo test --release -p soaring-core storm -- --nocapture`, the same with `skin` instead of `storm`, and `cargo run --release -p soaring-core --example storm -- <folder>`.
+Sources: M. Khairoutdinov and D. Randall, Cloud resolving modeling of the ARM summer 1997 IOP, Journal of the Atmospheric Sciences 60, 2003, for rain and snow; Y.-L. Lin, R. Farley and H. Orville, Bulk parameterization of the snow field in a cloud model, Journal of Climate and Applied Meteorology 22, 1983, for how fast they fall; M. Weisman and J. Klemp, The dependence of numerically simulated convective storms on vertical wind shear and buoyancy, Monthly Weather Review 110, 1982; E. McCaul and others, Forecasting lightning threat using cloud-resolving model simulations, Weather and Forecasting 24, 2009; D. Boccippio and others, Combined satellite- and surface-based estimation of the intracloud–cloud-to-ground lightning ratio, Monthly Weather Review 129, 2001; A. Craig and R. J. Hansman, [An experimental low Reynolds number comparison of three airfoils in simulated heavy rain](https://ntrs.nasa.gov/citations/19870016564), NASA CR-181119, 1987; A. Broeren and others, [Effect of high-fidelity ice accretion simulations on the performance of a full-scale airfoil model](https://ntrs.nasa.gov/citations/20100025845), NASA TM-2010-216344. To reproduce it: `cargo test --release -p soaring-core storm -- --include-ignored --nocapture`, the same with `skin` instead of `storm`, and `cargo run --release -p soaring-core --example storm -- <folder>`.
 
 ## 37. How do fog and low cloud come about?
 
@@ -904,7 +904,7 @@ Two mistakes were found on the way, both in what questions 35 and 36 had added:
 - **Storms never shaded the thermals,** because their shade was looked up with north and south exchanged. They do now. With that and the points above, the storm days of question 36 were calculated again.
 - **A trap in Godot 4.8:** when a variable in a shader has the name of a uniform, even in another file, the uniform is read, without any warning. Far cumulus and the haze in front of clouds were wrong because of it. `python3 tools/shaders.py` looks for that, and must find nothing.
 
-Sources: G. Stephens, Radiation profiles in extended water clouds, Journal of the Atmospheric Sciences 35, 1978, for what clouds do to warmth; B. Stevens and others, Evaluation of large-eddy simulations via observations of nocturnal marine stratocumulus, Monthly Weather Review 133, 2005, for their tops; G. Hänel, The properties of atmospheric aerosol particles as functions of the relative humidity, Advances in Geophysics 19, 1976, for mist. To reproduce it: `cargo test --release -p soaring-core fog -- --nocapture`, and `cargo run --release -p soaring-core --example fog -- <hours>`.
+Sources: G. Stephens, Radiation profiles in extended water clouds, Journal of the Atmospheric Sciences 35, 1978, for what clouds do to warmth; B. Stevens and others, Evaluation of large-eddy simulations via observations of nocturnal marine stratocumulus, Monthly Weather Review 133, 2005, for their tops; G. Hänel, The properties of atmospheric aerosol particles as functions of the relative humidity, Advances in Geophysics 19, 1976, for mist. To reproduce it: `cargo test --release -p soaring-core fog -- --include-ignored --nocapture`, and `cargo run --release -p soaring-core --example fog -- <hours>`.
 
 ## 38. What comes next?
 
@@ -1631,7 +1631,7 @@ What it does not do yet, or not well:
 - **Between the nine places** the average is guessed, as for low cloud.
 - **Snow on the ground** does not show, however cold it is.
 
-Sources: [Open-Meteo](https://open-meteo.com), CC BY 4.0, with the model AROME of Météo-France; E. Zipser and K. Lutz, The vertical profile of radar reflectivity of convective cells: a strong indicator of storm intensity and lightning probability?, Monthly Weather Review 122, 1994. To reproduce it: `tools/rain.py`; `cargo test --release -p soaring-core front -- --nocapture`; and the `storm` example with `RAIN=1`.
+Sources: [Open-Meteo](https://open-meteo.com), CC BY 4.0, with the model AROME of Météo-France; E. Zipser and K. Lutz, The vertical profile of radar reflectivity of convective cells: a strong indicator of storm intensity and lightning probability?, Monthly Weather Review 122, 1994. To reproduce it: `tools/rain.py`; `cargo test --release -p soaring-core front -- --include-ignored --nocapture`; and the `storm` example with `RAIN=1`.
 
 ### Broken lumps of low cloud
 
@@ -1989,3 +1989,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | What happens to those that made room | They stay in the panel, and are there again when the computer goes back to the arm |
 | Is it usual? | No. "Cross-country" keeps it on the arm, as in all other gliders. The player chooses it under "Where" |
 | Is there such a board? | This one is estimated, not measured on a real glider |
+
+## 51. Which tests run where?
+
+**Decided, 2026-12-30:** few on the computer of whoever changes something, all of them on GitHub after each push. Reason: the project owner found that far too much time went into waiting for tests. It was a quarter of the working time, and the same tests then ran again on GitHub.
+
+| Question | Decision |
+| --- | --- |
+| Which are left out | Those of the simulation that take more than about 10 seconds, 29 of them. They are marked `#[ignore = "slow"]`, and `cargo test` passes over them. `-- --include-ignored` runs them all, and `-- --ignored` only those |
+| When they run | On GitHub, on Linux, after each push and before a version is published. After changing the physics that one of them tries, also here |
+| Two that GitHub cannot try | `the_weather_of_one_place_tells_that_of_others` and `fog_lies_where_it_lay` need the real terrain, which GitHub doesn't have. They run here after each change to the physics of the air |
+| How GitHub is quicker | Its jobs run side by side, and the game that plays itself is in four parts. Windows tries only the quick ones |
+| What it costs | A mistake in the air or in a whole flight may only be found after the push. No version can be published with it, because that needs every check to pass |

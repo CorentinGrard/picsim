@@ -917,6 +917,7 @@ mod tests {
 
     /// A sheet of low cloud holds as much water as real ones, takes most of the heat of the sun, and stays.
     #[test]
+    #[ignore = "slow"]
     fn a_grey_day_is_cool() {
         let place = Geodetic::from_degrees(47.0, 3.0, 0.0);
         let day = |low: f64| {
@@ -967,6 +968,7 @@ mod tests {
     /// In moist air, most of it reaches the ground, unevenly. In dry air, most of weak rain dries up on its way, and cools
     /// that air. There is hardly any lightning.
     #[test]
+    #[ignore = "slow"]
     fn the_rain_of_a_front_wets_the_ground() {
         const N: usize = 32;
         let place = Geodetic::from_degrees(47.0, 3.0, 0.0);
@@ -1018,6 +1020,7 @@ mod tests {
 
     /// The wind freshens and turns from the west: first there, later in the east.
     #[test]
+    #[ignore = "slow"]
     fn a_front_crosses_the_country() {
         let place = Geodetic::from_degrees(47.0, 3.0, 0.0);
         let start = Weather {

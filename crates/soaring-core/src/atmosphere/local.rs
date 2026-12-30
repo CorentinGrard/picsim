@@ -765,6 +765,7 @@ mod tests {
     /// Compared with five days measured in the south of France: Drobinski and others 2006, Ann. Geophys. 24. They found 3
     /// to 6.5 m/s at the coast, in a layer 700 to 1500 m thick that reaches 50 to 150 km inland in the end.
     #[test]
+    #[ignore = "slow"]
     fn the_wind_of_the_sea_comes_inland() {
         let around = around();
         let at = |km: f64| around.weather(inland(km), 14.0);
@@ -796,6 +797,7 @@ mod tests {
 
     /// A glider flies inland from the sea, through the front.
     #[test]
+    #[ignore = "slow"]
     fn a_glider_crosses_the_front() {
         let around = around();
         let nowhere = around.tiles();
@@ -857,6 +859,7 @@ mod tests {
 
     /// Between the coast and the front, the low air gets warmer and drier inland, inside the square too.
     #[test]
+    #[ignore = "slow"]
     fn warmth_and_water_differ_inside_the_square() {
         let around = around();
         let middle = 12.0;
@@ -907,6 +910,7 @@ mod tests {
 
     /// The country is simulated ahead of a long flight, and moves with it.
     #[test]
+    #[ignore = "slow"]
     fn storms_are_not_taken_for_fog() {
         let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
         let day = Weather {
@@ -942,6 +946,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "slow"]
     fn the_country_goes_with_the_glider() {
         let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
         let start = Weather { hour: 5.0, wind_speed: 4.0, wind_aloft: 8.0, ..Weather::default() };

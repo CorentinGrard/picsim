@@ -98,6 +98,7 @@ fn wind_over_a_ridge_rises_as_theory_says() {
 /// Wind over hills that were measured reaches up to about twice that far away (Askervein: 1.9 times, Taylor and Teunissen
 /// 1987). Here it comes up a cliff whose edge lies everywhere in the cells, and must not squeeze through what they leave open.
 #[test]
+#[ignore = "slow"]
 fn the_edge_of_a_cliff_is_no_jet() {
     const WIND: f32 = 12.0;
     let (n, dx) = (64, 32.0);
@@ -189,6 +190,7 @@ fn air_keeps_the_heat_and_water_it_receives() {
 
 /// Lenschow, Wyngaard and Pennell (1980) measured thermals from aircraft over flat ground.
 #[test]
+#[ignore = "slow"]
 fn thermals_are_as_strong_as_measured() {
     let (n, dx, heat) = (64, 80.0, 240.0);
     let grid = Grid::new(n, dx, Grid::levels(0.0, 50.0, 1800.0, 2600.0));
@@ -240,6 +242,7 @@ fn nowhere() -> Arc<Tileset> {
 }
 
 #[test]
+#[ignore = "slow"]
 fn cumulus_cover_the_sky_as_in_other_models() {
     // One hour and a half instead of six, on slightly thicker cells.
     let report = bomex::run(1.5, 64, 100.0, 50.0);
@@ -263,6 +266,7 @@ fn grassland(dew_point: f64) -> Atmosphere {
 }
 
 #[test]
+#[ignore = "slow"]
 fn clouds_start_at_the_dew_point_and_shade_the_ground() {
     let air = grassland(15.0);
     let (clouds, expected) = (air.clouds(), air.weather.condensation() as f32);
@@ -312,6 +316,7 @@ fn clouds_start_at_the_dew_point_and_shade_the_ground() {
 }
 
 #[test]
+#[ignore = "slow"]
 fn dry_days_are_blue_and_rough_near_the_ground() {
     let air = grassland(3.0);
     assert!(air.weather.condensation() > air.weather.mixed_to);
@@ -372,6 +377,7 @@ fn the_square_of_air_follows_the_glider_without_a_jump() {
 }
 
 #[test]
+#[ignore = "slow"]
 fn threads_show_the_wind_as_it_is() {
     let place = Geodetic::from_degrees(43.8, 3.8, 600.0);
     let region = Region::new(nowhere(), place, 128, 100.0);

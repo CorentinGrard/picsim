@@ -2039,6 +2039,7 @@ mod tests {
     /// crests when this ratio passes 130 to 160 in their simulations, and 220 in theory, for waves 200,000 times
     /// longer than the roughness. Theirs is the wind at 10 m, here 30 m, which needs a little more.
     #[test]
+    #[ignore = "slow"]
     fn rotors_form_under_strong_waves_only() {
         let [[weak, slowed], [strong, turned]] = [1000.0, 1500.0].map(under_waves);
         assert!(slowed < 1.0 && turned > 1.0);
@@ -2072,6 +2073,7 @@ mod tests {
 
     /// Whoever looks around far away sees the same thermals, on wider cells.
     #[test]
+    #[ignore = "slow"]
     fn the_copy_that_goes_elsewhere_blows_alike() {
         let nowhere = Arc::new(Tileset::from_index(PathBuf::new(), b"SSI1\0\0\0\0").unwrap());
         let place = Geodetic::from_degrees(44.0, 3.8, 0.0);

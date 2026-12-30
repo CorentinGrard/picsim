@@ -1,4 +1,5 @@
-# Checks every change on Linux and on Windows.
+# Checks every change on Linux and on Windows. All jobs run side by side, so that the answer comes soon. Tests marked
+# "slow" are left out of `cargo test` on the computers of programmers, and run here each time.
 name: Check
 
 on:
@@ -20,9 +21,9 @@ env:
   RUST: "1.101.0"
 
 jobs:
-  linux:
+  code:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt && rustup default "$RUST"
@@ -31,54 +32,78 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: check-linux-${{ hashFiles('Cargo.lock') }}
+          key: check-code-${{ hashFiles('Cargo.lock') }}
       - name: Form of the code
         run: cargo fmt --check
-      - name: Usual mistakes
-        run: cargo clippy --release --all-targets -- -D warnings
-      - name: Simulation, against theory and measurements
-        run: cargo test --release -p soaring-core
-      - name: Library for Godot
-        run: cargo build --release && cargo test --release -p soaring-godot
       - name: Words and translations
         run: python3 tools/words.py
       - name: Names in the shaders
         run: python3 tools/shaders.py
       - name: Versions agree
         run: python3 tools/version.py
-      - run: tools/ci/godot.sh "$RUNNER_TEMP/godot"
-      - name: Controls
-        run: |
-          "$RUNNER_TEMP/godot/godot" --headless --path game --import
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/controls.gd | tee controls.log
-          grep -q "controls: ok" controls.log
-      - name: Among the applications of a desktop
-        run: |
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/launcher.gd | tee launcher.log
-          grep -q "launcher: ok" launcher.log
-      - name: Pages of the menu
-        run: |
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/pages.gd | tee pages.log
-          grep -q "pages: ok" pages.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/real_days.gd | tee real_days.log
-          grep -q "real days: ok" real_days.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/damaged.gd | tee damaged.log
-          grep -q "damaged: ok" damaged.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/cockpits.gd | tee cockpits.log
-          grep -q "cockpits: ok" cockpits.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/computer.gd | tee computer.log
-          grep -q "computer: ok" computer.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/panels.gd | tee panels.log
-          grep -q "panels: ok" panels.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/downloads.gd | tee downloads.log
-          grep -q "downloads: ok" downloads.log
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/finer.gd | tee finer.log
-          grep -q "finer: ok" finer.log
+      - name: Usual mistakes
+        run: cargo clippy --release --all-targets -- -D warnings
 
-  # The game plays itself over made-up terrain. Apart from the rest, which is done sooner.
-  play:
+  # Against theory and measurements.
+  simulation:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: quick
+            which: ""
+          - part: slow, inside the library
+            which: --lib -- --ignored
+          - part: slow, strange weathers
+            which: --test weathers -- --ignored
+          # All the others, so that no new one is forgotten.
+          - part: slow, the rest
+            which: --test '*' -- --ignored --skip strange_weathers_can_be_flown_in
+    name: simulation (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-simulation-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --release -p soaring-core ${{ matrix.which }}
+
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-play-${{ hashFiles('Cargo.lock') }}
+      - name: Library for Godot
+        run: cargo build --release && cargo test --release -p soaring-godot
+      - run: tools/ci/godot.sh "$RUNNER_TEMP/godot"
+      - run: '"$RUNNER_TEMP/godot/godot" --headless --path game --import'
+      - name: Controls, pages of the menu, cockpits and downloads
+        run: |
+          for test in controls launcher pages real_days damaged cockpits computer panels downloads finer; do
+            "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/$test.gd | tee $test.log
+            grep -q "${test/_/ }: ok" $test.log
+          done
+
+  # The game plays itself over made-up terrain: weather, starts, replay and lessons.
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
@@ -90,15 +115,16 @@ jobs:
           key: check-play-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release
       - run: tools/ci/godot.sh "$RUNNER_TEMP/godot"
-      - name: Weather, starts, replay and lessons
+      - run: '"$RUNNER_TEMP/godot/godot" --headless --path game --import'
+      - name: Play
         run: |
-          "$RUNNER_TEMP/godot/godot" --headless --path game --import
-          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/flying.gd -- --patience=4 | tee flying.log
+          "$RUNNER_TEMP/godot/godot" --headless --path game -s tests/flying.gd -- --patience=4 --part=${{ matrix.part }}/4 | tee flying.log
           grep -q "flying: ok" flying.log
 
+  # Without the slow tests: they try the physics, which is the same on Linux.
   windows:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"

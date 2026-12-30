@@ -80,7 +80,7 @@ godot --path game
 
 | Folder | Content |
 | --- | --- |
-| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
+| `crates/soaring-core` | Flight, landing, obstacles, air, clouds and terrain logic, without any display. Test it with `cargo test --release -p soaring-core`, and with `-- --include-ignored` after it for the slow tests too. Its `examples` compare the glider with its polar, thermals with measurements and cumulus with other models, draw mountain waves, launch from each runway, and let automatic pilots soar. Gliders are in `data/gliders.csv` and their shapes in `data/shapes.csv`; after changing one, run the `fit` example. |
 | `crates/soaring-godot` | Connects it to Godot |
 | `game` | Godot project |
 | `game/tests` | Tests the controls with a simulated cockpit, opens every page of the menu, and reads real days: `godot --headless --path game -s tests/controls.gd`, then `tests/pages.gd`, `tests/real_days.gd`, `tests/damaged.gd`, which reads damaged files, and `tests/launcher.gd`, which puts the game among the applications of a Linux desktop. `tests/cockpits.gd` compares the detailed models with what the simulation flies, `tests/panels.gd` swaps instruments, and `tests/computer.gd` starts the flight computer. `tests/flying.gd` plays the game: weather, starts, replay and lessons. It needs no terrain |

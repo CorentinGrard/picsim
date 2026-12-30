@@ -160,6 +160,7 @@ fn levels(air: &Atmosphere) -> Vec<[f64; 4]> {
 }
 
 #[test]
+#[ignore = "slow"]
 fn the_simulated_air_keeps_the_wind_of_the_day_and_soars() {
     let air = over_grass(&day(), 12.0);
     let mut strongest: f64 = 0.0;
@@ -176,6 +177,7 @@ fn the_simulated_air_keeps_the_wind_of_the_day_and_soars() {
 }
 
 #[test]
+#[ignore = "slow"]
 fn a_moister_day_makes_cumulus_and_a_grey_sky_weakens_them() {
     /// Pressure of the water that air at this temperature can hold, hPa (Magnus).
     fn holds(celsius: f64) -> f64 {
@@ -215,6 +217,7 @@ fn a_moister_day_makes_cumulus_and_a_grey_sky_weakens_them() {
 
 /// Only the weather at the airfield is known. The sun, the relief and the sea must do the rest.
 #[test]
+#[ignore = "slow, and needs the real terrain"]
 fn the_weather_of_one_place_tells_that_of_others() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/terrain/lfnl");
     let Ok(tiles) = Tileset::open(&folder) else {
@@ -264,6 +267,7 @@ fn the_weather_of_one_place_tells_that_of_others() {
 /// Fog lay on the coast and in the valley of the Rhône that morning, not on the hills. Only the air above the airfield is
 /// told, which had none.
 #[test]
+#[ignore = "slow, and needs the real terrain"]
 fn fog_lies_where_it_lay() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/terrain/lfnl");
     let Ok(tiles) = Tileset::open(&folder) else {

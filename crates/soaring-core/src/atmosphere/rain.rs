@@ -595,6 +595,7 @@ mod tests {
     /// The energy of this air allows 72 m/s, with ice. Real updraughts usually reach about half of that, and more in
     /// well-organised storms (US National Weather Service). The other limits are wide ones around usual storms.
     #[test]
+    #[ignore = "slow"]
     fn a_storm_grows_rains_and_blows() {
         let (mut flow, mut rain) = bubble(40, 0.014);
         let (n, nz) = (flow.grid.n, flow.grid.nz);

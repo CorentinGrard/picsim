@@ -51,6 +51,7 @@ fn calm(hour: f64) -> Weather {
 }
 
 #[test]
+#[ignore = "slow"]
 fn the_wind_of_the_simulated_air_follows() {
     let start = calm(12.0);
     let later = Weather { hour: 13.0, wind_from: 330.0, wind_speed: 14.0, wind_aloft: 20.0, ..start.clone() };
@@ -74,6 +75,7 @@ fn the_wind_of_the_simulated_air_follows() {
 }
 
 #[test]
+#[ignore = "slow"]
 fn clouds_far_above_weaken_the_thermals() {
     let start = calm(12.0);
     let grey = Weather { hour: 12.25, middle: 1.0, high: 1.0, ..start.clone() };
@@ -94,6 +96,7 @@ fn clouds_far_above_weaken_the_thermals() {
 
 /// Patches of higher cloud pass over: the ground below cools, and warms the air again once they are gone.
 #[test]
+#[ignore = "slow"]
 fn shade_comes_and_goes() {
     // Too dry for cumulus, whose shade would come on top.
     let start = Weather { middle: 0.4, dew_point: 0.0, ..calm(12.0) };
@@ -143,6 +146,7 @@ fn column(hour: f64, warmer: f64, humidity: f64) -> Weather {
 
 /// Without sun, so that nothing else warms it: a real day's air mass gives way to a colder and moister one.
 #[test]
+#[ignore = "slow"]
 fn the_air_mass_of_a_real_day_comes() {
     let (start, later) = (column(2.0, 0.0, 0.3), column(3.0, -4.0, 0.5));
     let mut air = over_grass(&Course::new(start, [later]), 300.0);

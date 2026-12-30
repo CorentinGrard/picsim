@@ -45,15 +45,21 @@ godot --headless --path game -s tests/downloads.gd
 godot --headless --path game -s tests/finer.gd
 ```
 
-The same checks run by themselves on each pull request, on Linux and Windows.
+The same checks run by themselves on each pull request, on Linux and Windows, so run here only those that your change concerns.
 
-Also let the game play itself. In some ten minutes, it flies in several kinds of weather and from each kind of start, watches a flight again, begins every lesson, and reports errors in scripts. Without the terrain, or with `-- --made-up` at the end, it does so over terrain that it makes up, as the checks of pull requests do:
+`cargo test` leaves out the slow tests, most of which simulate air. GitHub runs them. After changing the physics of the air, run here those that concern it, and always the following, because two of them need the real terrain, which GitHub doesn't have:
+
+```
+cargo test --release -p soaring-core --test real_day -- --ignored
+```
+
+After changing how a flight begins, goes on or ends, also let the game play itself. In some ten minutes, it flies in several kinds of weather and from each kind of start, watches a flight again, begins every lesson, and reports errors in scripts. Without the terrain, or with `-- --made-up` at the end, it does so over terrain that it makes up, as the checks of pull requests do:
 
 ```
 godot --headless --path game -s tests/flying.gd
 ```
 
-It takes less than half as long in three parts at the same time: `-- --part=1/3`, `-- --part=2/3` and `-- --part=3/3`.
+It takes less than half as long in three parts at the same time: `-- --part=1/3`, `-- --part=2/3` and `-- --part=3/3`. One part alone is often enough. Its limits are in real time, so run nothing else heavy beside it.
 
 If there are packed squares of several places in `data/terrain`, `tests/lands.gd` goes from one to the other in the same game, in about a minute.
 

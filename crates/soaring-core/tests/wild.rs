@@ -133,6 +133,7 @@ fn thrown_down(id: &str, seed: u64) -> [f64; 4] {
 }
 
 #[test]
+#[ignore = "slow"]
 fn no_pilot_can_win_energy_from_still_air() {
     let all: Vec<_> = all().collect();
     let mut found: Vec<_> = all
@@ -153,6 +154,7 @@ fn no_pilot_can_win_energy_from_still_air() {
 }
 
 #[test]
+#[ignore = "slow"]
 fn the_ground_flings_nobody_up() {
     let all: Vec<_> = all().collect();
     let mut found: Vec<_> = all
@@ -229,6 +231,7 @@ fn thrown_into_the_air(id: &str, winch: bool, seed: u64) -> [f64; 4] {
 }
 
 #[test]
+#[ignore = "slow"]
 fn no_cable_flings_anybody() {
     let all: Vec<_> = all().collect();
     let limits = [
