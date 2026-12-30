@@ -7,8 +7,12 @@ The aerial images say what colour the ground is, and stay in charge. These pictu
 them. So each is written as how much brighter or darker than usual it is, 0.5 being as usual, without the large
 stains that would show how it repeats. Both files hold the kinds one below the other, in the order of `KINDS`, which
 is that of `ground.gdshader`.
+
+Where the finest images come from satellites, nothing smaller than 10 m is on them. A third file, `structure.jpg`, is
+made here from chance alone, and says how much brighter or darker bushes, tufts and furrows are than what is around
+them: red for meadows, green for fields, blue for the wild. It covers a square of 224 m, much more than the others.
 """
-import io, sys, urllib.request, zipfile
+import io, math, sys, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,6 +27,7 @@ KINDS = {"grass": "Grass004", "dry grass": "Ground013", "soil": "Ground103", "st
 SIZE, SLOPES = 1024, 512    # pixels a side: colours, then slopes and heights
 STAIN = 1 / 7               # of the picture: anything larger is a stain
 HUE = 0.6                   # of the differences in colour, not in brightness, that is kept
+WIDE = 224.0                # metres that the structure covers: 8 patches, see ground_close.gdshader
 
 
 def fetch(name):
@@ -68,7 +73,49 @@ def make(name):
     return [(np.clip(p, 0, 1) * 255).round().astype("u1") for p in (colour / 2, slopes)]
 
 
+def cloudy(chance, smallest, largest):
+    """Chance that goes round, with nothing smaller or larger than so many metres. Its mean is 0, and it differs by 1."""
+    n = SIZE
+    often = np.hypot(*np.meshgrid(np.fft.fftfreq(n), np.fft.fftfreq(n))) * n / WIDE     # times per metre
+    keep = np.exp(-(often * smallest) ** 2) * (1 - np.exp(-(often * largest) ** 2)) / np.maximum(often, 1 / WIDE) ** 1.2
+    out = np.fft.ifft2(np.fft.fft2(chance.standard_normal((n, n))) * keep).real
+    return out / out.std()
+
+
+def dots(chance, many, small, large, where):
+    """How deep a place is in one of `many` round, ragged things, from 0 to 1. There are more of them where `where` is high."""
+    n, scale, out = SIZE, SIZE / WIDE, np.zeros((SIZE, SIZE))
+    ragged = cloudy(chance, 0.3, 2.0) * 0.22
+    for _ in range(many):
+        x, y = chance.integers(0, n, 2)
+        if chance.random() > 1 / (1 + math.exp(-1.6 * where[y, x])):
+            continue
+        # Many small ones and a few large ones.
+        radius = small * (large / small) ** (chance.random() ** 2.2)
+        reach = math.ceil(radius * 1.6 * scale)
+        side = np.arange(-reach, reach + 1)
+        rows, cols = np.ix_((y + side) % n, (x + side) % n)
+        far = np.hypot(side[:, None], side) / scale / radius + ragged[rows, cols]
+        out[rows, cols] = np.maximum(out[rows, cols], np.clip((1.15 - far) / 0.4, 0, 1))
+    return out
+
+
+def structure():
+    chance = np.random.default_rng(20261230)
+    where = cloudy(chance, 6, 60)
+    fine, patches = cloudy(chance, 0.35, 2.5), cloudy(chance, 2, 14)
+    meadow = -0.20 * dots(chance, 26000, 0.3, 1.1, where) + 0.055 * fine + 0.06 * patches
+    # Furrows, neither straight nor alike.
+    along = (np.arange(SIZE) / SIZE * WIDE)[:, None] + 0.5 * cloudy(chance, 8, 60)
+    field = 0.07 * np.sin(2 * math.pi * along * round(WIDE / 1.4) / WIDE) * np.clip(1 + 0.6 * patches, 0, 2) + 0.05 * fine + 0.07 * patches
+    wild = -0.52 * dots(chance, 9000, 0.4, 2.4, where) + 0.06 * fine + 0.07 * patches
+    made = np.stack([kind - kind.mean() for kind in (meadow, field, wild)], 2)
+    return (np.clip(0.5 + made / 2, 0, 1) * 255).round().astype("u1")
+
+
 def main():
+    Image.fromarray(structure()).save(OUT / "structure.jpg", quality=88, subsampling=0)
+    print(OUT / "structure.jpg", (OUT / "structure.jpg").stat().st_size // 1000, "kB")
     with ThreadPoolExecutor() as pool:
         made = list(pool.map(make, KINDS.values()))
     OUT.mkdir(exist_ok=True)

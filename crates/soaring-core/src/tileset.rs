@@ -129,6 +129,14 @@ impl Tileset {
         }
     }
 
+    /// Zoom of the finest image of a position on the Web Mercator square (see `geo::square`), if there is one.
+    pub fn finest_image(&self, (x, y): (f64, f64)) -> Option<u32> {
+        (0..=DEEPEST).rev().find(|z| {
+            let n = (1u64 << z) as f64;
+            self.has_image(TileId::new(*z, (x * n) as u32, (y * n) as u32))
+        })
+    }
+
     /// Whether anybody looked for trees and buildings there.
     pub fn has_scenery(&self, id: TileId) -> bool {
         match &self.store {

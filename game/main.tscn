@@ -14,15 +14,18 @@
 [ext_resource type="Shader" path="res://ground_close.gdshader" id="ground_close"]
 [ext_resource type="CompressedTexture2DArray" path="res://ground/colours.jpg" id="colours"]
 [ext_resource type="CompressedTexture2DArray" path="res://ground/slopes.jpg" id="slopes"]
+[ext_resource type="Texture2D" path="res://ground/structure.jpg" id="structure"]
 
 [sub_resource type="ShaderMaterial" id="ground_look"]
 shader = ExtResource("ground")
+shader_parameter/structure = ExtResource("structure")
 
 [sub_resource type="ShaderMaterial" id="close_look"]
 shader = ExtResource("ground_close")
 shader_parameter/colours = ExtResource("colours")
 shader_parameter/far_colours = ExtResource("colours")
 shader_parameter/slopes = ExtResource("slopes")
+shader_parameter/structure = ExtResource("structure")
 
 [sub_resource type="Sky" id="sky"]
 

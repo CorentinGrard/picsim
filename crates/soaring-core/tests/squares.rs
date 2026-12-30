@@ -192,6 +192,13 @@ fn what_a_tile_lacks_comes_from_around_it() {
         }
         assert_eq!(tiles.heights_around(id), Some((100.0, 2148.0)));
     }
+    // The finest image counts, whichever tile asks.
+    let middle = |id: TileId| [id.x, id.y].map(|v| (v as f64 + 0.5) / (1u64 << id.z) as f64);
+    let finest = |id: TileId| tiles.finest_image(middle(id).into());
+    assert_eq!(
+        [finest(first(13)), finest(last(12)), finest(TileId::new(12, 5, 5))],
+        [Some(11), Some(12), None]
+    );
     // Only its own relief counts for wheels and for the wind.
     assert!(tiles.relief(near_last).is_err() && tiles.relief(first(13)).is_ok());
 

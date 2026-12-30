@@ -11,7 +11,8 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use soaring_core::cover::Cover;
-use soaring_core::geo::{Frame, Geodetic, TileId};
+use soaring_core::geo::{self, Frame, Geodetic, TileId};
+use soaring_core::ground::{ASPHALT, Runway};
 use soaring_core::mesh;
 use soaring_core::select::{Narrow, View, select};
 use soaring_core::tileset::{Relief, Tileset};
@@ -62,7 +63,7 @@ struct Plants {
 #[class(init, base=Node3D)]
 pub struct Terrain {
     /// How the ground looks. Each tile gets a copy, with its `image`. Where there are roads or water, it also gets their
-    /// `edges`, and how many metres `wide` it is.
+    /// `edges`, and how many metres `wide` it is. For images of satellites, see `Source::add_more`.
     #[export]
     look: Option<Gd<ShaderMaterial>>,
     /// The same for tiles close to the camera, which also know how many `patches` they are wide. It is slower, even
@@ -115,6 +116,48 @@ struct Source {
     tiles: Arc<Tileset>,
     cover: Arc<Cover>,
     loader: Loader<Prepared>,
+    /// The strips for aircraft that lie on images of satellites, which are too coarse to show them.
+    strips: Vec<Runway>,
+}
+
+/// The finest zoom of images of satellites, where a pixel is 4 m wide or more. They have pixels of 10 m.
+const SATELLITE: u32 = 14;
+
+impl Source {
+    /// Tells a look what to add to an image of a satellite: bushes, tufts and furrows, and the strips for aircraft.
+    fn add_more(&self, look: &mut Gd<ShaderMaterial>, id: TileId) {
+        /// See `MOST_STRIPS` in ground.gdshaderinc.
+        const MOST: usize = 8;
+        /// How often the picture of small things repeats on a tile of this zoom.
+        const REPEATS: i32 = 17;
+        let n = (1u64 << id.z) as f64;
+        let middle = ((id.x as f64 + 0.5) / n, (id.y as f64 + 0.5) / n);
+        if self.tiles.finest_image(middle).is_some_and(|z| z <= SATELLITE) {
+            look.set_shader_parameter("coarse", &(id.width() as f32).to_variant());
+            look.set_shader_parameter("repeats", &2f32.powi(REPEATS - id.z as i32).to_variant());
+        }
+        let near: Vec<&Runway> = self.strips.iter().filter(|s| s.is_near(id)).take(MOST).collect();
+        if near.is_empty() {
+            return;
+        }
+        let (mut places, mut sizes) = (PackedVector4Array::new(), PackedVector4Array::new());
+        for strip in &near {
+            let [a, b] = strip.ends.map(|e| id.fraction(e.lat, e.lon));
+            let (along, down) = (b.0 - a.0, b.1 - a.1);
+            let long = along.hypot(down);
+            let of = |v: [f64; 4]| Vector4::new(v[0] as f32, v[1] as f32, v[2] as f32, v[3] as f32);
+            places.push(of([(a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, along / long, down / long]));
+            let paved = if strip.surface == ASPHALT { 1.0 } else { 0.0 };
+            sizes.push(of([long * id.width() / 2.0, strip.width / 2.0, paved, 0.0]));
+        }
+        // Godot wants all of them.
+        places.resize(MOST);
+        sizes.resize(MOST);
+        look.set_shader_parameter("strips", &(near.len() as i32).to_variant());
+        look.set_shader_parameter("strips_wide", &(id.width() as f32).to_variant());
+        look.set_shader_parameter("strip_places", &places.to_variant());
+        look.set_shader_parameter("strip_sizes", &sizes.to_variant());
+    }
 }
 
 #[godot_api]
@@ -141,11 +184,16 @@ impl Terrain {
         let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 3).clamp(1, 4));
         let read = tiles.clone();
         let more = tiles.landmarks.runways.iter().map(|(_, runway)| runway.clone());
-        let strips = strips(&runways, &folder).into_iter().chain(more).collect();
-        let cover = Arc::new(Cover::new(tiles.clone(), strips));
+        let mut strips: Vec<Runway> = strips(&runways, &folder).into_iter().chain(more).collect();
+        let cover = Arc::new(Cover::new(tiles.clone(), strips.clone()));
+        strips.retain(|strip| {
+            let [a, b] = strip.ends.map(|e| geo::square(e.lat, e.lon));
+            let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+            tiles.finest_image(middle).is_some_and(|z| z <= SATELLITE)
+        });
         let known = cover.clone();
         let loader = Loader::new(threads, move |id| prepare(&read, &known, id, step));
-        self.source = Some(Source { loader, tiles, cover });
+        self.source = Some(Source { loader, tiles, cover, strips });
         self.frame = Frame::at(Geodetic::from_degrees(latitude, longitude, 0.0));
         true
     }
@@ -329,6 +377,9 @@ impl Terrain {
         });
         let mut look = look_of(&self.look, &texture);
         add_ways(&mut look, &edges, id);
+        if let Some(source) = &self.source {
+            source.add_more(&mut look, id);
+        }
 
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&array_mesh);
@@ -367,6 +418,9 @@ impl Terrain {
                 &*tile.close_look.get_or_insert_with(|| {
                     let mut look = look_of(&self.close_look, &tile.image);
                     add_ways(&mut look, &tile.edges, *id);
+                    if let Some(source) = &self.source {
+                        source.add_more(&mut look, *id);
+                    }
                     look.set_shader_parameter("patches", &patches(id.z).to_variant());
                     look
                 })

@@ -110,7 +110,7 @@ The terrain is not covered by it and keeps its own licences:
 - Land cover: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Windsocks, runways, masts and small power lines: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database Licence 1.0. They are in a file of their own, `landmarks.csv`.
 
-The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG](https://ambientcg.com), in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `tools/ground.py` prepares them. The trees in `game/trees` are pictures of scanned trees from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain too. `tools/trees/trees.py` takes them.
+The photographs of grass, soil and asphalt in `game/ground` are from [ambientCG](https://ambientcg.com), in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). `tools/ground.py` prepares them, and makes `structure.jpg` itself, from chance. The trees in `game/trees` are pictures of scanned trees from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Rico Cilliers, James Ray Cock and Jenelle van Heerden, in the public domain too. `tools/trees/trees.py` takes them.
 
 The people in the gliders come from [MakeHuman](http://www.makehumancommunity.org) and are in the public domain (CC0): their shape, skin, eyes, hair and shoes by the MakeHuman team, shirts and one pair of trousers by MargaretToigo, the other trousers by Cortu, glasses by spamrakuen. `tools/models/people.py` dresses and seats them.
 

@@ -15,8 +15,13 @@ void vertex() {
 
 void fragment() {
 	vec2 place = UV;
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
 	wet = 0.0;
 	float vines = 0.0;
+	if (coarse > 0.0) {
+		place = ragged(UV, length(abs(dx) + abs(dy)) * coarse);
+	}
 	if (wide > 0.0) {
 		vec4 found = edges_at(UV);
 		vines = found.a;
@@ -24,8 +29,14 @@ void fragment() {
 		place = beside_edges(UV, found.rgb, pixel);
 		wet = clamp(0.5 - found.b / pixel, 0.0, 1.0) * clamp(0.5 + min(found.r, found.g) / pixel, 0.0, 1.0);
 	}
-	vec3 photo = textureGrad(image, place, dFdx(UV), dFdy(UV)).rgb;
-	shaded = shaded_already(UV, photo, length(VERTEX));
+	vec3 photo = textureGrad(image, place, dx, dy).rgb;
+	shaded = coarse > 0.0 ? 0.0 : shaded_already(UV, photo, length(VERTEX));
+	if (coarse > 0.0) {
+		photo = structured(photo, COLOR, UV, dx, dy);
+	}
+	if (strips > 0) {
+		on_strips(photo, UV, dx, dy);
+	}
 	ALBEDO = vines > 0.0 ? among_vines(photo, photo, vines, dot(NORMAL, VIEW), length(VERTEX)) : photo;
 	ALBEDO *= left;
 	EMISSION = added;

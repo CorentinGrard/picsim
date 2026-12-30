@@ -73,6 +73,11 @@ void fragment() {
 	vec4 cover = COLOR;
 	float vines = 0.0;
 	float steep = dot(NORMAL, VIEW);
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	if (coarse > 0.0) {
+		place = ragged(UV, length(abs(dx) + abs(dy)) * coarse);
+	}
 	if (wide > 0.0) {
 		vec4 found = edges_at(UV);
 		vines = found.a;
@@ -92,7 +97,16 @@ void fragment() {
 			// Rough edges instead of soft ones between the pixels of the image.
 			place += (texture(slopes, vec3(at * 7.0, 1.0)).xy - 0.5) * close * 3.0 / vec2(textureSize(image, 0));
 		}
-		photo = textureGrad(image, place, dFdx(UV), dFdy(UV)).rgb;
+		photo = textureGrad(image, place, dx, dy).rgb;
+		shaded = shaded_already(UV, photo, length(VERTEX));
+		if (coarse > 0.0) {
+			photo = structured(photo, cover, UV, dx, dy);
+		}
+		if (strips > 0) {
+			// Earth and gravel, or short grass.
+			vec3 strip = on_strips(photo, UV, dx, dy);
+			cover = mix(cover, mix(vec4(0.0, 0.5, 0.5, 0.0), vec4(1.0, 0.0, 0.0, 0.0), strip.z), strip.x) * (1.0 - strip.y);
+		}
 		vec4 kinds = most(cover, photo);
 		float roughness = ROUGH[int(kinds.x)];
 		if (close > 0.0) {
@@ -111,13 +125,22 @@ void fragment() {
 		detail *= mix(vec3(1.0), texture(far_colours, vec3(at.yx * SELDOM, kinds.x), 2.5).rgb / USUAL, 0.5);
 		ALBEDO = photo * mix(vec3(1.0), detail, shown * roughness);
 	} else {
-		photo = textureGrad(image, place, dFdx(UV), dFdy(UV)).rgb;
+		photo = textureGrad(image, place, dx, dy).rgb;
+		shaded = shaded_already(UV, photo, length(VERTEX));
+		if (coarse > 0.0) {
+			photo = structured(photo, cover, UV, dx, dy);
+		}
+		if (strips > 0) {
+			on_strips(photo, UV, dx, dy);
+		}
 		ALBEDO = photo;
+	}
+	if (coarse > 0.0) {
+		shaded = 0.0;
 	}
 	if (vines > 0.0) {
 		ALBEDO = among_vines(ALBEDO, photo, vines, steep, length(VERTEX));
 	}
-	shaded = shaded_already(UV, photo, length(VERTEX));
 	ALBEDO *= left;
 	EMISSION = added;
 	if (wet > 0.0) {

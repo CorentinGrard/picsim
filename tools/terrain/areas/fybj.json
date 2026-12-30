@@ -3,12 +3,12 @@
   "title": "FYBJ Bitterwasser",
   "source": "everywhere",
   "season": ["10-01", "12-15"],
-  "start": { "lat": -23.867120, "lon": 17.981930 },
+  "start": { "lat": -23.866751, "lon": 17.981802 },
   "runways": [
     {
-      "name": "07/25", "surface": "grass", "width": 45,
-      "ends": [[-23.868830, 17.975950], [-23.865430, 17.987910]],
-      "note": "measured on the images of Sentinel-2, 10 m a pixel: a graded strip beside the salt pan"
+      "name": "07/25", "surface": "grass", "width": 25,
+      "ends": [[-23.868451, 17.975822], [-23.865051, 17.987782]],
+      "note": "measured on the images of Sentinel-2, 10 m a pixel: the pale strip in a graded area of 130 m, beside the salt pan"
     }
   ],
   "regions": [

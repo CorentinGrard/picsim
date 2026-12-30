@@ -1026,7 +1026,18 @@ Still tied to LFNL: the few summits and towns that the pages name ("over Mont Ai
 
 The usual day stays as it is told: 17.8 °C and thermals to 2,990 m, for 18 °C and 3,000 m. The flying test passes over Namibia, the Alps and LFNL, over Namibia with all lessons. No seam shows between the two squares.
 
-Rough: images of 10 m are soft below about 300 m above the ground. No roads, power lines or hedges are drawn, only what the images show of them. Far east of the squares a faint line shows where two passes of the satellite meet, and about 100 km to the north-west some clouds are left in the images. Calm evenings on high land are still warmer than told: by 3 °C over the Kalahari, and by 1 °C in the Alps, where thermals reach 2,550 m instead of 2,100.
+Rough: no roads, power lines or hedges are drawn, only what the images show of them. Far east of the squares a faint line shows where two passes of the satellite meet, and about 100 km to the north-west some clouds are left in the images. Calm evenings on high land are still warmer than told: by 3 °C over the Kalahari, and by 1 °C in the Alps, where thermals reach 2,550 m instead of 2,100.
+
+**Sharper where images are coarse, 2026-12-30.** The project owner could hardly see the runway in Namibia, and found the ground too coarse. No finer images may be used there: those of [Planet](https://developers.google.com/earth-engine/datasets/catalog/projects_planet-nicfi_assets_basemaps_africa) (4.8 m) are not for commercial use, which the licence of the game allows, and the country's own are not open. So the game draws what a satellite cannot see. It only does so where the finest image has pixels of 4 m or more; LFNL and the Alps look as before.
+
+| What | How |
+| --- | --- |
+| **Runways** | Drawn as sharp shapes, in the colour that the image has in their middle, a little paler, with darker plants along their sides. Unpaved ones get flat white marks of 1 by 3 m, as in [the international rules](https://assets.publishing.service.gov.uk/media/69cb8d8fb66990e31f67ea1e/RA3517_Issue_3.pdf); every 60 m is estimated. Paved ones get painted lines, but no numbers yet |
+| **Bushes, tufts and furrows** | A picture of 224 m, made from chance, says where the ground is darker or paler, by the kind of land that the survey found. It shows from the ground to some kilometres. The plants are not where real ones stand; trees are |
+| **Soft edges in the images** | Bent by up to a few metres, so that they are ragged like those of plants |
+| **The runway of Bitterwasser** | It was 44 m off: the middle of the graded area was measured, not the pale strip in it |
+
+At the same clock of the graphics card, it takes some 0.2 to 0.4 ms more at 1538 × 639 points.
 
 Still French: houses have shutters and doors as in Languedoc.
 
