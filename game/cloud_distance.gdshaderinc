@@ -28,13 +28,13 @@ float cloud_before(float seen, float far) {
 	return smoothstep(far - soft, far + soft, seen);
 }
 
-/// How far a cloud must be for this `part` of it to be before land at the distance `seen`. With all or nothing of it before
+/// How far a cloud must be for this `portion` of it to be before land at the distance `seen`. With all or nothing of it before
 /// the land, that is how `far` it is.
-float cloud_with_before(float part, float seen, float far) {
-	float off = -2.0 * sin(asin(1.0 - 2.0 * part) / 3.0);
+float cloud_with_before(float portion, float seen, float far) {
+	float off = -2.0 * sin(asin(1.0 - 2.0 * portion) / 3.0);
 	float there = (seen - CLOUD_SOFT.x * off) / (1.0 + CLOUD_SOFT.y * off);
 	if (there * (CLOUD_SOFT_NEAR - CLOUD_SOFT.y) < CLOUD_SOFT.x) {
 		there = seen / (1.0 + CLOUD_SOFT_NEAR * off);
 	}
-	return part < 0.01 ? max(there, far) : part > 0.99 ? min(there, far) : there;
+	return portion < 0.01 ? max(there, far) : portion > 0.99 ? min(there, far) : there;
 }
