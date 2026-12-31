@@ -12,7 +12,13 @@
 #
 # Left out, although measured: the ASW 17 N44JD of J76, whose equation gives 43 to 1 and whose table says 47; the
 # Nimbus II N45JD of J76, whose wings had been smoothed; the DG-400 in Technical Soaring 10, 1986, whose mass is not
-# given. The slowest points of the Duo Discus and all those of the Discus are scattered by a few percent.
+# given. The slowest points of the Duo Discus and all those of the Discus are scattered by a few percent. Of the makers'
+# own, three are left out: the chart in the manual of the L-23, where four curves lie on one another, and the polars in
+# those of the SZD-51 Junior and the SZD-50 Puchacz. Their drag without that of the lift would fall by a quarter to 40%
+# towards the stall, where that of a real wing rises, and the second is called both calculated and measured.
+#
+# The manual of the L-13 does not say at which mass its polar holds. It has the glide and the sink that are published for
+# the mass written here.
 source,LZ74,measured,https://ts.ostiv.org/index.php/op/article/view/1770,E. Laurson and H. Zacher, Flugmessungen an 35 Segelflugzeugen und Motorseglern, OSTIV Publications 13, 1974 to 1976: table 2
 source,LZ72,measured,https://ts.ostiv.org/index.php/op/article/view/1730,E. Laurson and H. Zacher, Flugmessungen mit 25 Segelflugzeugen, OSTIV Publications 12, 1972: table 3
 source,Z65,measured,https://ts.ostiv.org/index.php/op/article/view/1576,H. Zacher, Flugmessungen mit Standard-Segelflugzeugen, OSTIV Publications 8, 1965: table 1
@@ -30,6 +36,8 @@ source,J90,measured,https://www.aeroclubprealpivenete.it/wp-content/uploads/2015
 source,FM103,maker,https://www.aeroclubprealpivenete.it/wp-content/uploads/2015/03/Flight-Evaluation-Grob-Twin-III-Acro.pdf,Flight manual of the Twin III as reprinted by R. H. Johnson: read from the chart
 source,FM4,maker,,Flight manual of the LS4-a: read from the chart
 source,FM300,maker,,Flight manual of the DG-300: read from the chart
+source,FM8,maker,https://adelaidesoaring.org.au/wp-content/uploads/2025/12/FM-LS8-18_Rev3_Manual.pdf,Flight manual of the LS8-18, page 5-3: from the lines of the chart, with 15 and 18 m
+source,FM13,maker,https://www.pas.rochester.edu/~cline/FLSC/BlanikL13Manual.pdf,Pilot's notes of the L-13, 1967, annex 2: read from the chart, with 10 km/h added to its speeds as ordered in 1974 (https://www.luftfartstilsynet.no/globalassets/dokumenter/ldp/seilfly-og-ballong/let.pdf)
 
 polar,ka6,LZ74,,22.2 kg/m2,67 0.68 78 0.747 100 1.13 120 1.69 150 3.06
 polar,cirrus,LZ74,,29 kg/m2,79 0.59 90 0.641 100 0.74 120 1.06 150 1.87 180 3.13
@@ -91,5 +99,8 @@ polar,ask21,FM21,,469 kg,76 0.695 85 0.72 95 0.8 105 0.941 115 1.127 125 1.349 1
 polar,ask21,FM21,,563 kg,82 0.75 105 0.899 115 1.039 125 1.23 135 1.465 145 1.744 155 2.057 168 2.51 175 2.766 185 3.157
 polar,ls4,FM4,,33 kg/m2,85 0.628 95 0.66 105 0.73 115 0.843 125 0.992 135 1.171 145 1.393 155 1.656 165 1.953 175 2.262 185 2.588 195 2.921
 polar,dg300,FM300,,32 kg/m2,77 0.603 85 0.62 95 0.676 105 0.738 115 0.851 125 0.997 135 1.157 145 1.372 155 1.642 165 1.937 175 2.293 185 2.694
+polar,ls8,FM8,,33 kg/m2,80 0.594 90 0.606 100 0.657 110 0.737 120 0.843 130 0.972 140 1.129 150 1.313 160 1.558 170 1.918 180 2.412 190 3.139
+polar,ls8-18,FM8,,33 kg/m2,80 0.503 90 0.525 100 0.587 110 0.671 120 0.784 130 0.916 140 1.078 150 1.265 160 1.514 170 1.877 180 2.376 190 3.102
+polar,l13,FM13,,500 kg,75 0.835 80 0.813 85 0.825 90 0.9 95 0.985 100 1.078 105 1.19 110 1.316 115 1.456 120 1.603 125 1.764 130 1.935 135 2.113 140 2.3 145 2.485
 polar,twin3,J90,,605 kg,75 0.808 86 0.717 101 0.769 111 0.837 119 0.922 129 1.094 137 1.3 146 1.61 155 1.927 165 2.386 177 2.886 190 3.455 200 4.007
 polar,twin3,FM103,,579 kg,72 0.77 76.5 0.656 81.5 0.638 86.5 0.661 91.5 0.696 101.5 0.772 111.5 0.91 121.5 1.077 131.5 1.273 141.5 1.522 151.5 1.885 161.5 2.253 171.5 2.646 181.5 3.095

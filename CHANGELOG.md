@@ -36,7 +36,7 @@ Better:
 - **Instruments of all gliders** lie behind glass, one by one, with clearer figures and needles.
 - **Gliders throw shadows on themselves,** from the wing on the hull, and from the canopy into the cockpit.
 - **Paint and canopies mirror what is around them:** the sky, the clouds that are really there, the sun and the ground. From the seat, it faintly mirrors the cockpit below it, with your own hands and legs, and its fine scratches light up towards the sun.
-- **Gliders sink as the real ones do, at all speeds.** 45 types were compared with polars measured in flight. Most sank too much when flying fast, by up to a quarter, and a few when circling. Now 40 of them are within 3 to 5%. A few glide less far than before, because their makers promised too much: the Cirrus 39 to 1 instead of 44.
+- **Gliders sink as the real ones do, at all speeds.** 48 types were compared with polars, nearly all of them measured in flight. Many sank too much when flying fast, by up to a quarter, and a few when circling. Now 43 of them are within 3 to 5%. A few glide less far than before, because their makers promised too much: the Cirrus 39 to 1 instead of 44.
 - **A new look for all pages.** They let you see the landscape, and have new letters, icons and switches. Red only removes something or warns.
 - **Easier with the keyboard.** A yellow frame shows where it is, on sliders too, and Enter presses what is in it. Escape always leads one page back. A question that could remove something starts on the safe answer.
 - **A panel without an electric variometer is silent,** as in life: the beeping comes from that instrument.
