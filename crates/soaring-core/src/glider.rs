@@ -30,7 +30,7 @@ pub struct Section {
     pub stall_width: f64,
     /// How much later the aerofoil of the wing tip lets go than that of the root, radians.
     pub tip: f64,
-    /// Lowest drag coefficient, inside the laminar range.
+    /// Lowest drag coefficient, inside the laminar range and at `aero::USUAL_FLOW`.
     pub drag: f64,
     /// Lift coefficients bounding the laminar range, and drag added outside it, per squared lift coefficient.
     pub laminar_low: f64,
@@ -130,7 +130,7 @@ pub struct Glider {
     pub fin: Tail,
     /// Elevator angle the trim lever can hold, degrees nose up, then nose down.
     pub trim_travel: (f64, f64),
-    /// Drag area of everything but the wing's profile, m².
+    /// Drag area of the hull and of all gaps, m², when the root of the wing is at `aero::USUAL_FLOW`.
     pub body_drag: f64,
     /// Volume, m³, and side area, m², of the fuselage.
     pub body_volume: f64,
@@ -188,19 +188,19 @@ pub fn twin_iii() -> Glider {
             Station { span: 8.5, chord: 0.542, leading_edge: 0.38, incidence: 1.5 },
             Station { span: 9.0, chord: 0.313, leading_edge: 0.60, incidence: 1.0 },
         ],
-        // Drag and stall fitted to the published polar, which tests/flight.rs checks. The rest is
-        // usual for a 17% thick laminar section.
+        // Drag and laminar range fitted by the `fit` example to the polar that Johnson measured [J], and the stall to
+        // the published slowest speed. The rest is usual for a 17% thick laminar section.
         section: Section {
             zero_lift: -4.0f64.to_radians(),
             lift_slope: 6.1,
             stall: 18.0f64.to_radians(),
             stall_width: gliders::STALL_WIDTH.to_radians(),
             tip: gliders::TIP_LATER.to_radians(),
-            drag: 0.0060,
-            laminar_low: 0.57,
-            laminar_high: 1.15,
-            drag_below: 0.0058,
-            drag_above: 0.16,
+            drag: 0.00627,
+            laminar_low: 0.630,
+            laminar_high: 0.712,
+            drag_below: gliders::DRAG_BELOW,
+            drag_above: gliders::DRAG_ABOVE,
             moment: -0.09,
         },
         rise: vec![[0.0, 3.5]],   // Drawing in [J].
@@ -233,7 +233,7 @@ pub fn twin_iii() -> Glider {
             travel: (30.0, 30.0), // [F]
         },
         trim_travel: (14.0, 10.0), // Estimated.
-        body_drag: 0.063,          // Fitted with the section's drag.
+        body_drag: 0.0548,         // Fitted with the section's drag.
         body_volume: 2.3,          // Drawing in [J].
         body_side: 4.5,
         // Places and sizes measured on the drawing in [T]. The main wheel is stiff enough to stop a

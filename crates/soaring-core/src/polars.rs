@@ -2,11 +2,12 @@
 //!
 //! The limits come from the measurements themselves. Laurson and Zacher give 2% as the accuracy of a polar measured
 //! beside a known glider, and up to 4.8% for a single point. Two measurements of the same type, by other people or on
-//! another glider of that type, usually differ by 3%, and by less than 8% at nine speeds in ten. Nobody can ask more
-//! of a model than real gliders of one type have in common.
+//! another glider of that type, usually differ by 3%, and by less than 8% at nine speeds in ten. Ours is fitted to the
+//! measured ones, so it can be closer to them than a second real glider, but closer than 2% would mean nothing.
 
 use crate::aero::Airframe;
-use crate::gliders::{glider, glides_at};
+use crate::glider::Glider;
+use crate::gliders::glides_at;
 
 const POLARS: &str = include_str!("../data/polars.csv");
 
@@ -42,7 +43,7 @@ pub struct Polar {
 /// Parts of a polar, by speed: up to that of the best glide, to 1.45 times that, and faster.
 pub const PARTS: [&str; 3] = ["slow", "cruise", "fast"];
 /// How far the sink may be from the measured one in each part, on average.
-pub const LIMITS: [f64; 3] = [0.05, 0.05, 0.08];
+pub const LIMITS: [f64; 3] = [0.03, 0.03, 0.05];
 
 /// How far the sink is from the measured one in each part, on average: 0.1 when ours sinks 10% faster. None for a part
 /// that was not measured, and infinite if ours cannot fly so slowly.
@@ -86,17 +87,16 @@ impl Polar {
         }
     }
 
-    /// Our sink at each of its speeds and at its mass, m/s. None where ours cannot fly.
-    pub fn flown(&self) -> Vec<Option<f64>> {
-        let ours = glider(self.id).unwrap_or_else(|| panic!("{} is not a glider", self.id));
+    /// Sink of our glider at each of its speeds and at its mass, m/s. None where ours cannot fly.
+    pub fn flown(&self, ours: &Glider) -> Vec<Option<f64>> {
         let people = self.mass(Airframe::new(ours.clone()).wing_area()) - ours.empty;
-        let frame = Airframe::new(ours.loaded(people, 0.0));
+        let frame = Airframe::new(ours.clone().loaded(people, 0.0));
         let speeds: Vec<f64> = self.points.iter().map(|p| p[0]).collect();
         glides_at(&frame, &speeds).into_iter().map(|t| t.map(|t| t.sink)).collect()
     }
 
     /// Part that a point belongs to. None below the speed of the lowest sink, where little decides much.
-    fn part(&self, point: [f64; 2]) -> Option<usize> {
+    pub fn part(&self, point: [f64; 2]) -> Option<usize> {
         let better = |a: &&[f64; 2], b: &&[f64; 2]| (a[0] / a[1]).total_cmp(&(b[0] / b[1]));
         let best = self.points.iter().max_by(better)?[0];
         let lowest = self.points.iter().min_by(|a, b| a[1].total_cmp(&b[1]))?[0];
@@ -104,8 +104,8 @@ impl Polar {
         (point[0] >= lowest).then_some(if times <= 1.05 { 0 } else { 1 + (times > 1.45) as usize })
     }
 
-    pub fn off(&self) -> Off {
-        let flown = self.flown();
+    pub fn off(&self, ours: &Glider) -> Off {
+        let flown = self.flown(ours);
         [0, 1, 2].map(|part| {
             let here = |(p, ours): (&[f64; 2], &Option<f64>)| {
                 (self.part(*p) == Some(part)).then(|| ours.map_or(f64::INFINITY, |s| s / p[1] - 1.0))
@@ -120,13 +120,18 @@ fn middle(numbers: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then_some(sum / count as f64)
 }
 
-/// The same for a type, from all its polars: those that were measured, or else the maker's. None if none was found.
-pub fn off(id: &str) -> Option<Off> {
+/// The polars to judge a type by: those that were measured, or else the maker's.
+pub fn judges(id: &str) -> Vec<Polar> {
     let mut all: Vec<Polar> = polars().filter(|p| p.id == id && p.version.is_empty()).collect();
     if all.iter().any(|p| p.source.measured) {
         all.retain(|p| p.source.measured);
     }
-    let each: Vec<Off> = all.iter().map(|p| p.off()).collect();
+    all
+}
+
+/// How far a glider is from those of its type, on average. None if there are none.
+pub fn off(ours: &Glider) -> Option<Off> {
+    let each: Vec<Off> = judges(ours.id).iter().map(|p| p.off(ours)).collect();
     (!each.is_empty()).then(|| [0, 1, 2].map(|part| middle(each.iter().filter_map(|o| o[part]))))
 }
 
@@ -138,6 +143,7 @@ pub fn within(off: &Off) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gliders::glider;
 
     #[test]
     fn measured_polars_are_believable() {

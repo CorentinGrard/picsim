@@ -303,8 +303,9 @@ impl Airframe {
             let deflection =
                 if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
             let brake = s.airbrake * c.airbrakes;
+            let friction = friction(density, speed, s.chord);
             let [mut lift, mut drag, moment, separated] =
-                g.section.coefficients(v.y.atan2(v.x), s.out, deflection, c.flaps, &wake.skin);
+                g.section.coefficients(v.y.atan2(v.x), s.out, deflection, c.flaps, friction, &wake.skin);
             lift -= g.airbrake_lift * brake;
             drag += g.airbrake_drag * brake;
 
@@ -368,7 +369,8 @@ impl Airframe {
         let b = flow[SLICES + 1] - hull;
         let half = 0.5 * density;
         let wheel = if c.wheel_up { 0.0 } else { g.wheel_drag.unwrap_or(0.0) };
-        load.force += b * (half * b.length() * (g.body_drag + wheel));
+        let rubbed = g.body_drag * friction(density, b.length(), g.wing[0].chord);
+        load.force += b * (half * b.length() * (rubbed + wheel));
         // Air that flows across it. Wide in front and slender behind, it hardly turns when it slips, and resists being
         // turned.
         let behind = self.point(&g.tailplane).z;
@@ -498,6 +500,19 @@ fn plate(sine: f64, aspect: f64) -> f64 {
     sine * (endless - 1.98 * 0.41 * (1.0 - (-17.0 / seems).exp()))
 }
 
+/// Viscosity of air at 15 °C, kg/(m s). At -10 °C it has 6% less.
+const VISCOSITY: f64 = 1.79e-5;
+/// Reynolds number that drag coefficients are given for: about that of a glider's wing at its best glide.
+pub const USUAL_FLOW: f64 = 1.5e6;
+
+/// Friction of air that has flowed this far along a surface, metres, compared with that at `USUAL_FLOW`. That of
+/// turbulent flow falls with the fifth root of the Reynolds number (Prandtl), so a fast glider has less drag for the
+/// push of its air than a slow one. The measured polars show it too: without it, a drag curve fitted to each of them
+/// is usually 3.0% off, and with it 1.7%.
+fn friction(density: f64, speed: f64, length: f64) -> f64 {
+    (density * speed * length / (VISCOSITY * USUAL_FLOW)).max(0.05).powf(-0.2)
+}
+
 /// Lift coefficient at which the thin, symmetrical aerofoils of tails let go, and how gradual that is, radians.
 const TAIL_STALLS: (f64, f64) = (1.0, 0.035);
 
@@ -519,7 +534,8 @@ fn tail_force(tail: &Tail, flow: DVec2, lengthwise: f64, control: f64, density: 
     let (turned, control) = (turned.to_radians() * rearward, control.to_radians() * rearward);
     // Levels off near its largest lift instead of growing for ever.
     let lift = 1.15 * (slope * (angle + tail.effect * turned) / 1.15).tanh();
-    let drag = 0.007 + lift * lift / (PI * tail.effective_aspect);
+    let drag =
+        0.007 * friction(density, speed, tail.area / tail.span) + lift * lift / (PI * tail.effective_aspect);
     // The fixed part stalls, whatever the control does: then it is a plate, bent where the control starts. The
     // control's share of it is close to the square of its effect (thin aerofoil theory). When it is bent away from the
     // wind, there is also less dead air behind it. Together they come within 3% of a wing with a flap that NASA tried
@@ -578,18 +594,32 @@ const UNSTEADY: f64 = 0.03;
 /// wake have about 0.3 of it (Wygnanski, Champagne and Marasli, 1986).
 const SWIRLS: f64 = 0.15;
 
+/// Lift coefficient from which the slow air on the wing thickens before it lets go, and drag that it adds, per squared
+/// lift coefficient. Estimated: hardly any polar was measured so slowly. Without it, some gliders never leave a spin,
+/// and a wing drops on fewer types than pilots report. If it starts at 1.0, the slowest measured points of the LS1 and
+/// the Duo Discus are 10% off. How some types stall is on a knife edge here: a tenth more or less changes it.
+const THICKENS: (f64, f64) = (1.25, 0.3);
+
 /// Length of a glider's wings compared with their chord, where it hardly matters: once stalled.
 const SLENDER: f64 = 18.0;
 
 impl Section {
     /// Lift, drag and pitching moment coefficients, the last about the quarter chord, and which part of the flow has
     /// separated. `out` is the part of the way to the tip, `aileron` the change in angle of attack that it causes,
-    /// and `flaps` an angle in degrees.
+    /// `flaps` an angle in degrees, and `friction` compared with that at `USUAL_FLOW`.
     ///
     /// The flow lets go from the trailing edge first, then further and further forward. While it does, lift is lost
     /// at once, drag grows with the square of what is lost (Kirchhoff's flow past a plate), and what lift is left
     /// moves back, which pushes the nose down.
-    pub fn coefficients(&self, angle: f64, out: f64, aileron: f64, flaps: f64, skin: &Skin) -> [f64; 4] {
+    pub fn coefficients(
+        &self,
+        angle: f64,
+        out: f64,
+        aileron: f64,
+        flaps: f64,
+        friction: f64,
+        skin: &Skin,
+    ) -> [f64; 4] {
         let flaps = flaps.to_radians();
         let a = angle - self.zero_lift + aileron + FLAP_EFFECT * flaps;
         // A lowered aileron makes its slice stall earlier. Lowered flaps give more lift before the stall,
@@ -606,10 +636,11 @@ impl Section {
         let square = plate((angle + 0.5 * (a - angle)).sin(), SLENDER);
         let lift = attached * (1.0 - separated) + square * angle.cos() * separated;
         let outside = self.drag_below * (self.laminar_low + shift - attached).max(0.0).powi(2)
-            + self.drag_above * (attached - self.laminar_high - shift).max(0.0).powi(2);
+            + self.drag_above * (attached - self.laminar_high - shift).max(0.0).powi(2)
+            + THICKENS.1 * (attached - THICKENS.0 - shift).max(0.0).powi(2);
         // Past about 12 degrees, the air no longer follows a flap.
         let outside = outside + 0.08 * (flaps.abs() - 0.21).max(0.0);
-        let drag = (skin.drag(self.drag) + outside).min(0.1) * (1.0 - separated)
+        let drag = (friction * skin.drag(self.drag) + outside).min(0.1) * (1.0 - separated)
             + (0.03 + square * sine) * separated * separated;
         // A lowered aileron or flap also twists the wing nose down.
         let own = self.moment - 0.6 * (aileron + FLAP_EFFECT * flaps);

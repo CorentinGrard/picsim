@@ -11,7 +11,7 @@ use soaring_core::glider::Glider;
 use soaring_core::gliders::{
     Handling, Performance, Published, all, glider, handling, performance, published,
 };
-use soaring_core::polars::{LIMITS, Off, PARTS, off, polars, within};
+use soaring_core::polars::{LIMITS, Off, PARTS, judges, off, polars, within};
 use std::path::Path;
 
 const STYLE: &str = include_str!("page.css");
@@ -126,12 +126,18 @@ fn figures(
     add("Fin and rudder", format!("{:.2} m²{}", g.fin.area, fin.unwrap_or_default()), own(volumes));
 
     let s = &g.section;
-    let fitted = "found by the fit example, from the best glide, the lowest sink and the slowest speed";
+    let polar = !judges(g.id).is_empty();
+    let fitted = if polar {
+        "found by the fit example, from its polar"
+    } else {
+        "found by the fit example, from the best glide and the lowest sink"
+    };
+    let low = if polar { fitted } else { "estimated: that of measured ones of its age" };
+    let slowest = "found by the fit example, from the slowest speed";
     add("Drag of the wing section", format!("{:.4}", s.drag), own(fitted));
     add("Laminar up to a lift coefficient of", format!("{:.2}", s.laminar_high), own(fitted));
-    add("Stall of the section", format!("{:.1}° above zero lift", s.stall.to_degrees()), own(fitted));
-    let below = format!("{:.2}, drag rising by {:.4} below", s.laminar_low, s.drag_below);
-    add("Laminar down to a lift coefficient of", below, own("estimated: from its age"));
+    add("Stall of the section", format!("{:.1}° above zero lift", s.stall.to_degrees()), own(slowest));
+    add("Laminar down to a lift coefficient of", format!("{:.2}", s.laminar_low), own(low));
     add("Drag of hull and tail", format!("{:.3} m²", g.body_drag), own("estimated: a third of the whole"));
 
     let tested = |known: bool| match h {
@@ -169,7 +175,7 @@ fn sheet(id: &str, name: &str) -> (String, String) {
     let frame = Airframe::new(g.clone());
     let (area, flown) = (frame.wing_area(), performance(&frame));
     let (p, h) = (published().find(|p| p.id == id), handling().find(|h| h.id == id));
-    let off = off(id);
+    let off = off(&g);
     let list = figures(&g, area, p.as_ref(), h.as_ref(), &flown);
     let estimated = list.iter().filter(|f| f.estimated()).count();
 
@@ -215,7 +221,7 @@ fn sheet(id: &str, name: &str) -> (String, String) {
          <code>crates/soaring-core/data/handling.csv</code>.</ul>",
         escape(name),
         polar::chart(id, &g, &frame, flown.slowest),
-        polar::tables(id, area),
+        polar::tables(&g, area),
         list.len(),
     );
     let mut who: Vec<&str> = polars().filter(|p| p.id == id).map(|p| p.source.key).collect();
@@ -240,7 +246,7 @@ fn main() -> std::io::Result<()> {
         std::fs::write(folder.join(format!("{id}.html")), sheet)?;
         lines += &line;
     }
-    let types: Vec<Option<Off>> = all().map(|(id, _)| off(id)).collect();
+    let types: Vec<Option<Off>> = all().map(|(id, _)| off(&glider(id).unwrap())).collect();
     let measured = types.iter().flatten().count();
     let good = types.iter().flatten().filter(|off| within(off)).count();
     let [slow, cruise, fast] = LIMITS.map(|l| l * 100.0);

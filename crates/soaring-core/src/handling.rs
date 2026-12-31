@@ -132,7 +132,8 @@ pub fn stall(glider: &Glider) -> Stall {
 
 /// What happens when somebody makes it spin as the US Air Force did with the ASK 21 (D. B. Janzen and
 /// C. J. Precourt, 1989): nose 10 degrees up until it stalls, then full left pedal and the stick fully back. After ten
-/// seconds they do as taught: opposite pedal, a short pause, then stick forward until it no longer turns.
+/// seconds they do as taught: opposite pedal, flaps to neutral if there are any, a short pause, then stick forward until
+/// it no longer turns. The flaps are what pilots of such gliders report; not every manual asks for it.
 #[derive(Clone, Copy, Debug)]
 pub struct Spin {
     /// Turns during ten seconds, and fastest rotation then, degrees per second.
@@ -213,6 +214,7 @@ pub fn long_spin(glider: &Glider, holds: f64) -> (Spin, Steady) {
             Some(t) if t < holds + 15.0 => {
                 steady.after += round * DT / 360.0;
                 c.rudder = towards(1.0, c.rudder);
+                c.flaps = c.flaps.min(0.0);
                 if t > holds + 1.0 {
                     // Quickly past the middle, then on as long as it turns.
                     let further = (c.elevator - 0.35 * DT).max(-1.0);

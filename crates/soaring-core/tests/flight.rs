@@ -6,22 +6,7 @@ use soaring_core::air::StillAir;
 use soaring_core::flight::{Flight, trim};
 use soaring_core::geo::{Frame, Geodetic};
 use soaring_core::glider::twin_iii;
-
-/// km/h and m/s, read from the flight manual's polar at 579 kg, as reprinted by R. H. Johnson.
-const PUBLISHED: [(f64, f64); 12] = [
-    (72.0, 0.77),
-    (76.5, 0.656),
-    (81.5, 0.638),
-    (91.5, 0.696),
-    (101.5, 0.772),
-    (111.5, 0.910),
-    (121.5, 1.077),
-    (131.5, 1.273),
-    (141.5, 1.522),
-    (151.5, 1.885),
-    (166.5, 2.438),
-    (181.5, 3.095),
-];
+use soaring_core::polars::judges;
 
 fn start(height: f64) -> Geodetic {
     Geodetic::from_degrees(43.8008, 3.7825, height)
@@ -46,16 +31,20 @@ fn run(f: &mut Flight, seconds: f64) {
     f.advance(seconds, &StillAir);
 }
 
+/// Flown freely, not computed: `polars.rs` compares the mean of each part. Single points of R. H. Johnson's measurement
+/// are up to 5% off a smooth curve.
 #[test]
-fn sinks_like_the_published_polar() {
-    for (kmh, published) in PUBLISHED {
-        let mut f = flying(kmh);
+fn sinks_as_measured() {
+    let polar = judges("twin3").remove(0);
+    let people = polar.mass(17.5) - twin_iii().empty;
+    for &[kmh, measured] in &polar.points {
+        let mut f = Flight::new(twin_iii().loaded(people, 0.0), start(0.0), 0.0, kmh / 3.6, &StillAir);
         run(&mut f, 2.0);
         let (time, height) = (f.time, f.readings.height);
         run(&mut f, 20.0);
         let sink = (height - f.readings.height) / (f.time - time);
-        println!("{kmh} km/h: {sink:.3} m/s, published {published}");
-        assert!((sink / published - 1.0).abs() < 0.05, "{kmh} km/h: {sink:.3} instead of {published}");
+        println!("{kmh} km/h: {sink:.3} m/s, measured {measured}");
+        assert!((sink / measured - 1.0).abs() < 0.07, "{kmh} km/h: {sink:.3} instead of {measured}");
         assert!((f.readings.indicated_airspeed * 3.6 - kmh).abs() < 1.5);
     }
 }

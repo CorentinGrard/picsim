@@ -1,48 +1,13 @@
 //! Compares the sink of every glider with the polars measured in flight.
 
 use rayon::prelude::*;
+use soaring_core::gliders::glider;
 use soaring_core::polars::{LIMITS, PARTS, off, polars, within};
 
-/// Not good enough yet: `docs/roadmap.md`, step 5, says how they will become so. This list may only get shorter.
-const NOT_YET: [&str; 37] = [
-    "604",
-    "asg29",
-    "ash26",
-    "astir",
-    "asw15",
-    "asw17",
-    "asw19",
-    "asw20",
-    "asw27",
-    "b4",
-    "bergfalke",
-    "bocian",
-    "calif",
-    "cirrus",
-    "club-libelle",
-    "dg1000",
-    "dg200",
-    "dg300",
-    "discus",
-    "discus2",
-    "duo",
-    "eta",
-    "hornet",
-    "ka6",
-    "ka7",
-    "lak19",
-    "libelle301",
-    "ls1",
-    "ls3",
-    "mosquito",
-    "nimbus2",
-    "phoebus",
-    "pik20",
-    "pirat",
-    "sf27",
-    "spatz",
-    "std-cirrus",
-];
+/// Not good enough yet. This list may only get shorter. The points of the ASH 26 and the Duo Discus are scattered by more
+/// than the limits, so no smooth curve can follow them. The Pirat and the SF 27, measured at five speeds only, seem to
+/// lose drag faster when they speed up than friction explains. The Calif has more drag in slow flight than ours.
+const NOT_YET: [&str; 5] = ["ash26", "calif", "duo", "pirat", "sf27"];
 
 #[test]
 fn gliders_sink_as_measured() {
@@ -50,7 +15,7 @@ fn gliders_sink_as_measured() {
     types.dedup();
     types.sort();
     types.dedup();
-    let judged: Vec<_> = types.par_iter().filter_map(|id| Some((*id, off(id)?))).collect();
+    let judged: Vec<_> = types.par_iter().filter_map(|id| Some((*id, off(&glider(id)?)?))).collect();
     let mut wrong = vec![];
     for (id, off) in &judged {
         let (good, known) = (within(off), NOT_YET.contains(id));

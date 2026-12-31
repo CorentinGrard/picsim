@@ -305,12 +305,12 @@ Sources: [IGN LiDAR HD](https://geoservices.ign.fr/lidarhd), [BD TOPO](https://g
 
 **Proposed, 2026-12-24:** one table of published figures, `crates/soaring-core/data/gliders.csv`, with 107 gliders besides the Twin III, from the Grunau Baby to the eta. Reason: detailed data like that of the Twin III is not public for most types, while span, wing area, length, masses, best glide, lowest sink and speeds are.
 
-Each glider is flown by the same equations as the Twin III. Its shape comes from a second table (question 21), and what is unknown from the Twin III in proportion. The `fit` example then adjusts drag, the range of speeds with little drag, and the stall until the simulated glider has the published glide, sink and slowest speed.
+Each glider is flown by the same equations as the Twin III. Its shape comes from a second table (question 21), and what is unknown from the Twin III in proportion. The `fit` example then adjusts drag, the range of speeds with little drag, and the stall until the simulated glider has the published glide, sink and slowest speed. Since 2026-12-31, a type whose polar was measured in flight follows that instead (question 52).
 
 | Check, for every glider | Result |
 | --- | --- |
-| Best glide, against the published figure | Within 3% |
-| Lowest sink | Within 8%; 12% for five gliders whose published figures contradict each other |
+| Best glide, against the published figure, for types without a measured polar | Within 3% |
+| Lowest sink, for the same | Within 8%; 12% for five gliders whose published figures contradict each other |
 | Slowest speed | Within 9% |
 | Pushed by a gust, then left alone | Goes on flying |
 | Turning with arrow keys, down to 1.15 times the slowest speed | No wing drops |
@@ -2004,13 +2004,13 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 
 ## 52. When is a glider as good as the real one?
 
-**Proposed, 2026-12-30**, as the first step agreed in the [roadmap](roadmap.md#gliders-and-cockpits), for the project owner to judge: its sink is compared with polars measured in flight, and may differ from them as much as two real gliders of one type differ from each other. Reason: nobody can ask more of a model, and less would be noticed by whoever flies that type.
+**Decided, 2026-12-31:** its sink is compared with polars measured in flight, and may differ from them by 3% in slow flight, 3% in cruise and 5% in fast flight. Reason: the project owner wants it as strict as is realistic. The first proposal, of 2026-12-30, was 5%, 5% and 8%.
 
 | Part of the polar | Speeds | Limit for the mean difference in sink |
 | --- | --- | --- |
-| Slow | From the lowest sink to the best glide | 5% |
-| Cruise | Up to 1.45 times the speed of the best glide | 5% |
-| Fast | Above that | 8% |
+| Slow | From the lowest sink to the best glide | 3% |
+| Cruise | Up to 1.45 times the speed of the best glide | 3% |
+| Fast | Above that | 5% |
 
 | Question | Decision |
 | --- | --- |
@@ -2018,12 +2018,28 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Which polars count | Those measured in flight. Those of the makers count only where no measured one was found, as for the LS4 and the DG-300: they are often a little optimistic. When both exist and disagree, the measured one is right |
 | Which ones we have | 62 polars of 47 types from 17 sources, in `crates/soaring-core/data/polars.csv`, each with its source. Two types were only measured in another version, which is shown but not judged by. For the other 61 types, nothing was found |
 | Why not more | Only openly published ones are here. Idaflieg has measured many more types, and gives those polars to people who ask, but asked a website to remove its collection of them. **Decided by the project owner, 2026-12-31:** we don't ask for them. This project is open source, so what may not be published is of no use to it |
-| Could the limits be stricter? | **Proposed, 2026-12-31:** 3%, 3% and 5%, once the drag of each type is fitted to its measured polar. A drag curve with three numbers follows 9 in 10 of those polars within 1.5% in each part, so it can be reached, if our whole flight model does as well. Below 2% it would mean nothing, as that is the accuracy of the measurements. Real gliders of one type, measured by different teams, are 4 to 5% apart in the mean of a part, and up to 11%. Today, only the ASW 28 would pass |
+| Why not stricter | Below 2% it would mean nothing, as that is the accuracy of the measurements. Real gliders of one type, measured by different teams, are 4 to 5% apart in the mean of a part, and up to 11%. Ours can be closer than that to the measured one, because its drag is fitted to it |
+| And types that nobody measured? | They have no limit, only the published glide and sink of their makers, which `tests/gliders.rs` checks. How far off they are can be estimated: when the measured types are fitted in the same way, without looking at their polars, they are usually 4% off in each part, 9 in 10 of them less than 14%, and 32 of 44 less than 10%. `cargo run --release -p soaring-core --example fit -- blind` shows it |
 | What keeps it so | `tests/polars.rs`. It has a list of the types that are not good enough yet, which may only get shorter: it also fails if one on the list has become good |
 | What shows it | A check sheet for each type, with its outline over a drawing or a photograph, its polar beside the measured ones, and where each figure comes from or that it is estimated. `python3 tools/drawings.py`, then `cargo run --release -p soaring-core --example sheets` writes them to `data/sheets` |
 | May we use those drawings? | We may look at them, but not pass most of them on. So `drawings.csv` only says where each one is and where the glider lies on it. The pictures stay on the computer of whoever fetches them |
 
-**What it found, 2026-12-30:**
+**What was repaired, 2026-12-31:** 40 of the 45 types are now within the stricter limits. Before, the ASW 28 alone was.
+
+| Repaired | How |
+| --- | --- |
+| Drag did not depend on speed | Friction now falls with the fifth root of the Reynolds number, as Prandtl found for turbulent flow: with speed, with the depth of the wing, and with the density of the air. This was why most types sank too much in fast flight. A drag curve fitted to each polar was usually 3.0% off without it, and is 1.7% off with it. High up, gliders now have a little more drag for the same indicated speed, as real ones do |
+| Drag was fitted to two points | It is now fitted to the whole measured polar, and only to the published glide and sink where there is none. Three numbers are found for each type: its lowest drag, and where the smooth flow ends in fast and in slow flight. The usual difference in each part is now below 1% |
+| Published figures that measurements contradict | The measured ones win. The Cirrus now glides 39 to 1 instead of 44, the B4 32 instead of 35 and the Bergfalke 23 instead of 28. Makers are 2% too optimistic, in the middle, and 16% at most. The Club Libelle flies a little slower than published, as it was measured at its lowest sink where ours stalled |
+| Behaviour close to the stall | It depends on drag, too, so the estimates for it were chosen again until all stalls, rolls and spins came out as pilots reported. How some types stall is on a knife edge. In a spin with flaps, the test pilot now puts them to neutral, as pilots report: a few types, such as the ASH 25, would otherwise take too long to stop |
+
+| Still outside | Why |
+| --- | --- |
+| ASH 26, Duo Discus | Their measured points are scattered by more than the limits, so no smooth curve can follow them |
+| Pirat, SF 27 | Measured at five speeds only, they lose drag faster in fast flight than friction explains |
+| Calif | 5% too little sink in slow flight |
+
+**What was found on 2026-12-30,** with the limits of that day:
 
 | Finding | Measured |
 | --- | --- |

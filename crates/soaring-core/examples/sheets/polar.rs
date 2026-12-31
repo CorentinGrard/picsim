@@ -97,7 +97,7 @@ pub fn chart(id: &str, g: &Glider, frame: &Airframe, slowest: f64) -> String {
 }
 
 /// Sink at each measured point, at the mass of the measurement.
-pub fn tables(id: &str, area: f64) -> String {
+pub fn tables(g: &Glider, area: f64) -> String {
     let table = |p: Polar| {
         let row = |(q, ours): (&[f64; 2], Option<f64>)| {
             let (sink, off) = match ours {
@@ -109,7 +109,7 @@ pub fn tables(id: &str, area: f64) -> String {
             let glide = q[0] / 3.6 / q[1];
             format!("<tr><td>{:.0}<td>{:.2}<td>{glide:.1}<td>{sink}<td>{off}\n", q[0], q[1])
         };
-        let rows: String = p.points.iter().zip(p.flown()).map(row).collect();
+        let rows: String = p.points.iter().zip(p.flown(g)).map(row).collect();
         format!(
             "<details><summary>{}, {:.0} kg</summary><table class=\"small\"><tr><th>km/h<th>Measured sink<th>Its glide\
              <th>Our sink<th>Difference\n{rows}</table></details>\n",
@@ -117,5 +117,5 @@ pub fn tables(id: &str, area: f64) -> String {
             p.mass(area)
         )
     };
-    polars().filter(|p| p.id == id).map(table).collect()
+    polars().filter(|p| p.id == g.id).map(table).collect()
 }

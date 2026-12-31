@@ -198,7 +198,8 @@ fn the_gear_takes_what_the_rules_ask_and_breaks_beyond() {
         "rests with the nose {pitch:.1} degrees up, loads {loads:.0?}, {:.4} m/s",
         f.readings.ground_speed
     );
-    assert!((-3.0..6.0).contains(&pitch) && loads[0] < 1500.0 && f.readings.ground_speed < 0.05);
+    // A sound wheel carries nearly all of the weight, and what is left of this one less than a third.
+    assert!((-3.0..6.0).contains(&pitch) && loads[0] < 1900.0 && f.readings.ground_speed < 0.05);
 }
 
 #[test]

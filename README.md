@@ -22,7 +22,7 @@ An open-source soaring simulator: fly gliders over real terrain, in air that beh
 - **Winch launch and aerotow.**
 - **Nine lessons with a debrief,** from the first turn to a broken cable and a landing in a field.
 - **Watch your flights again,** or real ones from their IGC file, in the air of that day.
-- **108 gliders**, from the Grunau Baby to the eta, each flying by its published polar.
+- **108 gliders**, from the Grunau Baby to the eta, each flying by the polar that was measured in flight, or else by the figures of its maker.
 - **Real instruments**, with the delays and errors of real ones.
 - **Real terrain** from French open data, with each tree, building and power line where it stands.
 - **At home or in a real cockpit:** keyboard and mouse, sticks, pedals and levers, a television in front of a cockpit, or a VR headset (new, not yet tried on a real one).

@@ -4,9 +4,8 @@
 //! figures that their makers publish (`data/gliders.csv`): span, area, length, masses, best glide, lowest
 //! sink and speeds. Their shape comes from `data/shapes.csv`, measured on drawings or estimated from
 //! photographs. The rest follows from what gliders have in common: size of the tail for that wing, how mass
-//! is spread. The drag that gives each one its published glide and sink is
-//! found by the `fit` example and kept in `data/fitted.csv`; `tests/gliders.rs` checks the result,
-//! and `polars.rs` compares it with polars that were measured in flight.
+//! is spread. The `fit` example finds the drag that gives each one its measured polar, or else its published
+//! glide and sink, and `data/fitted.csv` keeps it; `tests/polars.rs` and `tests/gliders.rs` check the result.
 //!
 //! How fast some of them roll, how they stall and how far their controls move was measured or reported
 //! (`data/handling.csv`), and `fit` makes the model agree. The others get the middle of those. See
@@ -52,7 +51,8 @@ pub struct Published {
 pub struct Fitted {
     /// Lowest drag coefficient of the wing's section.
     pub drag: f64,
-    /// Lift coefficient above which the flow is no longer laminar.
+    /// Lift coefficients below and above which the flow is no longer laminar.
+    pub laminar_low: f64,
     pub laminar_high: f64,
     /// Angle above zero lift where the wing stalls, degrees.
     pub stall: f64,
@@ -80,7 +80,7 @@ impl Stalls {
     /// These three were chosen so that the test flights end as the pilots reported.
     pub fn reach(self) -> f64 {
         match self {
-            Stalls::Sinks => -1.5,
+            Stalls::Sinks => -1.9,
             Stalls::Either => -0.6,
             Stalls::Drops => 2.0,
         }
@@ -111,6 +111,10 @@ pub struct Handling {
 /// whose tips are drawn to stall last, degrees. Both estimated.
 pub const STALL_WIDTH: f64 = 2.0;
 pub const TIP_LATER: f64 = 2.0;
+/// How fast drag grows outside the laminar range, below and above it, per squared lift coefficient: what agrees best
+/// with all measured polars together.
+pub const DRAG_BELOW: f64 = 0.02;
+pub const DRAG_ABOVE: f64 = 0.03;
 
 const PUBLISHED: &str = include_str!("../data/gliders.csv");
 const FITTED: &str = include_str!("../data/fitted.csv");
@@ -168,8 +172,8 @@ pub fn published() -> impl Iterator<Item = Published> {
 fn fitted(id: &str) -> Option<Fitted> {
     let f = rows(FITTED).find(|f| f[0] == id)?;
     let number = |i: usize| f[i].parse().expect("a number in fitted.csv");
-    let [drag, laminar_high, stall, pull, aileron] = [1, 2, 3, 4, 5].map(number);
-    Some(Fitted { drag, laminar_high, stall, pull, aileron })
+    let [drag, laminar_low, laminar_high, stall, pull, aileron] = [1, 2, 3, 4, 5, 6].map(number);
+    Some(Fitted { drag, laminar_low, laminar_high, stall, pull, aileron })
 }
 
 /// What test pilots measured, for the gliders where it was found.
@@ -375,13 +379,6 @@ impl Published {
             });
         }
 
-        // Laminar range of the section. Old sections keep little laminar flow; late ones are made for
-        // speed. With flaps, it moves.
-        let (low, drag_below) = match self.build {
-            Build::Wood | Build::Metal => (0.55, 0.0075),
-            Build::Glass => (0.45, 0.0060),
-            Build::Late => (0.35, 0.0050),
-        };
         let (volume, side) = look.size();
         let known = handling().find(|h| h.id == self.id);
         let whole = known.is_some_and(|h| h.whole_tail);
@@ -414,10 +411,10 @@ impl Published {
                 stall_width: STALL_WIDTH.to_radians(),
                 tip: TIP_LATER.to_radians(),
                 drag: fitted.drag,
-                laminar_low: low,
+                laminar_low: fitted.laminar_low,
                 laminar_high: fitted.laminar_high,
-                drag_below,
-                drag_above: 0.16,
+                drag_below: DRAG_BELOW,
+                drag_above: DRAG_ABOVE,
                 moment: -0.09,
             },
             rise,
