@@ -964,8 +964,8 @@ impl GliderFlight {
     }
 
     /// How it looks (see `Look` in soaring-core), in metres aft of the datum and above it. `measured` tells whether
-    /// that comes from a drawing. `rings` follow the hull:
-    /// aft, top, bottom, half width. `glass` is the lower edge of the canopy, `posts` the frames across it. `fin` has
+    /// that comes from a drawing. `rings` follow the hull: aft, top, bottom, half width. `fairings`: how far those of
+    /// the main wheel and of the nose wheel reach below it. `glass` is the lower edge of the canopy, `posts` the frames across it. `fin` has
     /// four corners, or none with a V tail. `rises` gives the height of the wing at some distances out.
     #[func]
     fn look(&self) -> VarDictionary {
@@ -991,6 +991,7 @@ impl GliderFlight {
             "tail_measured" => l.tail_source == "drawing",
             "rings" => &rings,
             "boxy" => l.boxy,
+            "fairings" => Vector2::new(l.fairings[0] as f32, l.fairings[1] as f32),
             "glass" => &l.glass.iter().map(place).collect::<PackedVector2Array>(),
             "open" => l.open,
             "posts" => &l.posts.iter().copied().collect::<PackedFloat64Array>(),

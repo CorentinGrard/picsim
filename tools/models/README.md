@@ -15,7 +15,7 @@ This needs `godot` and [Blender](https://www.blender.org) 5. **Nobody needs Blen
 | --- | --- |
 | `build.py` | Asks the game for the hull, then runs the right script in Blender |
 | `hull.gd` | Writes the hull, the canopy, the wheels and the root of the wing that the simulation flies |
-| `forms.py` | Shapes for hulls: sheets, bodies, cuts and letters |
+| `forms.py` | Shapes for hulls: bodies, cuts and letters |
 | `twin3.py` | The hull, the frames and the canopy of the Grob G 103 C Twin III |
 | `people.py` | The three people: shape, clothes, bob, belts, how they sit and how their hands close |
 | `textures.py` | Tiny bumps of leather and cloth |
@@ -45,7 +45,8 @@ Every instrument is an object of its own and fits into any hole of its size, or 
 ## Adding a hull
 
 1. Write `<id>.py` beside `twin3.py`, with the id from `gliders.csv`. It must have the parts `hull`, `frame` and `glass`, because the game looks for them by name.
-2. Add the glider to the sources below, and say what is estimated.
+2. Leave out the fairings of wheels and wing roots: the game adds them to every glider (`game/fairings.gd`).
+3. Add the glider to the sources below, and say what is estimated.
 
 `tests/cockpits.gd` stops if the hull is no longer the one that the simulation flies: then build the model again.
 
@@ -70,7 +71,7 @@ No picture or drawing from these sources is in the repository. Only sizes, place
 | --- | --- |
 | Hull | The data that the simulation flies, measured on the drawing in the test report of R. H. Johnson |
 | Boards, size and place of their holes, places of the levers | [Flight manual of the Grob Twin II](https://utahsoaring.org/Documents/N228BG/N228BG%20USA%20Twin%20II%20Flight%20Manual.pdf), pages 17 to 20: drawings to scale and pictures. The cockpit of the Twin III is closely related |
-| Canopies, colours, cowl, compass, fairings, tips of the wings | Photographs on Wikimedia Commons: "Grob G103C Glider" by Michael Pereckas (CC BY 2.0), "Grob G103C Segelfluggelaende Kammermark" by Carsten Karge (CC BY-SA 4.0), "Grob G 103 Twin III" by El Grafo (CC BY-SA 3.0) and "Twin-III-Acro D-6678 Flugzeug" (CC BY-SA 3.0 de) |
+| Canopies, colours, cowl, compass, tips of the wings | Photographs on Wikimedia Commons: "Grob G103C Glider" by Michael Pereckas (CC BY 2.0), "Grob G103C Segelfluggelaende Kammermark" by Carsten Karge (CC BY-SA 4.0), "Grob G 103 Twin III" by El Grafo (CC BY-SA 3.0) and "Twin-III-Acro D-6678 Flugzeug" (CC BY-SA 3.0 de) |
 | The second board, with a flight computer in it | Estimated: the first one, with holes for a screen of 5 inches as such computers have |
 | Depth of the boards | Estimated |
 

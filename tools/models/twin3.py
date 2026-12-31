@@ -1,4 +1,4 @@
-"""The Grob G 103 C Twin III, from outside: hull, frames, canopies, fairings and its name. See build.py. Its cockpit is made by the game,
+"""The Grob G 103 C Twin III, from outside: hull, frames, canopies and its name. See build.py. Its cockpit is made by the game,
 like that of any other glider: see game/interior.gd and game/boards.json.
 
 Sources. Hull: the data that the simulation flies, measured on the drawing in the test report of R. H. Johnson. Canopies and colours:
@@ -14,13 +14,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 sys.dont_write_bytecode = True
 import bpy  # noqa: E402
 
-from forms import Hull, body, colours, cut, join, letters, prism, save, sheet, step  # noqa: E402
+from forms import Hull, body, colours, cut, join, letters, prism, save  # noqa: E402
 
 said = sys.argv[sys.argv.index("--") + 1:]
 hull = Hull(said[0])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-colours.update(paint=(0.80, 0.80, 0.79), rubber=(0.015, 0.015, 0.016), glass=(0.8, 0.8, 0.8), trim=(0.6, 0.05, 0.04))
+colours.update(paint=(0.80, 0.80, 0.79), glass=(0.8, 0.8, 0.8), trim=(0.6, 0.05, 0.04))
 
 
 # --- Edge of the canopies ----------------------------------------------------------------------------------------
@@ -58,17 +58,17 @@ def corner(aft, end, size):
 
 def outside():
     aft = np.concatenate([hull.first + 0.10 * np.linspace(0, 1, 14) ** 2, np.arange(hull.first + 0.115, hull.data["stern"], 0.032), [hull.data["stern"]]])
-    # Curves instead of the straight pieces between the rings of the simulation.
+    # The same curves between the rings of the simulation as GliderModel._ring.
     rings = hull._rings
-    slopes = np.gradient(rings[:, 1:], rings[:, 0], axis=0)
+    along = np.sqrt(rings[:, 0] - hull.first)
+    slopes = np.gradient(rings[:, 1:], along, axis=0)
 
     def fine(z):
-        i = int(np.clip(np.searchsorted(rings[:, 0], z) - 1, 0, len(rings) - 2))
+        here = math.sqrt(max(z - hull.first, 0.0))
+        i = int(np.clip(np.searchsorted(along, here) - 1, 0, len(rings) - 2))
         a, b = rings[i], rings[i + 1]
-        h = b[0] - a[0]
-        t = np.clip((z - a[0]) / h, 0, 1)
-        if i < 2:
-            return a[1:] + (b[1:] - a[1:]) * t
+        h = along[i + 1] - along[i]
+        t = np.clip((here - along[i]) / h, 0, 1)
         return ((1 + 2 * t) * (1 - t) ** 2 * a[1:] + t * (1 - t) ** 2 * h * slopes[i] + t * t * (3 - 2 * t) * b[1:] + t * t * (t - 1) * h * slopes[i + 1])
 
     rows = []
@@ -79,8 +79,6 @@ def outside():
                       (top + bottom) / 2 + math.copysign(abs(math.sin(a)) ** q, math.sin(a)) * max((top - bottom) / 2, 0.0008), z)
                      for a in np.linspace(0, math.tau, 88, endpoint=False)])
     whole = body(rows)
-    global WHOLE
-    WHOLE = whole
     zs = np.arange(NOSE - 0.12, REAR + 0.1, 0.014)
 
     def opening(gap):
@@ -104,65 +102,7 @@ def outside():
         cut(whole, [("INTERSECT", wide), ("INTERSECT", pane)], name, "glass", skin, node="glass", sharp=60)
 
 
-def fairing(wheel, ahead, behind, half, deep, fullest=0.42):
-    """A streamlined cover, open below, for a wheel that sticks out of the belly half way."""
-    x, y, z = wheel["middle"]
-    r = wheel["radius"]
-    rows = []
-    for t in np.concatenate([[0.004], np.linspace(0, 1, 34)[1:-1], [0.996]]):
-        aft = z - ahead + (ahead + behind) * t
-        size = math.sqrt(math.sin(math.pi / 2 * t / fullest)) if t < fullest else math.cos(math.pi / 2 * (t - fullest) / (1 - fullest)) ** 0.9
-        size = max(size, 0.02)
-        belly = hull.ring(min(aft, hull.last))[1]
-        wide, low = half * size ** 0.8, belly - deep * size
-        high = belly + 0.05
-        ring = [(wide * math.copysign(abs(math.cos(a)) ** 0.75, math.cos(a)), high + (low - high) * math.sin(a) ** 0.75, aft) for a in np.linspace(0, math.pi, 25)]
-        rows.append(ring)
-    whole = body(rows)
-    gap = 0.25 * r + 0.012
-    slot = prism([(z - r - 0.014, -2.0), (z + r + 0.014, -2.0), (z + r + 0.014, y + r), (z - r - 0.014, y + r)], half=gap)
-    # Only what is outside the hull, without the face where they touch.
-    cut(whole, [("DIFFERENCE", slot), ("DIFFERENCE", WHOLE)], "fairing", "paint", lambda p: p[2] > hull.last - 0.02 or hull.off(p) < -0.0015, node="hull", sharp=50)
-    # Dark where the wheel goes in.
-    rows = [[(s * gap, hull.point(min(aft, hull.last - 0.01), hull.angle(min(aft, hull.last - 0.01), -9.0) - 1e-3)[1] - 0.004, aft) for s in (-1, 0, 1)] for aft in np.linspace(z - r - 0.014, z + r + 0.014, 10)]
-    sheet("well", rows, "rubber", node="hull", thick=0.002, side=0)
-
-
 def outside_details():
-    main, *others = hull.data["wheels"]
-    fairing(main, 0.62, 0.74, 0.155, 0.095)
-    for wheel in others:
-        r = wheel["radius"]
-        if wheel["middle"][2] < 0:
-            fairing(wheel, 1.9 * r, 2.3 * r, 0.055 + 0.25 * r, 0.34 * r)
-        else:
-            fairing(wheel, 2.4 * r, 1.3 * r, 0.022 + 0.25 * r, 0.55 * r, fullest=0.55)
-
-    # Behind the wing, its corner with the hull runs out in a spike.
-    _, chord, lead, pitch = hull.data["wing"][0]
-    high, slope = hull.data["rises"][0][1], math.tan(math.radians(pitch))
-    out_at = [r for r in hull.data["rises"]]
-    dihedral = (out_at[1][1] - out_at[0][1]) / (out_at[1][0] - out_at[0][0])
-    start, end = lead + 0.50 * chord, lead + chord + 0.40
-    for hand in (-1, 1):
-        rows = []
-        for aft in np.linspace(start, end, 34):
-            s = (aft - lead) / chord
-            q = min(s, 1.0)
-            thick = 0.5 * 0.165 * chord * 5 * 2 * 0.5 * (0.2969 * math.sqrt(q) - 0.126 * q - 0.3516 * q * q + 0.2843 * q ** 3 - 0.1015 * q ** 4) * 1.24
-            left = 1 - float(step(1.0, (end - lead) / chord, s))
-            tall = max(thick, 0.0) + 0.016 * float(step(0.62, 1.0, s)) * left + 0.0008
-            wide = (0.010 + 0.115 * float(step(0.50, 0.98, s))) * left ** 0.9 + 0.0008
-            half = hull.half(aft, high)
-            y = high + dihedral * half - slope * (min(s, 1.0 + 0.4 * (s - 1)) * chord) + 4 * 0.03 * q * (1 - q) * chord
-            ring = []
-            for a in np.linspace(-math.pi / 2, math.pi / 2, 15):
-                up = tall * math.sin(a)
-                ring.append((hand * (hull.half(aft, y + up) - 0.004 + wide * max(math.cos(a), 0) ** 1.6), y + up, aft))
-            ring += [(hand * (half - 0.05), y + tall * u, aft) for u in (0.8, 0.0, -0.8)]
-            rows.append(ring)
-        sheet("spike", rows, "paint", node="hull", around=True, ends=True, sharp=70)
-
     # The name of the type, on both sides of the nose.
     font = str(pathlib.Path(__file__).resolve().parents[2] / "game/fonts/Barlow-SemiBold.ttf")
     for hand in (-1, 1):

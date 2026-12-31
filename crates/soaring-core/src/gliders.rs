@@ -303,9 +303,9 @@ impl Published {
         let braced = look.strut.is_some();
         let radius = if self.seats > 1 || heavy > 0.9 { 0.20 } else { 0.17 };
         // Wheels that fold away hang further below the hull: 0.24 m on the drawing of the Discus, against 0.12 m
-        // for the fixed one of the ASK 21.
+        // for the fixed one of the ASK 21, below its fairing.
         let main_aft = if self.other == "tail" { cg_aft - 0.28 } else { cg_aft + 0.10 };
-        let below = look.ring(main_aft)[1] - if up { 0.24 } else { 0.10 };
+        let below = look.ring(main_aft)[1] - if up { 0.24 } else { look.fairings[0] + look.wheel_shows };
         let main = Wheel {
             name: "main wheel",
             height: below + radius,
@@ -317,11 +317,17 @@ impl Published {
             steering: 0.0,
             brake: 0.35,
         };
-        let boom = look.ring(hull.tail - 0.55)[1];
+        // Below the fin: where the hull ends with the hinge of the rudder, nothing carries a wheel further back.
+        let hinge = look
+            .fin
+            .filter(|_| !look.rudder_above)
+            .map_or(f64::MAX, |[front, _, _, rear]| rear[0] - look.rudder * (rear[0] - front[0]));
+        let last_aft = (hull.tail - 0.55).min(hinge - 0.15);
+        let boom = look.ring(last_aft)[1];
         let tail_wheel = |height: f64, turns: f64| Wheel {
             name: "tail wheel",
             height,
-            aft: hull.tail - 0.55,
+            aft: last_aft,
             radius: 0.10,
             stiffness: 60_000.0,
             damping: 900.0,
@@ -349,7 +355,7 @@ impl Published {
             // Sits on it, so it must not be too low, or the wing would lift too soon. Behind the glider, it turns
             // against the pedals, as the rudder does.
             "tail" => tail_wheel((boom + 0.04).max(below + 0.30), -25.0),
-            _ => tail_wheel(boom + 0.06, 0.0),
+            _ => tail_wheel(boom + 0.03, 0.0),
         });
 
         let tip = half - 0.05;

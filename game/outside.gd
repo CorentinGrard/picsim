@@ -23,12 +23,13 @@ var _hull: ShaderMaterial
 var _wheels: Array[Node3D] = []
 var _doors: Array[Node3D] = []
 var _wells: Array[Vector4] = []
+var _covers: Array[Fairings.Cover] = []
 ## How far the main wheel is folded away, from 0 to 1.
 var _folded := 0.0
 
 
-## `hull` is its paint, in which openings are drawn. `whole`: whether its model already has fairings and openings.
-func _init(model: GliderModel, body: Node3D, hull: ShaderMaterial, flight: GliderFlight, folds: bool, whole: bool) -> void:
+## `hull` is its paint, in which openings are drawn.
+func _init(model: GliderModel, body: Node3D, hull: ShaderMaterial, flight: GliderFlight, folds: bool) -> void:
 	_model = model
 	_body = body
 	_hull = hull
@@ -40,19 +41,21 @@ func _init(model: GliderModel, body: Node3D, hull: ShaderMaterial, flight: Glide
 		_add_wheel(holder, wheel.radius, wide_for(wheel.radius))
 		body.add_child(holder)
 		_wheels.append(holder)
-		if not whole and _wells.size() < 3:
+		_cover(wheel, folds and _wheels.size() == 1)
+		if _wells.size() < 3:
 			_wells.append(_well(wheel, folds and _wells.is_empty()))
 	while _wells.size() < 3:
 		_wells.append(Vector4.ZERO)
 	if folds:
 		for hand: float in [-1.0, 1.0]:
 			_add_door(hand, _wells[0])
+	_hull.set_shader_parameter("wells", _wells)
 	_show(flight)
 
 
-## Tyres of gliders: 5 inches wide for the main wheel of most, and thin ones below the tail.
+## Tyres of gliders: 5 inches wide for the main wheel of most, and 50 mm for those of 200 mm below the tail.
 static func wide_for(radius: float) -> float:
-	return clampf(radius * 0.72, 0.045, 0.135)
+	return clampf(radius * (0.72 if radius > 0.115 else 0.5), 0.03, 0.135)
 
 
 func update(flight: GliderFlight, delta: float) -> void:
@@ -85,10 +88,40 @@ func _well(wheel: Dictionary, folds: bool) -> Vector4:
 	if folds:
 		return Vector4(middle.z - radius - ROOM, middle.z + radius + ROOM, HALF, 0.0)
 	var up := middle.y - _belly(0.0, middle.z).y
+	for cover in _covers:
+		up += cover.depth_at(0.0, middle.z)
 	if absf(up) >= radius:
 		return Vector4.ZERO
 	var half := sqrt(radius * radius - up * up) + SLOT
 	return Vector4(middle.z - half, middle.z + half, 0.5 * wide_for(radius) + SLOT, 0.0)
+
+
+## Gives a wheel its fairing: a long one around the main wheel, if it has one, and a small one for that below the tail. Most
+## nose wheels have none: half of them is in the hull.
+func _cover(wheel: Dictionary, folds: bool) -> void:
+	var radius: float = wheel.radius
+	var at: float = wheel.middle.z
+	var cover: Fairings.Cover
+	if at > _model.tail_from():
+		if _model.has_covers():
+			# Never wider than the thin end of the hull, nor so deep that it hides the tyre.
+			var shows: float = _belly(0.0, at).y - wheel.middle.y + radius
+			cover = Fairings.Cover.new(at, 2.4 * radius, minf(1.6 * radius, _model.hull_end() - at - 0.01), minf(0.049, 0.62 * _model.hull_at(at).y), clampf(shows - 0.03, 0.005, 0.055))
+	elif _wheels.size() > 1:
+		if _model.covers().y > 0.0:
+			cover = Fairings.Cover.new(at, 1.9 * radius, 2.3 * radius, 0.055 + 0.25 * radius, _model.covers().y)
+	elif not folds and _model.covers().x > 0.0:
+		var deep := _model.covers().x
+		cover = Fairings.Cover.new(at, radius * lerpf(2.2, 3.1, clampf(deep / 0.12, 0.0, 1.0)), radius * lerpf(2.8, 3.7, clampf(deep / 0.12, 0.0, 1.0)), 0.5 * wide_for(radius) + 0.02 + 0.55 * deep, deep)
+	if not cover:
+		return
+	_covers.append(cover)
+	var skin := GliderModel.Shell.new()
+	Fairings.new(_model).add_cover(skin, cover, _belly)
+	var node := MeshInstance3D.new()
+	node.mesh = skin.commit()
+	node.material_override = _hull
+	_body.add_child(node)
 
 
 ## A point below the hull.

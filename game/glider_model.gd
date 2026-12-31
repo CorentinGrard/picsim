@@ -75,6 +75,7 @@ var _rim: Array[Vector3] = []
 var _shape: Dictionary
 var _look: Dictionary
 var _rings: PackedVector4Array
+var _slopes: PackedVector4Array
 ## The lower edge of the canopy, every `SILL_STEP` metres.
 var _sill: PackedFloat32Array
 var _half := 7.5
@@ -110,6 +111,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	_shape = flight.shape()
 	_look = flight.look()
 	_rings = _look.rings
+	_measure_slopes()
 	_sill.clear()
 	_body = Node3D.new()
 	_body.position = flight.datum()
@@ -124,7 +126,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	var before := _body.get_child_count()
 	_add_wings(flight)
 	var wings := _body.get_children().slice(before)
-	_outside = Outside.new(self, _body, _hull_paint, flight, _shape.folds, detailed != null)
+	_outside = Outside.new(self, _body, _hull_paint, flight, _shape.folds)
 	if _look.open:
 		_outside.add_rim(_rim)
 	_add_tail()
@@ -324,6 +326,31 @@ func power_at(aft: float) -> float:
 	return 2.15 + 4.5 * _look.boxy * smoothstep(0.0, 0.9, aft - _rings[0].x)
 
 
+## Whether wheels have fairings: not on older gliders.
+func has_covers() -> bool:
+	return _shape.build in ["glass", "late", "metal"]
+
+
+## How far that of a main wheel that does not fold reaches below the hull, and that of the nose wheel, metres.
+func covers() -> Vector2:
+	return _look.fairings
+
+
+## Where the rudder starts.
+func hull_end() -> float:
+	return _stern()
+
+
+## Behind this, a wheel is that of the tail.
+func tail_from() -> float:
+	return _look.glass[-1].x + 2.0
+
+
+## Where the canopy ends, or the opening of the cockpit.
+func glass_ends() -> float:
+	return _look.glass[-1].x
+
+
 func update(readings: Dictionary, instruments: Dictionary, flight: GliderFlight, delta: float) -> void:
 	if crew:
 		crew.update(flight, delta)
@@ -441,8 +468,29 @@ func _ring(aft: float) -> Vector4:
 		return _rings[0]
 	if aft >= _rings[-1].x:
 		return _rings[-1]
+	# Against the root of the distance from the nose, where a round one is a straight line.
 	var low := _ring_before(aft)
-	return _rings[low].lerp(_rings[low + 1], inverse_lerp(_rings[low].x, _rings[low + 1].x, aft))
+	var from := sqrt(_rings[low].x - _rings[0].x)
+	var step := sqrt(_rings[low + 1].x - _rings[0].x) - from
+	var t := (sqrt(aft - _rings[0].x) - from) / step
+	var found := _rings[low] * ((1.0 + 2.0 * t) * (1.0 - t) * (1.0 - t)) + _slopes[low] * (step * t * (1.0 - t) * (1.0 - t)) \
+		+ _rings[low + 1] * (t * t * (3.0 - 2.0 * t)) + _slopes[low + 1] * (step * t * t * (t - 1.0))
+	found.x = aft
+	return found
+
+
+## How fast the hull changes at each ring, for smooth curves between them.
+func _measure_slopes() -> void:
+	_slopes.resize(_rings.size())
+	var along := func(i: int) -> float: return sqrt(_rings[i].x - _rings[0].x)
+	var between := func(i: int) -> Vector4: return (_rings[i + 1] - _rings[i]) / (along.call(i + 1) - along.call(i))
+	var last := _rings.size() - 1
+	_slopes[0] = between.call(0)
+	_slopes[last] = between.call(last - 1)
+	for i in range(1, last):
+		var before: float = along.call(i) - along.call(i - 1)
+		var after: float = along.call(i + 1) - along.call(i)
+		_slopes[i] = (between.call(i - 1) * after + between.call(i) * before) / (before + after)
 
 
 ## The last ring of the data in front of this place that has another behind it.
@@ -568,9 +616,7 @@ func _nose_to() -> float:
 func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) -> void:
 	var parts := 48 if above else 72
 	var r := _ring(aft)
-	# The slope over a whole step of the data: that inside one step jumps at each ring, which polished paint and glass show.
-	var near := _ring_before(aft)
-	var reach := clampf((_rings[near + 1].x - _rings[near].x) / 2.0, 0.005, 0.06)
+	var reach := clampf(0.2 * (aft - _rings[0].x), 0.002, 0.02)
 	var ahead := _ring(aft - reach)
 	var behind := _ring(aft + reach)
 	var step := maxf(behind.x - ahead.x, 0.001)
@@ -584,7 +630,7 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 	var edge := PI / 2.0
 	if sill < r.y:
 		var up := clampf((sill - middle) / tall, -1.0, 1.0)
-		edge = asin(pow(absf(up), power / 2.0) * signf(up))
+		edge = atan2(up, pow(1.0 - pow(absf(up), power), 1.0 / power))
 	var glass: PackedVector2Array = _look.glass
 	var seam: bool = not above and not _look.open and aft > glass[0].x - 0.075 and aft < glass[-1].x + 0.075
 	var line := _sill_beyond(aft) if seam else sill
@@ -593,10 +639,12 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 	for k in parts + 1:
 		var part := k / float(parts)
 		var angle := lerpf(edge, PI - edge, part) if above else lerpf(PI - edge, TAU + edge, part)
+		# As seen from the middle, so that points stay evenly apart on flat sides too.
 		var c := cos(angle)
 		var s := sin(angle)
-		c = signf(c) * pow(absf(c), 2.0 / power)
-		s = signf(s) * pow(absf(s), 2.0 / power)
+		var far := pow(pow(absf(c), power) + pow(absf(s), power), 1.0 / power)
+		c /= far
+		s /= far
 		var out := signf(c) * pow(absf(c), power - 1.0) / wide
 		var up := signf(s) * pow(absf(s), power - 1.0) / tall
 		var normal := Vector3(out, up, -(out * c * widens + up * (rises + s * grows)))
@@ -679,9 +727,6 @@ func _add_wings(flight: GliderFlight) -> void:
 		places.append(r.x)
 	for i in 25:
 		places.append(lerpf(root, tip, i / 24.0))
-	if not over:
-		for i in 6:
-			places.append(side + 0.03 * i)
 	for i in 7:
 		places.append(lerpf(tip, _half, sin(i / 6.0 * PI / 2.0)))
 	if _look.tips_down:
@@ -701,12 +746,6 @@ func _add_wings(flight: GliderFlight) -> void:
 			s.thick = thick * lerpf(1.0, 0.85, out / _half)
 			s.camber = 0.03
 			var edge := w.z
-			if not over:
-				# Rounds off the corner with the hull.
-				var near := pow(1.0 - clampf((out - side) / 0.15, 0.0, 1.0), 2.0)
-				edge -= 0.035 * w.y * near
-				s.chord *= 1.0 + 0.11 * near
-				s.thick *= 1.0 + 0.22 * near
 			if out > tip:
 				# Rounded ends, more or less.
 				var left := sqrt(maxf(1.0 - pow((out - tip) / (_half - tip), 2.0), 0.0))
@@ -738,8 +777,15 @@ func _add_wings(flight: GliderFlight) -> void:
 			found.append(section.call(to))
 			return found
 		var fixed: ShaderMaterial = paint.call(true)
-		if side > 0.0 and _shape.build in ["glass", "late"]:
-			fixed.set_shader_parameter("tape_at", side + 0.03)
+		var skin := Shell.new()
+		var modern: bool = _shape.build in ["glass", "late"]
+		# As a part of the hull, in its colour.
+		var corner := Shell.new()
+		var other: bool = _look.paint[0] != _look.paint[1]
+		var joint := Fairings.new(self).add_wing_root(corner, section, hand, rear[0][0], 1.0 if modern else 0.55, 0.0015 if other else 0.0)
+		_add(corner.commit(), _hull_paint if other else fixed)
+		if modern:
+			fixed.set_shader_parameter("tape_at", joint + 0.01)
 		if hand < 0.0:
 			# Below the left wing, half way out, with the head at the leading edge.
 			var here: Section = section.call(0.55 * _half)
@@ -751,7 +797,6 @@ func _add_wings(flight: GliderFlight) -> void:
 			var high := 0.62 * free * here.chord / Marks.CAPITALS
 			var behind := (further.point(0.5 * free, 0.5).z - here.point(0.5 * free, 0.5).z) / (0.05 * _half)
 			_marks.lay(fixed, [["letters", 0.55 * _half, here.point(0.5 * free, 0.5).z, behind, high, _ink(_look.paint[1])]], true)
-		var skin := Shell.new()
 		var whole_from := root
 		for part: Array in rear + [[_half, _half]]:
 			if part[0] - whole_from > 0.005:
@@ -997,19 +1042,27 @@ func _add_tail() -> void:
 		if old and low < 1.0:
 			rear = lerpf(line, rear, lerpf(0.45, 1.0, sqrt(maxf(1.0 - pow(1.0 - low, 2.0), 0.0))))
 		return Vector3(lead, line, rear)
+	var thickest: Vector3 = across.call(fin[0].y)
+	var tail := hull_at(lerpf(thickest.x, thickest.z, 0.3))
 	var upright := func(from: float, to: float, moving: bool) -> Mesh:
 		var skin := Shell.new()
 		var sections: Array[Section] = []
 		var cuts: Array[float] = []
-		for i in 19:
-			var t := i / 18.0
-			var up := lerpf(from, to, t * 0.8 if i < 10 else lerpf(0.4, 1.0, sin((i - 9) / 9.0 * PI / 2.0)))
+		var places: Array[float] = []
+		# Closer to each other where it bends: at its foot and at its top.
+		for i in 11:
+			places.append_array([lerpf(from, to, i / 10.0), lerpf(from, to, lerpf(0.75, 1.0, sin(i / 10.0 * PI / 2.0))), fin[0].y + curve * i / 10.0, foot.y + 0.30 * (1.0 - cos(i / 10.0 * PI / 2.0))])
+		places.sort()
+		for up in places:
+			if up < from or up > to or not sections.is_empty() and up - sections[-1].at.y < 0.006 and up < to:
+				continue
 			var lines: Vector3 = across.call(up)
 			var s := Section.new()
 			s.at = Vector3(0, up, lines.x)
 			s.up = Vector3.RIGHT
 			s.chord = maxf(lines.z - lines.x, 0.02)
-			s.thick = 0.115
+			# As wide as the hull where they meet, half way down its side, but no more than it needs to run into a large one.
+			s.thick = lerpf(minf(1.94 * tail.y / s.chord, 0.15), 0.115, smoothstep(tail.x, fin[0].y + 0.10, up))
 			sections.append(s)
 			cuts.append(clampf((lines.y - lines.x) / s.chord, 0.05, 0.95))
 		if moving:
@@ -1019,7 +1072,7 @@ func _add_tail() -> void:
 		return skin.commit()
 	var highest := maxf(top, fin[2].y)
 	var fixed := _painted(_look.paint[0])
-	_add(upright.call(fin[0].y - 0.10, highest, false), fixed)
+	_add(upright.call(fin[0].y - clampf(tail.z, 0.04, 0.10), highest, false), fixed)
 	var rudder := _painted(_look.paint[2] if "r" in _look.trim else _look.paint[0])
 	_add(upright.call(foot.y, highest, true), rudder)
 	_hang(rudder, Vector3(0, foot.y, foot.x), Vector3(0, hinge_top.y, hinge_top.x), 1.0)

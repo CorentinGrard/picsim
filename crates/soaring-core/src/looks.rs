@@ -14,8 +14,14 @@ pub struct Look {
     pub tail_source: &'static str,
     /// Length of the type that was drawn, for those whose own is not published.
     pub length: f64,
-    /// Along the hull: aft, top, bottom, half width.
+    /// Along the hull, as measured: aft, top, bottom, half width.
     pub outline: Vec<[f64; 4]>,
+    /// The smooth hull through these: top, bottom and half width at steps of the root of the distance from the nose.
+    fair: Vec<[f64; 3]>,
+    /// How far the fairings of the main wheel and of the nose wheel reach below the hull, metres. 0 if there is none.
+    pub fairings: [f64; 2],
+    /// How far a main wheel that does not fold shows below that, metres.
+    pub wheel_shows: f64,
     /// From 0 for a round hull to 1 for one with flat sides.
     pub boxy: f64,
     /// Lower edge of the canopy from front to rear. For an open cockpit, only where the opening starts and ends.
@@ -182,6 +188,88 @@ impl Stabiliser {
     }
 }
 
+/// Steps from the nose to the rear end of a fair hull.
+const STEPS: usize = 160;
+
+/// The smoothest hull that passes within `near` metres of all measured points, as boat builders find it with a thin
+/// batten. Straight or simply rounded pieces between them show as flat places and bends in polished paint.
+fn fair(outline: &[[f64; 4]], near: f64) -> Vec<[f64; 3]> {
+    let (first, last) = (outline[0][0], outline[outline.len() - 1][0]);
+    // Against the root of the distance, a round nose is a straight line. So the line below the hull goes on above it
+    // without a corner, and one side goes on as the other.
+    let place = |aft: f64| ((aft - first) / (last - first)).sqrt() * STEPS as f64;
+    let both = |top: usize, below: &dyn Fn(&[f64; 4]) -> f64| {
+        let points: Vec<(f64, f64)> = outline
+            .iter()
+            .rev()
+            .map(|r| (STEPS as f64 - place(r[0]), below(r)))
+            .chain(outline.iter().skip(1).map(|r| (STEPS as f64 + place(r[0]), r[top])))
+            .collect();
+        smooth(&points, near)
+    };
+    let (upright, across) = (both(1, &|r| r[2]), both(3, &|r| -r[3]));
+    (0..=STEPS).map(|i| [upright[STEPS + i], upright[STEPS - i], across[STEPS + i].max(0.0)]).collect()
+}
+
+/// Heights at whole steps from 0 to twice `STEPS` of the curve whose bend changes least, and which passes all points
+/// (step, height) within `near`. It passes the ends and the middle, the nose, exactly.
+fn smooth(points: &[(f64, f64)], near: f64) -> Vec<f64> {
+    const N: usize = 2 * STEPS + 1;
+    const THIRD: [f64; 4] = [-1.0, 3.0, -3.0, 1.0];
+    let fixed = [0, points.len() / 2, points.len() - 1];
+    let solve = |stiff: f64| {
+        // Least squares: a symmetric matrix with three lines on each side of its diagonal.
+        let mut m = vec![[0.0; 4]; N];
+        let mut f = vec![0.0; N];
+        for i in 0..N - 3 {
+            for a in 0..4 {
+                for b in a..4 {
+                    m[i + b][b - a] += stiff * THIRD[a] * THIRD[b];
+                }
+            }
+        }
+        for (p, &(at, height)) in points.iter().enumerate() {
+            let weight = if fixed.contains(&p) { 1e7 } else { 1.0 };
+            let i = (at as usize).min(N - 2);
+            let t = at - i as f64;
+            m[i][0] += weight * (1.0 - t) * (1.0 - t);
+            m[i + 1][1] += weight * t * (1.0 - t);
+            m[i + 1][0] += weight * t * t;
+            f[i] += weight * (1.0 - t) * height;
+            f[i + 1] += weight * t * height;
+        }
+        // Cholesky: m[i][d] holds the entry d columns left of the diagonal.
+        for i in 0..N {
+            for d in (0..=3.min(i)).rev() {
+                let j = i - d;
+                let sum: f64 = (d + 1..=3.min(i)).map(|e| m[i][e] * m[j][e - d]).sum();
+                let left = m[i][d] - sum;
+                m[i][d] = if d == 0 { left.sqrt() } else { left / m[j][0] };
+            }
+            let sum: f64 = (1..=3.min(i)).map(|d| m[i][d] * f[i - d]).sum();
+            f[i] = (f[i] - sum) / m[i][0];
+        }
+        for i in (0..N).rev() {
+            let sum: f64 = (1..=3.min(N - 1 - i)).map(|d| m[i + d][d] * f[i + d]).sum();
+            f[i] = (f[i] - sum) / m[i][0];
+        }
+        f
+    };
+    let off = |f: &[f64]| {
+        points.iter().fold(0.0, |worst: f64, &(at, height)| {
+            let i = (at as usize).min(N - 2);
+            let t = at - i as f64;
+            worst.max((f[i] * (1.0 - t) + f[i + 1] * t - height).abs())
+        })
+    };
+    let (mut soft, mut stiff) = (-4.0, 9.0);
+    for _ in 0..12 {
+        let middle = (soft + stiff) / 2.0;
+        if off(&solve(10f64.powf(middle))) < near { soft = middle } else { stiff = middle }
+    }
+    solve(10f64.powf(soft))
+}
+
 fn lines(kind: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
     SHAPES.lines().map(|l| l.split(',').map(str::trim).collect::<Vec<_>>()).filter(move |f| f[0] == kind)
 }
@@ -241,10 +329,16 @@ impl Look {
         let s = numbers(t[4]);
         let rise = numbers(g[4]);
         let trim: Vec<&str> = g[6].split_whitespace().collect();
+        // Most that do not fold are half in the hull.
+        let gear = b[9].strip_prefix("gear ").map(numbers);
+        let gear = gear.as_deref();
         let mut look = Self {
             measured: b[2] == "drawing" && g.len() < 8,
             tail_source: t[2],
             length: own,
+            fair: fair(&outline, if b[2] == "drawing" { 0.005 } else { 0.010 }),
+            fairings: gear.map_or([0.0; 2], |g| [g[0], g[1]]),
+            wheel_shows: gear.map_or(0.10, |g| g[2]),
             outline,
             boxy: b[7].parse().expect("how flat its sides are"),
             glass,
@@ -316,33 +410,23 @@ impl Look {
         ends.into_iter().chain(self.fin.iter().flat_map(|f| [f[2][0], f[3][0]])).fold(0.0, f64::max)
     }
 
-    /// Top, bottom and half width of the hull. Smooth, without bulges between the known places, and round at the nose.
+    /// Top, bottom and half width of the hull. Smooth, and round at the nose.
     pub fn ring(&self, aft: f64) -> [f64; 3] {
-        let o = &self.outline;
-        // Against the root of the distance, a round nose is a straight line.
-        let along = |aft: f64| (aft - o[0][0]).max(0.0).sqrt();
-        let i = o.partition_point(|r| r[0] <= aft).clamp(1, o.len() - 1) - 1;
-        let step = |i: usize| along(o[i + 1][0]) - along(o[i][0]);
-        let t = ((along(aft) - along(o[i][0])) / step(i)).clamp(0.0, 1.0);
-        [1, 2, 3].map(|k| {
-            let slope = |i: usize| (o[i + 1][k] - o[i][k]) / step(i);
-            // Slope at a known place: none at a peak, else the harmonic mean of both sides.
-            let at = |i: usize| {
-                if i == 0 {
-                    return slope(0);
-                }
-                if i + 1 == o.len() {
-                    return slope(i - 1);
-                }
-                let (a, b) = (slope(i - 1), slope(i));
-                if a * b <= 0.0 { 0.0 } else { 2.0 * a * b / (a + b) }
-            };
-            let (a, b, h) = (o[i][k], o[i + 1][k], step(i));
+        let (first, last) = (self.outline[0][0], self.outline.last().unwrap()[0]);
+        let f = &self.fair;
+        let at = ((aft - first) / (last - first)).clamp(0.0, 1.0).sqrt() * (f.len() - 1) as f64;
+        let i = (at as usize).min(f.len() - 2);
+        let t = at - i as f64;
+        let (before, after) = (i.saturating_sub(1), (i + 2).min(f.len() - 1));
+        [0, 1, 2].map(|k| {
+            let (a, b) = (f[i][k], f[i + 1][k]);
+            let slope = |from: usize, to: usize| (f[to][k] - f[from][k]) / (to - from) as f64;
+            let (sa, sb) = (slope(before, i + 1), slope(i, after));
             let (t2, t3) = (t * t, t * t * t);
             (2.0 * t3 - 3.0 * t2 + 1.0) * a
-                + (t3 - 2.0 * t2 + t) * h * at(i)
+                + (t3 - 2.0 * t2 + t) * sa
                 + (3.0 * t2 - 2.0 * t3) * b
-                + (t3 - t2) * h * at(i + 1)
+                + (t3 - t2) * sb
         })
     }
 
@@ -395,7 +479,12 @@ mod tests {
             let widest = look.outline.iter().fold(0.0, |m: f64, r| m.max(r[3]));
             for i in 0..=400 {
                 let [top, bottom, wide] = look.ring(look.nose() + long * i as f64 / 400.0);
-                assert!(top >= bottom - 1e-9 && wide > -1e-9 && wide <= widest + 1e-9, "{name}: {i}");
+                assert!(top >= bottom - 1e-9 && wide > -1e-9 && wide <= widest + 0.012, "{name}: {i}");
+            }
+            for r in &look.outline {
+                let ring = look.ring(r[0]);
+                let off = (0..3).fold(0.0, |m: f64, k| m.max((ring[k] - r[k + 1]).abs()));
+                assert!(off < 0.012, "{name}: the hull passes {:.0} mm from a measured point", 1000.0 * off);
             }
             let (volume, side) = look.size();
             if let Some(p) = published().find(|p| p.id == id) {

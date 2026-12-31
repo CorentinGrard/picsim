@@ -87,31 +87,6 @@ def _mesh(name, points, faces, closed):
     return mesh
 
 
-def sheet(name, rows, look, node=STILL, thick=0.0, around=False, ends=False, flip=False, **more):
-    """A surface through rows of points. `around`: each row is a ring; `ends` closes the first and the last."""
-    rows = np.asarray(rows, float)
-    n = rows.shape[1]
-    points = rows.reshape(-1, 3)
-    faces = []
-    for i in range(len(rows) - 1):
-        for k in range(n if around else n - 1):
-            a, b = i * n + k, i * n + (k + 1) % n
-            face = (a, b, b + n, a + n)
-            faces.append(face[::-1] if flip else face)
-    if ends:
-        faces += [tuple(range(n)), tuple(range(len(points) - n, len(points)))]
-    return _take(_mesh(name, points, faces, around and ends), name, look, node, thick=thick, **more)
-
-
-
-
-
-
-
-
-
-
-
 def letters(text, font, tall, place, look, node=STILL, lean=0.0, spaced=1.0):
     """Words painted on something curved. `place` turns a distance along the line and a height above it into a point."""
     curve = bpy.data.curves.new(text, "FONT")

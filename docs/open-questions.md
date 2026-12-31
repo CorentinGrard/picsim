@@ -1919,7 +1919,19 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 
 **Decided, 2026-12-30:** gliders are the most important part of the game, and must be as good as the real ones, for look and for physics. Reason: project owner's request. The way there is better data for each type and one better builder, not a model made by hand for each. Reason: what the Twin III has more than the others comes from a script, which the game can follow for all, and 107 more models of 1.4 MB would add 150 MB to the download. What was found and the order of work are in the [roadmap](roadmap.md#gliders-and-cockpits).
 
-**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Boards of the 83 estimated types need a manual or photographs. Hulls are still computed from outlines, except that of the Twin III, so small shapes such as fairings are missing on most types.
+**Decided, 2026-12-31:** fairings and a smooth hull are made by the game, from the data of each type, for all 108. Reason: this is what the Twin III had more than the others, and one builder for all was already decided.
+
+| Question | Answer |
+| --- | --- |
+| Why hulls looked uneven | Their points were joined by a curve that passed exactly through each. Points read from a drawing are a few millimetres off, so the curve waved, and paint that mirrors the sky shows every wave. Now the hull is the smoothest curve that stays within 5 mm of each point, or 10 mm where the points are estimated. It is worked out in `looks.rs`, so what flies has the same one (F11) |
+| How a smooth hull is recognised | Stripes instead of paint, as car makers do it: they must run on without a corner. They now do so over the canopy and on hulls with flat sides |
+| Wing roots | A hollow corner runs around the root of each wing and ends behind it in a thin edge on the hull. It is large on glass fibre and about half as large on wood and metal, which is **estimated**. Where a wing lies on top of the hull, as on the Grunau Baby or the SGS 2-33, a saddle fills the gap that was open before |
+| Fairings of wheels | The ASK 21, ASK 23, Twin II, Twin III, Marianne and Fox have one around the main wheel, the Twin II, Twin III and DG-500 one around the nose wheel. Which types have one, how deep it is and how far a fixed wheel stands out is in the `gear` lines of `shapes.csv`. Only that of the ASK 21 was measured on a drawing. The others are **estimated** by eye, from photographs on Wikimedia Commons |
+| Tail wheels | They sit in a small fairing. On about 25 types they were below the rudder, and are now ahead of it, where the hull carries them |
+| The model of the Twin III | Follows the same curve, and leaves its fairings to the game. So it is a little smaller, and `tests/cockpits.gd` still compares it with what flies |
+| What changes in flight | Next to nothing: hulls are up to 1 cm thicker or thinner in places, so the drag was fitted again. The same 43 of 48 polars are within the limits |
+
+**Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Boards of the 83 estimated types need a manual or photographs. Many old gliders had a skid of metal or rubber at the tail, where ours have a small wheel.
 
 ## 50. How do players choose their instruments, and which flight computer is there?
 
