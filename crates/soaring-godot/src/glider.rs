@@ -971,6 +971,7 @@ impl GliderFlight {
         let s = &l.stabiliser;
         vdict! {
             "measured" => l.measured,
+            "tail_measured" => l.tail_source == "drawing",
             "rings" => &rings,
             "boxy" => l.boxy,
             "glass" => &l.glass.iter().map(place).collect::<PackedVector2Array>(),
@@ -978,9 +979,10 @@ impl GliderFlight {
             "posts" => &l.posts.iter().copied().collect::<PackedFloat64Array>(),
             "fin" => &l.fin.iter().flatten().map(place).collect::<PackedVector2Array>(),
             "rudder" => l.rudder,
+            "rudder_above" => l.rudder_above,
             "stabiliser_at" => place(&s.front),
             "stabiliser" => &[s.root, s.tip, s.half, s.sweep, s.slope].into_iter().collect::<PackedFloat64Array>(),
-            "flying" => l.flying,
+            "elevator" => s.elevator,
             "strut" => &l.strut.into_iter().flatten().collect::<PackedFloat64Array>(),
             "rises" => &rises,
             "round_tips" => l.tip == Tip::Round,

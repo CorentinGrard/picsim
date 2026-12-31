@@ -3,6 +3,8 @@
 # Sources: the English and German Wikipedia articles about each type, read on 2026-12-24, which quote
 # manufacturers and Idaflieg flight tests. Manufacturers' figures are often a little optimistic.
 # Where articles disagree, the figures kept are those that agree with each other.
+# The lengths of the ASH 26 and the Discus and the tail of the SZD-54 are from drawings in their manuals or by their
+# makers, and the length of the Fauvette from "The World's Sailplanes" (OSTIV, 1963).
 #
 # span, length: m. area: m2. empty, most: kg, empty and heaviest take-off. at: kg, mass of the performance figures.
 # glide, its speed; sink in m/s, its speed; stall and never: slowest and never-exceed speeds; speeds in km/h.
@@ -29,10 +31,10 @@ asw28-18,Schleicher ASW 28-18,1,18,11.88,6.59,270,575,,47,,0.48,,71,270,late,,T,
 asg29,Schleicher ASG 29,1,18,10.5,6.59,280,600,,50,,0.47,,,270,late,yes,T,mid,up tail
 asg32,Schleicher ASG 32,2,20,15.7,9.07,465,850,,52,,0.60,,,270,late,yes,T,mid,up tail
 ash25,Schleicher ASH 25,2,25.6,16.46,8.97,478,750,560,60,,0.42,,65,280,late,yes,T,mid,up tail
-ash26,Schleicher ASH 26 E,1,18,11.68,7.55,360,525,,50,115,0.48,,71,270,late,yes,T,mid,up tail
+ash26,Schleicher ASH 26 E,1,18,11.68,7.05,360,525,,50,115,0.48,,71,270,late,yes,T,mid,up tail
 ash30,Schleicher ASH 30 Mi,2,26.5,17.17,9.33,630,850,,60,,0.41,,,270,late,yes,T,mid,up tail
 ash31,Schleicher ASH 31 Mi,1,21,13.2,7.07,430,700,,56,,0.47,,,,late,yes,T,mid,up tail
-discus,Schempp-Hirth Discus,1,15,10.58,6.68,233,525,317,42.5,100,0.59,,66,250,late,,T,mid,up tail
+discus,Schempp-Hirth Discus,1,15,10.58,6.58,233,525,317,42.5,100,0.59,,66,250,late,,T,mid,up tail
 discus2,Schempp-Hirth Discus-2,1,15,10.16,6.41,242,525,,42,,0.59,,,250,late,,T,mid,up tail
 duo,Schempp-Hirth Duo Discus,2,20,16.4,8.73,410,700,,44,,0.58,,,,late,,T,mid,up nose
 arcus,Schempp-Hirth Arcus,2,20,15.6,8.73,430,800,,50,,0.56,,,,late,yes,T,mid,up tail
@@ -75,7 +77,7 @@ marianne,Centrair 201 Marianne,2,18.55,17.185,9.0,430,650,650,40,105,0.65,,67,25
 puchacz,SZD-50 Puchacz,2,16.67,18.16,8.38,365,570,570,30,85,0.70,75,60,215,late,,X,mid,fixed nose
 junior,SZD-51 Junior,1,15,12.51,6.69,225,380,,35,80,0.58,70,60,220,late,,T,mid,fixed tail
 szd55,SZD-55,1,15,9.6,6.85,215,500,500,44,119,0.68,100,84,255,late,,T,mid,up tail
-perkoz,SZD-54 Perkoz 20 m,2,20,17.3,8.44,379,600,,41.8,102,0.58,78,,240,late,,T,mid,fixed nose
+perkoz,SZD-54 Perkoz 20 m,2,20,17.3,8.44,379,600,,41.8,102,0.58,78,,240,late,,X,mid,fixed nose
 pirat,SZD-30 Pirat,1,15,13.8,6.86,260,370,370,31.2,83,0.70,75,60,195,wood,,T,high,fixed skid
 foka,SZD-24 Foka,1,15,12.16,7.0,245,385,,34,86,0.66,75,62,250,wood,,X,high,fixed skid
 jantar2,SZD-42 Jantar 2B,1,20.5,14.25,7.18,362,649,482,50,87,0.46,75,63,250,glass,yes,X,mid,up tail
@@ -94,7 +96,7 @@ rhonbussard,Schleicher Rhönbussard,1,14.3,14.1,5.8,150,245,245,19.8,67,0.88,58,
 t21,Slingsby T.21,2,16.5,24.2,8.16,254,475,454,21,60,0.85,55,45,170,wood,,X,high,fixed skid
 dart,Slingsby Dart 17R,1,17,13.87,7.5,226,340,340,36,83,0.60,,,,wood,,X,high,up tail
 nymphale,Breguet 904 Nymphale,2,20.04,20,9.0,340,520,520,35,,0.70,,62,220,wood,,X,mid,fixed skid
-fauvette,Breguet 905 Fauvette,1,15,11.25,6.3,148,275,230,30,78,0.60,,54,200,wood,,V,high,fixed skid
+fauvette,Breguet 905 Fauvette,1,15,11.25,6.22,148,275,230,30,78,0.60,,54,200,wood,,V,high,fixed skid
 bijave,Wassmer WA-30 Bijave,2,16.85,19.2,9.0,295,500,500,27,85,0.75,75,60,200,wood,,X,high,fixed skid
 squale,Wassmer WA-26 Squale,1,15,12.6,7.65,228,353,353,38,,0.65,88,,,glass,,X,mid,fixed skid
 edelweiss,Siren C.30S Edelweiss,1,15,12.5,7.39,238,380,380,36,95,0.58,79,65,225,wood,,V,mid,fixed tail

@@ -677,6 +677,10 @@ msgid "Shape measured on a drawing"
 msgstr "Forme mesurée sur un plan"
 
 #: glider_page.gd
+msgid "Tail measured on a drawing, hull estimated"
+msgstr "Empennage mesuré sur un plan, fuselage estimé"
+
+#: glider_page.gd
 msgid "Shape estimated from photographs"
 msgstr "Forme estimée d’après des photos"
 
@@ -1334,8 +1338,8 @@ msgid "Gliders: performance as published by their makers, from Wikipedia. How ea
 msgstr "Planeurs : performances publiées par les constructeurs, d’après Wikipédia. Les chiffres de chacun sont dans data/gliders.csv."
 
 #: main.gd
-msgid "Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs."
-msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par Andrew Watson (CC BY 4.0), CambridgePerson et NiD.29 (CC BY-SA 4.0), Kaboldy et Bob Kuykendall (CC BY-SA 3.0) et Frank Murmann (CC BY 3.0), sinon estimées d’après des photos."
+msgid "Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), and most tails on drawings of the makers, else estimated from photographs."
+msgstr "Formes des planeurs : mesurées sur des plans de Wikimedia Commons par Andrew Watson (CC BY 4.0), CambridgePerson et NiD.29 (CC BY-SA 4.0), Kaboldy et Bob Kuykendall (CC BY-SA 3.0) et Frank Murmann (CC BY 3.0), et la plupart des empennages sur des plans des constructeurs, sinon estimées d’après des photos."
 
 #: main.gd
 msgid "Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence."

@@ -224,6 +224,11 @@ pub fn long_spin(glider: &Glider, holds: f64) -> (Spin, Steady) {
                     r.stops = Some(t - holds);
                     break;
                 }
+                // Some fly on in a spiral dive instead of spinning. That takes the ailerons too: section 3.6 of the
+                // DG-500's manual, for example.
+                if steady.attack < 10.0 {
+                    level(&mut f);
+                }
             }
             Some(_) => break,
         }

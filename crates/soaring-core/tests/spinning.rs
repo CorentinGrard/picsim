@@ -115,7 +115,7 @@ fn a_fully_stalled_glider_answers_as_nasa_measured() {
     let t = &mut g.tailplane;
     (t.area, t.span, t.effective_aspect, t.aft, t.height) = (1.222, 2.41, 4.77, 4.06, 0.95);
     let f = &mut g.fin;
-    (f.area, f.effective_aspect, f.aft, f.height) = (0.970, 2.9, 3.95, 0.35);
+    (f.area, f.span, f.effective_aspect, f.aft, f.height) = (0.970, 1.11, 2.9, 3.95, 0.35);
     let mut wrong = vec![];
     for [attack, tailplane, roll, yaw, damping, rudder, elevator] in FLOWN {
         let mut g = g.clone();

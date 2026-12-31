@@ -421,12 +421,13 @@ The French has not been read by anybody but its author, which is a program. A gl
 | Estimated from photographs and general appearance | All the others |
 
 - **"Exactly" is not reached** for the estimated ones. Each has the right character: position of the wing and tail, canopy, proportions. But parts may be wrong by some centimetres, and sister types share a hull. The glider page says which kind each one is.
+- **Tails are better known** since 2026-12-31: those of 78 types were measured on drawings, and 12 more are those of a sister type (question 52). The page of each glider says so.
 - **To improve one,** measure a drawing and change its line in the table. No code changes.
 - **Ready-made models** exist, for example in FlightGear, under the GPL. The licence (question 5) now allows them, if theirs is "2 or later" or 3. They cover few of these types.
 - **Colours** are typical ones. The letters on the fin are invented.
 - **Wings bend** in the flight model too since question 27, but don't twist.
 
-Checks: the areas of the tails that were drawn, compared with the wing, fall in the usual range (0.38 to 0.84) for every type, which would not happen if the proportions were far off. Pictures of all types were looked at from the side, and of some from other angles and beside photographs.
+Checks: the volumes of the tails (area times distance, compared with the wing) fall in the usual range for every type, 0.33 to 0.78 for tailplanes and 0.013 to 0.035 for fins, which would not happen if the proportions were far off. Pictures of all types were looked at from the side, and of some from other angles and beside photographs.
 
 ## 22. How are real controls connected?
 
@@ -701,7 +702,7 @@ Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public d
 
 **Decided, 2026-12-25:** give each glider its own handling. Reason: project owner's request. Until then, all of them rolled and stalled like the Twin III, in proportion to their size.
 
-**Proposed, 2026-12-25:** a table of what test pilots measured or reported, `crates/soaring-core/data/handling.csv`: how fast it rolls for 20 gliders, how it stalls for 24, how far the controls move for 11, and which have a tailplane that turns as a whole. The `fit` example then finds the strength of the ailerons and the travel of the elevator that give the same. A glider that isn't in the table gets the middle of those that are.
+**Proposed, 2026-12-25:** a table of what test pilots measured or reported, `crates/soaring-core/data/handling.csv`: how fast it rolls for 20 gliders, how it stalls for 24, and how far the controls move for 11. The `fit` example then finds the strength of the ailerons and the travel of the elevator that give the same. A glider that isn't in the table gets the middle of those that are.
 
 Stalls and spins themselves come from the physics, and four things in it had to change:
 
@@ -710,22 +711,22 @@ Stalls and spins themselves come from the physics, and four things in it had to 
 - **The slow air behind a stalled wing** reaches the tail, as measured by NACA. A high tail stands in it, a low one below it.
 - **The centre of gravity** has its height from the masses of wings, pilots and hull. It was guessed before.
 
-How far a glider goes into the stall depends mostly on its elevator: some can hold the wing well past its greatest lift, others can't quite reach it. That is why a Discus sinks away with the stick fully back while others drop a wing.
+How far a glider goes into the stall depends mostly on its elevator: some can hold the wing well past its greatest lift, others can't quite reach it. That is why a Discus sinks away with the stick fully back while others drop a wing. Where the travel of the elevator is published, the angle at which the tailplane is fixed to the hull is found instead, as makers hardly ever publish it.
 
 | Check | Measured or reported | PicSim |
 | --- | --- | --- |
 | Roll from 45 degrees on one side to 45 on the other, 20 gliders | 3.0 to 5.6 s | The same within 6% |
-| Stick held fully back, 14 gliders said to sink gently | Wings held, nose near the horizon | At most 4 degrees of bank; 26 for the Ka 6 |
-| The same, 4 gliders said to drop | A wing or the nose falls | 37 to 72 degrees of bank |
-| Shaking before the stall, 22 gliders | From 1 to 8 km/h before | From 4 to 17, most of them 5 to 10 |
-| ASK 21, weight less than 315 mm behind the leading edge | Doesn't spin, only spirals above 110 km/h | The same up to 318 mm |
+| Stick held fully back, 14 gliders said to sink gently | Wings held, nose near the horizon | At most 6 degrees of bank |
+| The same, 4 gliders said to drop | A wing or the nose falls | 49 to 74 degrees of bank |
+| Shaking before the stall, 22 gliders | From 1 to 8 km/h before | From 1 to 19, most of them 5 to 10 |
+| ASK 21, weight less than 315 mm behind the leading edge | Doesn't spin, only spirals above 110 km/h | The same up to 330 mm |
 | The same, two pilots and ballast in the fin, from 343 mm on | Goes on spinning | The same from 343 mm on |
-| Its airspeed indicator then | 56 to 74 km/h | 66 to 68 km/h |
-| Its nose, on average | 40 to 50 degrees down | 43 to 44 degrees down |
-| How fast it turns | 90 to 140 degrees per second | 114 to 123 |
-| Height lost in a turn | 46 to 79 m | 60 to 65 m |
-| Its recovery, alone and light | Half a turn to three quarters | Half a turn |
-| Its recovery, heavy, after ten seconds | Up to a turn and a half | 1.2 to 2 turns |
+| Its airspeed indicator then | 56 to 74 km/h | 73 to 74 km/h |
+| Its nose, on average | 40 to 50 degrees down | 47 to 49 degrees down |
+| How fast it turns | 90 to 140 degrees per second | 104 to 115 |
+| Height lost in a turn | 46 to 79 m | 71 to 78 m |
+| Its recovery, alone and light | Half a turn to three quarters | Less than half a turn |
+| Its recovery, heavy, after ten seconds | Up to a turn and a half | 1.4 turns |
 
 Before a stall the glider now shakes: one hears it, and on a screen the view trembles. On a headset it doesn't, because it would make people sick.
 
@@ -733,11 +734,11 @@ Before a stall the glider now shakes: one hears it, and on a screen the view tre
 
 | Part | Measured | Before | Now |
 | --- | --- | --- | --- |
-| Stalled wing that turns on a balance: error of its rolling moment, compared with the moment | NACA, 1937 | 101% | 29% |
-| Resistance to rolling, at 40 to 72 degrees of attack | -0.05 to 0.07, NASA in flight | -0.28 to -0.39 | -0.10 to -0.14 |
-| Roll for each degree of slip, at the same | -0.0020 to -0.0010 | -0.0009 to -0.0011 | -0.0023 to -0.0024 |
+| Stalled wing that turns on a balance: error of its rolling moment, compared with the moment | NACA, 1937 | 101% | 34% |
+| Resistance to rolling, at 40 to 72 degrees of attack | -0.05 to 0.07, NASA in flight | -0.28 to -0.39 | -0.11 to -0.16 |
+| Roll for each degree of slip, at the same | -0.0020 to -0.0010 | -0.0009 to -0.0011 | -0.0018 to -0.0020 |
 | Yaw for each degree of slip, at the same | 0.0006 to 0.0010 | 0.0009 to 0.0006 | 0.0010 to 0.0012 |
-| Yaw for each degree of rudder, at 72 degrees | -0.00018 | -0.00006 | -0.00022 |
+| Yaw for each degree of rudder, at 72 degrees | -0.00018 | -0.00006 | -0.00023 |
 | Push that a stalled tail loses when the elevator goes up by 30 degrees, at 75 degrees of attack | 19% | 4% | 16% |
 | Resistance to a quick yaw less that to a quick roll, compared with that to a quick pitch | 0.97, NASA's glider | 0.88 for the ASK 21 | 0.95 to 0.96 for the ASK 21 |
 
@@ -750,16 +751,18 @@ Before a stall the glider now shakes: one hears it, and on a screen the view tre
 
 All gliders were then fitted again. Their glide, their roll and their stall hardly changed. The forces take 5 to 10% longer to compute: at most a microsecond more, of about ten.
 
-Players notice less of it than the table says, because their gliders have the middle balance, where most don't spin for long. When it is held for 20 seconds, the ASK 21 now makes 134 km/h instead of 156 during the last ten, and 8 of 107 types spin slowly then instead of 4.
+Players notice less of it than the table says, because their gliders have the middle balance, where most don't spin for long. When it is held for 20 seconds, the ASK 21 now makes 134 km/h instead of 156 during the last ten, and 8 of 107 types spin slowly then instead of 4. With tails of their real size, since 2026-12-31, it makes 139 km/h, and 3 types spin slowly then.
 
 What it does not do yet, or not well:
 
-- **Coming out of a long spin takes too long** when the ASK 21 is heavy and its weight far back: 2 to 2.5 turns after half a minute, where the real one needs one and a half at most. At 430 mm, further back than the 406 mm that its maker advises for training, it does not come out within 15 seconds.
-- **With one light pilot,** the ASK 21 only spins slowly from 460 mm on. The real one does from 381 mm. Before that, it spins steeply at 110 to 150 km/h.
+- **Coming out of a long spin takes too long** when the ASK 21 is heavy and its weight far back: 2.3 turns after half a minute, where the real one needs one and a half at most. At 430 mm, further back than the 406 mm that its maker advises for training, it does not come out within 15 seconds.
+- **With one light pilot,** the ASK 21 only spins slowly from about 430 mm on. The real one does from 381 mm. Before that, it spins steeply or goes into a spiral dive.
 - **The nose does not swing enough.** In the real tests it rose and fell by 15 to 30 degrees, once in one to three turns. Here a slow spin becomes steady.
-- **The ASH 25, the SZD-55 and the Eta** need 8 to 10 seconds to come out of a spin of ten seconds, the Arcus and the EB 28 six. We found no measurements of the real ones. Half of all types need 1.3 seconds or less.
+- **The DG-500 and the DG-600** need 4 to 5 seconds to come out of a spin of ten seconds, and the DG-500 needs 14 after one of twenty. We found no measurements of the real ones. Half of all types need 1.2 seconds or less.
 - **The balance is always the middle one.** Most gliders then turn a spin into a spiral dive, as their manuals say, but a player cannot move the weight back.
-- **The Ka 6 and the Twin III** stall more roughly than reported when the stick is held fully back for long: they drop a wing by 26 and 37 degrees.
+- **The Twin III** stalls more roughly than reported when the stick is held fully back for long: it drops a wing by 44 degrees. With its tailplane fixed at 1 degree instead of 0, it would sink away gently, but then never spin for long. How it is fixed on the real one was not found.
+- **The PIK-20** shakes only 1 km/h before its stall, where pilots felt it at 4.
+- **14 types,** such as the DG-500 and the L-13, cannot quite reach the stall that the others have, even with the elevator going up by 32 degrees, the most that we allow.
 - **Forces on the stick** are not simulated: only a stick with motors could return them.
 - **84 gliders** have no known way to stall, and are given the middle one.
 - **The PIK-20, the ASW 17 and the first Janus and Jantar** were measured in versions a little different from ours.
@@ -2033,6 +2036,16 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Drag was fitted to two points | It is now fitted to the whole measured polar, and only to the published glide and sink where there is none. Three numbers are found for each type: its lowest drag, and where the smooth flow ends in fast and in slow flight. The usual difference in each part is now below 1% |
 | Published figures that measurements contradict | The measured ones win. The Cirrus now glides 39 to 1 instead of 44, the B4 32 instead of 35 and the Bergfalke 23 instead of 28. Makers are 2% too optimistic, in the middle, and 16% at most. The Club Libelle flies a little slower than published, as it was measured at its lowest sink where ours stalled |
 | Behaviour close to the stall | It depends on drag, too, so the estimates for it were chosen again until all stalls, rolls and spins came out as pilots reported. How some types stall is on a knife edge. In a spin with flaps, the test pilot now puts them to neutral, as pilots report: a few types, such as the ASH 25, would otherwise take too long to stop |
+
+**Tails of their real size, 2026-12-31:** until then, every type flew with the tail of the Twin III in proportion to its wing, and most were drawn by eye. Now fin, rudder, tailplane and elevator have the size, the shape and the place that the drawings show, in flight and in the picture.
+
+| Question | Answer |
+| --- | --- |
+| Where they come from | 78 of the 108 types were measured on a three-view drawing: most of them by the maker, on its website or in a flight manual, or in the OSTIV's books "The World's Sailplanes". Where an area is published too, ours is off by 1 to 3 cm of depth. 12 have the tail of a sister type, and 18 are still estimated by eye: SHK, Nimbus-3, LS4, DG-800, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Edelweiss, M 200, LAK-12, SGS 1-34, Eta, EB 28, JS1 and Fox |
+| What was wrong before | Some tails were even of the wrong kind: the Perkoz has its tailplane low and behind the fin, not on top of it. The rudders of the Foka, the L-13, the SGS 1-26, the 2-32 and the 2-33 stand above the hull |
+| What changes in flight | How strongly each type holds its nose straight, how much its elevator and rudder do, and how it stalls and spins. The elevator and the rudder work by the depth of theirs, from thin aerofoil theory. Polars hardly change: the same 43 of 48 types are within the limits |
+| What had to be chosen again | Four estimates for the stalled wing, tail and hull, in `aero.rs`: with real tails, two types never left a long spin, and the ASK 21 came out too late. The new values agree with NACA's and NASA's measurements about as well, and with small changes of each, all tests still pass. Every type now leaves a spin of ten seconds within five. The Ka 6 sinks away gently at last, as pilots report. Question 33 has the figures |
+| What is still estimated | The angle at which each tailplane is fixed, and the travel of most elevators and rudders |
 
 | Still outside | Why |
 | --- | --- |

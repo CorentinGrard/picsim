@@ -23,9 +23,8 @@ const DARK_INK := Color(0.10, 0.11, 0.14)
 const LIGHT_INK := Color(0.86, 0.84, 0.76)
 ## Thickness of the wing compared with its chord.
 const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
-## Where ailerons, flaps and elevators start, compared with the chord.
+## Where ailerons and flaps start, compared with the chord.
 const HINGE := {wood = 0.76, metal = 0.78, glass = 0.82, late = 0.85}
-const ELEVATOR := {wood = 0.55, metal = 0.6, glass = 0.7, late = 0.74}
 const SHADER := preload("res://glider.gdshader")
 ## Ice on the wing, mm, with which the canopy would be white. Estimated: pilots lose sight within minutes.
 const FROSTED := 2.0
@@ -463,7 +462,7 @@ func _ring_before(aft: float) -> int:
 ## Where the hull ends and the rudder starts.
 func _stern() -> float:
 	var fin: PackedVector2Array = _look.fin
-	if fin.size() < 4 or _rudder_on_top():
+	if fin.size() < 4 or _look.rudder_above:
 		return _rings[-1].x
 	# Half way up the hull, where the hinge may already lean back.
 	var foot := _hinge_foot()
@@ -472,16 +471,10 @@ func _stern() -> float:
 	return minf(lerpf(foot.x, top.x, inverse_lerp(foot.y, top.y, (r.y + r.z) / 2.0)) + 0.01, _rings[-1].x)
 
 
-## Whether the rudder stands on the hull, which then goes on below it.
-func _rudder_on_top() -> bool:
-	var heel: Vector2 = _look.fin[3]
-	return heel.y > _ring(heel.x).y - 0.10
-
-
 func _hinge_foot() -> Vector2:
 	var fin: PackedVector2Array = _look.fin
 	var aft: float = lerpf(fin[3].x, fin[0].x, _look.rudder)
-	return Vector2(aft, fin[3].y - 0.02 if _rudder_on_top() else minf(fin[3].y, _ring(aft).z + 0.02))
+	return Vector2(aft, fin[3].y - 0.02 if _look.rudder_above else minf(fin[3].y, _ring(aft).z + 0.02))
 
 
 func _add_hull() -> void:
@@ -873,7 +866,7 @@ func _add_strut(section: Callable, hand: float) -> void:
 
 func _add_tail() -> void:
 	var fin: PackedVector2Array = _look.fin
-	var hinge: float = ELEVATOR[_shape.build]
+	var hinge: float = 1.0 - _look.elevator
 	var size: PackedFloat64Array = _look.stabiliser
 	var root := size[0]
 	var tip := size[1]
@@ -901,7 +894,7 @@ func _add_tail() -> void:
 			s.thick = 0.11 * (1.0 if t < 1.0 else 0.5)
 			sections.append(s)
 		var travel := deg_to_rad(22.0)
-		if _look.flying:
+		if _look.elevator >= 1.0:
 			var whole := _painted(_look.paint[1])
 			var skin := Shell.new()
 			_add_foil(skin, sections, 0.0, 1.0)

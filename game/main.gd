@@ -316,7 +316,7 @@ To stop looking for one, change it in the settings."
 const CREDITS: Array[String] = [
 	"PicSim is free software, under the GNU General Public License, version 3 or later. It comes without any warranty.",
 	"Gliders: performance as published by their makers, from Wikipedia. How each one is modelled is in data/gliders.csv.",
-	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), else estimated from photographs.",
+	"Shapes of gliders: measured on drawings from Wikimedia Commons by Andrew Watson (CC BY 4.0), CambridgePerson and NiD.29 (CC BY-SA 4.0), Kaboldy and Bob Kuykendall (CC BY-SA 3.0) and Frank Murmann (CC BY 3.0), and most tails on drawings of the makers, else estimated from photographs.",
 	"Weather of real days: Weather data by Open-Meteo.com, from the models of national weather services, under the CC BY 4.0 licence.",
 	"Usual warmth of the sea and moisture of the soil: NOAA Physical Sciences Laboratory, in the public domain.",
 	"Ground close up: photographs of materials from ambientCG.com, in the public domain (CC0 1.0).",

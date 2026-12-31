@@ -8,8 +8,10 @@ const SHAPES: &str = include_str!("../data/shapes.csv");
 /// All positions are in metres: aft of the datum (leading edge of the wing at the root) and above it.
 #[derive(Clone, Debug)]
 pub struct Look {
-    /// Whether it was measured on a drawing of this type.
+    /// Whether the hull was measured on a drawing of this type.
     pub measured: bool,
+    /// Where its tail comes from: "drawing", "sister" or "estimated".
+    pub tail_source: &'static str,
     /// Length of the type that was drawn, for those whose own is not published.
     pub length: f64,
     /// Along the hull: aft, top, bottom, half width.
@@ -25,9 +27,9 @@ pub struct Look {
     pub fin: Option<[[f64; 2]; 4]>,
     /// Part of the fin that is rudder.
     pub rudder: f64,
+    /// Whether the rudder ends above the hull, which goes on below it.
+    pub rudder_above: bool,
     pub stabiliser: Stabiliser,
-    /// Whether the tailplane turns as a whole, without a separate elevator.
-    pub flying: bool,
     /// From the hull (aft, up) to this part of the half span.
     pub strut: Option<[f64; 3]>,
     /// Dihedral: from this part of the half span on, this many degrees.
@@ -50,8 +52,19 @@ pub struct Stabiliser {
     pub half: f64,
     /// How far the front of the tip lies behind that of the root.
     pub sweep: f64,
+    /// Part of the chord that is elevator: 1 when it turns as a whole.
+    pub elevator: f64,
     /// Slope of a V tail, degrees.
     pub slope: f64,
+}
+
+/// Fin and rudder as the air meets them: up from the middle of the hull, which leads the air around their foot.
+#[derive(Clone, Copy, Debug)]
+pub struct Upright {
+    pub area: f64,
+    pub height: f64,
+    /// Quarter of the chord, at the middle of the area: aft and up.
+    pub quarter: [f64; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,13 +108,11 @@ impl Look {
         let b = lines("body").find(|f| f[1] == g[2])?;
         let plan = lines("plan").find(|f| f[1] == g[3])?;
         let own: f64 = b[3].parse().ok()?;
-        let (ring, fin) = (numbers(b[8]), if b[9] == "-" { vec![] } else { numbers(b[9]) });
-        let ends =
-            [ring[ring.len() - 4], fin.get(4).copied().unwrap_or(0.0), fin.get(6).copied().unwrap_or(0.0)];
-        let drawn = ends.into_iter().fold(0.0, f64::max);
-        let wing = numbers(b[4]);
+        let t = lines("tail").find(|f| f[1].split(' ').any(|g| g == id))?;
+        let (ring, wing) = (numbers(b[8]), numbers(b[4]));
+        let long = length.unwrap_or(own);
         // The cockpit keeps its size and its place in front of the wing; what changes is behind.
-        let behind = (length.unwrap_or(own) - wing[0]) / (drawn - wing[0]);
+        let behind = (long - wing[0]) / (own - wing[0]);
         let place = |aft: f64, up: f64| {
             let aft = aft - wing[0];
             [if aft > 0.0 { aft * behind } else { aft }, up - wing[1]]
@@ -132,11 +143,17 @@ impl Look {
                     .collect()
             }
         };
-        let s = numbers(b[10]);
+        let rudder_above = t[3].ends_with(" above");
+        let fin = match t[3].trim_end_matches(" above") {
+            "-" => vec![],
+            fin => numbers(fin),
+        };
+        let s = numbers(t[4]);
         let rise = numbers(g[4]);
         let trim: Vec<&str> = g[6].split_whitespace().collect();
         let mut look = Self {
             measured: b[2] == "drawing" && g.len() < 8,
+            tail_source: t[2],
             length: own,
             outline,
             boxy: b[7].parse().expect("how flat its sides are"),
@@ -147,18 +164,19 @@ impl Look {
             } else {
                 numbers(b[6]).iter().map(|&aft| place(aft, 0.0)[0]).collect()
             },
-            fin: (!fin.is_empty()).then(|| [0, 1, 2, 3].map(|i| place(fin[2 * i], fin[2 * i + 1]))),
+            fin: None,
             rudder: fin.last().copied().unwrap_or(0.0),
+            rudder_above,
             stabiliser: Stabiliser {
-                front: place(s[0], s[1]),
+                front: [0.0, 0.0],
                 root: s[2],
                 tip: s[3],
                 half: s[4],
                 sweep: s[5],
-                slope: s.get(6).copied().unwrap_or(0.0),
+                elevator: s[6],
+                slope: s.get(7).copied().unwrap_or(0.0),
             },
-            flying: b[11] == "flying",
-            strut: b[11].strip_prefix("strut ").map(|t| {
+            strut: b[9].strip_prefix("strut ").map(|t| {
                 let n = numbers(t);
                 let [aft, up] = place(n[0], n[1]);
                 [aft, up, n[2]]
@@ -188,6 +206,11 @@ impl Look {
                 look.glass[i][1] = look.ring(look.glass[i][0])[0];
             }
         }
+        // The tail keeps its size. It is placed from the rear end, and stands on the hull.
+        let end = long - wing[0];
+        let foot = look.ring(end - fin.first().unwrap_or(&s[0]))[0];
+        look.fin = (!fin.is_empty()).then(|| [0, 2, 4, 6].map(|i| [end - fin[i], foot + fin[i + 1]]));
+        look.stabiliser.front = [end - s[0], foot + s[1]];
         Some(look)
     }
 
@@ -195,10 +218,11 @@ impl Look {
         self.outline[0][0]
     }
 
-    /// End of the hull or of the rudder.
+    /// End of the hull, of the rudder or of the tailplane.
     pub fn tail(&self) -> f64 {
-        let hull = self.outline.last().unwrap()[0];
-        self.fin.map_or(hull, |f| f[2][0].max(f[3][0]).max(hull))
+        let s = &self.stabiliser;
+        let ends = [self.outline.last().unwrap()[0], s.front[0] + s.root, s.front[0] + s.sweep + s.tip];
+        ends.into_iter().chain(self.fin.iter().flat_map(|f| [f[2][0], f[3][0]])).fold(0.0, f64::max)
     }
 
     /// Top, bottom and half width of the hull. Smooth, without bulges between the known places, and round at the nose.
@@ -245,18 +269,28 @@ impl Look {
         })
     }
 
-    /// Mean chord of the fin, and the middle of its leading edge: aft and up.
-    pub fn fin_middle(&self) -> Option<(f64, [f64; 2])> {
+    /// None with a V tail.
+    pub fn upright(&self) -> Option<Upright> {
+        const STEPS: usize = 40;
         let [foot, front, rear, heel] = self.fin?;
-        let chord = (heel[0] - foot[0] + rear[0] - front[0]) / 2.0;
-        Some((chord, [(foot[0] + front[0]) / 2.0, (foot[1] + front[1]) / 2.0]))
+        let [top, bottom, _] = self.ring(foot[0]);
+        let (low, high) = ((top + bottom) / 2.0, (front[1] + rear[1]) / 2.0);
+        let step = (high - low) / STEPS as f64;
+        let edge = |a: [f64; 2], b: [f64; 2], up: f64| a[0] + (b[0] - a[0]) * (up - a[1]) / (b[1] - a[1]);
+        let (area, aft, up) = (0..STEPS).fold((0.0, 0.0, 0.0), |(area, aft, up), i| {
+            let here = low + (i as f64 + 0.5) * step;
+            let lead = edge(foot, front, here);
+            let chord = edge(heel, rear, here).min(rear[0].max(heel[0])) - lead;
+            (area + chord * step, aft + chord * step * (lead + 0.25 * chord), up + chord * step * here)
+        });
+        Some(Upright { area, height: high - low, quarter: [aft / area, up / area] })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gliders::{all, published};
+    use crate::gliders::{all, glider, published};
 
     #[test]
     fn every_glider_has_a_believable_shape() {
@@ -276,15 +310,16 @@ mod tests {
             if let Some(p) = published().find(|p| p.id == id) {
                 // Tail surfaces as large as gliders of that size have.
                 let mac = p.area / p.span;
-                let flat = look.stabiliser.area() * look.stabiliser.quarter()[0] / (p.area * mac);
-                let fin = look.fin.map_or(0.0, |f| {
-                    let (mean, _) = look.fin_middle().unwrap();
-                    mean * (f[1][1] - f[0][1])
-                });
+                let g = glider(id).unwrap();
+                let flat = g.tailplane.area * (g.tailplane.aft - g.cg_aft) / (p.area * mac);
+                let upright = g.fin.area * (g.fin.aft - g.cg_aft) / (p.area * p.span);
                 println!(
-                    "{id:14} {volume:.2} m³ {side:.2} m²  tail volume {flat:.2}  fin {fin:.2} m²  tailplane {:.2} m²",
-                    look.stabiliser.area()
+                    "{id:14} {volume:.2} m³ {side:.2} m²  tailplane {:.2} m², volume {flat:.2}  fin {:.2} m², \
+                     volume {upright:.4}, aspect {:.1}  {}",
+                    g.tailplane.area, g.fin.area, g.fin.effective_aspect, look.tail_source
                 );
+                assert!((0.33..0.80).contains(&flat), "{name}: tailplane, {flat:.2}");
+                assert!((0.010..0.035).contains(&upright), "{name}: fin, {upright:.4}");
             }
             assert!((0.7..4.0).contains(&volume), "{name}: {volume:.2} m³");
             // Somebody fits under the canopy, and sees out.

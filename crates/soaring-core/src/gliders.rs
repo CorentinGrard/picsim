@@ -3,8 +3,8 @@
 //! Drawings and weights of each part are known for the Twin III only. The others are built from the
 //! figures that their makers publish (`data/gliders.csv`): span, area, length, masses, best glide, lowest
 //! sink and speeds. Their shape comes from `data/shapes.csv`, measured on drawings or estimated from
-//! photographs. The rest follows from what gliders have in common: size of the tail for that wing, how mass
-//! is spread. The `fit` example finds the drag that gives each one its measured polar, or else its published
+//! photographs, and so does the size of their tail. The rest follows from what gliders have in common, such as
+//! how mass is spread. The `fit` example finds the drag that gives each one its measured polar, or else its published
 //! glide and sink, and `data/fitted.csv` keeps it; `tests/polars.rs` and `tests/gliders.rs` check the result.
 //!
 //! How fast some of them roll, how they stall and how far their controls move was measured or reported
@@ -16,6 +16,7 @@ use crate::flight::{self, Trim};
 use crate::gear::{Skid, Wheel};
 use crate::glider::{Build, Glider, Hull, Section, Shape, Station, Tail, twin_iii};
 use crate::looks::Look;
+use std::f64::consts::PI;
 
 /// One line of `data/gliders.csv`.
 #[derive(Clone, Debug)]
@@ -58,6 +59,9 @@ pub struct Fitted {
     pub stall: f64,
     /// How far the stick pulls the elevator, degrees.
     pub pull: f64,
+    /// Angle of the tailplane to the hull, degrees. Makers rarely publish it. It is found where they do say how far the
+    /// elevator goes, and a pilot told how the glider stalls. The others have 0, and what is found is how far it goes.
+    pub setting: f64,
     /// Change in angle of attack per degree of aileron.
     pub aileron: f64,
 }
@@ -98,8 +102,6 @@ pub struct Handling {
     pub stalls: Option<Stalls>,
     /// How long before the slowest speed it shakes, km/h.
     pub warning: Option<f64>,
-    /// Whether the whole tailplane turns, rather than an elevator behind it.
-    pub whole_tail: bool,
     /// Travel of the controls, degrees: elevator and ailerons up, then down, and rudder to each side.
     pub elevator: Option<(f64, f64)>,
     pub aileron: Option<(f64, f64)>,
@@ -172,8 +174,8 @@ pub fn published() -> impl Iterator<Item = Published> {
 fn fitted(id: &str) -> Option<Fitted> {
     let f = rows(FITTED).find(|f| f[0] == id)?;
     let number = |i: usize| f[i].parse().expect("a number in fitted.csv");
-    let [drag, laminar_low, laminar_high, stall, pull, aileron] = [1, 2, 3, 4, 5, 6].map(number);
-    Some(Fitted { drag, laminar_low, laminar_high, stall, pull, aileron })
+    let [drag, laminar_low, laminar_high, stall, pull, setting, aileron] = [1, 2, 3, 4, 5, 6, 7].map(number);
+    Some(Fitted { drag, laminar_low, laminar_high, stall, pull, setting, aileron })
 }
 
 /// What test pilots measured, for the gliders where it was found.
@@ -197,11 +199,10 @@ pub fn handling() -> impl Iterator<Item = Handling> {
                 other => panic!("{}: \"{other}\" is no way to stall", f[0]),
             },
             warning: maybe(5),
-            whole_tail: f[6] == "whole",
-            elevator: both(f[7]),
-            aileron: both(f[8]),
-            rudder: maybe(9),
-            source: f[10],
+            elevator: both(f[6]),
+            aileron: both(f[7]),
+            rudder: maybe(8),
+            source: f[9],
         }
     })
 }
@@ -283,16 +284,13 @@ impl Published {
         let rise: Vec<[f64; 2]> = look.rise.iter().map(|r| [r[0] * half, r[1]]).collect();
         let cg_below = cg_below(self.polar_mass(), self.empty, self.seats, half, &rise, hull.middle);
 
-        // Tail volumes of the Twin III: area times distance, compared with the wing. The places come from the shape.
-        let [tail_aft, tail_height] = look.stabiliser.quarter();
-        let flat = 0.51 * self.area * chord / (tail_aft - cg_aft);
-        let (fin_aft, fin_height) = match look.fin_middle() {
-            Some((mean, [aft, up])) => (aft + 0.25 * mean, up),
-            None => (tail_aft, tail_height),
-        };
-        let upright = 0.0189 * self.area * self.span / (fin_aft - cg_aft);
-        let above = look.fin.map_or(tail_height + 0.4, |f| f[1][1].max(f[2][1]));
-        let tall = (1.25 * upright).sqrt();
+        let known = handling().find(|h| h.id == self.id);
+        let whole = look.stabiliser.elevator == 1.0;
+        // The usual travel is the middle of those in handling.csv. A whole tailplane needs less.
+        let push = known.and_then(|h| h.elevator).map_or(if whole { 8.0 } else { 19.0 }, |e| e.1);
+        let [tailplane, fin] =
+            tails(&look, self.shape, (fitted.pull, push), known.and_then(|h| h.rudder).unwrap_or(29.0));
+        let above = look.fin.map_or(tailplane.height + 0.4, |f| f[1][1].max(f[2][1]));
 
         // Wings are about half of the empty mass, and turn like those of the Twin III.
         let mass = self.polar_mass();
@@ -380,11 +378,6 @@ impl Published {
         }
 
         let (volume, side) = look.size();
-        let known = handling().find(|h| h.id == self.id);
-        let whole = known.is_some_and(|h| h.whole_tail);
-        // The usual travel is the middle of those in handling.csv. A whole tailplane needs less.
-        let push = known.and_then(|h| h.elevator).map_or(if whole { 8.0 } else { 19.0 }, |e| e.1);
-        let rudder = known.and_then(|h| h.rudder).unwrap_or(29.0);
         let mut glider = Glider {
             id: self.id,
             name: self.name,
@@ -424,26 +417,8 @@ impl Published {
             airbrake_span: (0.255 * half, 0.445 * half),
             airbrake_lift: 0.5,
             airbrake_drag: 0.48,
-            tailplane: Tail {
-                area: flat,
-                span: (6.1 * flat).sqrt(),
-                aft: tail_aft,
-                height: tail_height,
-                effective_aspect: 6.1,
-                incidence: 0.0,
-                effect: if whole { 1.0 } else { 0.55 },
-                travel: (fitted.pull, push),
-            },
-            fin: Tail {
-                area: upright,
-                span: tall,
-                aft: fin_aft,
-                height: fin_height,
-                effective_aspect: if self.shape == Shape::T { 2.2 } else { 1.8 },
-                incidence: 0.0,
-                effect: 0.72,
-                travel: (rudder, rudder),
-            },
+            tailplane: Tail { incidence: fitted.setting, ..tailplane },
+            fin,
             // The same part of the elevator's travel as on the Twin III.
             trim_travel: (0.57 * fitted.pull, if whole { 4.5 } else { 10.0 }),
             // The hull and the tail make about a third of the drag that does not come from lift.
@@ -469,6 +444,51 @@ impl Published {
         let manoeuvring = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
         Glider { manoeuvring, ..glider }
     }
+}
+
+/// Tailplane with its elevator, and fin with its rudder, of the size and at the place that are drawn. Travels in degrees:
+/// elevator up and down, and rudder to each side.
+pub fn tails(look: &Look, shape: Shape, elevator: (f64, f64), rudder: f64) -> [Tail; 2] {
+    // What a flap over this part of the chord does, from thin aerofoil theory, less 15% as for ailerons.
+    let effect = |part: f64| {
+        let hinge = (2.0 * part - 1.0).acos();
+        0.85 * (1.0 - (hinge - hinge.sin()) / PI)
+    };
+    let s = &look.stabiliser;
+    let [aft, height] = s.quarter();
+    // Both halves of a V tail push up and to the side, and feel a part of each flow. What turns them pushes at right
+    // angles to them, so its effect loses only once what their size loses twice.
+    let part = |share: f64| Tail {
+        area: s.area() * share * share,
+        span: 2.0 * s.half * share,
+        aft,
+        height,
+        effective_aspect: (2.0 * s.half).powi(2) / s.area(),
+        incidence: 0.0,
+        effect: if s.elevator < 1.0 { (effect(s.elevator) / share).min(0.99) } else { 1.0 },
+        travel: elevator,
+    };
+    let (up, sideways) = (s.slope.to_radians().cos(), s.slope.to_radians().sin());
+    let fin = match look.upright() {
+        Some(fin) => Tail {
+            area: fin.area,
+            span: fin.height,
+            aft: fin.quarter[0],
+            height: fin.quarter[1],
+            // The hull below it, and a tailplane on top, keep the air from flowing around its ends. Estimated.
+            effective_aspect: if shape == Shape::T { 1.76 } else { 1.44 } * fin.height.powi(2) / fin.area,
+            incidence: 0.0,
+            // 12% more for a short fin. Estimated: NASA's measurements in `tests/spinning.rs` allow no more.
+            effect: 1.12 * effect(look.rudder),
+            travel: (rudder, rudder),
+        },
+        None => {
+            // Estimated: as strong as usual rudders, since the elevator needs the same travel.
+            let most = if s.elevator < 1.0 { 20.0 } else { 14.0 };
+            Tail { travel: (most, most), ..part(sideways) }
+        }
+    };
+    [part(up), fin]
 }
 
 /// How far the centre of gravity is below the wing root, metres, from where its parts are: the wings, which are half of

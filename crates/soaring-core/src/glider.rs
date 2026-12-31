@@ -162,6 +162,9 @@ pub struct Glider {
 /// "Estimated" values have no published source. They were chosen from the
 /// drawing or from usual values, and need the opinion of pilots who fly it.
 pub fn twin_iii() -> Glider {
+    let look = Look::of("twin3", None).expect("its shape");
+    // Sizes from the drawing in [J], travels from [F].
+    let [tailplane, fin] = gliders::tails(&look, Shape::T, (24.6, 17.7), 30.0);
     Glider {
         id: "twin3",
         name: "Grob G 103 C Twin III",
@@ -169,7 +172,7 @@ pub fn twin_iii() -> Glider {
         build: Build::Late,
         shape: Shape::T,
         hull: Hull { nose: -2.42, tail: 5.60, middle: 0.03, wide: 0.36, high: 0.51 }, // Drawing in [J].
-        look: Look::of("twin3", None).expect("its shape"),
+        look,
         mass: 579.0,      // [J], mass of the published polar.
         empty: 421.0,     // [J]
         most: 600.0,      // [E]
@@ -196,7 +199,7 @@ pub fn twin_iii() -> Glider {
             stall: 18.0f64.to_radians(),
             stall_width: gliders::STALL_WIDTH.to_radians(),
             tip: gliders::TIP_LATER.to_radians(),
-            drag: 0.00627,
+            drag: 0.00621,
             laminar_low: 0.630,
             laminar_high: 0.712,
             drag_below: gliders::DRAG_BELOW,
@@ -212,28 +215,10 @@ pub fn twin_iii() -> Glider {
         airbrake_span: (2.3, 4.0),    // [J]: 1.70 m each.
         airbrake_lift: 0.5,           // Estimated, like the drag below, to give a steep but usual approach.
         airbrake_drag: 0.48,
-        tailplane: Tail {
-            area: 1.85, // Drawing in [J], like the other sizes below.
-            span: 3.35,
-            aft: 5.05,
-            height: 1.15,
-            effective_aspect: 6.1,
-            incidence: 0.0,       // Estimated.
-            effect: 0.55,         // As for the ailerons.
-            travel: (24.6, 17.7), // [F]
-        },
-        fin: Tail {
-            area: 1.35,
-            span: 1.3,
-            aft: 4.80,
-            height: 0.55,
-            effective_aspect: 2.2,
-            incidence: 0.0,
-            effect: 0.72, // Thin aerofoil theory for 40% of the chord, less 15%, plus 12% for a short fin.
-            travel: (30.0, 30.0), // [F]
-        },
+        tailplane,
+        fin,
         trim_travel: (14.0, 10.0), // Estimated.
-        body_drag: 0.0548,         // Fitted with the section's drag.
+        body_drag: 0.0544,         // Fitted with the section's drag.
         body_volume: 2.3,          // Drawing in [J].
         body_side: 4.5,
         // Places and sizes measured on the drawing in [T]. The main wheel is stiff enough to stop a

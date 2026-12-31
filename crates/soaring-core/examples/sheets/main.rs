@@ -7,7 +7,7 @@ mod drawings;
 mod polar;
 
 use soaring_core::aero::Airframe;
-use soaring_core::glider::Glider;
+use soaring_core::glider::{Glider, Tail};
 use soaring_core::gliders::{
     Handling, Performance, Published, all, glider, handling, performance, published,
 };
@@ -117,13 +117,27 @@ fn figures(
     add("Built", format!("{:?}, {:?} tail, {flaps}", g.build, g.shape), known(true, ""));
 
     add("Hull and plan of the wing", format!("hull {:.2} m wide", 2.0 * g.hull.wide), shape.into());
-    let volumes = "estimated: flown with the tail volumes of the Twin III, not as drawn";
+    let tail = match g.look.tail_source {
+        "drawing" => "measured on a drawing",
+        "sister" => "that of a sister type",
+        _ => "estimated: by eye",
+    };
     let own = |text: &str| if p.is_none() { "see glider.rs".to_string() } else { text.to_string() };
-    let drawn = |area: f64| format!("; drawn: {area:.2} m²");
-    let flat = format!("{:.2} m²{}", g.tailplane.area, drawn(g.look.stabiliser.area()));
-    add("Tailplane", flat, own(volumes));
-    let fin = g.look.fin.zip(g.look.fin_middle()).map(|(f, (chord, _))| drawn(chord * (f[1][1] - f[0][1])));
-    add("Fin and rudder", format!("{:.2} m²{}", g.fin.area, fin.unwrap_or_default()), own(volumes));
+    let part = |part: f64, name: &str| {
+        if part == 1.0 { ", turns as a whole".into() } else { format!(", {:.0}% of it {name}", part * 100.0) }
+    };
+    let (t, f) = (&g.tailplane, &g.fin);
+    let elevator = part(g.look.stabiliser.elevator, "elevator");
+    add("Tailplane", format!("{:.2} m², {:.2} m wide{elevator}", t.area, t.span), tail.into());
+    let rudder = if g.look.fin.is_some() { part(g.look.rudder, "rudder") } else { ", as a V tail".into() };
+    add("Fin and rudder, from the middle of the hull", format!("{:.2} m²{rudder}", f.area), tail.into());
+    let mac = area / span;
+    let far = |t: &Tail, long: f64| t.area * (t.aft - g.cg_aft) / (area * long);
+    add(
+        "Tail volumes: tailplane and fin",
+        format!("{:.2} and {:.4}", far(t, mac), far(f, span)),
+        "from the sizes above".into(),
+    );
 
     let s = &g.section;
     let polar = !judges(g.id).is_empty();
@@ -217,7 +231,7 @@ fn sheet(id: &str, name: &str) -> (String, String) {
          glide. Fast: above.</p>\n{}\
          <h2>Figures</h2>\n<p>{estimated} of {} are estimated.</p>\n\
          <table><tr><th>Figure<th>What we fly<th>Source\n{rows}</table>\n\
-         <h2>Sources</h2>\n<ul>{sources}<li>LZ, Z, FM, MM, J, FAA and WP in the table above are explained in \
+         <h2>Sources</h2>\n<ul>{sources}<li>LZ, Z, FM, MM, J and FAA in the table above are explained in \
          <code>crates/soaring-core/data/handling.csv</code>.</ul>",
         escape(name),
         polar::chart(id, &g, &frame, flown.slowest),

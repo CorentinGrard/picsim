@@ -49,7 +49,7 @@ fn main() {
         .collect();
     let lines: Vec<String> = all.par_iter().map(|p| fit(p, blind)).collect();
     println!("# Found by the `fit` example from gliders.csv, polars.csv and handling.csv. Do not edit.");
-    println!("id,drag,laminar_low,laminar_high,stall,pull,aileron");
+    println!("id,drag,laminar_low,laminar_high,stall,pull,setting,aileron");
     lines.iter().for_each(|l| println!("{l}"));
 }
 
@@ -69,6 +69,7 @@ fn twin() {
         laminar_high: usual[1],
         stall: 0.0,
         pull: 0.0,
+        setting: 0.0,
         aileron: 0.0,
     };
     let polars = judges("twin3");
@@ -171,6 +172,7 @@ fn fit(p: &Published, blind: bool) -> String {
         laminar_high: high,
         stall: 16.5,
         pull: 24.0,
+        setting: 0.0,
         aileron: USUAL,
     };
     let fly = |f: &Fitted| -> Performance { performance(&Airframe::new(p.design(f))) };
@@ -188,8 +190,14 @@ fn fit(p: &Published, blind: bool) -> String {
             if found > wanted { low = f.stall } else { high = f.stall }
         }
     }
-    let stalls = known.and_then(|h| h.stalls).unwrap_or(Stalls::Either);
-    f.pull = known.and_then(|h| h.elevator).map_or_else(|| pull(p, &f, stalls), |e| e.0);
+    let stalls = known.and_then(|h| h.stalls);
+    match known.and_then(|h| h.elevator) {
+        Some((up, _)) => {
+            f.pull = up;
+            f.setting = stalls.map_or(0.0, |stalls| setting(p, &f, stalls));
+        }
+        None => f.pull = pull(p, &f, stalls.unwrap_or(Stalls::Either)),
+    }
     // Flaps go in steps, which can hold it up on its way.
     let starts = [usual, [0.2, 0.5], [0.2, 0.9], [0.55, 0.5], [0.55, 0.9]];
     let starts = if p.flaps && !polars.is_empty() { &starts[..] } else { &starts[..1] };
@@ -224,8 +232,8 @@ fn fit(p: &Published, blind: bool) -> String {
         eprintln!("{:12} off {:?} {:?}", p.id, off, p.build);
     }
     format!(
-        "{},{:.5},{:.3},{:.3},{:.2},{:.1},{:.3}",
-        p.id, f.drag, f.laminar_low, f.laminar_high, f.stall, f.pull, f.aileron
+        "{},{:.5},{:.3},{:.3},{:.2},{:.1},{:.2},{:.3}",
+        p.id, f.drag, f.laminar_low, f.laminar_high, f.stall, f.pull, f.setting, f.aileron
     )
 }
 
@@ -235,6 +243,18 @@ fn pull(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
     let most = if p.design(f).tailplane.effect == 1.0 { 20.0 } else { 32.0 };
     let frame = Airframe::new(p.design(&Fitted { pull: most, ..*f }));
     most * stick_for(&frame, stalls.reach()).clamp(0.3, 1.0)
+}
+
+/// Angle of the tailplane with which an elevator of known travel takes the wing just as far. Usual ones are 0 to 4 degrees
+/// less than that of the wing, which has 2.5 at its root.
+fn setting(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
+    let (mut low, mut high) = (-1.5, 2.5);
+    for _ in 0..12 {
+        let setting = (low + high) / 2.0;
+        let frame = Airframe::new(p.design(&Fitted { setting, ..*f }));
+        if stick_for(&frame, stalls.reach()) < 1.0 { low = setting } else { high = setting }
+    }
+    (low + high) / 2.0
 }
 
 /// Strength of the ailerons that gives the measured time to roll.

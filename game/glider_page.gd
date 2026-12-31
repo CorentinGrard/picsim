@@ -326,7 +326,8 @@ func _describe() -> void:
 		return
 	_name.text = _glider.name
 	_facts.text = Plan.kind_of(_glider) + " · " + Words.say("wheel folds away" if _glider.folds else "fixed wheel")
-	_shape.text = "Shape measured on a drawing" if _preview.look().measured else "Shape estimated from photographs"
+	var look: Dictionary = _preview.look()
+	_shape.text = "Shape measured on a drawing" if look.measured else "Tail measured on a drawing, hull estimated" if look.tail_measured else "Shape estimated from photographs"
 	_glide[0].text = "%d" % roundi(p.glide)
 	_glide[1].text = Words.say("best glide, at %d km/h", p.glide_speed)
 	_sink[0].words = Words.decimals("%.2f m/s" % p.sink)

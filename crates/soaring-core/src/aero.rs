@@ -114,8 +114,9 @@ struct Piece {
 }
 
 const PIECES: usize = 8;
-/// Drag coefficient of the hull for air that flows across it.
-const ACROSS: f64 = 0.6;
+/// Drag coefficient of the hull for air that flows across it. Estimated: a long round cylinder has 1.2, and a body as short
+/// as a hull about three quarters of that. With 1.0, gliders come out of spins alike.
+const ACROSS: f64 = 0.9;
 
 /// What the air remembers from one step to the next, and where the wings that it bends are.
 #[derive(Clone, Debug)]
@@ -513,8 +514,9 @@ fn friction(density: f64, speed: f64, length: f64) -> f64 {
     (density * speed * length / (VISCOSITY * USUAL_FLOW)).max(0.05).powf(-0.2)
 }
 
-/// Lift coefficient at which the thin, symmetrical aerofoils of tails let go, and how gradual that is, radians.
-const TAIL_STALLS: (f64, f64) = (1.0, 0.035);
+/// Lift coefficient at which the thin, symmetrical aerofoils of tails let go, and how gradual that is, radians. Estimated:
+/// 1.2 to 1.3 agree about as well with how real gliders leave a spin. With 1.0, two types never leave a long one.
+const TAIL_STALLS: (f64, f64) = (1.25, 0.035);
 
 /// Force across and along the axis. `flow` is (rearward, across), and `lengthwise` the flow from root to tip, or
 /// the other way.
@@ -581,11 +583,11 @@ fn short_plate(angle: f64, aspect: f64) -> f64 {
 
 /// Part of the push on a stalled wing that is suction in the dead air behind it; the rest is pressure on the side of the
 /// wind. Estimated, as for any plate: 0.5 to 0.8 agree about as well with wings measured while they turn.
-const SUCTION: f64 = 0.65;
+const SUCTION: f64 = 0.6;
 /// How hard wind along the wing drags the dead air to the lee side: change of suction from the middle to a tip, compared
 /// with the pressure of the wind times the sine of the slip. NACA's wings on a spinning balance (Technical Note 612)
 /// want 1.0, and NASA's glider in flight (TP-3022) 0.5.
-const DRAGGED: f64 = 0.8;
+const DRAGGED: f64 = 0.6;
 
 /// How much the push on a stalled wing changes from moment to moment, compared with the pressure of the wind.
 /// Estimated: aeroplanes that shake heavily while they stall have 0.02 to 0.05.

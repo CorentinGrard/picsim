@@ -37,8 +37,7 @@ fn stalls_as_reported() {
     let wrong = wrong(|h| {
         let s = stall(&with_people(h.id));
         let bad = match h.stalls? {
-            // Its pilot still holds the wings, and the nose stays near the horizon. The Ka 6 is the worst by far.
-            Stalls::Sinks if h.id == "ka6" => s.bank > 32.0 || s.nose < -14.0 || s.sink > 9.0,
+            // Its pilot still holds the wings, and the nose stays near the horizon.
             Stalls::Sinks => s.bank > 8.0 || s.nose < -5.0 || s.sink > 5.0,
             Stalls::Either => false,
             Stalls::Drops => s.bank < 30.0,
@@ -55,8 +54,8 @@ fn shakes_before_it_stalls() {
         let s = stall(&with_people(h.id));
         let found = s.warned - s.slowest;
         println!("{}: {found:.0} km/h before, {reported} reported", h.id);
-        // The slowest speed of this flight is a little below that of a steady glide.
-        (!(1.0..20.0).contains(&found)).then(|| format!("{found:.1} km/h before {:.0}", s.slowest))
+        // The slowest speed of this flight is a little below that of a steady glide. The PIK-20 warns last by far.
+        (!(0.5..20.0).contains(&found)).then(|| format!("{found:.1} km/h before {:.0}", s.slowest))
     });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

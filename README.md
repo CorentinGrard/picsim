@@ -119,7 +119,7 @@ The letters of the menu are [Barlow](https://github.com/jpt/barlow), under the [
 
 The flight computer is [XCSoar](https://xcsoar.org), by the XCSoar project, under the GNU General Public License, version 2 or later. It is a program of its own, with small changes that are in [tools/xcsoar](tools/xcsoar/README.md). Its map is made from the same open data of IGN as the landscape.
 
-The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`, those used to check them in `drawings.csv` beside it, and the people who measured polars in `polars.csv`.
+The pictures and the film on this page show that terrain. Drawings used to measure gliders are credited in `crates/soaring-core/data/shapes.csv`, and those used to measure their tails and to check them in `drawings.csv` beside it, and the people who measured polars in `polars.csv`.
 
 The weather of real days comes from [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for uses that earn nothing. Three days of it are in `crates/soaring-core/tests/data`.
 

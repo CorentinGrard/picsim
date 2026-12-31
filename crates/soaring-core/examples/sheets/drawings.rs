@@ -85,6 +85,8 @@ fn plan(g: &Glider) -> Vec<Line> {
                 [front + s.root, 0.0],
             ],
         );
+        let hinge = 1.0 - s.elevator;
+        add("detail", vec![[front + hinge * s.root, 0.0], [front + s.sweep + hinge * s.tip, half]]);
         let (from, to) = g.aileron_span;
         add("detail", vec![along(from, 1.0), along(from, 0.8), along(to, 0.8), along(to, 1.0)]);
         add("detail", vec![along(g.airbrake_span.0, 0.5), along(g.airbrake_span.1, 0.5)]);
@@ -104,8 +106,9 @@ fn view(id: &str, g: &Glider, from: &'static str) -> (String, bool) {
         let n: Vec<f64> =
             e[4].split_whitespace().map(|n| n.parse().expect("a place in drawings.csv")).collect();
         let aft = [(n[2] - n[0]) / length, (n[3] - n[1]) / length];
-        // Up on the picture. In a plan, both sides are the same.
-        let turn = if aft[0] > 0.0 { 1.0 } else { -1.0 };
+        // Up is up on the picture too, or towards the third place. In a plan, both sides are the same.
+        let to = n.get(4..6).map_or([0.0, -1.0], |t| [t[0] - n[0], t[1] - n[1]]);
+        let turn = if aft[1] * to[0] - aft[0] * to[1] > 0.0 { 1.0 } else { -1.0 };
         Place { nose: [n[0], n[1]], aft, up: [aft[1] * turn, -aft[0] * turn] }
     });
     let at = |p: &[f64; 2]| {
