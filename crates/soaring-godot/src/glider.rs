@@ -24,7 +24,7 @@ use soaring_core::gliders::{self, PILOT};
 use soaring_core::ground::{ASPHALT, Ground, Runway, SHORT_GRASS, Terrain as TerrainGround};
 use soaring_core::hands::{self, Hands};
 use soaring_core::lessons::Coach;
-use soaring_core::looks::Tip;
+use soaring_core::looks::{Side, Tip};
 use soaring_core::recording::Recording;
 use soaring_core::tileset::Tileset;
 use soaring_core::windsock::{self, Windsock};
@@ -928,19 +928,36 @@ impl GliderFlight {
             .collect()
     }
 
+    /// How far the ailerons hang because of the flaps, degrees down.
+    #[func]
+    fn droop(&self) -> f64 {
+        self.glider.look.moving.droop(self.flaps)
+    }
+
     /// What the flight model knows of the rest: `tail_shape` is T, cross or V, `seats`, `build`, the distances out
     /// between which `ailerons` and `airbrakes` lie, `folds` if the wheel does, and `skid` if it lands on one.
+    /// `aileron_depth` and `flap_depth`, zero without flaps of their own, are parts of the chord at their inner and
+    /// outer ends, and `aileron_travel` goes up, then down, degrees. Airbrakes come out on the `top`, on `both` sides or at
+    /// the `edge`, at `brake_place` along the chord, and are `brake_height` metres high.
     #[func]
     fn shape(&self) -> VarDictionary {
         let g = &self.glider;
-        let span = |s: (f64, f64)| Vector2::new(s.0 as f32, s.1 as f32);
+        let both = |s: (f64, f64)| Vector2::new(s.0 as f32, s.1 as f32);
+        let half = g.wing.last().unwrap().span as f32;
+        let m = &g.look.moving;
         vdict! {
             "id" => g.id,
             "tail_shape" => match g.shape { Shape::T => "T", Shape::Cross => "cross", Shape::V => "V" },
             "seats" => g.seats as i64,
             "build" => build(g),
-            "ailerons" => span(g.aileron_span),
-            "airbrakes" => span(g.airbrake_span),
+            "ailerons" => both(m.ailerons) * half,
+            "aileron_depth" => both(m.aileron_depth),
+            "aileron_travel" => both(g.aileron_travel),
+            "flap_depth" => both(m.flap_depth.unwrap_or_default()),
+            "airbrakes" => both(m.brakes.span) * half,
+            "brake_side" => match m.brakes.side { Side::Top => "top", Side::Both => "both", Side::Edge => "edge" },
+            "brake_place" => m.brakes.place,
+            "brake_height" => m.brakes.height,
             "folds" => g.wheel_drag.is_some(),
             "skid" => g.skids.iter().any(|s| s.name == "nose skid"),
         }

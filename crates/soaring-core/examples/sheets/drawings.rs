@@ -61,8 +61,10 @@ fn plan(g: &Glider) -> Vec<Line> {
     let mut lines = vec![Line { class: "shape", points: right.chain(left).collect() }];
     let s = look.stabiliser;
     let (front, half) = (s.front[0], s.half * s.slope.to_radians().cos());
-    // Place along the chord, 0 in front and 1 behind, at a distance out.
+    let tip = g.wing.last().unwrap().span;
+    // Place along the chord, 0 in front and 1 behind, at a distance out, 1 at the tip.
     let along = |out: f64, chord: f64| {
+        let out = out * tip;
         let i = g.wing.partition_point(|w| w.span <= out).clamp(1, g.wing.len() - 1);
         let (a, b) = (&g.wing[i - 1], &g.wing[i]);
         let t = (out - a.span) / (b.span - a.span);
@@ -87,9 +89,15 @@ fn plan(g: &Glider) -> Vec<Line> {
         );
         let hinge = 1.0 - s.elevator;
         add("detail", vec![[front + hinge * s.root, 0.0], [front + s.sweep + hinge * s.tip, half]]);
-        let (from, to) = g.aileron_span;
-        add("detail", vec![along(from, 1.0), along(from, 0.8), along(to, 0.8), along(to, 1.0)]);
-        add("detail", vec![along(g.airbrake_span.0, 0.5), along(g.airbrake_span.1, 0.5)]);
+        let m = &g.look.moving;
+        let hinged = |out: f64| along(out, 1.0 - m.depth(out));
+        let (from, to) = m.ailerons;
+        add("detail", vec![along(from, 1.0), hinged(from), hinged(to), along(to, 1.0)]);
+        if m.flap_depth.is_some() {
+            add("detail", vec![hinged(0.05), hinged(from - 0.001)]);
+        }
+        let (from, to) = m.brakes.span;
+        add("detail", vec![along(from, m.brakes.place), along(to, m.brakes.place)]);
     }
     lines
 }

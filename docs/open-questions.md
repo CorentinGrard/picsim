@@ -702,7 +702,7 @@ Sources: [ambientCG](https://ambientcg.com) for the photographs, in the public d
 
 **Decided, 2026-12-25:** give each glider its own handling. Reason: project owner's request. Until then, all of them rolled and stalled like the Twin III, in proportion to their size.
 
-**Proposed, 2026-12-25:** a table of what test pilots measured or reported, `crates/soaring-core/data/handling.csv`: how fast it rolls for 20 gliders, how it stalls for 24, and how far the controls move for 11. The `fit` example then finds the strength of the ailerons and the travel of the elevator that give the same. A glider that isn't in the table gets the middle of those that are.
+**Proposed, 2026-12-25:** a table of what test pilots measured or reported, `crates/soaring-core/data/handling.csv`: how fast it rolls for 20 gliders, how it stalls for 24, and how far the controls move for 11. Since 2026-12-31, it has 24 that roll and the ailerons of 21. The `fit` example then finds the strength of the ailerons and the travel of the elevator that give the same. A glider that isn't in the table gets the middle of those that are.
 
 Stalls and spins themselves come from the physics, and four things in it had to change:
 
@@ -715,7 +715,7 @@ How far a glider goes into the stall depends mostly on its elevator: some can ho
 
 | Check | Measured or reported | PicSim |
 | --- | --- | --- |
-| Roll from 45 degrees on one side to 45 on the other, 20 gliders | 3.0 to 5.6 s | The same within 6% |
+| Roll from 45 degrees on one side to 45 on the other, 24 gliders | 3.0 to 6.5 s | The same within 6% |
 | Stick held fully back, 14 gliders said to sink gently | Wings held, nose near the horizon | At most 6 degrees of bank |
 | The same, 4 gliders said to drop | A wing or the nose falls | 49 to 74 degrees of bank |
 | Shaking before the stall, 22 gliders | From 1 to 8 km/h before | From 1 to 19, most of them 5 to 10 |
@@ -2046,6 +2046,31 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | What changes in flight | How strongly each type holds its nose straight, how much its elevator and rudder do, and how it stalls and spins. The elevator and the rudder work by the depth of theirs, from thin aerofoil theory. Polars hardly change: the same 43 of 48 types are within the limits |
 | What had to be chosen again | Four estimates for the stalled wing, tail and hull, in `aero.rs`: with real tails, two types never left a long spin, and the ASK 21 came out too late. The new values agree with NACA's and NASA's measurements about as well, and with small changes of each, all tests still pass. Every type now leaves a spin of ten seconds within five. The Ka 6 sinks away gently at last, as pilots report. Question 33 has the figures |
 | What is still estimated | The angle at which each tailplane is fixed, and the travel of most elevators and rudders |
+
+**Ailerons, airbrakes and flaps of each type, 2026-12-31:** until then, they stood at the same place on every wing, were as deep and as strong as on the Twin III, and all flaps had the same settings. Now they have the place, the depth and the kind of the real ones, in flight and in the picture.
+
+| Question | Answer |
+| --- | --- |
+| Where their places come from | 73 of the 108 types were measured on a three-view drawing, 9 have those of a sister type, and 26 are estimated: SHK, Nimbus-3, Janus, Ventus, Ventus-2, LS4, LS7, DG-600, DG-800, Pégase, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Dart, Edelweiss, M 200, LAK-12, LAK-17, SGS 1-34, Eta, EB 28, JS1 and Fox |
+| Which kinds there are | Airbrakes come out of the top of the wing on 63 types and of both sides on 38. On 7, they are a part of the trailing edge that turns up: Club Libelle, Hornet, Mosquito, Mini-Nimbus, Glasflügel 304, Squale and Calif. The LS3, LS6, LS10 and Diana have flaps and ailerons in one piece |
+| How high airbrakes rise | No drawing shows it. For 14 types it comes from the areas in "The World's Sailplanes", and for five from the dives in their flight manuals. The others are estimated: 20% of the chord on top, 24% on both sides, or as much more as they need to hold their greatest speed in a dive of 30 degrees and to approach at 1:7, as the rules CS 22.73 and 22.75 ask. How far that is right only pilots can say |
+| What airbrakes do | They have the drag of what stands out of the wing, with the coefficient that German rules counted on, and take lift away. For those on top, that was [measured in Stuttgart](https://ts.ostiv.org/index.php/op/article/view/1840). Those at the trailing edge only brake |
+| What ailerons and flaps do | They follow thin aerofoil theory by their depth, as tails do. The strength of the ailerons is then found from the measured rolls. In the middle they do 78% of what the theory says, which has no friction |
+| Settings of the flaps | Of the 38 types with flaps, 13 have published ones, some with a setting only to land. Then the ailerons can rise again: to 8 degrees up on the ASW 20, at 55 degrees of flap. For the ASH 26 and the Diana, one of them is published. Those of the 23 others are estimated or those of a relative, as is most of what lies between two published ones |
+| How far ailerons move | 21 types have published figures. The others have the mean of those of their kind: 30 degrees up and 13 down for wood and metal, 24 and 13 for glass fibre |
+| What changes for the pilot | Open airbrakes take away more lift than before, three times as much on the Twin III: the slowest flight is about 7% faster, and the glider sinks at once when they open. Gliders with trailing-edge brakes come down much steeper. Polars hardly change: the same 43 of 48 types are within the limits |
+| Which tests had to change | Those that opened all the airbrakes without rounding out, or always used the same half of them. The pupils who land in the tests now open them a little more or steer more calmly. The Grunau Baby slips by 6.4 degrees when it rolls into a turn, so 7 are allowed instead of 6: its ailerons are the deepest |
+
+| Compared with real ones | Real | PicSim |
+| --- | --- | --- |
+| Dive at 30 or 45 degrees with open airbrakes, seven cases from flight manuals | 220 to 250 km/h | 6% slower to 1% faster |
+| Vertical dive, seven types | 188 to 258 km/h | 9% slower to 26% faster, 9% faster on average |
+| Drag of open airbrakes on five types, by [H. Zacher](https://ts.ostiv.org/index.php/op/article/view/1510) | 0.55 to 1.06 m² | 6% more on average. Four of them within 3%, the Ka 7 45% more |
+| Lift that they take away, on the same | 6 to 31% | 6 to 11%. He doubts his highest figures himself |
+| Slowest flight with open airbrakes: DG-1000, Duo Discus, L-23 | 7.2, 8.5 and 9.0% faster | 6.5, 7.3 and 5.3% faster |
+| Approach with open airbrakes, 1.3 times the slowest speed, all but eight old types | 1:7 or steeper, by the rules | 1:9 or steeper. With the highest brakes that would fit their wings, some large ones stay flatter than the rules want |
+
+`tests/brakes.rs` keeps it so. Not simulated yet: flaps that also move with the ailerons (ASW 20, Glasflügel 604), those that slide backwards (L-13), and parachutes at the tail.
 
 | Still outside | Why |
 | --- | --- |

@@ -15,15 +15,12 @@ use rayon::prelude::*;
 use soaring_core::aero::Airframe;
 use soaring_core::glider::{Build, Glider, twin_iii};
 use soaring_core::gliders::{
-    Fitted, Handling, PILOT, Performance, Published, Stalls, handling, performance, published, slowest,
-    stick_for,
+    AILERONS, Fitted, Handling, PILOT, Performance, Published, Stalls, handling, performance, published,
+    slowest, stick_for,
 };
 use soaring_core::handling::reversal;
 use soaring_core::polars::{Polar, judges, off};
 use std::array::from_fn;
-
-/// Strength of the ailerons where nobody measured how it rolls: the middle of what the measured gliders need.
-const USUAL: f64 = 0.39;
 
 /// Laminar range of the wing, in lift coefficients: the middle of those of the measured gliders of that kind.
 fn laminar(build: Build, flaps: bool) -> [f64; 2] {
@@ -173,7 +170,7 @@ fn fit(p: &Published, blind: bool) -> String {
         stall: 16.5,
         pull: 24.0,
         setting: 0.0,
-        aileron: USUAL,
+        aileron: AILERONS,
     };
     let fly = |f: &Fitted| -> Performance { performance(&Airframe::new(p.design(f))) };
     let polars = if blind { vec![] } else { judges(p.id) };
@@ -210,7 +207,7 @@ fn fit(p: &Published, blind: bool) -> String {
         let ours = p.design(f);
         polars.iter().flat_map(|polar| beside(polar, &ours)).collect()
     });
-    f.aileron = known.and_then(|h| aileron(p, &f, &h)).unwrap_or(USUAL);
+    f.aileron = known.and_then(|h| aileron(p, &f, &h)).unwrap_or(AILERONS);
     let r = fly(&f);
     let text = |wanted: Option<f64>| wanted.map_or("-".into(), |w| w.to_string());
     eprintln!(
@@ -260,7 +257,7 @@ fn setting(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
 /// Strength of the ailerons that gives the measured time to roll.
 fn aileron(p: &Published, f: &Fitted, h: &Handling) -> Option<f64> {
     let wanted = h.roll?;
-    let (mut low, mut high) = (0.25, 0.80);
+    let (mut low, mut high) = (0.35, 1.35);
     for _ in 0..9 {
         let aileron = (low + high) / 2.0;
         let g = p.design(&Fitted { aileron, ..*f });

@@ -74,7 +74,7 @@ The altimeter is a pressure gauge, so it is also wrong when the air is warmer or
 
 Click on the flight computer there to choose its screen and its side, or to add a file with airspaces, in the OpenAir format for instance. On the Twin III, it can also stand upright in the middle of the board: two instruments make room for it, and come back when it goes to the arm again. "Set up XCSoar" opens it without a flight, to change its own settings in peace.
 
-To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. You can land anywhere, but scrub, water, vines or a hard touch will break the glider, and so will any tree, building or cable that it touches on the way.
+To land, fly the final approach at about 95 km/h with the airbrakes half open, round out a few metres above the ground, and hold the glider off until it settles. Then keep it straight with the pedals. Opening the airbrakes fully also pulls the wheel brake. Open airbrakes take lift away too: the glider sinks at once and needs some 5 km/h more, so don't open them further close to the ground. Flaps go to their landing setting by themselves when you open the airbrakes below 200 m. You can land anywhere, but scrub, water, vines or a hard touch will break the glider, and so will any tree, building or cable that it touches on the way.
 
 Vineyards are easy to take for good fields: from far away, they are flat, green and often long. Look for their rows from above, some 2 m apart, while you are still high enough to choose another field.
 

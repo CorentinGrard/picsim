@@ -11,6 +11,7 @@
 
 use crate::bending::{Beam, Swing};
 use crate::glider::{Glider, Section, Station, Tail};
+use crate::looks::Side;
 use crate::skin::Skin;
 use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
@@ -74,8 +75,12 @@ struct Slice {
     /// Along the chord towards the rear, and square to it, upwards.
     rearward: DVec3,
     upward: DVec3,
-    /// Fraction covered by the aileron, positive on the right wing and negative on the left.
-    aileron: f64,
+    /// Which wing: 1 on the right, -1 on the left.
+    side: f64,
+    /// What the aileron and the flap do here, as far as they cover it.
+    aileron: Hinged,
+    flap: Hinged,
+    /// Height of the open airbrakes compared with the chord, as far as they cover it.
     airbrake: f64,
     /// Part of the way to the tip.
     out: f64,
@@ -171,9 +176,12 @@ impl Airframe {
                 let square = DVec3::new(-x.signum() * rise.sin(), rise.cos(), 0.0);
                 let upward = (square - rearward * square.dot(rearward)).normalize();
                 let covered = |(from, to): (f64, f64)| {
-                    let (a, b) = (left.abs().min(right.abs()), left.abs().max(right.abs()));
+                    let (a, b) = (left.abs().min(right.abs()) / tip, left.abs().max(right.abs()) / tip);
                     ((b.min(to) - a.max(from)) / (b - a)).clamp(0.0, 1.0)
                 };
+                let moving = &glider.look.moving;
+                let hinged = Hinged::at(moving.depth(x.abs() / tip));
+                let flap = if moving.flap_depth.is_some() { covered((0.0, moving.ailerons.0)) } else { 0.0 };
                 let wash_at_tail =
                     horseshoe(DVec3::new(left, at.y, at.z), DVec3::new(right, at.y, at.z), tail, 0.0).y;
                 // A short, wide slice changes its own flow so much that larger steps would overshoot.
@@ -185,8 +193,10 @@ impl Airframe {
                     width: right - left,
                     rearward,
                     upward,
-                    aileron: covered(glider.aileron_span) * x.signum(),
-                    airbrake: covered(glider.airbrake_span),
+                    side: x.signum(),
+                    aileron: hinged.over(covered(moving.ailerons)),
+                    flap: hinged.over(flap),
+                    airbrake: covered(moving.brakes.span) * moving.brakes.height / s.chord,
                     out: x.abs() / tip,
                     wash_at_tail,
                     response: LIFT_RESPONSE.min(1.0 / (1.0 + own)),
@@ -281,8 +291,9 @@ impl Airframe {
         // Stick right: right aileron up by its larger travel, left one down by its smaller one.
         let aileron = |side: f64| {
             let lowered = -side * c.aileron;
-            (if lowered > 0.0 { lowered * down } else { lowered * up }).to_radians() * g.aileron_effect
+            (if lowered > 0.0 { lowered * down } else { lowered * up }).to_radians() * g.aileron_strength
         };
+        let (flaps, droop) = (c.flaps.to_radians(), g.look.moving.droop(c.flaps).to_radians());
 
         let old = wake.circulation.clone();
         let half = self.span() / 2.0;
@@ -301,14 +312,24 @@ impl Airframe {
             let flow = flow[i] - DVec3::Y * rising;
             let v = DVec2::new(flow.dot(s.rearward), flow.dot(upward) + induced);
             let speed = v.length().max(0.1);
-            let deflection =
-                if s.aileron == 0.0 { 0.0 } else { aileron(s.aileron.signum()) * s.aileron.abs() };
             let brake = s.airbrake * c.airbrakes;
             let friction = friction(density, speed, s.chord);
-            let [mut lift, mut drag, moment, separated] =
-                g.section.coefficients(v.y.atan2(v.x), s.out, deflection, c.flaps, friction, &wake.skin);
-            lift -= g.airbrake_lift * brake;
-            drag += g.airbrake_drag * brake;
+            let [mut lift, mut drag, moment, separated] = g.section.coefficients(
+                v.y.atan2(v.x),
+                s.out,
+                s.aileron.turned(aileron(s.side)),
+                s.flap.bent(flaps) + s.aileron.bent(droop),
+                friction,
+                &wake.skin,
+            );
+            // Until all of the flow has let go: then they stand in dead air.
+            let felt = 1.0 - separated.powi(4);
+            match g.look.moving.brakes.side {
+                Side::Top => lift -= BRAKES_LOSE.0 * brake * felt,
+                Side::Both => lift *= 1.0 - (BRAKES_LOSE.1 * brake).min(1.0) * felt,
+                Side::Edge => {}
+            }
+            drag += BRAKES_DRAG * brake;
 
             if s.out < BEFORE_TAIL {
                 middle += DVec2::new(drag, 1.0) * s.width;
@@ -559,11 +580,94 @@ fn tail_force(tail: &Tail, flow: DVec2, lengthwise: f64, control: f64, density: 
     (pressure * (push + more), pressure * pull)
 }
 
-/// What a flap over the last 17% of the chord does, from thin aerofoil theory (Glauert 1927): the part of its
-/// angle that counts as angle of attack, less 15% as for ailerons, and how far it moves the range of
-/// lift coefficients where the flow stays laminar, per radian. 17% is usual; the true depth varies.
-pub const FLAP_EFFECT: f64 = 0.43;
-pub const FLAP_SHIFT: f64 = 1.50;
+/// What a control over the rear of a wing does there for each radian that it turns down, from thin aerofoil theory
+/// (Glauert 1927), or what it does at some angle.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Hinged {
+    /// How much of its angle counts as angle of attack.
+    pub turns: f64,
+    /// How far it moves the range of lift coefficients where the flow stays laminar.
+    pub shifts: f64,
+    /// Moment coefficient about the quarter chord, nose down.
+    pub twists: f64,
+    /// Drag coefficient, for the squared sine of the angle once the air no longer follows. A. D. Young, "The Aerodynamic
+    /// Characteristics of Flaps", R. & M. 2622, 1947, for plain flaps.
+    pub drags: f64,
+}
+
+/// Real controls do 15% less than in theory, whose air has no friction. That is usual for those of this depth without gaps.
+pub const FOLLOWED: f64 = 0.85;
+/// They lose more of their moment, because friction spoils the rear end most. Estimated.
+const TWISTED: f64 = 0.75;
+/// Up to this angle, the air follows a plain flap, degrees; beyond, it turns further by this much at most, more and more
+/// slowly. Within a tenth of the usual curve for flaps of a fifth of the chord: 80% of the effect at 20 degrees, 62% at 30,
+/// 53% at 40 and 43% at 60.
+const FOLLOWS: (f64, f64) = (12.0, 12.0);
+const GIVES_UP: f64 = 18.0;
+
+impl Hinged {
+    /// For one over this part of the chord.
+    pub fn at(depth: f64) -> Self {
+        let hinge = (2.0 * depth - 1.0).acos();
+        Self {
+            turns: 1.0 - (hinge - hinge.sin()) / PI,
+            shifts: 2.0 * hinge.sin(),
+            twists: hinge.sin() * (1.0 - depth),
+            drags: 1.7 * depth.powf(1.38),
+        }
+    }
+
+    fn over(self, part: f64) -> Self {
+        Self {
+            turns: self.turns * part,
+            shifts: self.shifts * part,
+            twists: self.twists * part,
+            drags: self.drags * part,
+        }
+    }
+
+    /// What it does at this angle, radians, as an aileron: how strong it is was measured on gliders, as a whole.
+    fn turned(self, angle: f64) -> Self {
+        Self { drags: 0.0, ..self.over(angle) }
+    }
+
+    /// The same as a flap.
+    fn bent(self, angle: f64) -> Self {
+        let degrees = angle.to_degrees().abs();
+        let beyond = (degrees - FOLLOWS.0).max(0.0);
+        let followed = degrees.min(FOLLOWS.0) + FOLLOWS.1 * (1.0 - (-beyond / GIVES_UP).exp());
+        let bent = self.over(followed.to_radians() * angle.signum());
+        let drags = angle.sin().powi(2) - FOLLOWS.0.to_radians().sin().powi(2);
+        Self {
+            turns: FOLLOWED * bent.turns,
+            shifts: bent.shifts,
+            twists: TWISTED * bent.twists,
+            drags: self.drags * drags.max(0.0),
+        }
+    }
+}
+
+impl std::ops::Add for Hinged {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self {
+            turns: self.turns + other.turns,
+            shifts: self.shifts + other.shifts,
+            twists: self.twists + other.twists,
+            drags: self.drags + other.drags,
+        }
+    }
+}
+
+/// Drag coefficient of open airbrakes, for the area that stands out of the wing. German rules counted on 1.75; H. Zacher
+/// measured 1.5 on average, give or take 0.5, on ten types (OSTIV Publications, "Ergebnisse neuerer Messungen mit
+/// Segelflugzeugen").
+const BRAKES_DRAG: f64 = 1.75;
+/// Lift that airbrakes take away where they stand, for each part of the chord that they are high. Those on top only: lift
+/// coefficient, at every angle, as the University of Stuttgart measured on the FX 67-K-170 (W. Stafiej, "Loading
+/// Consequences of the Wing Upper Surface Air Brake", OSTIV 1978): 11 degrees for 0.15 with the gap. Those on both sides:
+/// part of the lift, so that the slowest flight gets faster as Zacher measured.
+const BRAKES_LOSE: (f64, f64) = (7.3, 5.0);
 
 /// How far behind the quarter chord the lift of separated flow stands, in chords: at usual angles, as measured on
 /// stalled aerofoils (Leishman and Beddoes, 1989), then up to the middle of a plate square to the flow.
@@ -607,8 +711,8 @@ const SLENDER: f64 = 18.0;
 
 impl Section {
     /// Lift, drag and pitching moment coefficients, the last about the quarter chord, and which part of the flow has
-    /// separated. `out` is the part of the way to the tip, `aileron` the change in angle of attack that it causes,
-    /// `flaps` an angle in degrees, and `friction` compared with that at `USUAL_FLOW`.
+    /// separated. `out` is the part of the way to the tip, `aileron` and `flaps` what these do at their angles, and
+    /// `friction` compared with that at `USUAL_FLOW`.
     ///
     /// The flow lets go from the trailing edge first, then further and further forward. While it does, lift is lost
     /// at once, drag grows with the square of what is lost (Kirchhoff's flow past a plate), and what lift is left
@@ -617,18 +721,17 @@ impl Section {
         &self,
         angle: f64,
         out: f64,
-        aileron: f64,
-        flaps: f64,
+        aileron: Hinged,
+        flaps: Hinged,
         friction: f64,
         skin: &Skin,
     ) -> [f64; 4] {
-        let flaps = flaps.to_radians();
-        let a = angle - self.zero_lift + aileron + FLAP_EFFECT * flaps;
+        let a = angle - self.zero_lift + aileron.turns + flaps.turns;
         // A lowered aileron makes its slice stall earlier. Lowered flaps give more lift before the stall,
         // by about 60% of what they add below it (usual in wind tunnels).
         let [lifts, stalls] = skin.lift();
-        let limit = self.stall * stalls + self.tip * out * out - 0.3 * aileron + 0.6 * FLAP_EFFECT * flaps;
-        let shift = FLAP_SHIFT * flaps;
+        let limit = self.stall * stalls + self.tip * out * out - 0.3 * aileron.turns + 0.6 * flaps.turns;
+        let shift = flaps.shifts;
         let above = 1.0 / (1.0 + (-(a - limit) / self.stall_width).exp());
         let below = 1.0 / (1.0 + ((a + 0.8 * self.stall) / self.stall_width).exp());
         let separated = above + below;
@@ -640,12 +743,10 @@ impl Section {
         let outside = self.drag_below * (self.laminar_low + shift - attached).max(0.0).powi(2)
             + self.drag_above * (attached - self.laminar_high - shift).max(0.0).powi(2)
             + THICKENS.1 * (attached - THICKENS.0 - shift).max(0.0).powi(2);
-        // Past about 12 degrees, the air no longer follows a flap.
-        let outside = outside + 0.08 * (flaps.abs() - 0.21).max(0.0);
-        let drag = (friction * skin.drag(self.drag) + outside).min(0.1) * (1.0 - separated)
+        let drag = ((friction * skin.drag(self.drag) + outside).min(0.1) + flaps.drags) * (1.0 - separated)
             + (0.03 + square * sine) * separated * separated;
         // A lowered aileron or flap also twists the wing nose down.
-        let own = self.moment - 0.6 * (aileron + FLAP_EFFECT * flaps);
+        let own = self.moment - aileron.twists - flaps.twists;
         let square = lift * angle.cos() + drag * sine;
         let back = (SHIFTS[0] + SHIFTS[1] * sine * sine) * separated * (2.0 - separated);
         [lift, drag, own * (1.0 - separated) - back * square, separated]

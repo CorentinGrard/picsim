@@ -5,7 +5,6 @@ extends Node3D
 ##
 ## Built around the datum (wing leading edge at the root): x to the right, y up, z to the rear.
 
-const AIRBRAKE_HEIGHT := 0.127
 ## As dark as leaves room for the sun: a screen shows nothing brighter than white, and real white paint is never flat.
 const COLOURS := {
 	white = Color(0.805, 0.805, 0.795), cream = Color(0.83, 0.76, 0.58), red = Color(0.60, 0.045, 0.035), blue = Color(0.035, 0.10, 0.36),
@@ -23,8 +22,6 @@ const DARK_INK := Color(0.10, 0.11, 0.14)
 const LIGHT_INK := Color(0.86, 0.84, 0.76)
 ## Thickness of the wing compared with its chord.
 const THICK := {wood = 0.155, metal = 0.16, glass = 0.165, late = 0.14}
-## Where ailerons and flaps start, compared with the chord.
-const HINGE := {wood = 0.76, metal = 0.78, glass = 0.82, late = 0.85}
 const SHADER := preload("res://glider.gdshader")
 ## Ice on the wing, mm, with which the canopy would be white. Estimated: pilots lose sight within minutes.
 const FROSTED := 2.0
@@ -82,7 +79,8 @@ var _rings: PackedVector4Array
 var _sill: PackedFloat32Array
 var _half := 7.5
 var _bending: Array[ShaderMaterial] = []
-var _brakes: Array[ShaderMaterial] = []
+## Each material with how far it rises, metres.
+var _brakes: Array[Array] = []
 var _brake_plates: Array[MeshInstance3D] = []
 ## Parts that turn on a hinge: material, and how many radians for the full travel.
 var _ailerons: Array[Array] = []
@@ -374,19 +372,20 @@ func _show_controls(flight: GliderFlight) -> void:
 	for material in _bending:
 		material.set_shader_parameter("bent_left", bent[0])
 		material.set_shader_parameter("bent_right", bent[1])
-	var droop := deg_to_rad(flight.flaps)
 	for part in _flaps:
-		part[0].set_shader_parameter("turned", -droop)
+		part[0].set_shader_parameter("turned", -deg_to_rad(flight.flaps * part[1] + part[2] * flight.airbrakes))
+	var droop := flight.droop() if not _ailerons.is_empty() else 0.0
+	var travel: Vector2 = _shape.aileron_travel
 	for part in _ailerons:
 		# The one that rises moves further than the one that goes down.
 		var up: float = flight.aileron * part[1]
-		part[0].set_shader_parameter("turned", deg_to_rad(20.0 if up > 0.0 else 13.0) * up - 0.6 * droop)
+		part[0].set_shader_parameter("turned", deg_to_rad((travel.x if up > 0.0 else travel.y) * up - droop))
 	for part in _elevators:
 		part[0].set_shader_parameter("turned", part[1] * flight.elevator)
 	if not _rudder.is_empty():
 		_rudder[0].set_shader_parameter("turned", -deg_to_rad(28.0) * flight.rudder)
-	for material in _brakes:
-		material.set_shader_parameter("moved", Vector3(0, AIRBRAKE_HEIGHT * flight.airbrakes, 0))
+	for part in _brakes:
+		part[0].set_shader_parameter("moved", Vector3(0, part[1] * flight.airbrakes, 0))
 	for plate in _brake_plates:
 		plate.visible = flight.airbrakes > 0.01
 
@@ -652,7 +651,6 @@ func _add_wings(flight: GliderFlight) -> void:
 	var wing := flight.wing_shape()
 	_half = wing[-1].x
 	var thick: float = THICK[_shape.build]
-	var hinge: float = HINGE[_shape.build]
 	var rises: PackedVector2Array = _look.rises
 	var braced: bool = not _look.strut.is_empty()
 	var height := func(out: float) -> float:
@@ -670,9 +668,11 @@ func _add_wings(flight: GliderFlight) -> void:
 	var droops := _half - 0.42
 
 	# Sections at every place where something starts or ends, and enough others to bend smoothly.
-	var ailerons: Vector2 = _shape.ailerons
 	var brakes: Vector2 = _shape.airbrakes
-	var places: Array[float] = [root, ailerons.x, ailerons.y, brakes.x, brakes.y, tip]
+	var rear := _trailing_edge(side + 0.12)
+	var places: Array[float] = [root, brakes.x, brakes.y, tip]
+	for part: Array in rear:
+		places.append_array([part[0], part[1]])
 	for w in wing:
 		places.append(w.x)
 	for r in rises:
@@ -737,8 +737,6 @@ func _add_wings(flight: GliderFlight) -> void:
 					found.append(section.call(out))
 			found.append(section.call(to))
 			return found
-		var flapped: bool = not flight.flap_settings().is_empty()
-		var flaps_from := side + 0.12
 		var fixed: ShaderMaterial = paint.call(true)
 		if side > 0.0 and _shape.build in ["glass", "late"]:
 			fixed.set_shader_parameter("tape_at", side + 0.03)
@@ -746,34 +744,86 @@ func _add_wings(flight: GliderFlight) -> void:
 			# Below the left wing, half way out, with the head at the leading edge.
 			var here: Section = section.call(0.55 * _half)
 			var further: Section = section.call(0.60 * _half)
-			var high := 0.62 * hinge * here.chord / Marks.CAPITALS
-			var behind := (further.point(0.5 * hinge, 0.5).z - here.point(0.5 * hinge, 0.5).z) / (0.05 * _half)
-			_marks.lay(fixed, [["letters", 0.55 * _half, here.point(0.5 * hinge, 0.5).z, behind, high, _ink(_look.paint[1])]], true)
+			var free := 1.0
+			for part: Array in rear:
+				if part[0] < 0.65 * _half and part[1] > 0.50 * _half:
+					free = minf(free, minf(part[2], part[3]))
+			var high := 0.62 * free * here.chord / Marks.CAPITALS
+			var behind := (further.point(0.5 * free, 0.5).z - here.point(0.5 * free, 0.5).z) / (0.05 * _half)
+			_marks.lay(fixed, [["letters", 0.55 * _half, here.point(0.5 * free, 0.5).z, behind, high, _ink(_look.paint[1])]], true)
 		var skin := Shell.new()
-		var parts := [[root, ailerons.x, 1.0], [ailerons.x, ailerons.y, hinge], [ailerons.y, _half, 1.0]]
-		if flapped:
-			parts = [[root, flaps_from, 1.0], [flaps_from, ailerons.x, hinge], [ailerons.x, ailerons.y, hinge], [ailerons.y, _half, 1.0]]
-		for part: Array in parts:
-			_add_foil(skin, between.call(part[0], part[1]), 0.0, part[2])
+		var whole_from := root
+		for part: Array in rear + [[_half, _half]]:
+			if part[0] - whole_from > 0.005:
+				_add_foil(skin, between.call(whole_from, part[0]), 0.0, 1.0)
+			if part.size() > 2:
+				var sections: Array[Section] = between.call(part[0], part[1])
+				_add_foil(skin, sections, 0.0, 1.0, [], _hinges(sections, part))
+			whole_from = part[1]
 		if _look.winglet > 0.0:
 			_add_foil(skin, _winglet(section.call(_half), hand), 0.0, 1.0)
 		_add(skin.commit(), fixed)
 		if _look.tips_down:
 			_add_tip_wheel(section.call(_half - 0.075), hand)
-		var moving := [[ailerons.x + 0.004, ailerons.y - 0.004, _ailerons, hand]]
-		if flapped:
-			moving.append([flaps_from + 0.004, ailerons.x - 0.004, _flaps, 1.0])
-		for part: Array in moving:
+		for part: Array in rear:
 			var material: ShaderMaterial = paint.call(true)
-			var sections: Array[Section] = between.call(part[0], part[1])
+			var sections: Array[Section] = between.call(part[0] + 0.004, part[1] - 0.004)
+			var starts := _hinges(sections, part)
 			var piece := Shell.new()
-			_add_foil(piece, sections, hinge, 1.0)
+			_add_foil(piece, sections, 0.0, 1.0, starts, [])
 			_add(piece.commit(), material)
-			_hang(material, sections[0].point(hinge, 0.5), sections[-1].point(hinge, 0.5), hand)
-			part[2].append([material, part[3]])
-		_add_airbrake(between.call(brakes.x, brakes.y), paint)
+			# A brake turns around its middle: its front rises above the wing.
+			var into := 0.4 if part[4] == "brake" else 0.0
+			_hang(material, sections[0].point(lerpf(starts[0], 1.0, into), 0.5), sections[-1].point(lerpf(starts[-1], 1.0, into), 0.5), hand)
+			match part[4]:
+				"aileron":
+					_ailerons.append([material, hand])
+				"flap":
+					_flaps.append([material, 1.0, 0.0])
+				"both":
+					_flaps.append([material, 1.0, 50.0])
+				"brake":
+					_flaps.append([material, 0.0, 78.0])
+		if _shape.brake_side != "edge" or _shape.flap_depth.x > 0.0:
+			var stands: Array[Section] = between.call(brakes.x, brakes.y)
+			_add_airbrake(stands, paint, 1.0)
+			if _shape.brake_side == "both":
+				_add_airbrake(stands, paint, -1.0)
 		if braced:
 			_add_strut(section, hand)
+
+
+## What turns at the rear of a wing, from the hull outwards: where each part starts and ends, metres out, where it starts
+## along the chord at both ends, and whether it is a flap, a brake, both or an aileron. `clear`: as close to the hull as
+## they get.
+func _trailing_edge(clear: float) -> Array[Array]:
+	var found: Array[Array] = []
+	var ailerons: Vector2 = _shape.ailerons
+	var flap: Vector2 = _shape.flap_depth
+	var brakes: Vector2 = _shape.airbrakes
+	var on_edge: bool = _shape.brake_side == "edge"
+	var place: float = _shape.brake_place
+	ailerons.x = maxf(ailerons.x, clear)
+	if flap.x > 0.0:
+		var ends: Array[float] = [clear, ailerons.x]
+		if on_edge:
+			ends = [clear, maxf(brakes.x, clear), brakes.y, ailerons.x]
+		for i in ends.size() - 1:
+			if ends[i + 1] - ends[i] > 0.1:
+				var deep := [i, i + 1].map(func(k: int) -> float: return 1.0 - lerpf(flap.x, flap.y, ends[k] / ailerons.x))
+				found.append([ends[i], ends[i + 1], deep[0], deep[1], "both" if on_edge and i == 1 else "flap"])
+	elif on_edge:
+		found.append([maxf(brakes.x, clear), brakes.y, place, place, "brake"])
+	found.append([ailerons.x, ailerons.y, 1.0 - _shape.aileron_depth.x, 1.0 - _shape.aileron_depth.y, "aileron"])
+	return found
+
+
+## Where a part of the trailing edge starts along the chord of each section.
+static func _hinges(sections: Array[Section], part: Array) -> Array[float]:
+	var found: Array[float] = []
+	for s in sections:
+		found.append(lerpf(part[2], part[3], clampf(inverse_lerp(part[0], part[1], absf(s.at.x)), 0.0, 1.0)))
+	return found
 
 
 ## A small wheel on which a wing rests on the ground.
@@ -819,20 +869,30 @@ func _winglet(tip: Section, hand: float) -> Array[Section]:
 	return found
 
 
-func _add_airbrake(sections: Array[Section], paint: Callable) -> void:
+## One that comes out of the top of the wing (1) or of its lower side (-1).
+func _add_airbrake(sections: Array[Section], paint: Callable, side: float) -> void:
 	var steps := sections.size()
-	# A cap level with the skin of the wing, on a plate that hides inside.
-	for piece: Array in [[0.026, 0.0035, -0.004, true], [0.005, 0.0, -0.10, false]]:
+	var place: float = _shape.brake_place
+	var height: float = _shape.brake_height * (0.5 if _shape.brake_side == "both" else 1.0)
+	# As many plates behind each other as it takes to hide them in the wing.
+	var middle := sections[steps / 2]
+	var room := 0.75 * (middle.surface(place, 1.0) - middle.surface(place, -1.0)) * middle.chord
+	var plates := clampi(ceili(height / room), 1, 3)
+	# A cap level with the skin of the wing, on the highest plate.
+	var pieces := [[0.026, 0.0035, -0.004, true, height]]
+	for i in plates:
+		pieces.append([0.005 + 0.004 * i, 0.0, -height / plates, false, height * (plates - i) / plates])
+	for piece: Array in pieces:
 		var skin := Shell.new()
 		var corners := [Vector2(-piece[0], piece[2]), Vector2(-piece[0], piece[1]), Vector2(piece[0], piece[1]), Vector2(piece[0], piece[2])]
 		for face in 3:
 			for i in steps:
 				var s := sections[i]
-				var at := s.point(0.52, 1.0)
+				var at := s.point(place, 0.5 + 0.5 * side)
 				skin.start()
 				for corner: Vector2 in [corners[face], corners[face + 1]]:
-					var normal: Vector3 = [Vector3.FORWARD, Vector3.UP, Vector3.BACK][face]
-					skin.add(at + Vector3(0, corner.y, corner.x), normal, Vector2.ZERO, Vector2(0.026 - absf(corner.x) if piece[3] else 1.0, 0))
+					var normal: Vector3 = [Vector3.FORWARD, Vector3.UP * side, Vector3.BACK][face]
+					skin.add(at + Vector3(0, corner.y * side, corner.x), normal, Vector2.ZERO, Vector2(0.026 - absf(corner.x) if piece[3] else 1.0, 0))
 				if i > 0:
 					skin.join_last_two()
 		var material: ShaderMaterial = paint.call(false) if piece[3] else _painted("grey")
@@ -840,7 +900,7 @@ func _add_airbrake(sections: Array[Section], paint: Callable) -> void:
 		material.set_shader_parameter("half_span", _half)
 		if not piece[3]:
 			_bending.append(material)
-		_brakes.append(material)
+		_brakes.append([material, piece[4] * side])
 		var node := _add(skin.commit(true), material)
 		if not piece[3]:
 			_brake_plates.append(node)

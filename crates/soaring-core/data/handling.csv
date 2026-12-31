@@ -13,14 +13,16 @@
 # LZ  E. Laurson and H. Zacher, "Flugmessungen an 35 Segelflugzeugen und Motorseglern", OSTIV Publications 13.
 # Z   H. Zacher, "Flugmessungen mit Standard-Segelflugzeugen", OSTIV, 1965.
 # FM, MM  the maker's flight manual, or maintenance manual.
-# J   R. H. Johnson's flight tests in Soaring magazine: 102 (January 1984), Twin II (1983), DG-101G, DG-1000.
+# J   R. H. Johnson's flight tests in Soaring magazine: 102 (January 1984), Twin II (1983), DG-101G, DG-1000, ASK 21,
+#     LS3, LAK-12 and Diana 2, the last three with their flaps set to climb.
+# WS  "The World's Sailplanes", OSTIV, 1958 and 1963, from the makers.
 # FAA G24EU  type certificate data sheet of the Federal Aviation Administration.
 #
 # Versions that differ from ours: LZ flew the ASW 17 with 21 m, the PIK-20 A, the first Jantar Standard and the first
 # Janus.
 id,roll,speed,mass,stall,warning,elevator,aileron,rudder,source
-ka6,4.0,,,sinks,5,,,,Z; warning of the Ka 6 E from LZ
-spatz,5.0,,,drops,,,,,Z
+ka6,4.0,,,sinks,5,,30/12,,Z; warning of the Ka 6 E from LZ; travel of the Ka 6 B from WS
+spatz,5.0,,,drops,,,29/7.8,,Z; travel from WS
 club-libelle,3.9,,,sinks,2,,,,LZ
 b4,3.8,,,either,3,,,,LZ
 astir,3.8,,,sinks,5,,,,LZ
@@ -43,10 +45,23 @@ ask23,,,,sinks,5,20/20,25/12,30,FM; travel from MM
 asg29,,,,drops,6,19.1/19.1,,31,FM; travel from MM
 dg1000,,,,sinks,,,,,J
 twin2,,,,sinks,4,,,,J
-ask21,,,,,,22.6/16.3,26.5/10.8,27.8,MM; the roll to the other side was not found
+ask21,4.5,93,,,,22.6/16.3,26.5/10.8,27.8,MM; roll from J
 pegase,,,,,,22/18,22/14,30,MM
 arcus,,,,,,19.3/19.3,,26.8,MM
 ls4,,,,,,27/21,23/14,28,MM of the LS4-b
 ls8,,,,,,29/23,21.5/16.5,28,MM
 ls8-18,,,,,,29/24,28/14,28,MM
 l13,,,,,,32/25,34/13,30,FAA G24EU
+ls3,4.5,93,,,,,,,J
+lak12,6.5,93,,,,,,,J
+diana,3.0,94,,,,,,,J
+ka7,,,,,,,30/15,,WS
+ka8,,,,,,,30/12.5,,WS
+bergfalke,,,,,,,28/8.7,,WS of the Bergfalke II/55
+bocian,,,,,,,30/10,,WS of the SZD-9bis
+t21,,,,,,,27/18,,WS
+foka,,,,,,,34/16,,WS
+fauvette,,,,,,,27/16,,WS
+bijave,,,,,,,25/12,,WS
+sgs126,,,,,,,36/18,,WS
+sgs232,,,,,,,30/12,,WS

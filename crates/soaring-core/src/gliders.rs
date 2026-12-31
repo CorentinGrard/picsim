@@ -11,12 +11,11 @@
 //! (`data/handling.csv`), and `fit` makes the model agree. The others get the middle of those. See
 //! `handling.rs` for the test flights, and `tests/handling.rs` for the comparison.
 
-use crate::aero::{Airframe, Controls, Load, Wake};
+use crate::aero::{Airframe, Controls, FOLLOWED, Hinged, Load, Wake};
 use crate::flight::{self, Trim};
 use crate::gear::{Skid, Wheel};
 use crate::glider::{Build, Glider, Hull, Section, Shape, Station, Tail, twin_iii};
 use crate::looks::Look;
-use std::f64::consts::PI;
 
 /// One line of `data/gliders.csv`.
 #[derive(Clone, Debug)]
@@ -62,7 +61,7 @@ pub struct Fitted {
     /// Angle of the tailplane to the hull, degrees. Makers rarely publish it. It is found where they do say how far the
     /// elevator goes, and a pilot told how the glider stalls. The others have 0, and what is found is how far it goes.
     pub setting: f64,
-    /// Change in angle of attack per degree of aileron.
+    /// `Glider::aileron_strength`.
     pub aileron: f64,
 }
 
@@ -113,6 +112,8 @@ pub struct Handling {
 /// whose tips are drawn to stall last, degrees. Both estimated.
 pub const STALL_WIDTH: f64 = 2.0;
 pub const TIP_LATER: f64 = 2.0;
+/// Strength of the ailerons where nobody measured how it rolls: the middle of what the measured gliders need.
+pub const AILERONS: f64 = 0.78;
 /// How fast drag grows outside the laminar range, below and above it, per squared lift coefficient: what agrees best
 /// with all measured polars together.
 pub const DRAG_BELOW: f64 = 0.02;
@@ -378,6 +379,14 @@ impl Published {
         }
 
         let (volume, side) = look.size();
+        // The mean of those in handling.csv: 13 of wood or metal, and 8 of glass fibre.
+        let usual_travel = match self.build {
+            // Those along the whole wing turn less: with these, the LS3 and the Diana roll as measured.
+            _ if look.moving.ailerons.0 < 0.1 => (14.0, 8.0),
+            Build::Wood | Build::Metal => (30.0, 13.0),
+            Build::Glass | Build::Late => (24.0, 13.0),
+        };
+        let flaps = look.moving.settings.iter().copied().chain(look.moving.landing.map(|l| l.0)).collect();
         let mut glider = Glider {
             id: self.id,
             name: self.name,
@@ -411,12 +420,8 @@ impl Published {
                 moment: -0.09,
             },
             rise,
-            aileron_span: (0.52 * half, 0.97 * half),
-            aileron_effect: fitted.aileron,
-            aileron_travel: known.and_then(|h| h.aileron).unwrap_or((24.0, 13.0)),
-            airbrake_span: (0.255 * half, 0.445 * half),
-            airbrake_lift: 0.5,
-            airbrake_drag: 0.48,
+            aileron_strength: fitted.aileron,
+            aileron_travel: known.and_then(|h| h.aileron).unwrap_or(usual_travel),
             tailplane: Tail { incidence: fitted.setting, ..tailplane },
             fin,
             // The same part of the elevator's travel as on the Twin III.
@@ -428,7 +433,7 @@ impl Published {
             wheels,
             skids,
             wheel_drag: up.then_some(0.010),
-            flaps: if self.flaps { FLAPS.to_vec() } else { vec![] },
+            flaps,
             brake_from: 0.9,
             stall: self.stall.unwrap_or_else(|| {
                 // From the greatest lift of the model's wing, with flaps set to climb or without any.
@@ -449,11 +454,7 @@ impl Published {
 /// Tailplane with its elevator, and fin with its rudder, of the size and at the place that are drawn. Travels in degrees:
 /// elevator up and down, and rudder to each side.
 pub fn tails(look: &Look, shape: Shape, elevator: (f64, f64), rudder: f64) -> [Tail; 2] {
-    // What a flap over this part of the chord does, from thin aerofoil theory, less 15% as for ailerons.
-    let effect = |part: f64| {
-        let hinge = (2.0 * part - 1.0).acos();
-        0.85 * (1.0 - (hinge - hinge.sin()) / PI)
-    };
+    let effect = |part: f64| FOLLOWED * Hinged::at(part).turns;
     let s = &look.stabiliser;
     let [aft, height] = s.quarter();
     // Both halves of a V tail push up and to the side, and feel a part of each flow. What turns them pushes at right
@@ -514,9 +515,6 @@ pub fn swings(build: Build, wheel_folds: bool, span: f64) -> f64 {
     swings * (at / span).powf(1.5)
 }
 
-/// Usual settings, degrees: two to fly fast, one for the best glide, two to climb, one to land.
-pub const FLAPS: [f64; 6] = [-8.0, -4.0, 0.0, 5.0, 10.0, 18.0];
-
 impl Glider {
     /// The same with this load of people and luggage, and water in the wings, both in kg.
     pub fn loaded(mut self, people: f64, water: f64) -> Self {
@@ -546,14 +544,19 @@ impl Glider {
     /// Flap setting that keeps the flow laminar for this airspeed and load factor, degrees.
     /// `airspeed` is the indicated one, m/s.
     pub fn best_flaps(&self, airspeed: f64, load: f64) -> f64 {
-        let Some((_, usable)) = self.flaps.split_last() else { return 0.0 };
+        let usable = &self.look.moving.settings;
+        if usable.is_empty() {
+            return 0.0;
+        }
         let area: f64 =
             self.wing.windows(2).map(|w| (w[0].chord + w[1].chord) * (w[1].span - w[0].span)).sum();
+        // How far they move the laminar range, on average: at the middle of the half wing.
+        let shifts = Hinged::at(self.look.moving.depth(0.5)).shifts;
         let lift = self.mass * flight::GRAVITY * load / (0.5 * 1.225 * airspeed.max(10.0).powi(2) * area);
         let s = &self.section;
         // A little above the middle: more is lost by leaving the range at its upper end.
         let wanted = s.laminar_low + 0.6 * (s.laminar_high - s.laminar_low).max(0.0);
-        let angle = ((lift - wanted) / crate::aero::FLAP_SHIFT).to_degrees();
+        let angle = ((lift - wanted) / shifts).to_degrees();
         *usable.iter().min_by(|a, b| (*a - angle).abs().total_cmp(&(*b - angle).abs())).unwrap()
     }
 }
@@ -620,7 +623,7 @@ pub fn slowest(frame: &Airframe) -> f64 {
 
 /// Forces at 20 m/s with flaps set for climbing, for an angle of attack in degrees.
 fn slow_load(frame: &Airframe, angle: f64, elevator: f64) -> Load {
-    let flaps = frame.glider.flaps.iter().rev().nth(1).copied().unwrap_or(0.0);
+    let flaps = frame.glider.look.moving.settings.last().copied().unwrap_or(0.0);
     let held = Controls { flaps, wheel_up: true, elevator, ..Default::default() };
     let (sine, cosine) = angle.to_radians().sin_cos();
     let flow = glam::DVec3::new(0.0, sine, cosine) * 20.0;

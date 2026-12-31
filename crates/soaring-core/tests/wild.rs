@@ -161,11 +161,12 @@ fn the_ground_flings_nobody_up() {
         .par_iter()
         .flat_map(|(id, _)| (0..3).into_par_iter().map(move |seed| (thrown_down(id, seed), *id, seed)))
         .collect();
-    // Between the wing tips of the largest there are 31 m, so a wreck that turns over on one of them is high.
+    // Between the wing tips of the largest there are 31 m, so a wreck that turns over on one of them is high. One that only
+    // scrapes the ground at 180 km/h still climbs with its own speed.
     let limits = [
         ("m won from the ground", 0.1),
         ("m deep in the ground", 2.5),
-        ("m up after a crash", 15.0),
+        ("m up after a crash", 20.0),
         ("m/s at the end", 0.1),
     ];
     let mut all_right = true;

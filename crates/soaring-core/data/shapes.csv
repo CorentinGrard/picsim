@@ -1,4 +1,5 @@
-# What each glider looks like. Four kinds of lines: plans of wings, bodies, tails, then gliders that use them.
+# What each glider looks like. Six kinds of lines: plans of wings, bodies, tails, what moves on the wings, settings of
+# flaps, then gliders that use them.
 #
 # Sources of bodies. "drawing": measured on the three-view drawings of Wikimedia Commons by Andrew Watson (ASK 21,
 # CC BY 4.0), CambridgePerson (Discus, CC BY-SA 4.0), Kaboldy (Foka 4 and Grunau Baby, CC BY-SA 3.0), Bob Kuykendall
@@ -11,6 +12,14 @@
 # "sister": that of a close relative, which has the same tail as far as is known. "estimated": by eye, as above. Which
 # tailplanes turn as a whole is from these drawings, from E. Laurson and H. Zacher (OSTIV Publications 13), and, for the
 # ASW 15, Dart, Phoebus, SF 27 and SHK, from English Wikipedia.
+# Sources of ailerons, flaps and airbrakes. "drawing", "sister" and "estimated": as for the tails. Drawings show where
+# airbrakes are, but not how high they rise. That comes from the areas in "The World's Sailplanes" for the Ka 6, Ka 7, K 8,
+# Bocian, Bergfalke, Foka, Weihe, Meise, Spatz, Bijave, L-13, SGS 1-26, SGS 2-32 and Grunau Baby, compared with the drag that
+# H. Zacher measured, and from the dives in the flight manuals of the Discus, Discus-2, Duo Discus, Junior and Twin Astir.
+# That of the others is estimated: 20% of the chord on top, 24% on both sides, or as much more as they need to hold their
+# greatest speed in a dive of 30 degrees and to approach at 1:7, as the rules CS 22.73 and 22.75 ask. The T.21 and the
+# Rhönbussard have the mean of the four of their age. Which sides they come out of is from English Wikipedia, all-aero.com
+# and the drawings.
 #
 # plan,name,then for each station: distance out (1 is the tip), chord, leading edge aft of the root's; the last two
 #   compared with the chord at the root. Only the proportions count: the area is in gliders.csv.
@@ -27,6 +36,13 @@
 #   stabiliser: front of the root: ahead, up; root and tip chords, half span, sweep of the front at the tip, the part
 #   of it that is elevator: 1 when it turns as a whole; under a V tail, its slope in degrees follows. Round tips
 #   count as straight ones of the same area.
+# controls,glider,source,ailerons,flap,airbrakes. Distances out: 1 is the tip. Depths: parts of the chord.
+#   ailerons: from, to, depth at the inner end and at the outer one. flap: its depth at the hull and at the ailerons, where it
+#   ends, or "-" if the glider has none or if its ailerons are flaps too.
+#   airbrakes: "top" or "both" for the sides of the wing that they come out of, or "edge" if they turn at the trailing edge; from,
+#   to, how far behind the leading edge, and the height of all that stands out, or how deep they are at the edge, m.
+# flaps,gliders,source,settings,landing. Degrees down. settings: from the fastest to the slowest. landing: one more, only to
+#   land, and where the ailerons go with it; "-" without one. In the others, the ailerons go down with the flaps.
 # glider,id,body,plan,rise,tip,paint. rise: dihedral in degrees, then if it changes: where, and the outer one.
 #   tip: "-", "round", "down" for one that is turned down and has a small wheel, or the height of a winglet, m. paint: hull, wings, trim, then where the trim goes:
 #   n nose, t wing tips, r rudder, s stripe. Typical colours: every owner has their own.
@@ -246,6 +262,135 @@ tail,eta,estimated,1.13 0.01 0.73 1.38 0.05 1.39 0 -0.19 0.36,0.81 1.38 0.52 0.3
 tail,eb28,estimated,1.13 0.01 0.73 1.38 0.05 1.39 0 -0.19 0.36,0.81 1.38 0.52 0.32 1.45 0.16 0.28
 tail,js1,estimated,0.96 0.01 0.56 1.07 0.05 1.08 0 -0.18 0.36,0.64 1.07 0.42 0.26 1.2 0.13 0.28
 tail,fox,estimated,1.56 0.01 1.06 1.16 0.35 1.19 0 -0.37 0.5,1.31 0.07 0.8 0.45 1.5 0.2 0.28
+
+controls,twin3,drawing,0.511 0.967 0.21 0.21,-,top 0.256 0.444 0.55 0.22
+controls,ask21,drawing,0.61 0.938 0.24 0.285,-,top 0.322 0.487 0.41 0.23
+controls,ask13,drawing,0.53 0.904 0.24 0.38,-,both 0.304 0.454 0.38 0.30
+controls,ka7,drawing,0.538 0.911 0.22 0.34,-,both 0.31 0.46 0.37 0.19
+controls,ka8,drawing,0.6 0.898 0.24 0.355,-,both 0.29 0.423 0.37 0.28
+controls,ka6,drawing,0.612 0.9 0.29 0.375,-,both 0.272 0.407 0.445 0.24
+controls,ask18,drawing,0.571 0.874 0.27 0.365,-,both 0.253 0.38 0.45 0.24
+controls,ask23,drawing,0.602 0.929 0.22 0.245,-,top 0.3 0.465 0.44 0.21
+controls,asw15,drawing,0.59 0.921 0.265 0.31,-,both 0.333 0.469 0.48 0.22
+controls,asw17,drawing,0.6 0.968 0.18 0.265,0.18 0.18,both 0.278 0.398 0.56 0.26
+controls,asw19,drawing,0.59 0.923 0.215 0.32,-,top 0.4 0.558 0.445 0.17
+controls,asw20,drawing,0.634 0.984 0.18 0.23,0.18 0.18,top 0.258 0.431 0.495 0.16
+controls,asw22,drawing,0.618 0.97 0.19 0.29,0.19 0.19,top 0.292 0.385 0.53 0.22
+controls,asw24,drawing,0.532 0.93 0.115 0.155,-,top 0.327 0.479 0.54 0.17
+controls,asw27,drawing,0.532 0.985 0.145 0.13,0.145 0.145,top 0.291 0.457 0.57 0.15
+controls,asw28,drawing,0.534 0.93 0.15 0.145,-,top 0.35 0.503 0.545 0.16
+controls,asw28-18,sister,0.445 0.94 0.15 0.145,-,top 0.292 0.419 0.545 0.19
+controls,asg29,drawing,0.445 0.98 0.145 0.13,0.145 0.145,top 0.244 0.382 0.575 0.15
+controls,asg32,drawing,0.44 0.98 0.16 0.21,0.155 0.155,top 0.24 0.389 0.51 0.19
+controls,ash25,drawing,0.633 0.98 0.19 0.19,0.18 0.18,top 0.298 0.393 0.53 0.24
+controls,ash26,drawing,0.534 0.965 0.145 0.145,0.145 0.145,top 0.3 0.455 0.525 0.18
+controls,ash30,drawing,0.622 0.99 0.155 0.15,0.155 0.155,top 0.302 0.42 0.54 0.23
+controls,ash31,drawing,0.459 0.99 0.135 0.14,0.13 0.13,top 0.256 0.389 0.52 0.18
+controls,discus,drawing,0.474 0.806 0.2 0.24,-,top 0.274 0.443 0.6 0.16
+controls,discus2,drawing,0.462 0.915 0.19 0.18,-,top 0.275 0.448 0.585 0.16
+controls,duo,drawing,0.45 0.905 0.19 0.18,-,top 0.288 0.43 0.645 0.19
+controls,arcus,sister,0.45 0.96 0.17 0.17,0.17 0.17,top 0.288 0.43 0.645 0.24
+controls,std-cirrus,drawing,0.6 0.947 0.275 0.255,-,both 0.263 0.413 0.48 0.19
+controls,cirrus,drawing,0.588 0.965 0.32 0.31,-,both 0.232 0.385 0.46 0.20
+controls,shk,estimated,0.58 0.965 0.26 0.32,-,both 0.24 0.38 0.45 0.24
+controls,mini-nimbus,sister,0.533 0.98 0.197 0.17,0.17 0.17,edge 0.103 0.533 0.71 0.20
+controls,nimbus2,drawing,0.475 0.955 0.157 0.15,0.175 0.175,top 0.263 0.383 0.49 0.21
+controls,nimbus3,estimated,0.5 0.965 0.16 0.16,0.17 0.17,top 0.233 0.34 0.52 0.28
+controls,janus,estimated,0.55 0.965 0.19 0.19,0.18 0.18,top 0.28 0.41 0.5 0.24
+controls,ventus,estimated,0.53 0.97 0.16 0.16,0.16 0.16,top 0.26 0.41 0.57 0.19
+controls,ventus2,estimated,0.5 0.975 0.16 0.16,0.16 0.16,top 0.275 0.448 0.585 0.17
+controls,ls1,drawing,0.598 0.94 0.26 0.28,-,top 0.312 0.492 0.48 0.15
+controls,ls3,drawing,0.045 0.985 0.18 0.27,-,top 0.327 0.523 0.54 0.15
+controls,ls4,estimated,0.5 0.955 0.19 0.21,-,top 0.32 0.5 0.53 0.16
+controls,ls6,sister,0.045 0.985 0.13 0.15,-,top 0.335 0.52 0.53 0.16
+controls,ls7,estimated,0.45 0.95 0.12 0.15,-,top 0.335 0.52 0.53 0.15
+controls,ls8,drawing,0.453 0.948 0.12 0.15,-,top 0.335 0.52 0.53 0.16
+controls,ls8-18,sister,0.378 0.95 0.12 0.15,-,top 0.28 0.433 0.53 0.17
+controls,ls10,sister,0.045 0.985 0.13 0.15,-,top 0.28 0.433 0.53 0.18
+controls,dg100,drawing,0.603 0.953 0.305 0.28,-,top 0.288 0.476 0.61 0.17
+controls,dg200,drawing,0.605 0.97 0.14 0.15,0.19 0.19,top 0.288 0.47 0.55 0.18
+controls,dg300,drawing,0.481 0.868 0.21 0.21,-,top 0.277 0.463 0.575 0.16
+controls,dg400,sister,0.534 0.856 0.14 0.15,0.19 0.19,top 0.254 0.415 0.55 0.19
+controls,dg500,drawing,0.548 0.955 0.163 0.16,-,top 0.336 0.502 0.55 0.21
+controls,dg600,estimated,0.52 0.97 0.14 0.14,0.14 0.14,top 0.3 0.47 0.57 0.21
+controls,dg800,estimated,0.45 0.97 0.14 0.14,0.14 0.14,top 0.25 0.4 0.57 0.17
+controls,dg1000,drawing,0.469 0.93 0.163 0.16,-,top 0.35 0.498 0.55 0.21
+controls,libelle301,drawing,0.547 0.983 0.205 0.16,0.205 0.205,both 0.247 0.412 0.65 0.18
+controls,club-libelle,drawing,0.59 0.97 0.2 0.2,-,edge 0.05 0.585 0.77 0.16
+controls,hornet,drawing,0.583 0.965 0.2 0.25,-,edge 0.095 0.578 0.72 0.19
+controls,mosquito,drawing,0.533 0.98 0.197 0.17,0.17 0.17,edge 0.103 0.528 0.71 0.20
+controls,304,sister,0.517 0.9 0.218 0.2,0.17 0.17,edge 0.103 0.512 0.71 0.20
+controls,604,drawing,0.685 0.985 0.18 0.2,0.18 0.18,top 0.176 0.321 0.62 0.20
+controls,astir,drawing,0.609 0.945 0.25 0.25,-,top 0.29 0.453 0.5 0.21
+controls,twin-astir,drawing,0.57 0.923 0.21 0.27,-,top 0.272 0.434 0.42 0.24
+controls,twin2,drawing,0.571 0.97 0.245 0.25,-,top 0.278 0.437 0.435 0.26
+controls,pegase,estimated,0.56 0.935 0.2 0.22,-,top 0.38 0.54 0.5 0.16
+controls,marianne,estimated,0.57 0.95 0.2 0.22,-,top 0.3 0.45 0.5 0.28
+controls,puchacz,drawing,0.611 0.965 0.187 0.24,-,both 0.33 0.5 0.42 0.29
+controls,junior,drawing,0.632 0.97 0.21 0.21,-,top 0.221 0.401 0.52 0.19
+controls,szd55,estimated,0.5 0.945 0.18 0.19,-,top 0.28 0.45 0.57 0.17
+controls,perkoz,drawing,0.545 0.846 0.2 0.186,-,both 0.281 0.428 0.49 0.24
+controls,pirat,drawing,0.604 0.94 0.25 0.25,-,both 0.237 0.39 0.63 0.25
+controls,foka,drawing,0.602 0.983 0.21 0.35,-,both 0.337 0.484 0.55 0.35
+controls,jantar2,estimated,0.5 0.965 0.18 0.18,0.17 0.17,both 0.2 0.33 0.6 0.27
+controls,jantar-std,drawing,0.636 0.956 0.21 0.21,-,both 0.152 0.331 0.58 0.21
+controls,bocian,drawing,0.44 0.99 0.217 0.375,-,both 0.255 0.392 0.44 0.24
+controls,l13,drawing,0.572 0.98 0.295 0.345,-,both 0.395 0.57 0.566 0.25
+controls,l23,sister,0.588 0.985 0.295 0.345,-,both 0.41 0.585 0.55 0.25
+controls,l33,estimated,0.6 0.965 0.25 0.28,-,top 0.33 0.5 0.5 0.17
+controls,bergfalke,drawing,0.455 0.99 0.24 0.41,-,both 0.278 0.412 0.5 0.23
+controls,sf27,drawing,0.606 0.936 0.29 0.33,-,both 0.2 0.351 0.48 0.23
+controls,spatz,drawing,0.59 0.985 0.34 0.44,-,both 0.197 0.312 0.56 0.20
+controls,meise,drawing,0.51 0.99 0.31 0.52,-,both 0.325 0.5 0.41 0.19
+controls,weihe,drawing,0.355 0.99 0.26 0.55,-,both 0.26 0.355 0.55 0.24
+controls,grunau,drawing,0.487 0.985 0.33 0.33,-,both 0.328 0.474 0.38 0.14
+controls,rhonbussard,estimated,0.42 0.985 0.28 0.45,-,top 0.24 0.36 0.35 0.19
+controls,t21,estimated,0.63 0.98 0.24 0.3,-,top 0.3 0.42 0.35 0.19
+controls,dart,estimated,0.55 0.965 0.23 0.28,-,both 0.29 0.42 0.5 0.24
+controls,nymphale,drawing,0.61 0.99 0.3 0.3,-,both 0.235 0.4 0.38 0.28
+controls,fauvette,drawing,0.555 0.985 0.27 0.49,-,both 0.3 0.497 0.38 0.19
+controls,bijave,drawing,0.455 0.952 0.235 0.37,-,both 0.183 0.358 0.41 0.33
+controls,squale,drawing,0.6 0.944 0.335 0.315,-,edge 0.243 0.56 0.76 0.20
+controls,edelweiss,estimated,0.62 0.955 0.21 0.24,-,both 0.24 0.37 0.52 0.23
+controls,m200,estimated,0.56 0.965 0.25 0.28,-,both 0.26 0.41 0.55 0.28
+controls,phoebus,drawing,0.605 0.925 0.238 0.31,-,both 0.118 0.31 0.745 0.26
+controls,calif,drawing,0.71 0.985 0.2 0.35,0.156 0.156,edge 0.28 0.615 0.7 0.25
+controls,pik20,drawing,0.603 0.985 0.18 0.165,0.17 0.17,top 0.188 0.35 0.61 0.21
+controls,b4,drawing,0.588 0.97 0.26 0.28,-,top 0.275 0.485 0.6 0.22
+controls,lak12,estimated,0.52 0.97 0.18 0.18,0.175 0.175,top 0.25 0.37 0.53 0.21
+controls,lak17,estimated,0.53 0.975 0.15 0.15,0.15 0.15,top 0.285 0.44 0.57 0.18
+controls,lak19,drawing,0.503 0.97 0.195 0.17,-,top 0.195 0.385 0.57 0.14
+controls,diana,drawing,0.045 0.985 0.16 0.16,-,top 0.207 0.341 0.46 0.22
+controls,sgs126,drawing,0.597 0.965 0.285 0.285,-,both 0.385 0.553 0.35 0.25
+controls,sgs134,estimated,0.59 0.965 0.21 0.24,-,both 0.27 0.42 0.5 0.25
+controls,sgs232,drawing,0.588 0.97 0.295 0.31,-,both 0.284 0.425 0.47 0.36
+controls,sgs233,drawing,0.527 0.963 0.19 0.17,-,both 0.247 0.39 0.535 0.40
+controls,sparrowhawk,drawing,0.51 0.84 0.19 0.21,-,top 0.3 0.45 0.5 0.16
+controls,antares,drawing,0.64 0.975 0.145 0.14,0.145 0.145,top 0.336 0.49 0.585 0.20
+controls,eta,estimated,0.61 0.985 0.15 0.15,0.155 0.155,top 0.29 0.41 0.54 0.23
+controls,eb28,estimated,0.6 0.985 0.15 0.15,0.15 0.15,top 0.28 0.4 0.55 0.23
+controls,js1,estimated,0.45 0.98 0.14 0.14,0.14 0.14,top 0.26 0.4 0.57 0.14
+controls,fox,estimated,0.45 0.965 0.25 0.26,-,both 0.22 0.37 0.5 0.25
+
+flaps,asw17,all-aero.com,-11 -5 0 9,-
+flaps,asw20,flight manual; BEA report; all-aero.com,-11 -6 0 8,55 -8
+flaps,asw22,flight manual of the ASW 22 BLE,-9 -5 0 6 8,38 -6
+flaps,asw27 asg29 asg32 ash25 ash30 ash31,that of the ASH 26 for landing; the others estimated,-8 -4 0 5 10,38 -6
+flaps,ash26,flight manual for landing; the others estimated,-8 -4 0 5 10,38 -6
+flaps,arcus nimbus3 ventus ventus2 ls6 ls10 dg200 dg400 dg600 lak17 antares eta eb28 js1,estimated,-8 -4 0 5 10,18 10
+flaps,mini-nimbus,all-aero.com,-7 -3 0 5 10,-
+flaps,nimbus2,all-aero.com,-8 -4 0 6,20 6
+flaps,janus,flight manual of the Janus C,-7 -4 0 8,12 8
+flaps,ls3,R. H. Johnson,-7 -4 0 5 10,-
+flaps,dg800,flight manual of the DG-800 S; estimated for landing,-9 -5 0 10 13,18 10
+flaps,libelle301 604,all-aero.com for the Kestrel by the same makers,-8 -4 0 6 12,35 12
+flaps,mosquito,R. H. Johnson,-7.5 -4 0 6 12,-
+flaps,304,that of the Mosquito,-7.5 -4 0 6 12,-
+flaps,jantar2 calif,all-aero.com,-8 -4 0 4 8,-
+flaps,pik20,flight manual of the PIK-20 E,-12 -6 0 4 8,16 16
+flaps,lak12,Wikipedia; R. H. Johnson,-7 -4 0 5 11,15 11
+flaps,diana,estimated; R. H. Johnson for the last,-8 -4 0 5 10 14,-
+
 glider,twin3,twin,twin,3.3,down,white white red s
 glider,ask21,ask21,ask21,4,-,white white red ntr
 glider,ask13,ask13,forward,5,-,red cream red n

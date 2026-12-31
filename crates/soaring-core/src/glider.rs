@@ -118,14 +118,11 @@ pub struct Glider {
     pub section: Section,
     /// Dihedral: from this distance out on, this many degrees.
     pub rise: Vec<[f64; 2]>,
-    pub aileron_span: (f64, f64),
-    pub aileron_effect: f64,
+    /// What the ailerons do, compared with what thin aerofoil theory says of some as deep. Where they, the flaps and the
+    /// airbrakes are is in `look.moving`.
+    pub aileron_strength: f64,
     /// Upward and downward travel, degrees.
     pub aileron_travel: (f64, f64),
-    pub airbrake_span: (f64, f64),
-    /// Lift coefficient lost and drag coefficient gained where the airbrakes stand, fully open.
-    pub airbrake_lift: f64,
-    pub airbrake_drag: f64,
     pub tailplane: Tail,
     pub fin: Tail,
     /// Elevator angle the trim lever can hold, degrees nose up, then nose down.
@@ -206,15 +203,9 @@ pub fn twin_iii() -> Glider {
             drag_above: gliders::DRAG_ABOVE,
             moment: -0.09,
         },
-        rise: vec![[0.0, 3.5]],   // Drawing in [J].
-        aileron_span: (4.6, 8.7), // Drawing in [J].
-        // Thin aerofoil theory gives 0.56 for the hinge radius [F] and chord. The gliders whose rolling was measured
-        // (data/handling.csv) get 30% less than that from theirs.
-        aileron_effect: 0.39,
+        rise: vec![[0.0, 3.5]], // Drawing in [J].
+        aileron_strength: gliders::AILERONS,
         aileron_travel: (20.1, 13.4), // [F], converted from distance and radius.
-        airbrake_span: (2.3, 4.0),    // [J]: 1.70 m each.
-        airbrake_lift: 0.5,           // Estimated, like the drag below, to give a steep but usual approach.
-        airbrake_drag: 0.48,
         tailplane,
         fin,
         trim_travel: (14.0, 10.0), // Estimated.

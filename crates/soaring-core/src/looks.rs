@@ -30,6 +30,7 @@ pub struct Look {
     /// Whether the rudder ends above the hull, which goes on below it.
     pub rudder_above: bool,
     pub stabiliser: Stabiliser,
+    pub moving: Moving,
     /// From the hull (aft, up) to this part of the half span.
     pub strut: Option<[f64; 3]>,
     /// Dihedral: from this part of the half span on, this many degrees.
@@ -56,6 +57,95 @@ pub struct Stabiliser {
     pub elevator: f64,
     /// Slope of a V tail, degrees.
     pub slope: f64,
+}
+
+/// What moves on each wing. Places along it are parts of the half span, and depths parts of the chord there, counted
+/// from the rear.
+#[derive(Clone, Debug)]
+pub struct Moving {
+    /// Where these sizes come from: "drawing", "sister" or "estimated".
+    pub source: &'static str,
+    pub ailerons: (f64, f64),
+    /// Depth at both ends of the aileron.
+    pub aileron_depth: (f64, f64),
+    /// Depth of the flap, at the hull and where the ailerons start. None without flaps, or if the ailerons are the flaps.
+    pub flap_depth: Option<(f64, f64)>,
+    /// Settings of the flaps in flight, degrees down, from the fastest to the slowest, and where these are from.
+    pub settings: Vec<f64>,
+    pub settings_source: &'static str,
+    /// One more that is only for landing, and how far the ailerons then hang, degrees down.
+    pub landing: Option<(f64, f64)>,
+    pub brakes: Brakes,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Brakes {
+    pub side: Side,
+    pub span: (f64, f64),
+    /// Where they stand, part of the chord from the front.
+    pub place: f64,
+    /// Of all that stands out of one wing, above and below it together, metres.
+    pub height: f64,
+}
+
+/// Where plates come out of the wing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Top,
+    Both,
+    /// The trailing edge itself turns across the wind.
+    Edge,
+}
+
+impl Moving {
+    fn of(id: &str) -> Option<Self> {
+        let mine = |f: &Vec<&'static str>| f[1].split(' ').any(|g| g == id);
+        let c = lines("controls").find(mine)?;
+        let f = lines("flaps").find(mine);
+        let ailerons = numbers(c[3]);
+        let (side, brakes) = c[5].split_once(' ')?;
+        let brakes = numbers(brakes);
+        Some(Self {
+            source: c[2],
+            ailerons: (ailerons[0], ailerons[1]),
+            aileron_depth: (ailerons[2], ailerons[3]),
+            flap_depth: (c[4] != "-").then(|| numbers(c[4])).map(|n| (n[0], n[1])),
+            settings: f.as_ref().map_or(vec![], |f| numbers(f[3])),
+            settings_source: f.as_ref().map_or("", |f| f[2]),
+            landing: f.filter(|f| f[4] != "-").map(|f| numbers(f[4])).map(|n| (n[0], n[1])),
+            brakes: Brakes {
+                side: match side {
+                    "top" => Side::Top,
+                    "both" => Side::Both,
+                    "edge" => Side::Edge,
+                    _ => panic!("airbrakes of {id}"),
+                },
+                span: (brakes[0], brakes[1]),
+                place: brakes[2],
+                height: brakes[3],
+            },
+        })
+    }
+
+    /// Depth of the aileron, or of the flap, at this part of the half span.
+    pub fn depth(&self, out: f64) -> f64 {
+        let ((from, to), (inner, outer)) = match self.flap_depth {
+            Some(flap) if out < self.ailerons.0 => ((0.0, self.ailerons.0), flap),
+            _ => (self.ailerons, self.aileron_depth),
+        };
+        inner + (outer - inner) * ((out - from) / (to - from)).clamp(0.0, 1.0)
+    }
+
+    /// How far the ailerons hang while the flaps are at this angle, both in degrees down: with them in flight, and as
+    /// the makers chose for landing.
+    pub fn droop(&self, flaps: f64) -> f64 {
+        match (self.settings.last(), self.landing) {
+            (Some(&slowest), Some((down, ailerons))) if flaps > slowest => {
+                slowest + (ailerons - slowest) * ((flaps - slowest) / (down - slowest)).min(1.0)
+            }
+            _ => flaps,
+        }
+    }
 }
 
 /// Fin and rudder as the air meets them: up from the middle of the hull, which leads the air around their foot.
@@ -176,6 +266,7 @@ impl Look {
                 elevator: s[6],
                 slope: s.get(7).copied().unwrap_or(0.0),
             },
+            moving: Moving::of(id)?,
             strut: b[9].strip_prefix("strut ").map(|t| {
                 let n = numbers(t);
                 let [aft, up] = place(n[0], n[1]);
@@ -326,6 +417,22 @@ mod tests {
             let (front, rear) = (look.glass[0], look.glass[look.glass.len() - 1]);
             assert!(rear[0] - front[0] > 0.5 && rear[0] < 1.0, "{name}: canopy");
             assert!(look.plan[0] == [0.0, 1.0, 0.0] && look.plan.last().unwrap()[0] == 1.0, "{name}: wing");
+            // What moves lies on the wing, in order, and has flaps if the glider does.
+            let m = &look.moving;
+            let (from, to) = m.ailerons;
+            let deep = |depth: (f64, f64)| [depth.0, depth.1].iter().all(|d| (0.11..0.56).contains(d));
+            assert!(from < to && to < 1.0 && deep(m.aileron_depth), "{name}: ailerons");
+            assert!(m.flap_depth.is_none_or(|d| from > 0.4 && deep(d)), "{name}: flaps");
+            let flapped = published().any(|p| p.id == id && p.flaps);
+            assert!(flapped != m.settings.is_empty(), "{name}: settings of the flaps");
+            assert!(flapped == (m.flap_depth.is_some() || from < 0.1), "{name}: flaps from the hull on");
+            let all: Vec<f64> = m.settings.iter().copied().chain(m.landing.map(|l| l.0)).collect();
+            assert!(all.is_sorted_by(|a, b| a < b) && (!flapped || all[0] < 0.0), "{name}: {all:?}");
+            let b = m.brakes;
+            assert!(b.span.0 < b.span.1 && (0.3..0.8).contains(&b.place), "{name}: airbrakes");
+            assert!((0.09..=0.40).contains(&b.height), "{name}: airbrakes, {} m", b.height);
+            // Those of the trailing edge end before the ailerons start.
+            assert!(b.span.1 <= from || b.side != Side::Edge, "{name}: airbrakes on the ailerons");
         }
     }
 }

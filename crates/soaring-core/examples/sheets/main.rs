@@ -11,6 +11,7 @@ use soaring_core::glider::{Glider, Tail};
 use soaring_core::gliders::{
     Handling, Performance, Published, all, glider, handling, performance, published,
 };
+use soaring_core::looks::Side;
 use soaring_core::polars::{LIMITS, Off, PARTS, judges, off, polars, within};
 use std::path::Path;
 
@@ -171,11 +172,32 @@ fn figures(
         format!("{:.0}°", g.fin.travel.0),
         tested(h.is_some_and(|h| h.rudder.is_some())),
     );
-    let part = |(from, to): (f64, f64)| {
-        format!("{:.0} to {:.0}% of the half span", 200.0 * from / span, 200.0 * to / span)
+    let m = &g.look.moving;
+    let source = match m.source {
+        "drawing" => "measured on a drawing",
+        "sister" => "those of a sister type",
+        _ => "estimated: from similar gliders",
     };
-    add("Ailerons", part(g.aileron_span), own("estimated: the same for all"));
-    add("Airbrakes", part(g.airbrake_span), own("estimated: the same for all, and as strong"));
+    let part = |(from, to): (f64, f64)| format!("{:.0} to {:.0}% of the half span", 100.0 * from, 100.0 * to);
+    let deep =
+        |(inner, outer): (f64, f64)| format!("{:.0} to {:.0}% of the chord", 100.0 * inner, 100.0 * outer);
+    add("Ailerons", format!("{}, {}", part(m.ailerons), deep(m.aileron_depth)), source.into());
+    if !g.flaps.is_empty() {
+        let own = "in one piece with the ailerons".to_string();
+        add("Flaps", m.flap_depth.map_or(own, |d| format!("up to the ailerons, {}", deep(d))), source.into());
+        let all: Vec<String> = g.flaps.iter().map(|f| format!("{f}°")).collect();
+        let last = m.landing.map_or(String::new(), |l| format!("; to land, with the ailerons at {}°", l.1));
+        add("Settings of the flaps", format!("{}{last}", all.join(", ")), m.settings_source.into());
+    }
+    let b = m.brakes;
+    let side = match b.side {
+        Side::Top => "on top",
+        Side::Both => "on both sides",
+        Side::Edge => "at the trailing edge",
+    };
+    let brakes =
+        format!("{side}, {}, {:.0}% behind the front, {:.2} m high", part(b.span), 100.0 * b.place, b.height);
+    add("Airbrakes", brakes, format!("{source}; the height as shapes.csv says"));
     let [pitch, yaw, roll] = g.inertia;
     let turning = format!("{pitch:.0}, {yaw:.0} and {roll:.0} kg·m²");
     add("Moments of inertia: pitch, yaw, roll", turning, own("estimated: from its size and the Twin III"));
