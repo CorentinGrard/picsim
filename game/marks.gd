@@ -18,20 +18,56 @@ const ALPHABET := "ABCDEFGHJKLMNPRSTUVWXYZ"
 const MAKERS: Array[String] = ["Schleicher", "Schempp-Hirth", "Rolladen-Schneider", "Glaser-Dirks", "DG", "Glasflügel", "Grob", "Centrair", "LET", "Scheibe", "DFS",
 	"Schneider", "Slingsby", "Breguet", "Wassmer", "Siren", "CVT", "Bölkow", "Caproni Vizzola", "Eiri", "Pilatus", "Schweizer", "Windward", "Lange", "Binder", "Jonker"]
 
-## Names that a maker writes in thin slanted letters on one line: each one as strokes, in a cell as high as a capital, and how wide
-## it is. Drawn after photographs of such gliders.
+## How some makers write their names, drawn after photographs: each letter as strokes, in a cell as high as a capital, and how wide it
+## is. `script` are the thin slanted letters of Schempp-Hirth, on a line that joins them, `wide` the broad ones of Grob.
 const SCRIPT := {
+	"A": [0.62, [[-0.26, 0.0, 0.02, 0.0, 0.02, 0.90, 0.10, 1.0, 0.36, 1.0, 0.36, 0.0], [0.02, 0.48, 0.36, 0.48]]],
+	"C": [0.72, [[0.58, 1.0, 0.18, 1.0, 0.10, 0.88, 0.10, 0.12, 0.18, 0.0, 0.58, 0.0]]],
 	"D": [1.00, [[-0.26, 0.0, 0.56, 0.0, 0.68, 0.10, 0.68, 0.84, 0.56, 1.0, -0.04, 1.0], [0.16, 1.0, 0.16, 0.0]]],
-	"u": [0.76, [[0.10, 0.34, 0.10, 0.0], [0.54, 0.34, 0.54, 0.0]]],
-	"o": [0.74, [[0.10, 0.0, 0.10, 0.28, 0.16, 0.34, 0.48, 0.34, 0.54, 0.28, 0.54, 0.0]]],
-	"i": [0.50, [[0.10, 0.34, 0.10, 0.0]]],
-	"s": [0.66, [[0.48, 0.34, 0.16, 0.34, 0.10, 0.28, 0.10, 0.22, 0.42, 0.15, 0.42, 0.0]]],
-	"c": [0.64, [[0.46, 0.34, 0.16, 0.34, 0.10, 0.28, 0.10, 0.0]]],
+	"J": [0.42, [[-0.40, 0.0, 0.10, 0.0, 0.10, 1.0, -0.08, 1.0]]],
+	"N": [0.66, [[-0.26, 0.0, 0.02, 0.0, 0.02, 1.0, 0.38, 0.0, 0.38, 1.0]]],
+	"V": [0.94, [[-0.36, 1.0, 0.0, 0.0, 0.0, 0.94, 0.06, 1.0, 0.64, 1.0]]],
+	"a": [0.72, [[0.12, 0.44, 0.48, 0.44, 0.54, 0.38, 0.54, 0.0], [0.54, 0.24, 0.16, 0.24, 0.10, 0.18, 0.10, 0.0]]],
+	"b": [0.72, [[0.10, 0.90, 0.10, 0.0], [0.10, 0.44, 0.46, 0.44, 0.52, 0.38, 0.52, 0.0]]],
+	"c": [0.64, [[0.46, 0.44, 0.16, 0.44, 0.10, 0.37, 0.10, 0.0]]],
+	"e": [0.66, [[0.44, 0.24, 0.10, 0.24, 0.10, 0.38, 0.16, 0.44, 0.38, 0.44, 0.44, 0.38, 0.44, 0.24], [0.10, 0.24, 0.10, 0.0]]],
+	"i": [0.50, [[0.10, 0.44, 0.10, 0.0]]],
+	"m": [1.04, [[0.10, 0.0, 0.10, 0.44, 0.78, 0.44, 0.84, 0.38, 0.84, 0.0], [0.47, 0.44, 0.47, 0.0]]],
+	"n": [0.74, [[0.10, 0.0, 0.10, 0.44, 0.48, 0.44, 0.54, 0.38, 0.54, 0.0]]],
+	"o": [0.74, [[0.10, 0.0, 0.10, 0.37, 0.16, 0.44, 0.48, 0.44, 0.54, 0.37, 0.54, 0.0]]],
+	"r": [0.58, [[0.10, 0.0, 0.10, 0.30, 0.20, 0.44, 0.40, 0.44]]],
+	"s": [0.66, [[0.48, 0.44, 0.16, 0.44, 0.10, 0.37, 0.10, 0.28, 0.42, 0.20, 0.42, 0.0]]],
+	"t": [0.60, [[0.20, 0.74, 0.20, 0.0], [0.04, 0.44, 0.42, 0.44]]],
+	"u": [0.76, [[0.10, 0.44, 0.10, 0.0], [0.54, 0.44, 0.54, 0.0]]],
+	"2": [0.70, [[0.02, 0.84, 0.08, 1.0, 0.42, 1.0, 0.48, 0.90, 0.48, 0.66, 0.06, 0.0, 0.48, 0.0]]],
+	"3": [0.70, [[0.04, 1.0, 0.48, 1.0, 0.48, 0.0, 0.02, 0.0], [0.48, 0.52, 0.16, 0.52]]],
+	"-": [0.50, [[0.10, 0.34, 0.38, 0.34]]],
 	" ": [0.36, []],
 }
-const SLANT := 0.30
-## They are this much wider than in the table.
-const STRETCH := 1.85
+const WIDE := {
+	"A": [0.92, [[0.06, 0.0, 0.06, 0.66, 0.20, 1.0, 0.72, 1.0, 0.72, 0.0], [0.06, 0.42, 0.72, 0.42]]],
+	"B": [0.88, [[0.06, 0.0, 0.06, 1.0, 0.60, 1.0, 0.68, 0.9, 0.68, 0.62, 0.60, 0.52, 0.06, 0.52], [0.60, 0.52, 0.70, 0.42, 0.70, 0.1, 0.62, 0.0, 0.06, 0.0]]],
+	"C": [0.84, [[0.68, 1.0, 0.16, 1.0, 0.06, 0.88, 0.06, 0.12, 0.16, 0.0, 0.68, 0.0]]],
+	"G": [0.90, [[0.70, 1.0, 0.16, 1.0, 0.06, 0.88, 0.06, 0.12, 0.16, 0.0, 0.70, 0.0, 0.70, 0.46, 0.42, 0.46]]],
+	"I": [0.30, [[0.08, 1.0, 0.08, 0.0]]],
+	"L": [0.74, [[0.06, 1.0, 0.06, 0.0, 0.64, 0.0]]],
+	"N": [0.88, [[0.06, 0.0, 0.06, 1.0, 0.68, 0.0, 0.68, 1.0]]],
+	"O": [0.90, [[0.16, 0.0, 0.60, 0.0, 0.70, 0.12, 0.70, 0.88, 0.60, 1.0, 0.16, 1.0, 0.06, 0.88, 0.06, 0.12, 0.16, 0.0]]],
+	"R": [0.90, [[0.06, 0.0, 0.06, 1.0, 0.62, 1.0, 0.70, 0.9, 0.70, 0.58, 0.62, 0.48, 0.06, 0.48], [0.42, 0.48, 0.74, 0.0]]],
+	"S": [0.88, [[0.70, 1.0, 0.14, 1.0, 0.06, 0.90, 0.06, 0.62, 0.14, 0.52, 0.62, 0.52, 0.70, 0.42, 0.70, 0.10, 0.62, 0.0, 0.02, 0.0]]],
+	"T": [0.90, [[0.0, 1.0, 0.84, 1.0], [0.42, 1.0, 0.42, 0.0]]],
+	"U": [0.88, [[0.06, 1.0, 0.06, 0.12, 0.16, 0.0, 0.58, 0.0, 0.68, 0.12, 0.68, 1.0]]],
+	"W": [1.10, [[0.02, 1.0, 0.16, 0.0, 0.48, 1.0, 0.62, 0.0, 0.94, 1.0]]],
+	"0": [0.90, [[0.16, 0.0, 0.60, 0.0, 0.70, 0.12, 0.70, 0.88, 0.60, 1.0, 0.16, 1.0, 0.06, 0.88, 0.06, 0.12, 0.16, 0.0]]],
+	"1": [0.42, [[0.06, 0.84, 0.20, 1.0, 0.20, 0.0]]],
+	"2": [0.88, [[0.04, 1.0, 0.60, 1.0, 0.70, 0.9, 0.70, 0.62, 0.62, 0.52, 0.14, 0.52, 0.06, 0.42, 0.06, 0.0, 0.72, 0.0]]],
+	"3": [0.88, [[0.04, 1.0, 0.60, 1.0, 0.70, 0.9, 0.70, 0.0, 0.02, 0.0], [0.70, 0.52, 0.22, 0.52]]],
+	"-": [0.56, [[0.06, 0.5, 0.42, 0.5]]],
+	" ": [0.46, []],
+}
+## Of each kind: its letters, how much they lean, how much wider they are than in the table, half the width of a stroke as a part of
+## a capital, and whether a line joins them.
+const HANDS := {script = [SCRIPT, 0.30, 1.85, 0.050, true], wide = [WIDE, 0.20, 1.45, 0.09, false]}
 ## As the gliders of France have it: invented, so a real one may have the same by chance.
 var registration: String
 var letters: String
@@ -41,17 +77,17 @@ var _picture: ImageTexture
 var _at := {}
 
 
-func _init(id: String, full_name: String, in_script := false) -> void:
+## `hand`: how the type is written, one of `HANDS`, or else in the letters of the registration. `words`: what is written, if it is not
+## the type.
+func _init(id: String, full_name: String, hand := "", words := "") -> void:
 	var number := id.md5_text().left(8).hex_to_int()
 	for i in 3:
 		letters += ALPHABET[number % ALPHABET.length()]
 		number /= ALPHABET.length()
 	registration = "F-C" + letters
 	letters = letters.right(2)
-	type = type_of(full_name)
-	for letter in type:
-		in_script = in_script and letter in SCRIPT
-	_draw(in_script)
+	type = words if words else type_of(full_name)
+	_draw(HANDS.get(hand, []))
 
 
 ## "ASW 27" of "Schleicher ASW 27", and without the span that some have after it.
@@ -65,14 +101,14 @@ static func type_of(full_name: String) -> String:
 	return " ".join(words)
 
 
-func _draw(in_script: bool) -> void:
+func _draw(hand: Array) -> void:
 	var sheet := Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
 	# White, also where it is clear, so that no dark rim shows from afar.
 	sheet.fill(Color(1, 1, 1, 0))
 	var right := _write(sheet, "letters", letters, Vector2i(MARGIN, MARGIN))
 	_write(sheet, "registration", registration, Vector2i(right + 2 * MARGIN, MARGIN))
 	var below := (_at.letters as Rect2i).end.y + 2 * MARGIN
-	right = (_write_script if in_script else _write).call(sheet, "type", type, Vector2i(MARGIN, below))
+	right = _write_by_hand(sheet, "type", type, Vector2i(MARGIN, below), hand) if hand else _write(sheet, "type", type, Vector2i(MARGIN, below))
 	var flag := Rect2i(right + 2 * MARGIN, below, 126, 84)
 	for i in 3:
 		sheet.fill_rect(Rect2i(flag.position.x + i * 42, below, 42, 84), [Color(0.0, 0.13, 0.45), Color(0.92, 0.92, 0.92), Color(0.80, 0.05, 0.09)][i])
@@ -104,38 +140,43 @@ func _write(sheet: Image, kind: String, word: String, at: Vector2i) -> int:
 	return ceili(pen)
 
 
-## The same in the letters of `SCRIPT`, which stand on a line that joins them.
-func _write_script(sheet: Image, kind: String, word: String, at: Vector2i) -> int:
+## The same in the strokes of a maker. Small letters of a kind that only has capitals are smaller ones.
+func _write_by_hand(sheet: Image, kind: String, word: String, at: Vector2i, hand: Array) -> int:
 	const CAPITAL := 60.0
-	const WIDE := CAPITAL * STRETCH
-	const THIN := 2.3
+	var table: Dictionary = hand[0]
+	var wide_as: float = CAPITAL * hand[2]
+	var thin: float = CAPITAL * hand[3]
 	var tall := CAPITAL / CAPITALS
 	var foot := at.y + (tall + CAPITAL) / 2.0
-	var pen := at.x + 0.28 * WIDE
-	var place := func(from: float, x: float, y: float) -> Vector2: return Vector2(from + (x + SLANT * y) * WIDE, foot - y * CAPITAL)
+	var pen := at.x + 0.28 * wide_as
+	var place := func(from: float, x: float, y: float) -> Vector2: return Vector2(from + (x + hand[1] * y / hand[2] * 1.85) * wide_as, foot - y * CAPITAL)
 	var lines: Array[Vector2] = []
 	var joined := -1.0
 	for letter in word:
-		for stroke: Array in SCRIPT[letter][1]:
+		var size := 1.0
+		if letter not in table:
+			size = 0.62
+			letter = letter.to_upper()
+		for stroke: Array in table[letter][1]:
 			for i in range(2, stroke.size(), 2):
-				lines.append_array([place.call(pen, stroke[i - 2], stroke[i - 1]), place.call(pen, stroke[i], stroke[i + 1])])
-		if letter == " ":
+				lines.append_array([place.call(pen, size * stroke[i - 2], size * stroke[i - 1]), place.call(pen, size * stroke[i], size * stroke[i + 1])])
+		if letter in " -23C" or not hand[4]:
 			joined = -1.0
 		else:
 			if joined >= 0.0:
-				lines.append_array([Vector2(joined, foot), Vector2(pen + 0.1 * WIDE, foot)])
+				lines.append_array([Vector2(joined, foot), Vector2(pen + 0.1 * wide_as, foot)])
 			joined = pen
-		pen += SCRIPT[letter][0] * WIDE
+		pen += size * table[letter][0] * wide_as
 	for i in range(0, lines.size(), 2):
 		var a := lines[i]
 		var b := lines[i + 1]
 		var way := b - a
-		var box := Rect2(a, Vector2.ZERO).expand(b).grow(THIN + 2.0)
+		var box := Rect2(a, Vector2.ZERO).expand(b).grow(thin + 2.0)
 		for y in range(floori(box.position.y), ceili(box.end.y)):
 			for x in range(floori(box.position.x), ceili(box.end.x)):
 				var off := Vector2(x + 0.5, y + 0.5) - a
 				var far := (off - way * clampf(off.dot(way) / way.length_squared(), 0.0, 1.0)).length()
-				var ink := clampf(THIN + 0.5 - far, 0.0, 1.0)
+				var ink := clampf(thin + 0.5 - far, 0.0, 1.0)
 				if ink > sheet.get_pixel(x, y).a:
 					sheet.set_pixel(x, y, Color(1, 1, 1, ink))
 	var ends := ceili(pen)

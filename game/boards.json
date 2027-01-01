@@ -113,7 +113,7 @@
 		"back": {"wide": 275, "neck": 60, "leans": 12, "outline": [[0, 0], [40, 1.5], [75, 7], [105, 17], [126, 32], [136, 52], [137.5, 74], [133, 98], [120, 122], [99, 143], [76, 157], [62, 164]], "screws": [[112, 26], [99, 128]], "holes": {"1": [0, 49, "80", "altimeter"], "2": [-86, 69, "80", "airspeed"], "3": [86, 69, "80", "vane"], "5": [0, 126, "57", "ball"], "4": [0, 226, "80", "electronic"], "6": [0, 316, "57", "load"]}}
 	},
 	"twin-astir": {"like": "twin2", "source": "estimated, after its successor, the Twin II", "seats": "tandem", "colours": {"fabric": "27406b"}},
-	"astir": {"like": "family mushroom", "colours": {"fabric": "27406b", "board": "333438"}},
+	"astir": {"like": "family mushroom", "colours": {"fabric": "1f3f86", "board": "26282b"}, "source": "shape and dark blue seat after a photograph of a G 102 Club III b on Wikimedia Commons; the instruments as in its family, estimated"},
 	"ask21": {
 		"like": "family angular",
 		"source": "photograph of its board on Wikimedia Commons; not the one from the factory",
@@ -218,7 +218,12 @@
 	"std-cirrus": {"like": "family hump", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "board": "333538", "gelcoat": "a9aaa6"}},
 	"cirrus": {"like": "family hump", "source": "estimated, after a relative", "colours": {"fabric": "7c2a22", "board": "323438"}},
 	"shk": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "5d4431", "board": "343638", "plywood": "9b6e40"}, "style": "ply"},
-	"mini-nimbus": {"like": "family hump", "colours": {"fabric": "27406b", "board": "323438"}},
+	"mini-nimbus": {
+		"like": "family hump",
+		"colours": {"fabric": "6f7371", "board": "2b2d30", "gelcoat": "a3a6a3"},
+		"source": "colours, and a screen in the middle, after a photograph on Wikimedia Commons by Byby; places as in its family, for the real one has five dials in its lower row and the hull has no room for them here",
+		"front": {"holes": {"1": [-88, 80, "80", "airspeed"], "2": [0, 64, "80", "electronic"], "3": [88, 78, "80", "altimeter"], "4": [0, 144, "57", "ball"], "5": [80, 152, "57", "averager"], "6": [-80, 152, "57", "vane"], "7": [0, 222, "57", "radio"]}}
+	},
 	"nimbus2": {"like": "family hump", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "323438"}},
 	"janus": {
 		"like": "family hump",

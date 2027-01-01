@@ -10,6 +10,8 @@ const COLOURS := {
 	white = Color(0.805, 0.805, 0.795), cream = Color(0.83, 0.76, 0.58), red = Color(0.60, 0.045, 0.035), blue = Color(0.035, 0.10, 0.36),
 	yellow = Color(0.90, 0.62, 0.02), orange = Color(0.86, 0.27, 0.015), silver = Color(0.70, 0.71, 0.73), grey = Color(0.50, 0.51, 0.51),
 	wood = Color(0.50, 0.29, 0.12),
+	# Those of Grob.
+	scarlet = Color(0.70, 0.105, 0.03), azure = Color(0.03, 0.27, 0.54),
 }
 ## How dull the paint is.
 const ROUGH := {wood = 0.36, metal = 0.30, glass = 0.15, late = 0.09}
@@ -136,7 +138,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	add_child(_body)
 	_place_eye(flight.wing_shape()[0].z)
 	_canopy = null
-	_marks = Marks.new(_shape.id, _name_of(flight), _look.name_style == "script")
+	_marks = Marks.new(_shape.id, _name_of(flight), _look.name_style, _look.name_words)
 	if Detail.exists(_shape.id) and not only_outlines:
 		_add_detailed_hull()
 	else:
@@ -684,6 +686,9 @@ func _add_hull() -> void:
 	if not stripe.is_empty():
 		paint.set_shader_parameter("stripe_bends", stripe.size())
 		paint.set_shader_parameter("stripe_at", stripe)
+		if _look.stripe_colour:
+			paint.set_shader_parameter("stripe_other", true)
+			paint.set_shader_parameter("stripe_colour", COLOURS[_look.stripe_colour])
 		if "n" in _look.trim and glass.size() > 1:
 			# As the front edge of the canopy.
 			paint.set_shader_parameter("nose_lean", (glass[1].x - glass[0].x) / maxf(_ring(from).y - glass[1].y, 0.05))
@@ -912,6 +917,10 @@ func _add_wings(flight: GliderFlight) -> void:
 			var material := _painted(_look.paint[1])
 			if "t" in _look.trim:
 				material.set_shader_parameter("tips_from", 0.945 * _half)
+			if "w" in _look.trim:
+				var before: Vector3 = section.call(0.90 * _half).point(0.0, 0.5)
+				var after: Vector3 = section.call(0.96 * _half).point(0.0, 0.5)
+				material.set_shader_parameter("patch", Vector4(0.90 * _half, 0.96 * _half, before.z, after.z))
 			material.set_shader_parameter("half_span", _half)
 			material.set_shader_parameter("seam_at", 0.0 if cut else -1.0)
 			_bending.append(material)
@@ -1254,6 +1263,13 @@ func _add_tail() -> void:
 	if "e" in _look.trim:
 		var leans := (fin[2].x - fin[3].x) / (fin[2].y - fin[3].y)
 		rudder.set_shader_parameter("trim_edge", Vector3(fin[3].x - fin[3].y * leans, leans, 0.09))
+	var rows: int = _look.trim.to_int()
+	if rows > 0:
+		# One more of the trim's colour than of the other, as the first and the last one are.
+		var high: float = (highest - foot.y) / (2.0 * rows - 1.0 if "b" in _look.trim else float(rows))
+		var leans := (fin[2].x - fin[3].x) / (fin[2].y - fin[3].y)
+		rudder.set_shader_parameter("rows", Vector4(high, highest, fin[3].x - fin[3].y * leans, leans))
+		rudder.set_shader_parameter("chequered", "c" in _look.trim)
 	_add(upright.call(foot.y, highest, true), rudder)
 	_hang(rudder, Vector3(0, foot.y, foot.x), Vector3(0, hinge_top.y, hinge_top.x), 1.0)
 	_rudder = [rudder]
@@ -1363,7 +1379,7 @@ func _write_name(gaps: PackedVector2Array) -> Array:
 	var at: Vector3 = _look.name_at
 	var high := at.z / Marks.CAPITALS
 	var ends := at.x + _marks.wide("type", high)
-	var ink := DARK_INK
+	var ink: Color = COLOURS.get(_look.name_colour, DARK_INK)
 	var along := func(aft: float) -> float: return sill_at(aft)
 	if _look.name_style in ["gap", "white"]:
 		var stripe := _stripe()
@@ -1372,9 +1388,9 @@ func _write_name(gaps: PackedVector2Array) -> Array:
 				if aft < stripe[i].x or i == stripe.size() - 1:
 					return lerpf(stripe[i - 1].y, stripe[i].y, inverse_lerp(stripe[i - 1].x, stripe[i].x, aft))
 			return at.y
-		ink = Color(0.86, 0.86, 0.86)
+		if not _look.name_colour:
+			ink = _trim_ink() if _look.name_style == "gap" else Color(0.86, 0.86, 0.86)
 		if _look.name_style == "gap":
-			ink = _trim_ink()
 			gaps.append(Vector2(at.x - 0.02, ends + 0.02))
 	var slope: float = (along.call(ends) - along.call(at.x)) / (ends - at.x)
 	return ["type", at.x, at.y, slope, high, ink]

@@ -1961,8 +1961,19 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | --- | --- |
 | Where they come from | Three-view drawings, as in `drawings.csv`: the outline of the hull from the side and from above, the glass of the canopy with its frames, wheels and skids, and the edges of the wing were read from them by a program, and laid over the drawing to check. They agree within 2 to 3 cm |
 | Thickness of the wings | That of the sections named in the articles of English and German Wikipedia about 37 of the types, at each place where they are named |
-| Which ones are not drawn yet | No free drawing was found of the SHK, Mini-Nimbus, Nimbus-3, Ventus, LS6, LS7, LS10, DG-400, DG-600, DG-800, Pégase, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Edelweiss, M 200, LAK-12, LAK-17, SGS 1-34, Eta, EB 28, JS1 and Fox. They have the hull of a close relative, until photographs say more |
+| Which ones are not drawn yet | No free drawing was found of the SHK and Mini-Nimbus, whose hulls were then traced from photographs (see below), nor of the Nimbus-3, Ventus, LS6, LS7, LS10, DG-400, DG-600, DG-800, Pégase, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Edelweiss, M 200, LAK-12, LAK-17, SGS 1-34, Eta, EB 28, JS1 and Fox. The others have the hull of a close relative, until photographs say more |
 | Where the pilots sit | It follows from the hull. In the Bocian, the Nymphale, the Bergfalke and the Calif it put them too far forward, so their places were **estimated** by the canopy on the drawing |
+
+**The second family, 2027-01-01:** by Grob, the Astir, Twin Astir and Twin II; by Schempp-Hirth, the SHK, Cirrus, Standard Cirrus, Mini-Nimbus, Nimbus-2, Nimbus-3, Janus, Ventus, Ventus-2, Discus-2 and Arcus.
+
+| Question | Answer |
+| --- | --- |
+| Compared from the same place | Twelve photographs were laid beside pictures of the game, taken from where the photographer stood. That place follows from points that both show, such as the nose, the canopy and the tail: on the average they fall within 2 to 6 pixels of 960, and within 9 on the SHK, whose tail can hardly be marked |
+| Hulls from photographs | Those of the Mini-Nimbus and the SHK were traced from the side, and the width is that of the Standard Cirrus and **estimated**. The Mini-Nimbus turned out to have the fuselage of the Standard Cirrus to within 2 cm, and not that of the Mosquito, as the game had it. The Nimbus-3, Ventus and Arcus still have the hull of a close relative |
+| Paint | Grob: a red nose with a blue line below it, bars or chequers on the rudder, and red airbrakes. Schempp-Hirth: the name in the joined letters of the maker, as high as on the photographs |
+| Glass | The dust on the canopies was three times too bright, in all gliders: cockpits looked milky from outside. On photographs of clean gliders they are dark |
+| Boards | The Janus follows a photograph of its board. Colours of the Mini-Nimbus and the shape of the Astir's board too, but their instruments stand as in their family: **estimated**, as are the boards of the others |
+| Which photographs | On Wikimedia Commons: of the Astir by Wdwdbot (CC BY-SA 3.0 de) and, of its board, Stichweh883 (CC BY-SA 4.0); of the Twin Astir by El Grafo (CC BY 2.0); of the Twin II by RubenImhoff (CC BY-SA 4.0); of the SHK by TSRL (CC BY-SA 3.0); of the Cirrus, uploaded by Fæ (GFDL 1.2); of the Standard Cirrus by Beao (CC BY-SA 2.0); of the Mini-Nimbus by El Grafo and Byby (CC BY-SA 3.0) and, of its board, Byby (public domain); of the Nimbus-2 by Ω3 (CC BY 4.0); of the Janus by El Grafo (CC BY 2.0) and, of its board, Akkakk (attribution); of the Ventus-2 by Olfertc (CC BY-SA 4.0); of the Discus-2 by FotofliegerHE (CC BY-SA 4.0); of the name on an Arcus by Grzegorz Nadolny (CC BY-SA 3.0). Only sizes and colours were taken from them, no picture is in the repository |
 
 **Judged, 2027-01-01:** the project owner finds the six and the ten good enough to go on with the other families. Two things had to be better, in all gliders:
 

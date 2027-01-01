@@ -7,6 +7,19 @@ use crate::fabric::{Batten, Fabric};
 
 const SHAPES: &str = include_str!("../data/shapes.csv");
 
+/// The name of the type on the hull, as the maker writes it.
+#[derive(Clone, Copy, Debug)]
+pub struct Name {
+    /// In which letters, and whether the stripe is open there. "-" if nothing is written.
+    pub how: &'static str,
+    /// Empty if it follows from the paint.
+    pub colour: &'static str,
+    /// Aft, up, height of its capitals, metres.
+    pub at: [f64; 3],
+    /// Empty if it is the name of the type in `gliders.csv`.
+    pub words: &'static str,
+}
+
 /// All positions are in metres: aft of the datum (leading edge of the wing at the root) and above it.
 #[derive(Clone, Debug)]
 pub struct Look {
@@ -59,14 +72,17 @@ pub struct Look {
     pub tip: Tip,
     /// Names of colours: hull, wings, trim.
     pub paint: [&'static str; 3],
-    /// Where the trim goes: n nose, p only its point, t wing tips, r rudder, u its upper half, e its rear edge, l letters, s stripe.
+    /// Where the trim goes: n nose, p only its point, t wing tips, w a patch before each tip, r rudder, u its upper half, e its rear
+    /// edge, b bars across it, c chequers, and how many rows of them, l letters, s stripe.
     pub trim: &'static str,
     /// A stripe along the hull, as on real ones: aft, up, half its width. Empty where that is not known.
     pub stripe: Vec<[f64; 3]>,
+    /// Its colour, if it is not that of the trim.
+    pub stripe_colour: Option<&'static str>,
     /// Where it is open: from and to, metres aft.
     pub gaps: Vec<[f64; 2]>,
-    /// The name on the hull, where it is known: how it is written ("-" if it is not), then aft, up, height of its capitals.
-    pub name: Option<(&'static str, [f64; 3])>,
+    /// The name on the hull, where it is known.
+    pub name: Option<Name>,
     /// Measured thickness of the wing, compared with its chord there: part of the half span, thickness. May be empty.
     pub thick: Vec<[f64; 2]>,
     /// Where small covers stand on the wing, over the rods that move flaps and ailerons: parts of the half span.
@@ -557,17 +573,24 @@ impl Look {
                     let [aft, up] = place(p[0], p[1]);
                     [aft, up, p[2]]
                 };
-                numbers(m[3]).as_chunks::<3>().0.iter().map(along).collect()
+                let places = m[3].trim_start_matches(|c: char| c.is_alphabetic());
+                numbers(places).as_chunks::<3>().0.iter().map(along).collect()
             }),
+            stripe_colour: marks
+                .as_ref()
+                .and_then(|m| m[3].split_once(' '))
+                .map(|s| s.0)
+                .filter(|c| c.starts_with(char::is_alphabetic)),
             gaps: marks.as_ref().and_then(|m| m.get(5)).map_or(vec![], |gaps| {
                 let along = |g: &[f64; 2]| g.map(|aft| place(aft, 0.0)[0]);
                 numbers(gaps).as_chunks::<2>().0.iter().map(along).collect()
             }),
             name: marks.as_ref().map(|m| {
-                let (how, rest) = m[4].split_once(' ').unwrap_or((m[4], "0 0 0"));
-                let n = numbers(rest);
-                let [aft, up] = place(n[0], n[1]);
-                (how, [aft, up, n[2]])
+                let words: Vec<&str> = m[4].splitn(5, ' ').collect();
+                let (how, colour) = words[0].split_once('/').unwrap_or((words[0], ""));
+                let at = |i: usize| words.get(i).map_or(0.0, |w| w.parse().expect("place of a name"));
+                let [aft, up] = place(at(1), at(2));
+                Name { how, colour, at: [aft, up, at(3)], words: words.get(4).copied().unwrap_or("") }
             }),
             bumps: lines("wing").find(of_it).and_then(|w| w.get(4).map(|b| numbers(b))).unwrap_or_default(),
             eyes: lines("eyes")

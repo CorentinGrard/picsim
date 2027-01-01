@@ -22,7 +22,12 @@ uniform float nose_lean = 0.8;
 uniform float trim_above = 1000.0;
 // Or along its rear edge: how far aft that is at height 0, how much further for each metre up, and how wide the paint is, metres.
 uniform vec3 trim_edge = vec3(0.0);
+// Or in rows from its top downwards: how high each is, the top, and its rear edge as above. Bars, or chequers as wide as high.
+uniform vec4 rows = vec4(0.0);
+uniform bool chequered = false;
 uniform float tips_from = 1000.0;
+// A patch on the wing: from and to, metres out, and how far aft the leading edge is at both.
+uniform vec4 patch = vec4(0.0);
 uniform bool stripe = false;
 // How far aft the stripe goes, from 0 to 1: as far as the registration.
 uniform float stripe_to = 0.93;
@@ -31,6 +36,9 @@ uniform float stripe_to = 0.93;
 const int BENDS = 12;
 uniform int stripe_bends = 0;
 uniform vec3 stripe_at[BENDS];
+// It may have a colour of its own, and then leaves a gap below the paint of the nose.
+uniform bool stripe_other = false;
+uniform vec3 stripe_colour : source_color = vec3(0.0);
 const int GAPS = 12;
 uniform int stripe_gaps = 0;
 uniform vec2 stripe_gap[GAPS];
@@ -123,6 +131,14 @@ float line(float x, float wide) {
 	return (1.0 - smoothstep(0.5 * wide, 0.5 * wide + soft, abs(x))) * min(1.0, wide / soft);
 }
 
+// 1 in every other row of this height, beginning with the first.
+float every_other(float x, float high) {
+	float part = fract(x / (2.0 * high));
+	float inside = (0.25 - min(abs(part - 0.25), 1.0 - abs(part - 0.25))) * 2.0 * high;
+	float soft = max(fwidth(x), 1e-5);
+	return clamp(0.5 + inside / soft, 0.0, 1.0);
+}
+
 // Height and half width of the stripe, this far aft.
 vec2 stripe_here(float aft) {
 	vec3 before = stripe_at[0];
@@ -203,14 +219,29 @@ void fragment() {
 		float ahead = trim_edge.x + trim_edge.y * place.y - place.z;
 		trimmed = max(trimmed, max(1.0 - beyond(trim_edge.z, ahead), line(ahead - trim_edge.z - 0.024, 0.006)));
 	}
+	if (rows.x > 0.0) {
+		float down = every_other(rows.y - place.y, rows.x);
+		float ahead = every_other(rows.z + rows.w * place.y - place.z, rows.x);
+		trimmed = chequered ? mix(ahead, 1.0 - ahead, down) : down;
+	}
+	if (patch.y > patch.x) {
+		float out_there = abs(place.x);
+		float behind = place.z - mix(patch.z, patch.w, (out_there - patch.x) / (patch.y - patch.x));
+		trimmed = max(trimmed, beyond(patch.x, out_there) * (1.0 - beyond(patch.y, out_there)) * (1.0 - beyond(0.13, behind)));
+	}
+	float other = 0.0;
 	if (stripe_bends > 1) {
 		vec2 here = stripe_here(place.z);
-		trimmed *= beyond(here.x - here.y, place.y);
+		trimmed *= beyond(stripe_other ? here.x + 1.8 * here.y : here.x - here.y, place.y);
 		float on = (1.0 - beyond(here.y, abs(place.y - here.x))) * beyond(stripe_at[0].x, place.z) * (1.0 - beyond(stripe_at[stripe_bends - 1].x, place.z));
 		for (int i = 0; i < stripe_gaps; i++) {
 			on *= 1.0 - beyond(stripe_gap[i].x, place.z) * (1.0 - beyond(stripe_gap[i].y, place.z));
 		}
-		trimmed = max(trimmed, on);
+		if (stripe_other) {
+			other = on;
+		} else {
+			trimmed = max(trimmed, on);
+		}
 	}
 	if (stripe) {
 		// Along the hull at half its height, thinner to the rear. UV holds distance aft and height from 0 to 1.
@@ -221,7 +252,7 @@ void fragment() {
 		vec2 edges = mix(band_from.yz, band_to.yz, (place.z - band_from.x) / (band_to.x - band_from.x));
 		trimmed = max(trimmed, beyond(edges.x, place.y) * (1.0 - beyond(edges.y, place.y)) * beyond(band_from.x, place.z) * (1.0 - beyond(band_to.x, place.z - 1.6 * (place.y - band_to.y))));
 	}
-	vec3 colour = written(mix(paint, trim, trimmed));
+	vec3 colour = written(mix(mix(paint, trim, trimmed), stripe_colour, other));
 	float dark = line(UV2.x - seam_at, 0.0035);
 	if (skin == 1) {
 		// Fabric sinks a little between the ribs.

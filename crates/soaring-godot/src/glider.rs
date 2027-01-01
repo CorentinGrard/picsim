@@ -1042,8 +1042,11 @@ impl GliderFlight {
                 .map(|p| Vector3::new(p[0] as f32, p[1] as f32, p[2] as f32))
                 .collect::<PackedVector3Array>(),
             "stripe_gaps" => &l.gaps.iter().map(place).collect::<PackedVector2Array>(),
-            "name_style" => l.name.map_or("", |n| n.0),
-            "name_at" => l.name.map_or(Vector3::ZERO, |(_, p)| Vector3::new(p[0] as f32, p[1] as f32, p[2] as f32)),
+            "stripe_colour" => l.stripe_colour.unwrap_or(""),
+            "name_style" => l.name.map_or("", |n| n.how),
+            "name_colour" => l.name.map_or("", |n| n.colour),
+            "name_words" => l.name.map_or("", |n| n.words),
+            "name_at" => l.name.map_or(Vector3::ZERO, |n| Vector3::new(n.at[0] as f32, n.at[1] as f32, n.at[2] as f32)),
             "thick" => &l.thick.iter().map(place).collect::<PackedVector2Array>(),
             "bumps" => &l.bumps.iter().copied().collect::<PackedFloat64Array>(),
             "eyes" => &l.eyes.iter().copied().collect::<PackedFloat64Array>(),

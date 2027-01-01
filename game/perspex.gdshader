@@ -9,8 +9,8 @@ uniform vec3 tint : source_color = vec3(0.93, 0.955, 0.965);
 const float STRAIGHT = 0.075;
 /// The sky is many times brighter than a cockpit, more than a screen can show: this makes up for a part of it. By eye.
 const float BRIGHTER = 1.7;
-/// Dust and wax on the glass, that light up in the sun. By eye.
-const float DUSTY = 0.030;
+/// Dust and wax on the glass, that light up in the sun. After photographs of clean gliders: the cockpit stays dark behind the glass.
+const float DUSTY = 0.010;
 
 varying vec3 at_world;
 
