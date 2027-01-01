@@ -1063,6 +1063,7 @@ impl GliderFlight {
             "bumps" => &l.bumps.iter().copied().collect::<PackedFloat64Array>(),
             "eyes" => &l.eyes.iter().copied().collect::<PackedFloat64Array>(),
             "corners" => place(&l.corners.unwrap_or_default()),
+            "horn" => l.horn.map_or(Vector3::ZERO, |h| Vector3::new(h[0] as f32, h[1] as f32, h[2] as f32)),
             "tail_skid" => g.skids.iter().find(|s| s.name == "tail skid").map_or(Vector2::ZERO, |s| place(&[s.at[2], s.at[1]])),
         }
     }

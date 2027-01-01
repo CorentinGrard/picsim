@@ -79,6 +79,10 @@ picture,WS58-185,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-biblio/fac-simi
 picture,Junior-33,https://melbourneglidingclub.com.au/resources/Documents/Flight%20Manuals/SZD51-1%20Junior%20flight%20manual.pdf,33,1751,2414,PZL Bielsko, flight manual
 picture,Bocian-25,https://aeroklub.rybnik.pl/pliki/Bocian.pdf,25,2480,3509,PZL Bielsko, flight manual
 picture,Jantar2B-19,https://aeroklub.rybnik.pl/pliki/Jantar_2B.pdf,19,2480,3509,PZL Bielsko, flight manual
+picture,wa30,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Wassmer_WA-30_Bijave_3v.jpg,0,520,389,Wassmer Aviation
+picture,edelweiss,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Siren_C-30_Edelweiss_3v.jpg,0,520,390,on j2mcl-planeurs.net
+picture,m200,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Morelli_M-200_Foehn_3v.jpg,0,520,390,on j2mcl-planeurs.net
+picture,marianne,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Centrair_C-201_Marianne_3v.jpg,0,520,390,Michel Blanchard
 drawing,twin3,side,twin3,739 631 1073 639,
 drawing,twin3,plan,twin3,583 972 583 642 950 846,
 drawing,ask21,side,AS-ask21,1082 586 1947 586,
@@ -210,8 +214,12 @@ drawing,nymphale,side,WS58-43,2210 1368 2641 1368,
 drawing,nymphale,plan,WS58-43,2042 1644 2042 1228 2512 1644,
 drawing,fauvette,side,WS63-82,901 2243 1721 2240,
 drawing,fauvette,plan,WS63-82,1331 3212 1331 2385 2316 3212,
-drawing,bijave,side,WS63-81,767 740 1954 727,
-drawing,bijave,plan,WS63-81,1349 2100 1349 916 2452 2100,
+drawing,bijave,side,wa30,89.5 381.5 89.5 6.5 49.5 381.5,
+drawing,bijave,plan,wa30,459.7 381 459.7 6 135.7 381,
+drawing,edelweiss,side,edelweiss,147.2 360 369 360,the prototype with its longer nose
+drawing,m200,side,m200,161.3 361.3 349.7 361.3,
+drawing,marianne,plan,marianne,258.5 107 258.5 342 498 107,
+drawing,marianne,side,marianne,234 268.5 0 268.5,
 drawing,squale,side,wa26,1044 712 1903 705,
 drawing,squale,plan,wa26,876 1225 876 366 1711 949,
 drawing,phoebus,side,Z65-5,1154 2023 422 2040,

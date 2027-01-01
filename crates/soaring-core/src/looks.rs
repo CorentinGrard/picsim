@@ -69,6 +69,9 @@ pub struct Look {
     pub rudder: f64,
     /// Radius of the corners at the top of the fin and at the foot of the rudder, metres, where they are known.
     pub corners: Option<[f64; 2]>,
+    /// A rudder whose top reaches ahead of its hinge, or the ends of a V tail that do: from which part of the fin's height, which
+    /// part of what is ahead of the hinge belongs to it there, and how far the arm of its weight stands out in front, metres.
+    pub horn: Option<[f64; 3]>,
     /// Whether the rudder ends above the hull, which goes on below it.
     pub rudder_above: bool,
     pub stabiliser: Stabiliser,
@@ -595,6 +598,7 @@ impl Look {
             rudder: fin.last().copied().unwrap_or(0.0),
             rudder_above,
             corners: t.get(5).map(|c| numbers(c)).map(|n| [n[0], n[1]]),
+            horn: t.get(6).map(|c| numbers(c)).map(|n| [n[0], n[1], n[2]]),
             stabiliser: Stabiliser {
                 front: [0.0, 0.0],
                 root: s[2],

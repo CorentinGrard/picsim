@@ -19,6 +19,8 @@ const BLADE := 0.0011
 const LIP := 0.009
 ## Old ones are a single plate that leaves this part open below it: see the K 8 and the Capstan on Wikimedia Commons.
 const OPEN_BELOW := 0.36
+## How many pointed plates stand in a row on gliders that have those: see the M-200 on Wikimedia Commons.
+const TEETH := 8
 
 ## Each blade: its material, and its part of the way.
 var _blades: Array[Array] = []
@@ -34,8 +36,9 @@ var _reach: float
 
 
 ## `sections`: where they are, from the hull outwards. `height`: how far they stand out. `wing`: the paint of the wing, in which the
-## opening shows. `single`: one plate, as old ones have. `holes`: with rows of holes.
-func _init(model: GliderModel, sections: Array[Section], place: float, side: float, hand: float, height: float, wing: ShaderMaterial, cap: ShaderMaterial, blade: Callable, single: bool, holes: bool) -> void:
+## opening shows. `single`: one plate, as old ones have. `holes`: with rows of holes. `teeth`: a row of pointed plates, which
+## come straight through a cover that stays: `height` is half of theirs.
+func _init(model: GliderModel, sections: Array[Section], place: float, side: float, hand: float, height: float, wing: ShaderMaterial, cap: ShaderMaterial, blade: Callable, single: bool, holes: bool, teeth: bool) -> void:
 	_side = side
 	_hand = hand
 	_height = height
@@ -45,6 +48,14 @@ func _init(model: GliderModel, sections: Array[Section], place: float, side: flo
 	var last := sections[-1]
 	wing.set_shader_parameter("slot", Vector4(absf(first.at.x), absf(last.at.x), first.point(place, 0.5).z, last.point(place, 0.5).z))
 	model._add(_cap(sections, place).commit(), cap)
+	if teeth:
+		_height = 2.0 * height
+		_reach = 0.0
+		_wing = null
+		var plates: ShaderMaterial = blade.call()
+		_blades.append([plates, 1.0])
+		_inside.append(model._add(_teeth(sections, place, _height).commit(), plates))
+		return
 	_blades.append([cap, 1.0])
 	var middle := sections[sections.size() / 2]
 	var room := 0.75 * (middle.surface(place, 1.0) - middle.surface(place, -1.0)) * middle.chord
@@ -69,7 +80,8 @@ func move(open: float) -> void:
 		blade[0].set_shader_parameter("moved", Vector3(along, _side * _height * open, 0.0) * blade[1])
 	for arm in _arms:
 		arm.set_shader_parameter("turned", _hand * angle)
-	_wing.set_shader_parameter("slot_above" if _side > 0.0 else "slot_below", open > 0.002)
+	if _wing:
+		_wing.set_shader_parameter("slot_above" if _side > 0.0 else "slot_below", open > 0.002)
 	for part in _inside:
 		part.visible = open > 0.002
 
@@ -153,6 +165,23 @@ func _plate(sections: Array[Section], place: float, behind: float, tall: float, 
 		ends.append(PackedVector3Array([at + Vector3(0, 0, -BLADE), at + Vector3(0, 0, BLADE), at + down * tall + Vector3(0, 0, BLADE), at + down * tall + Vector3(0, 0, -BLADE)]))
 	_close(skin, ends[0], -1.0)
 	_close(skin, ends[1], 1.0)
+	return skin
+
+
+## Pointed plates side by side, with their points at the skin.
+func _teeth(sections: Array[Section], place: float, tall: float) -> Shell:
+	var skin := Shell.new()
+	var down := Vector3.DOWN * _side
+	var wide := _long(sections) / TEETH
+	for i in TEETH:
+		var ring := PackedVector3Array()
+		for corner: Vector2 in [Vector2(i + 0.03, tall), Vector2(i + 0.47, 0.0), Vector2(i + 0.53, 0.0), Vector2(i + 0.97, tall)]:
+			ring.append(_between(sections, corner.x * wide).point(place, 0.5 + 0.5 * _side) + down * corner.y)
+		for face: float in [-1.0, 1.0]:
+			var side := PackedVector3Array()
+			for p in ring:
+				side.append(p + Vector3(0, 0, face * BLADE))
+			_fan(skin, side, Vector3(0, 0, face))
 	return skin
 
 

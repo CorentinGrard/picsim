@@ -332,7 +332,7 @@
 	},
 	"marianne": {"like": "family box", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "27406b", "board": "323438"}},
 	"squale": {"like": "family box", "source": "estimated, after a relative", "colours": {"fabric": "8b7f68", "board": "3a3c3f"}},
-	"edelweiss": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "8b7f68", "board": "44474a", "plywood": "b08a5a"}, "style": "ply"},
+	"edelweiss": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "8b7f68", "board": "44474a", "plywood": "b08a5a"}, "style": "ply", "front": {"below": 110}},
 	"nymphale": {"like": "family trapeze", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "37503c", "board": "8f9392"}, "style": "ply"},
 	"fauvette": {
 		"like": "family arch",
@@ -344,7 +344,7 @@
 		"like": "family full arch",
 		"seats": "tandem",
 		"colours": {"fabric": "7c2a22", "board": "46494b"},
-		"front": {"below": 384}
+		"front": {"below": 300}
 	},
 	"puchacz": {
 		"like": "family mushroom",
@@ -458,7 +458,7 @@
 		"style": "ply",
 		"front": {"wide": 740, "holes": {"1": [-254, 110, "80", "airspeed@kt"], "2": [-162, 84, "80", "vane@kt"], "3": [-70, 72, "80", "altimeter@ft"], "4": [-208, 176, "57", "ball"], "5": [24, 62, "57", "clock"]}, "knob": [70, 150]}
 	},
-	"m200": {"like": "family beside", "seats": "beside", "colours": {"fabric": "27406b", "board": "3a3d40"}, "style": "ply"},
+	"m200": {"like": "family beside", "seats": "beside", "colours": {"fabric": "27406b", "board": "3a3d40"}, "style": "ply", "front": {"below": 250}},
 	"calif": {
 		"like": "family beside",
 		"seats": "beside",

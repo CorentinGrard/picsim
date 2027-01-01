@@ -984,7 +984,7 @@ func _add_wings(flight: GliderFlight) -> void:
 			if "t" in _look.trim:
 				material.set_shader_parameter("tips_from", _look.tips * _half)
 				material.set_shader_parameter("tips_lined", "i" in _look.trim)
-			if "k" in _look.trim:
+			elif "k" in _look.trim:
 				material.set_shader_parameter("tips_from", _half - CAP)
 			if "w" in _look.trim:
 				var before: Vector3 = section.call(0.90 * _half).point(0.0, 0.5)
@@ -1294,7 +1294,7 @@ func _add_airbrake(sections: Array[Section], paint: Callable, wing: ShaderMateri
 	var blade := func() -> ShaderMaterial:
 		# Bare metal, or painted as the photographs show it. Old ones are white.
 		var colours := Array(words).filter(func(word: String) -> bool: return COLOURS.has(word))
-		var material := _painted(colours[0] if not colours.is_empty() else "white" if _shape.build == "wood" else "silver")
+		var material := _painted(colours[0 if side > 0.0 else -1] if not colours.is_empty() else "white" if _shape.build == "wood" else "silver")
 		material.set_shader_parameter("seam_at", -1.0)
 		material.set_shader_parameter("rough", 0.42)
 		material.set_shader_parameter("skin", 0)
@@ -1302,7 +1302,7 @@ func _add_airbrake(sections: Array[Section], paint: Callable, wing: ShaderMateri
 		_bending.append(material)
 		return material
 	var single: bool = _shape.build in ["wood", "metal"] or _shape.brake_side == "both"
-	_airbrakes.append(Airbrakes.new(self, sections, _shape.brake_place, side, hand, height, wing, cap, blade, single, "holes" in words))
+	_airbrakes.append(Airbrakes.new(self, sections, _shape.brake_place, side, hand, height, wing, cap, blade, single, "holes" in words, "teeth" in words))
 
 
 func _add_strut(section: Callable, hand: float) -> void:
@@ -1388,7 +1388,7 @@ func _add_tail() -> void:
 		var paint := func() -> ShaderMaterial:
 			var material := _painted(_look.paint[2] if "m" in _look.trim else _look.paint[1])
 			if "k" in _look.trim or "h" in _look.trim:
-				material.set_shader_parameter("tips_from", half * cos(slope) - CAP)
+				material.set_shader_parameter("tips_from", half * cos(slope) - (CAP if fin.size() >= 4 else 0.20))
 			return material
 		if _look.elevator >= 1.0:
 			var whole: ShaderMaterial = paint.call()
@@ -1397,6 +1397,8 @@ func _add_tail() -> void:
 			_add(skin.commit(), whole)
 			var axis := sections[0].point(0.28, 0.5)
 			_hang(whole, axis, axis + outward, hand)
+			if fin.size() < 4:
+				_add_weight(sections[12].at, _look.horn.z, whole)
 			_elevators.append([whole, 0.45 * travel])
 		else:
 			var fixed := Shell.new()
@@ -1442,6 +1444,9 @@ func _add_tail() -> void:
 		if old and low < 1.0:
 			rear = lerpf(line, rear, lerpf(0.45, 1.0, sqrt(maxf(1.0 - pow(1.0 - low, 2.0), 0.0))))
 		return Vector3(lead, line, rear)
+	# The top of some rudders reaches ahead of the hinge, so that the air helps the pilot.
+	var horn: Vector3 = _look.horn
+	var ahead_from: float = lerpf(fin[0].y, maxf(top, fin[2].y), horn.x) if horn.y > 0.0 else INF
 	var thickest: Vector3 = across.call(fin[0].y)
 	var tail := hull_at(lerpf(thickest.x, thickest.z, 0.3))
 	var upright := func(from: float, to: float, moving: bool) -> Mesh:
@@ -1452,6 +1457,8 @@ func _add_tail() -> void:
 		# Closer to each other where it bends: at its foot and at its top.
 		for i in 11:
 			places.append_array([lerpf(from, to, i / 10.0), lerpf(from, to, lerpf(0.75, 1.0, sin(i / 10.0 * PI / 2.0))), fin[0].y + curve * i / 10.0, foot.y + 0.30 * (1.0 - cos(i / 10.0 * PI / 2.0))])
+		if horn.y > 0.0:
+			places.append_array([ahead_from - 0.004, ahead_from + 0.004])
 		places.sort()
 		for up in places:
 			if up < from or up > to or not sections.is_empty() and up - sections[-1].at.y < 0.006 and up < to:
@@ -1464,7 +1471,9 @@ func _add_tail() -> void:
 			# As wide as the hull where they meet, half way down its side, but no more than it needs to run into a large one.
 			s.thick = lerpf(minf(1.94 * tail.y / s.chord, 0.15), 0.115, smoothstep(tail.x, fin[0].y + 0.10, up))
 			sections.append(s)
-			cuts.append(clampf((lines.y - lines.x) / s.chord, 0.05, 0.95))
+			if up > ahead_from:
+				lines.y = lerpf(lines.y, lines.x, horn.y)
+			cuts.append(clampf((lines.y - lines.x) / s.chord, 0.0 if up > ahead_from else 0.05, 0.95))
 		if moving:
 			_add_foil(skin, sections, 0.0, 1.0, cuts, [])
 		else:
@@ -1474,7 +1483,11 @@ func _add_tail() -> void:
 	var fixed := _painted(_look.paint[0])
 	# With flat sides, they go on as those of the fin from where the hull is widest.
 	var side := section_at(lerpf(thickest.x, thickest.z, 0.3)) as FabricSection
-	_add(upright.call(side.waist - 0.01 if side else fin[0].y - clampf(tail.z, 0.04, 0.10), highest, false), fixed)
+	var from_side: float = side.waist - 0.01 if side else fin[0].y - clampf(tail.z, 0.04, 0.10)
+	if not _look.rudder_above and thickest.y - foot.x > 0.15:
+		# Behind a hull that ends upright, down to the foot of a hinge that leans back.
+		from_side = foot.y
+	_add(upright.call(from_side, ahead_from if horn.y >= 1.0 else highest, false), fixed)
 	var rudder := _painted(_look.paint[2] if "r" in _look.trim else _look.paint[0])
 	var stripe := _stripe(_look.stripe)
 	if "f" in _look.trim and not stripe.is_empty():
@@ -1501,6 +1514,8 @@ func _add_tail() -> void:
 		rudder.set_shader_parameter("chequered", "c" in _look.trim)
 	_add(upright.call(foot.y, highest, true), rudder)
 	_hang(rudder, Vector3(0, foot.y, foot.x), Vector3(0, hinge_top.y, hinge_top.x), 1.0)
+	if horn.y > 0.0:
+		_add_weight(Vector3(0, ahead_from + 0.02, (across.call(ahead_from + 0.02) as Vector3).x), horn.z, rudder)
 	_rudder = [rudder]
 	_write_on_fin(across, fin[0].y, top, fixed, rudder)
 	if old:
@@ -1508,6 +1523,23 @@ func _add_tail() -> void:
 	else:
 		var up := lerpf(fin[0].y, top, 0.70)
 		_outside.add_probe(Vector3(0, up, (across.call(up) as Vector3).x))
+
+
+## A weight on a thin arm ahead of a part that moves, and that moves with it: so it can't flutter.
+func _add_weight(from: Vector3, long: float, paint: ShaderMaterial) -> void:
+	const AROUND := 10
+	if long <= 0.0:
+		return
+	var skin := Shell.new()
+	# Ahead of its foot, and how thick.
+	for ring: Vector2 in [Vector2(-0.04, 0.006), Vector2(long - 0.075, 0.005), Vector2(long - 0.065, 0.013), Vector2(long - 0.03, 0.017), Vector2(long - 0.008, 0.012), Vector2(long, 0.002)]:
+		skin.start()
+		for k in AROUND + 1:
+			var out := Vector3(cos(TAU * k / AROUND), sin(TAU * k / AROUND), 0)
+			skin.add(from + out * ring.y - Vector3(0, 0, ring.x), out, Vector2.ZERO, Vector2.ONE)
+		if ring.x > 0.0:
+			skin.join_last_two()
+	_add(skin.commit(), paint)
 
 
 # --- What is written on it --------------------------------------------------------------------------------
@@ -1535,7 +1567,7 @@ func _write_on_fin(across: Callable, foot: float, top: float, paint: ShaderMater
 	var up := lerpf(foot, top, 0.32 if painted else 0.50)
 	var lines: Vector3 = across.call(up)
 	# On old gliders the rudder is most of it: then across both.
-	var both := lines.y - lines.x < NARROW
+	var both: bool = lines.y - lines.x < NARROW or _look.horn.y > 0.5 and _look.horn.x < 0.6
 	if both:
 		lines.y = lines.z - 0.04
 	# Behind a stripe that turns up the fin.
@@ -1574,7 +1606,7 @@ func _write_on_hull(wing: PackedVector4Array) -> void:
 	var middle := func(aft: float) -> float: return hull_at(aft).x
 	var half := func(aft: float) -> float: return hull_at(aft).z
 	# Above a belly of another colour, if there is room.
-	if not stripe.is_empty() and stripe[-1].z > 0.5 and not _look.stripe_colour:
+	if not stripe.is_empty() and stripe[-1].z > 0.5:
 		var edge := func(aft: float) -> float:
 			var at := _along_stripe(stripe, aft)
 			return at.x + at.y
