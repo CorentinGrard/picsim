@@ -54,9 +54,9 @@ fn every_glider_is_well_made() {
         assert!(g.empty + PILOT <= g.most && g.never_exceed > g.manoeuvring, "{name}");
         assert!(g.manoeuvring > 1.5 * g.stall, "{name}: {} {}", g.manoeuvring, g.stall);
         // Something must touch the ground on each side of the centre of gravity.
-        assert!(g.wheels.iter().any(|w| w.aft > g.cg_aft), "{name}");
-        let skid = g.skids.iter().any(|s| s.name == "nose skid");
-        assert!(skid || g.wheels.iter().any(|w| w.aft < g.cg_aft), "{name}");
+        let skid = |name| g.skids.iter().any(|s| s.name == name);
+        assert!(skid("tail skid") || g.wheels.iter().any(|w| w.aft > g.cg_aft), "{name}");
+        assert!(skid("nose skid") || g.wheels.iter().any(|w| w.aft < g.cg_aft), "{name}");
     }
 }
 
@@ -237,4 +237,26 @@ fn every_glider_settles_on_grass() {
         })
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Slowest speeds in the flight manuals, km/h: of the ASW 27 with each setting of its flaps at 300 kg (section 5.2.2), and
+/// of the ASK 21 at two masses. Those with the flaps up are further off: the manual gives 3a and 3b the same one.
+#[test]
+fn stalls_at_the_speeds_of_the_manuals() {
+    let asw27 = glider("asw27").unwrap();
+    let light = asw27.clone().loaded(300.0 - asw27.empty, 0.0);
+    let settings = &asw27.look.moving.settings;
+    let of_manual = [(83.0, 7.0), (78.0, 3.0), (70.0, 5.0), (70.0, 1.5), (67.0, 1.5), (65.0, 1.5)];
+    assert_eq!(settings.len(), of_manual.len());
+    for (flaps, (wanted, within)) in settings.iter().zip(of_manual) {
+        let mut one = light.clone();
+        one.look.moving.settings = vec![*flaps];
+        let found = slowest(&Airframe::new(one));
+        assert!((found - wanted).abs() < within, "ASW 27, flaps at {flaps}: {found:.1} instead of {wanted}");
+    }
+    let ask21 = glider("ask21").unwrap();
+    for (mass, wanted) in [(470.0, 65.0), (600.0, 74.0)] {
+        let found = slowest(&Airframe::new(ask21.clone().loaded(mass - ask21.empty, 0.0)));
+        assert!((found - wanted).abs() < 1.5, "ASK 21, {mass} kg: {found:.1} instead of {wanted}");
+    }
 }

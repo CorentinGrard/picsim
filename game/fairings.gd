@@ -14,10 +14,8 @@ func _init(model: GliderModel) -> void:
 
 ## Half the width of the hull at this height, metres.
 func half_at(aft: float, up: float) -> float:
-	var here := _model.hull_at(aft)
-	var part := minf(absf(up - here.x) / maxf(here.z, 0.001), 0.995)
-	var power := _model.power_at(aft)
-	return here.y * pow(1.0 - pow(part, power), 1.0 / power)
+	var here := _model.section_at(aft)
+	return here.half_at(clampf(up, here.waist - 0.995 * here.under, here.top() - 0.0025 * (here.top() - here.waist)))
 
 
 ## Where the right side of the hull is this high.
@@ -28,16 +26,12 @@ func _on(aft: float, up: float) -> Vector3:
 ## From there, this far up along the skin of the hull (or down).
 func _climb(aft: float, up: float, far: float) -> Vector3:
 	const STEPS := 6
-	var here := _model.hull_at(aft)
-	var power := _model.power_at(aft)
+	var here := _model.section_at(aft)
 	var at := Vector2(half_at(aft, up), up)
 	for i in STEPS:
-		var out := pow(at.x / maxf(here.y, 0.001), power - 1.0) / maxf(here.y, 0.001)
-		var part := (at.y - here.x) / maxf(here.z, 0.001)
-		var rise := signf(part) * pow(absf(part), power - 1.0) / maxf(here.z, 0.001)
-		at += Vector2(-rise, out).normalized() * far / STEPS
+		at += here.normal_at(at.y).orthogonal() * -far / STEPS
 		# Never over the top.
-		at.y = clampf(at.y, here.x - 0.97 * here.z, here.x + 0.97 * here.z)
+		at.y = clampf(at.y, here.waist - 0.97 * here.under, here.top() - 0.015 * (here.top() - here.bottom()))
 		at.x = half_at(aft, at.y)
 	return Vector3(at.x, at.y, aft)
 
@@ -72,8 +66,8 @@ func add_wing_root(skin: GliderModel.Shell, section: Callable, hand: float, free
 		# None where the wing lies on top of the hull.
 		var here := _model.hull_at(corner.z)
 		var side := smoothstep(0.0, 0.09, here.x + here.z - corner.y)
-		var out := side * minf(size * chord * lerpf(0.045, 0.11, rear), maxf(free - 0.02 - corner.x, 0.02)) + 0.001
-		var up := side * size * chord * lerpf(0.035, 0.07 if u > 0.0 else 0.055, rear) + 0.0005
+		var out := side * minf(size * chord * lerpf(0.020, 0.10, rear), maxf(free - 0.02 - corner.x, 0.02)) + 0.001
+		var up := side * size * chord * lerpf(0.016, 0.07 if u > 0.0 else 0.055, rear) + 0.0005
 		var end: Vector3 = wing.call(corner.x + out, u)
 		var before: Vector3 = wing.call(corner.x + 0.9 * out, u)
 		var above := Vector3(0, away.x, away.y) * lift
@@ -125,9 +119,7 @@ func _add_saddle(skin: GliderModel.Shell, wing: Callable, hand: float, chord: fl
 		var wide := here.y * sqrt(smoothstep(0.0, 0.2 * chord, aft - front.z - 0.02 * chord)) * (1.0 - smoothstep(rear.z - 0.5 * chord, rear.z + run, aft))
 		var under: Vector3 = wing.call(0.6 * wide, -pow(clampf((aft - lead) / (rear.z - lead), 0.0, 1.0), 1.0 / 1.7))
 		var top := Vector3(0.6 * wide * (1.0 - behind), lerpf(under.y + 0.003, here.x + here.z, behind * behind * (3.0 - 2.0 * behind)), aft)
-		var part := minf(0.85 * wide / maxf(here.y, 0.001), 0.95)
-		var power := _model.power_at(aft)
-		var low := Vector3(0.85 * wide, here.x + here.z * pow(1.0 - pow(part, power), 1.0 / power) - 0.002, aft)
+		var low := Vector3(0.85 * wide, _model.section_at(aft).upper_at(minf(0.85 * wide, 0.95 * here.y)) - 0.002, aft)
 		top.y = maxf(top.y, low.y)
 		var corner := Vector3(top.x, lerpf(low.y, top.y, 0.35), aft)
 		var found := []
@@ -185,8 +177,8 @@ class Cover:
 	const EDGE := 1.25
 
 
-## Draws a cover below the hull. `belly` gives points of the hull for a distance across and aft.
-func add_cover(skin: GliderModel.Shell, cover: Cover, belly: Callable) -> void:
+## Draws a cover below the hull, or on a wing with `up` = 1. `belly` gives points of the skin for a distance across and aft.
+func add_cover(skin: GliderModel.Shell, cover: Cover, belly: Callable, up := -1.0) -> void:
 	const LONG := 44
 	const HALF := 14
 	var columns: Array[Array] = []
@@ -198,9 +190,9 @@ func add_cover(skin: GliderModel.Shell, cover: Cover, belly: Callable) -> void:
 		for k in range(-HALF, HALF + 1):
 			var part := k / float(HALF)
 			var across := wide * signf(part) * pow(absf(part), 0.8)
-			column.append(belly.call(across, aft) + Vector3(0, 0.0004 - cover.depth_at(across, aft), 0))
+			column.append(belly.call(across, aft) + Vector3(0, up * (cover.depth_at(across, aft) - 0.0004), 0))
 		columns.append(column)
-	_sew(skin, columns, 1.0, Vector3.DOWN, HALF)
+	_sew(skin, columns, 1.0, Vector3.UP * up, HALF)
 
 
 ## Joins columns of points, with normals from their neighbours. `test`: one of them, counted along the middle

@@ -144,6 +144,18 @@ pub struct Glider {
     pub stall: f64,
     pub never_exceed: f64,
     pub manoeuvring: f64,
+    pub marks: Marks,
+}
+
+/// What the maker marks on the airspeed indicator, km/h, where it was found.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Marks {
+    /// Where the green arc starts.
+    pub slow: Option<f64>,
+    /// The yellow triangle.
+    pub approach: Option<f64>,
+    /// The white arc of the flaps.
+    pub flaps: Option<(f64, f64)>,
 }
 
 /// Grob G 103 C Twin III, two people on board.
@@ -265,6 +277,7 @@ pub fn twin_iii() -> Glider {
         stall: 70.0,         // [J]
         never_exceed: 260.0, // [E]
         manoeuvring: 175.0,  // [E]
+        marks: Marks::default(),
     }
 }
 
@@ -282,7 +295,7 @@ impl Glider {
 
     /// How far the nose points up when the glider stands on its first two wheels, or on one and its skid, radians.
     pub fn stance(&self) -> f64 {
-        let skid = || self.skids.iter().find(|s| s.name == "nose skid").map(|s| (s.at[1], s.at[2]));
+        let skid = || self.skids.iter().find(|s| s.name.ends_with(" skid")).map(|s| (s.at[1], s.at[2]));
         let main = (self.wheels[0].height - self.wheels[0].radius, self.wheels[0].aft);
         let other = self.wheels.get(1).map(|w| (w.height - w.radius, w.aft)).or_else(skid);
         other.map_or(0.0, |other| ((main.0 - other.0) / (main.1 - other.1)).atan())

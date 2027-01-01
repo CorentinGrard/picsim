@@ -148,7 +148,8 @@ func _try_buttons(id: String) -> void:
 	await process_frame
 	var had := _kind(there.place)
 	_expect(page._place == there.place and page._grid.is_ancestor_of(root.gui_get_focus_owner()), id + ": a button doesn't open the shelf")
-	await _press(JOY_BUTTON_DPAD_DOWN)
+	# What fits on the arm takes one row only, and nothing is there, which comes last.
+	await _press(JOY_BUTTON_DPAD_DOWN if page._cards.size() > page._grid.columns else JOY_BUTTON_DPAD_LEFT)
 	await _press(JOY_BUTTON_A)
 	_expect(_kind(there.place) != had, id + ": a button doesn't put another instrument there")
 	while not page._before.is_empty():

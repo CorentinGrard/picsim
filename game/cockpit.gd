@@ -90,7 +90,7 @@ func _arm_from(spot: Transform3D, eye: Vector3) -> Vector3:
 		for down in 12:
 			var arm := ARM + Vector3(0, -0.02 * down, 0.03 * near)
 			var there := spot.origin + Vector3(0, arm.y, arm.z)
-			var most := minf(_model.half_width_at(there.z, there.y), _model.half_width_at(there.z, there.y - 0.09)) - ARM_LEAVES
+			var most := minf(_model.section_at(there.z).half_at(there.y), _model.section_at(there.z).half_at(there.y - 0.09)) - ARM_LEAVES
 			for out: float in [minf(most, ARM.x), lerpf(minf(most, ARM.x), most, 0.5), most]:
 				arm.x = maxf(out, 0.12)
 				var cost := 0.02 * down + 0.05 * near + absf(arm.x - ARM.x)
@@ -161,8 +161,8 @@ func fit(fitted: InstrumentPanel) -> void:
 	_old = 0.0
 
 
-## The faces of the round dials in front, from left to right as on the board. If there are more than `most`, the smallest and the
-## last ones are left out. The slip ball is not among them, because it always stands under the compass.
+## The faces of the round dials in front, from left to right as on the board. If there are more than `most`, the airspeed and the
+## altitude stay, and the smallest and the last ones are left out. The slip ball is not among them, because it always stands under the compass.
 func dials_in_front(most: int) -> Array[String]:
 	var found := []
 	for place: String in holes:
@@ -173,8 +173,8 @@ func dials_in_front(most: int) -> Array[String]:
 			while there and there != _model:
 				at = there.transform * at
 				there = there.get_parent_node_3d()
-			found.append({face = panel.face_in(place, holes[place].size), wide = float(Instruments.KINDS[kind].made[0]), at = at, number = found.size()})
-	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.wide > b.wide or a.wide == b.wide and a.number < b.number)
+			found.append({face = panel.face_in(place, holes[place].size), wide = float(holes[place].size) * InstrumentPanel.part_of(kind, holes[place].size), at = at, number = found.size(), first = kind in ["airspeed", "altimeter"]})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.first and not b.first if a.first != b.first else a.wide > b.wide or a.wide == b.wide and a.number < b.number)
 	found.resize(mini(found.size(), most))
 	# Those above each other are not quite above each other.
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at.x < b.at.x - 0.02 or absf(a.at.x - b.at.x) <= 0.02 and a.at.y > b.at.y)
@@ -315,7 +315,7 @@ func _show_dials(readings: Dictionary, instruments: Dictionary, flight: GliderFl
 func settings_of(flight: GliderFlight) -> String:
 	var words: PackedStringArray = []
 	if not _settings.is_empty():
-		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps)))
+		words.append(Words.say("FLAPS %+d°", roundi(flight.flaps + flight.flaps_neutral())))
 	words.append(Words.say("WHEEL FIXED" if not _folds else "WHEEL UP" if flight.wheel_up else "WHEEL DOWN"))
 	return "  ".join(words)
 

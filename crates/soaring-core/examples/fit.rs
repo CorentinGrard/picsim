@@ -172,6 +172,9 @@ fn fit(p: &Published, blind: bool) -> String {
         setting: 0.0,
         aileron: AILERONS,
     };
+    // Turned up less than the root of the wing by the middle of what is usual, where nothing better is known.
+    let root = p.design(&f).look.incidence;
+    f.setting = root - known.and_then(|h| h.tailplane).unwrap_or(2.5);
     let fly = |f: &Fitted| -> Performance { performance(&Airframe::new(p.design(f))) };
     let polars = if blind { vec![] } else { judges(p.id) };
     // Whoever measured its sink at some speed had a little left to the stall.
@@ -191,13 +194,15 @@ fn fit(p: &Published, blind: bool) -> String {
     match known.and_then(|h| h.elevator) {
         Some((up, _)) => {
             f.pull = up;
-            f.setting = stalls.map_or(0.0, |stalls| setting(p, &f, stalls));
+            if let (Some(stalls), None) = (stalls, known.and_then(|h| h.tailplane)) {
+                f.setting = setting(p, &f, stalls);
+            }
         }
         None => f.pull = pull(p, &f, stalls.unwrap_or(Stalls::Either)),
     }
     // Flaps go in steps, which can hold it up on its way.
     let starts = [usual, [0.2, 0.5], [0.2, 0.9], [0.55, 0.5], [0.55, 0.9]];
-    let starts = if p.flaps && !polars.is_empty() { &starts[..] } else { &starts[..1] };
+    let starts = if p.flaps { &starts[..] } else { &starts[..1] };
     f = drag(f, usual, starts, |f| {
         if polars.is_empty() {
             let found = fly(f);
@@ -243,9 +248,10 @@ fn pull(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
 }
 
 /// Angle of the tailplane with which an elevator of known travel takes the wing just as far. Usual ones are 0 to 4 degrees
-/// less than that of the wing, which has 2.5 at its root.
+/// less than that of the root of the wing.
 fn setting(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
-    let (mut low, mut high) = (-1.5, 2.5);
+    let root = p.design(f).look.incidence;
+    let (mut low, mut high) = (root - 4.0, root);
     for _ in 0..12 {
         let setting = (low + high) / 2.0;
         let frame = Airframe::new(p.design(&Fitted { setting, ..*f }));

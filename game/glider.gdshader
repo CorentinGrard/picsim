@@ -15,12 +15,23 @@ uniform float metal = 0.0;
 uniform int skin = 0;
 // What is painted in the trim colour: in front of this distance aft, beyond this distance out, a stripe, or everything.
 uniform float nose_to = -1000.0;
-// Height where that is so: lower down, the paint reaches further back.
+// Height where that is so: lower down, the paint reaches further back, by so much for each metre.
 uniform float nose_top = 0.0;
+uniform float nose_lean = 0.8;
+// On the rudder: above this height, and a thin line below that.
+uniform float trim_above = 1000.0;
 uniform float tips_from = 1000.0;
 uniform bool stripe = false;
 // How far aft the stripe goes, from 0 to 1: as far as the registration.
 uniform float stripe_to = 0.93;
+// Or a stripe as on a real one, through these places: aft, up and half its width, metres. The paint of the nose ends at its lower
+// edge. It is open between each pair of distances aft, as where a name is.
+const int BENDS = 12;
+uniform int stripe_bends = 0;
+uniform vec3 stripe_at[BENDS];
+const int GAPS = 12;
+uniform int stripe_gaps = 0;
+uniform vec2 stripe_gap[GAPS];
 // A stripe on the side of a detailed hull, that gets wider: its lower and upper edge, metres, where it starts and where it ends aft.
 uniform vec3 band_from = vec3(0.0);
 uniform vec3 band_to = vec3(0.0);
@@ -105,6 +116,19 @@ float line(float x, float wide) {
 	return (1.0 - smoothstep(0.5 * wide, 0.5 * wide + soft, abs(x))) * min(1.0, wide / soft);
 }
 
+// Height and half width of the stripe, this far aft.
+vec2 stripe_here(float aft) {
+	vec3 before = stripe_at[0];
+	for (int i = 1; i < stripe_bends; i++) {
+		vec3 next = stripe_at[i];
+		if (aft < next.x || i == stripe_bends - 1) {
+			return mix(before.yz, next.yz, clamp((aft - before.x) / (next.x - before.x), 0.0, 1.0));
+		}
+		before = next;
+	}
+	return before.yz;
+}
+
 // Lays what is written over the colour.
 vec3 written(vec3 colour) {
 	for (int i = 0; i < MARKS; i++) {
@@ -164,7 +188,19 @@ vec2 opening() {
 }
 
 void fragment() {
-	float trimmed = max(1.0 - beyond(nose_to, place.z - 0.8 * max(nose_top - place.y, 0.0)), beyond(tips_from, abs(place.x)));
+	float trimmed = max(1.0 - beyond(nose_to, place.z - nose_lean * max(nose_top - place.y, 0.0)), beyond(tips_from, abs(place.x)));
+	if (trim_above < 100.0) {
+		trimmed = max(trimmed, max(beyond(trim_above, place.y), line(place.y - trim_above + 0.035, 0.014)));
+	}
+	if (stripe_bends > 1) {
+		vec2 here = stripe_here(place.z);
+		trimmed *= beyond(here.x - here.y, place.y);
+		float on = (1.0 - beyond(here.y, abs(place.y - here.x))) * beyond(stripe_at[0].x, place.z) * (1.0 - beyond(stripe_at[stripe_bends - 1].x, place.z));
+		for (int i = 0; i < stripe_gaps; i++) {
+			on *= 1.0 - beyond(stripe_gap[i].x, place.z) * (1.0 - beyond(stripe_gap[i].y, place.z));
+		}
+		trimmed = max(trimmed, on);
+	}
 	if (stripe) {
 		// Along the hull at half its height, thinner to the rear. UV holds distance aft and height from 0 to 1.
 		float wide = mix(0.05, 0.03, UV.x);
@@ -175,7 +211,7 @@ void fragment() {
 		trimmed = max(trimmed, beyond(edges.x, place.y) * (1.0 - beyond(edges.y, place.y)) * beyond(band_from.x, place.z) * (1.0 - beyond(band_to.x, place.z - 1.6 * (place.y - band_to.y))));
 	}
 	vec3 colour = written(mix(paint, trim, trimmed));
-	float dark = line(UV2.x - seam_at, 0.005);
+	float dark = line(UV2.x - seam_at, 0.0035);
 	if (skin == 1) {
 		// Fabric sinks a little between the ribs.
 		float ribs = place.x / 0.30;

@@ -35,10 +35,13 @@ fn rolls_as_fast_as_measured() {
 #[test]
 fn stalls_as_reported() {
     let wrong = wrong(|h| {
-        let s = stall(&with_people(h.id));
+        let g = with_people(h.id);
+        let s = stall(&g);
+        // Most wings are turned up by 2.5 degrees. Under one with more, the hull hangs lower at all speeds.
+        let usual = 2.5 - g.look.incidence;
         let bad = match h.stalls? {
             // Its pilot still holds the wings, and the nose stays near the horizon.
-            Stalls::Sinks => s.bank > 8.0 || s.nose < -5.0 || s.sink > 5.0,
+            Stalls::Sinks => s.bank > 8.0 || s.nose < usual - 5.0 || s.sink > 5.0,
             Stalls::Either => false,
             Stalls::Drops => s.bank < 30.0,
         };

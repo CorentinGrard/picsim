@@ -17,11 +17,11 @@ const ROUND := 184.0
 ## made for, the usual one first.
 const KINDS := {
 	airspeed = {name = "Airspeed", made = ["80"], units = ["km/h", "kt"], about = "The speed that the wing feels. High up, the true speed is higher."},
-	altimeter = {name = "Altimeter", made = ["80"], units = ["m", "ft"], about = "Height by the pressure of the air. Page up and Page down set that of today."},
-	vane = {name = "Vane variometer", made = ["80"], units = ["m/s", "kt"], about = "Rising and sinking air, some 3 s late. Works without electricity."},
-	indicator = {name = "Electric vario", made = ["80"], units = ["m/s", "kt"], sound = true, about = "Rising and sinking air, almost at once, with sound."},
-	electronic = {name = "Electric vario with mean", made = ["80"], units = ["m/s", "kt"], sound = true, about = "Rising and sinking air, almost at once, with sound. In the middle, its mean over 20 s."},
-	averager = {name = "Digital vario", made = ["80"], units = ["m/s", "kt"], sound = true, about = "The mean over 20 s, which tells what a thermal is worth. With sound."},
+	altimeter = {name = "Altimeter", made = ["80", "57"], units = ["m", "ft"], about = "Height by the pressure of the air. Page up and Page down set that of today."},
+	vane = {name = "Vane variometer", made = ["80", "57"], units = ["m/s", "kt"], about = "Rising and sinking air, some 3 s late. Works without electricity."},
+	indicator = {name = "Electric vario", made = ["80", "57"], units = ["m/s", "kt"], sound = true, about = "Rising and sinking air, almost at once, with sound."},
+	electronic = {name = "Electric vario with mean", made = ["80", "57"], units = ["m/s", "kt"], sound = true, about = "Rising and sinking air, almost at once, with sound. In the middle, its mean over 20 s."},
+	averager = {name = "Digital vario", made = ["80", "57"], units = ["m/s", "kt"], sound = true, about = "The mean over 20 s, which tells what a thermal is worth. With sound."},
 	turn = {name = "Turn indicator", made = ["80"], about = "How fast you turn, felt by a gyro. One width of its needle is a circle in two minutes."},
 	ball = {name = "Slip ball", made = ["57"], about = "Shows whether you slip. Step on the pedal at the side of the ball."},
 	load = {name = "Load factor", made = ["57", "52"], about = "How many times your weight you feel now, and the most and the least so far."},

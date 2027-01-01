@@ -14,8 +14,8 @@
 use crate::aero::{Airframe, Controls, FOLLOWED, Hinged, Load, Wake};
 use crate::flight::{self, Trim};
 use crate::gear::{Skid, Wheel};
-use crate::glider::{Build, Glider, Hull, Section, Shape, Station, Tail, twin_iii};
-use crate::looks::Look;
+use crate::glider::{Build, Glider, Hull, Marks, Section, Shape, Station, Tail, twin_iii};
+use crate::looks::{Look, Rests};
 
 /// One line of `data/gliders.csv`.
 #[derive(Clone, Debug)]
@@ -37,6 +37,11 @@ pub struct Published {
     pub sink_speed: Option<f64>,
     pub stall: Option<f64>,
     pub never_exceed: Option<f64>,
+    /// Green arc of the airspeed indicator, whose end is the greatest speed in rough air, and its other marks.
+    pub green: Option<(f64, f64)>,
+    pub marks: Marks,
+    /// Foremost and rearmost centre of gravity allowed, metres behind the leading edge of the root of the wing.
+    pub balance: Option<(f64, f64)>,
     pub build: Build,
     pub flaps: bool,
     pub shape: Shape,
@@ -105,6 +110,8 @@ pub struct Handling {
     pub elevator: Option<(f64, f64)>,
     pub aileron: Option<(f64, f64)>,
     pub rudder: Option<f64>,
+    /// How much less the tailplane is turned up than the root of the wing, degrees.
+    pub tailplane: Option<f64>,
     pub source: &'static str,
 }
 
@@ -132,6 +139,12 @@ fn rows(table: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
         .map(|l| l.split(',').map(str::trim).collect())
 }
 
+/// Two numbers, written with a slash between them.
+fn both(text: &str) -> Option<(f64, f64)> {
+    let (one, other) = text.split_once('/')?;
+    Some((one.parse().ok()?, other.parse().ok()?))
+}
+
 pub fn published() -> impl Iterator<Item = Published> {
     rows(PUBLISHED).map(|f| {
         let maybe = |i: usize| f[i].parse::<f64>().ok();
@@ -153,6 +166,9 @@ pub fn published() -> impl Iterator<Item = Published> {
             sink_speed: maybe(12),
             stall: maybe(13),
             never_exceed: maybe(14),
+            green: both(f[20]),
+            marks: Marks { slow: both(f[20]).map(|g| g.0), approach: maybe(21), flaps: both(f[22]) },
+            balance: both(f[23]).map(|(front, rear)| (front / 1e3, rear / 1e3)),
             build: match f[15] {
                 "wood" => Build::Wood,
                 "metal" => Build::Metal,
@@ -183,10 +199,6 @@ fn fitted(id: &str) -> Option<Fitted> {
 pub fn handling() -> impl Iterator<Item = Handling> {
     rows(HANDLING).map(|f| {
         let maybe = |i: usize| f[i].parse::<f64>().ok();
-        let both = |text: &str| {
-            let (up, down) = text.split_once('/')?;
-            Some((up.parse().ok()?, down.parse().ok()?))
-        };
         Handling {
             id: f[0],
             roll: maybe(1),
@@ -203,7 +215,8 @@ pub fn handling() -> impl Iterator<Item = Handling> {
             elevator: both(f[6]),
             aileron: both(f[7]),
             rudder: maybe(8),
-            source: f[9],
+            tailplane: maybe(9),
+            source: f[10],
         }
     })
 }
@@ -251,7 +264,7 @@ impl Published {
                 span: out * half,
                 chord: chord * root,
                 leading_edge: back * root,
-                incidence: 2.5 - 1.5 * out * out,
+                incidence: look.incidence - 1.5 * out * out,
             })
             .collect();
         // Mean aerodynamic chord and its leading edge, which place the centre of gravity and the tail.
@@ -267,7 +280,8 @@ impl Published {
             }
         }
         let (chord, edge) = (chord / area, edge / area);
-        let cg_aft = edge + 0.29 * chord;
+        // In the middle of what is allowed: 30 to 36% of the chord, on the six types whose certificates were read.
+        let cg_aft = self.balance.map_or(edge + 0.29 * chord, |(front, rear)| (front + rear) / 2.0);
 
         let hull = {
             let over =
@@ -301,11 +315,14 @@ impl Published {
 
         let up = self.folding_wheel;
         let braced = look.strut.is_some();
-        let radius = if self.seats > 1 || heavy > 0.9 { 0.20 } else { 0.17 };
+        let rests = look.rests;
+        let radius = rests.map_or(if self.seats > 1 || heavy > 0.9 { 0.20 } else { 0.17 }, |r| r.main[1]);
         // Wheels that fold away hang further below the hull: 0.24 m on the drawing of the Discus, against 0.12 m
         // for the fixed one of the ASK 21, below its fairing.
-        let main_aft = if self.other == "tail" { cg_aft - 0.28 } else { cg_aft + 0.10 };
-        let below = look.ring(main_aft)[1] - if up { 0.24 } else { look.fairings[0] + look.wheel_shows };
+        let usual_aft = if self.other == "tail" { cg_aft - 0.28 } else { cg_aft + 0.10 };
+        let main_aft = rests.map_or(usual_aft, |r| r.main[0]);
+        let hangs = if up { 0.24 } else { look.fairings[0] + look.wheel_shows };
+        let below = rests.map_or(look.ring(main_aft)[1] - hangs, |r| r.main[2]);
         let main = Wheel {
             name: "main wheel",
             height: below + radius,
@@ -322,7 +339,8 @@ impl Published {
             .fin
             .filter(|_| !look.rudder_above)
             .map_or(f64::MAX, |[front, _, _, rear]| rear[0] - look.rudder * (rear[0] - front[0]));
-        let last_aft = (hull.tail - 0.55).min(hinge - 0.15);
+        let last = rests.and_then(|r| r.tail);
+        let last_aft = last.map_or((hull.tail - 0.55).min(hinge - 0.15), |t| t[0]);
         let boom = look.ring(last_aft)[1];
         let tail_wheel = |height: f64, turns: f64| Wheel {
             name: "tail wheel",
@@ -338,12 +356,14 @@ impl Published {
         let mut wheels = vec![main];
         if self.other == "nose" {
             let aft = hull.nose + 0.75;
+            // The usual one shows 0.14 m below the hull.
+            let usual = [aft, 0.13, (look.ring(aft)[1] - 0.14).max(below - 0.02)];
+            let [aft, radius, low] = rests.and_then(|r| r.nose).unwrap_or(usual);
             wheels.push(Wheel {
                 name: "nose wheel",
-                // Shows 0.14 m below the hull, as on the drawing of the ASK 21.
-                height: (look.ring(aft)[1] - 0.14).max(below - 0.02) + 0.13,
+                height: low + radius,
                 aft,
-                radius: 0.13,
+                radius,
                 stiffness: 70_000.0,
                 damping: 1_500.0,
                 strength: 12_000.0,
@@ -351,12 +371,18 @@ impl Published {
                 brake: 0.0,
             });
         }
-        wheels.push(match self.other {
-            // Sits on it, so it must not be too low, or the wing would lift too soon. Behind the glider, it turns
-            // against the pedals, as the rudder does.
-            "tail" => tail_wheel((boom + 0.04).max(below + 0.30), -25.0),
-            _ => tail_wheel(boom + 0.03, 0.0),
-        });
+        // Behind the glider, it turns against the pedals, as the rudder does.
+        let turns = if self.other == "tail" { -25.0 } else { 0.0 };
+        match last {
+            Some([_, radius, low]) => {
+                if !rests.is_some_and(|r| r.tail_skid) {
+                    wheels.push(Wheel { radius, ..tail_wheel(low + radius, turns) });
+                }
+            }
+            // Sits on it, so it must not be too low, or the wing would lift too soon.
+            None if self.other == "tail" => wheels.push(tail_wheel((boom + 0.04).max(below + 0.30), turns)),
+            None => wheels.push(tail_wheel(boom + 0.03, turns)),
+        }
 
         let tip = half - 0.05;
         let mut skids = vec![
@@ -382,6 +408,10 @@ impl Published {
                 at: [0.0, below + 0.02, hull.nose + 0.9],
                 strength: 15_000.0,
             });
+        }
+
+        if let Some(Rests { tail: Some([aft, _, low]), tail_skid: true, .. }) = rests {
+            skids.push(Skid { name: "tail skid", at: [0.0, low, aft], strength: 7_000.0 });
         }
 
         let (volume, side) = look.size();
@@ -448,11 +478,13 @@ impl Published {
             }),
             never_exceed: self.never_exceed.unwrap_or(if self.old() { 190.0 } else { 250.0 }),
             manoeuvring: 0.0,
+            marks: self.marks,
         };
         let up = glider.height_at(tip) - 0.03;
         glider.skids.iter_mut().filter(|s| s.name.ends_with("wing")).for_each(|s| s.at[1] = up);
         // Rules ask for at least 2.3 times the stall speed for gliders made for 5.3 g (CS 22.335).
-        let manoeuvring = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
+        let usual = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
+        let manoeuvring = self.green.map_or(usual, |green| green.1);
         Glider { manoeuvring, ..glider }
     }
 }

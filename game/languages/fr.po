@@ -3141,6 +3141,10 @@ msgstr "la queue"
 msgid "nose skid"
 msgstr "le patin avant"
 
+#: gliders.rs
+msgid "tail skid"
+msgstr "la béquille arrière"
+
 #: lessons.rs
 msgid "Speed"
 msgstr "Vitesse"

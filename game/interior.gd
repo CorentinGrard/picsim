@@ -69,7 +69,7 @@ static var _materials := {}
 func room_at(at: Vector3) -> float:
 	if _of.is_open() and at.y > _of.sill_at(at.z):
 		return 1.0
-	return _of.half_width_at(at.z, at.y) - absf(at.x)
+	return _of.section_at(at.z).half_at(at.y) - absf(at.x)
 
 
 func _init(model: GliderModel, id: String, flaps: PackedFloat64Array, folds: bool) -> void:
@@ -98,18 +98,13 @@ func _init(model: GliderModel, id: String, flaps: PackedFloat64Array, folds: boo
 # --- The hull ---------------------------------------------------------------------------------------------
 
 func _point(aft: float, angle: float, inside: float) -> Vector3:
-	var here := _of.hull_at(aft)
-	var power := 2.0 / _of.power_at(aft)
-	var c := cos(angle)
-	var s := sin(angle)
-	return Vector3(signf(c) * pow(absf(c), power) * maxf(here.y - inside, 0.002), here.x + signf(s) * pow(absf(s), power) * maxf(here.z - inside, 0.002), aft)
+	var at := _of.section_at(aft).point(angle, inside)
+	return Vector3(at.x, at.y, aft)
 
 
 ## Where the right side is this high.
 func _angle(aft: float, up: float) -> float:
-	var here := _of.hull_at(aft)
-	var part := clampf((up - here.x) / maxf(here.z, 0.001), -1.0, 1.0)
-	return asin(signf(part) * pow(absf(part), _of.power_at(aft) / 2.0))
+	return _of.section_at(aft).angle_at(up)
 
 
 ## How far from the middle the inner side of the hull is at this height.
@@ -119,18 +114,11 @@ func _wall(aft: float, up: float, inside := SKIN) -> float:
 
 ## The lowest and the highest place that far from the middle.
 func _floor(aft: float, aside: float) -> float:
-	var here := _of.hull_at(aft)
-	return here.x - (here.z - SKIN) * _part(aft, aside, here)
+	return _of.section_at(aft).lower_at(aside, SKIN)
 
 
 func _roof(aft: float, aside: float) -> float:
-	var here := _of.hull_at(aft)
-	return here.x + here.z * _part(aft, aside, here)
-
-
-func _part(aft: float, aside: float, here: Vector3) -> float:
-	var power := _of.power_at(aft)
-	return pow(maxf(1.0 - pow(minf(absf(aside) / maxf(here.y, 0.001), 1.0), power), 0.0), 1.0 / power)
+	return _of.section_at(aft).upper_at(aside)
 
 
 # --- People first -----------------------------------------------------------------------------------------
@@ -921,10 +909,7 @@ func _sees(from: Vector3, to: Vector3) -> bool:
 
 ## About how far outside of the hull a place is, metres.
 func _outside(p: Vector3) -> float:
-	var here := _of.hull_at(p.z)
-	var power := _of.power_at(p.z)
-	var out := pow(pow(absf(p.x) / maxf(here.y, 0.001), power) + pow(absf(p.y - here.x) / maxf(here.z, 0.001), power), 1.0 / power)
-	return (out - 1.0) * minf(here.y, here.z)
+	return _of.section_at(p.z).outside(Vector2(p.x, p.y))
 
 
 ## `place`: the middle of its upper edge, seen from its z.
@@ -1215,7 +1200,12 @@ func _cowl(board: Dictionary, place: Transform3D, ring: PackedVector2Array, seat
 			row.append(Vector3(lerpf(p.x, far.x, s), lerpf(p.y, far.y, s), lerpf(p.z, far.z, t)))
 		rows.append(row)
 	forms.sheet(rows, "cowl", 60.0, place.origin + Vector3(0, 1.0, 0.6))
-	seat.cowl = Vector3(place.origin.x, lerpf(place.origin.y, top, 0.35), place.origin.z - minf(long * 0.38, 0.115))
+	# Where the compass stands, in the middle: the same curve as above.
+	var back := minf(long * 0.38, 0.115)
+	var part := back / long
+	var crest := start[start.size() / 2].y
+	var ahead := middle + (crest - (place.origin.y + start[0].y) / 2.0) * 0.72
+	seat.cowl = Vector3(place.origin.x, lerpf(crest, ahead, part * part * (1.4 - 0.4 * part)) - 0.003, place.origin.z - back)
 
 
 # --- Small things -----------------------------------------------------------------------------------------
@@ -1302,8 +1292,16 @@ func plate_place() -> Transform3D:
 func _compass(seat: Dictionary) -> void:
 	var foot: Vector3 = seat.get("cowl", Vector3(seat.eye.x, seat.eye.y - 0.17, seat.board.z - 0.06))
 	if not _open:
-		# Below the canopy, or the skin before it.
-		foot.y = minf(foot.y, minf(_roof(foot.z - 0.03, 0.03), _roof(foot.z + 0.03, 0.03)) - 0.088)
+		# Below the canopy, or the skin before it: nearer to the edge of the cowl if it would sink into it.
+		var below := func(aft: float) -> float: return minf(_roof(aft - 0.03, 0.03), _roof(aft + 0.03, 0.03)) - 0.088
+		if seat.has("cowl"):
+			var edge: Vector3 = seat.place.origin
+			var from := foot
+			for step in range(1, 9):
+				if below.call(foot.z) >= foot.y:
+					break
+				foot = from.lerp(edge, step / 10.0)
+		foot.y = minf(foot.y, below.call(foot.z))
 	else:
 		# On the deck, ahead of the windscreen, where it hides no dial.
 		foot = Vector3(0, 0, _from - 0.055)

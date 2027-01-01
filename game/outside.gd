@@ -4,8 +4,10 @@ extends RefCounted
 ## nose that lets air in, and the tube on the fin that feeds the variometer. Sizes are estimated from photographs.
 
 const DARK := Color(0.030, 0.030, 0.031)
-## Half the length of the opening for the main wheel beyond its tyre, and half its width, metres.
-const ROOM := 0.055
+## The opening for a main wheel that folds: free in front of its tyre, how far it goes on behind the middle of the wheel, compared
+## with its radius, and half its width, metres. By eye from photographs of the LS4, Discus, ASW 27 and Duo Discus.
+const ROOM := 0.015
+const BEHIND := 1.95
 const HALF := 0.108
 ## Free around a wheel that does not fold.
 const SLOT := 0.014
@@ -85,9 +87,9 @@ func _show(flight: GliderFlight) -> void:
 func _well(wheel: Dictionary, folds: bool) -> Vector4:
 	var middle: Vector3 = wheel.middle
 	var radius: float = wheel.radius
-	if folds:
-		return Vector4(middle.z - radius - ROOM, middle.z + radius + ROOM, HALF, 0.0)
 	var up := middle.y - _belly(0.0, middle.z).y
+	if folds:
+		return Vector4(middle.z - sqrt(maxf(radius * radius - up * up, 0.0)) - ROOM, middle.z + BEHIND * radius, HALF, 0.0)
 	for cover in _covers:
 		up += cover.depth_at(0.0, middle.z)
 	if absf(up) >= radius:
@@ -126,9 +128,7 @@ func _cover(wheel: Dictionary, folds: bool) -> void:
 
 ## A point below the hull.
 func _belly(across: float, aft: float) -> Vector3:
-	var here := _model.hull_at(aft)
-	var power := _model.power_at(aft)
-	return Vector3(across, here.x - here.z * pow(maxf(1.0 - pow(minf(absf(across) / maxf(here.y, 0.001), 1.0), power), 0.0), 1.0 / power), aft)
+	return Vector3(across, _model.section_at(aft).lower_at(across), aft)
 
 
 ## One of the two doors: a piece of the hull itself, on a hinge at the edge of the opening.
@@ -214,6 +214,31 @@ static func _revolve(holder: Node3D, profile: PackedVector2Array, material: Mate
 ## A thin tube ahead of the fin, bent at its end, from `foot` on the leading edge: total energy for the variometer.
 func add_probe(foot: Vector3) -> void:
 	_tube([foot + Vector3(0, 0, 0.03), foot + Vector3(0, 0.015, -0.12), foot + Vector3(0, 0.030, -0.24), foot + Vector3(0, 0.024, -0.262), foot + Vector3(0, 0.002, -0.285)], 0.0042, Color(0.10, 0.10, 0.11))
+
+
+## A leaf of steel below the tail, from the hull down to a shoe on which the glider stands, this far aft and this high.
+func add_tail_skid(shoe: Vector2) -> void:
+	const LONG := 0.46
+	const STEPS := 16
+	var from := _belly(0.0, shoe.x - LONG) + Vector3(0, 0.004, 0)
+	for part: Array in [[0.0, 1.0, 0.021, 0.0, 0.007, Color(0.16, 0.16, 0.165)], [0.66, 1.06, 0.028, -0.007, 0.012, Color(0.07, 0.07, 0.07)]]:
+		var skin := GliderModel.Shell.new()
+		for face in 4:
+			for i in STEPS + 1:
+				var t := lerpf(part[0], part[1], i / float(STEPS))
+				var bent := minf(t, 1.0)
+				var top: float = lerpf(from.y, shoe.y + 0.019, bent * bent * (3.0 - 2.0 * bent)) + maxf(t - 1.0, 0.0) * 0.5 * LONG + part[3]
+				var half: float = part[2]
+				var corners := [Vector2(-half, top), Vector2(half, top), Vector2(half, top - part[4]), Vector2(-half, top - part[4]), Vector2(-half, top)]
+				skin.start()
+				for corner: Vector2 in [corners[face], corners[face + 1]]:
+					skin.add(Vector3(corner.x, corner.y, shoe.x + (t - 1.0) * LONG), [Vector3.UP, Vector3.RIGHT, Vector3.DOWN, Vector3.LEFT][face], Vector2.ZERO, Vector2.ONE)
+				if i > 0:
+					skin.join_last_two()
+		var node := MeshInstance3D.new()
+		node.mesh = skin.commit(true)
+		node.material_override = _model._plain(part[5], 0.55)
+		_body.add_child(node)
 
 
 ## The metal edge of a windscreen.

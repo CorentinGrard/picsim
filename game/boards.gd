@@ -127,10 +127,13 @@ const WANTED := {
 
 static func _change(there: Dictionary, called: String) -> void:
 	var stays := ["altimeter", "airspeed", "ball"]
+	var left: Array = []
 	for size: String in ["80", "57", "80x59"]:
-		var wanted: Array = WANTED[called].get(size, []).duplicate()
+		# Before the small instruments, what had no room in the large holes and is made for small ones too.
+		var wanted: Array = left.filter(func(kind: String) -> bool: return size in Instruments.KINDS[kind].made) + WANTED[called].get(size, [])
 		var free := there.keys().filter(func(name: String) -> bool: return there[name].size == size and not there[name].kind in stays)
 		# What is already there and wanted stays, as far as there is room for all that matters more.
+		left = wanted.slice(free.size())
 		wanted = wanted.slice(0, free.size())
 		for name: String in free.duplicate():
 			if there[name].kind in wanted:

@@ -768,6 +768,12 @@ impl GliderFlight {
         self.glider.flaps.iter().copied().collect()
     }
 
+    /// What to add to the angle of the flaps to have what the maker calls it, degrees.
+    #[func]
+    fn flaps_neutral(&self) -> f64 {
+        self.glider.look.moving.neutral
+    }
+
     /// Whether the wheel folds away.
     #[func]
     fn wheel_folds(&self) -> bool {
@@ -964,7 +970,9 @@ impl GliderFlight {
     }
 
     /// How it looks (see `Look` in soaring-core), in metres aft of the datum and above it. `measured` tells whether
-    /// that comes from a drawing. `rings` follow the hull: aft, top, bottom, half width. `fairings`: how far those of
+    /// that comes from a drawing. `rings` follow the hull: aft, top, bottom, half width. `section`: height of its widest
+    /// place, part of the whole, and the powers of the curves above and below. `hood`, if the canopy stands on the hull: aft,
+    /// top, lower edge. `fairings`: how far those of
     /// the main wheel and of the nose wheel reach below it. `glass` is the lower edge of the canopy, `posts` the frames across it. `fin` has
     /// four corners, or none with a V tail. `rises` gives the height of the wing at some distances out.
     #[func]
@@ -978,8 +986,15 @@ impl GliderFlight {
             .map(|i| {
                 // Closer to each other near the nose.
                 let aft = from + (to - from) * (i as f64 / RINGS as f64).powf(1.5);
-                let [top, bottom, wide] = l.ring(aft);
+                let [top, bottom, wide] = l.deck(aft);
                 Vector4::new(aft as f32, top as f32, bottom as f32, wide as f32)
+            })
+            .collect();
+        let hood: PackedVector4Array = (l.hood.iter())
+            .flat_map(|h| (0..=RINGS).map(move |i| (h, (i as f64 / RINGS as f64).powi(2))))
+            .filter_map(|(h, part)| {
+                let aft = h.from() + (h.to() - h.from()) * part;
+                h.at(aft).map(|[top, edge]| Vector4::new(aft as f32, top as f32, edge as f32, 0.0))
             })
             .collect();
         let half = g.wing.last().unwrap().span;
@@ -991,6 +1006,9 @@ impl GliderFlight {
             "tail_measured" => l.tail_source == "drawing",
             "rings" => &rings,
             "boxy" => l.boxy,
+            "section" => Vector3::new(l.cut.waist as f32, l.cut.powers[0] as f32, l.cut.powers[1] as f32),
+            "hood" => &hood,
+            "hood_power" => l.hood.as_ref().map_or(2.0, |h| h.power),
             "fairings" => Vector2::new(l.fairings[0] as f32, l.fairings[1] as f32),
             "glass" => &l.glass.iter().map(place).collect::<PackedVector2Array>(),
             "open" => l.open,
@@ -1005,9 +1023,22 @@ impl GliderFlight {
             "rises" => &rises,
             "round_tips" => l.tip == Tip::Round,
             "tips_down" => l.tip == Tip::Down,
+            "tips_lip" => l.tip == Tip::Lip,
+            "hooded" => l.hood.is_some(),
             "winglet" => if let Tip::Winglet(height) = l.tip { height } else { 0.0 },
             "paint" => &l.paint.iter().map(|p| GString::from(*p)).collect::<PackedStringArray>(),
             "trim" => l.trim,
+            "stripe" => &(l.stripe.iter())
+                .map(|p| Vector3::new(p[0] as f32, p[1] as f32, p[2] as f32))
+                .collect::<PackedVector3Array>(),
+            "stripe_gaps" => &l.gaps.iter().map(place).collect::<PackedVector2Array>(),
+            "name_style" => l.name.map_or("", |n| n.0),
+            "name_at" => l.name.map_or(Vector3::ZERO, |(_, p)| Vector3::new(p[0] as f32, p[1] as f32, p[2] as f32)),
+            "thick" => &l.thick.iter().map(place).collect::<PackedVector2Array>(),
+            "bumps" => &l.bumps.iter().copied().collect::<PackedFloat64Array>(),
+            "eyes" => &l.eyes.iter().copied().collect::<PackedFloat64Array>(),
+            "corners" => place(&l.corners.unwrap_or_default()),
+            "tail_skid" => g.skids.iter().find(|s| s.name == "tail skid").map_or(Vector2::ZERO, |s| place(&[s.at[2], s.at[1]])),
         }
     }
 
@@ -1019,14 +1050,15 @@ impl GliderFlight {
         let g = &self.glider;
         let heavy = g.stall * (g.most / g.mass).sqrt();
         let mut marks = vdict! {
-            "slow" => 1.1 * heavy,
+            "slow" => g.marks.slow.unwrap_or(1.1 * heavy),
             "rough" => g.manoeuvring,
             "never" => g.never_exceed,
-            "approach" => 1.35 * heavy,
+            "approach" => g.marks.approach.unwrap_or(1.35 * heavy),
         };
         if !g.flaps.is_empty() {
-            marks.set("flaps_from", heavy);
-            marks.set("flaps_to", 0.6 * g.never_exceed);
+            let (from, to) = g.marks.flaps.unwrap_or((heavy, 0.6 * g.never_exceed));
+            marks.set("flaps_from", from);
+            marks.set("flaps_to", to);
         }
         marks
     }

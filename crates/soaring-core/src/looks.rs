@@ -22,8 +22,15 @@ pub struct Look {
     pub fairings: [f64; 2],
     /// How far a main wheel that does not fold shows below that, metres.
     pub wheel_shows: f64,
+    /// What it stands on, where that is known.
+    pub rests: Option<Rests>,
+    /// How far the wing's chord at the root points up against the hull, degrees.
+    pub incidence: f64,
     /// From 0 for a round hull to 1 for one with flat sides.
     pub boxy: f64,
+    pub cut: Cut,
+    /// The canopy that stands on the hull, if it is narrower than that.
+    pub hood: Option<Hood>,
     /// Lower edge of the canopy from front to rear. For an open cockpit, only where the opening starts and ends.
     pub glass: Vec<[f64; 2]>,
     pub open: bool,
@@ -33,6 +40,8 @@ pub struct Look {
     pub fin: Option<[[f64; 2]; 4]>,
     /// Part of the fin that is rudder.
     pub rudder: f64,
+    /// Radius of the corners at the top of the fin and at the foot of the rudder, metres, where they are known.
+    pub corners: Option<[f64; 2]>,
     /// Whether the rudder ends above the hull, which goes on below it.
     pub rudder_above: bool,
     pub stabiliser: Stabiliser,
@@ -44,10 +53,104 @@ pub struct Look {
     pub tip: Tip,
     /// Names of colours: hull, wings, trim.
     pub paint: [&'static str; 3],
-    /// Where the trim goes: n nose, t wing tips, r rudder, s stripe.
+    /// Where the trim goes: n nose, p only its point, t wing tips, r rudder, u its upper half, s stripe.
     pub trim: &'static str,
+    /// A stripe along the hull, as on real ones: aft, up, half its width. Empty where that is not known.
+    pub stripe: Vec<[f64; 3]>,
+    /// Where it is open: from and to, metres aft.
+    pub gaps: Vec<[f64; 2]>,
+    /// The name on the hull, where it is known: how it is written ("-" if it is not), then aft, up, height of its capitals.
+    pub name: Option<(&'static str, [f64; 3])>,
+    /// Measured thickness of the wing, compared with its chord there: part of the half span, thickness. May be empty.
+    pub thick: Vec<[f64; 2]>,
+    /// Where small covers stand on the wing, over the rods that move flaps and ailerons: parts of the half span.
+    pub bumps: Vec<f64>,
+    /// Where the eyes of those who sit in front of each other are, metres aft of the datum. Empty if nobody has measured it.
+    pub eyes: Vec<f64>,
     /// Half wing: distance out compared with the half span, then chord and leading edge compared with the root chord.
     pub plan: Vec<[f64; 3]>,
+}
+
+/// Wheels: aft of the datum, radius, and the height of its lowest point. The tail skid has no radius.
+#[derive(Clone, Copy, Debug)]
+pub struct Rests {
+    pub main: [f64; 3],
+    pub nose: Option<[f64; 3]>,
+    pub tail: Option<[f64; 3]>,
+    pub tail_skid: bool,
+}
+
+impl Rests {
+    fn of(id: &str, place: &dyn Fn(f64, f64) -> [f64; 2]) -> Option<Self> {
+        let line = lines("wheels").find(|f| f[1].split(' ').any(|g| g == id))?;
+        let wheel = |text: &'static str| match numbers(text.trim_start_matches("skid "))[..] {
+            [aft, radius, low] => [place(aft, low)[0], radius, place(aft, low)[1]],
+            [aft, low] => [place(aft, low)[0], 0.0, place(aft, low)[1]],
+            _ => panic!("wheels of {id}"),
+        };
+        let other = |text: &'static str| (text != "-").then(|| wheel(text));
+        Some(Self {
+            main: wheel(line[3]),
+            nose: other(line[4]),
+            tail: other(line[5]),
+            tail_skid: line[5].starts_with("skid"),
+        })
+    }
+}
+
+/// The hull cut across at the cockpit. Further forward and aft it gets rounder.
+#[derive(Clone, Copy, Debug)]
+pub struct Cut {
+    /// Height of the widest place, part of the whole from below.
+    pub waist: f64,
+    /// Of the curves above and below it: 2 for an ellipse, more for flatter sides with rounder corners.
+    pub powers: [f64; 2],
+}
+
+/// What stands on the hull: a canopy that is narrower, and what is behind it. The sides of the hull go up to it.
+#[derive(Clone, Debug)]
+pub struct Hood {
+    /// As in `Cut`.
+    pub power: f64,
+    /// Aft, top and lower edge at both ends.
+    ends: [[f64; 3]; 2],
+    /// Top and lower edge between them, as for the hull.
+    fair: Vec<[f64; 3]>,
+}
+
+impl Hood {
+    fn of(id: &str, place: &dyn Fn(f64, f64) -> [f64; 2]) -> Option<Self> {
+        let line = lines("hood").find(|f| f[1].split(' ').any(|g| g == id))?;
+        let points: Vec<[f64; 4]> = numbers(line[4])
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| {
+                let ([aft, edge], [_, top]) = (place(p[0], p[1]), place(p[0], p[2]));
+                [aft, top, edge, 0.0]
+            })
+            .collect();
+        let end = |r: [f64; 4]| [r[0], r[1], r[2]];
+        Some(Self {
+            power: line[3].parse().expect("how round a hood is"),
+            ends: [end(points[0]), end(points[points.len() - 1])],
+            fair: fair(&points, 0.005),
+        })
+    }
+
+    pub fn from(&self) -> f64 {
+        self.ends[0][0]
+    }
+
+    pub fn to(&self) -> f64 {
+        self.ends[1][0]
+    }
+
+    /// Top and lower edge, if it reaches there.
+    pub fn at(&self, aft: f64) -> Option<[f64; 2]> {
+        let [top, edge, _] = between(&self.fair, self.from(), self.to(), aft);
+        (self.from()..=self.to()).contains(&aft).then_some([top, edge])
+    }
 }
 
 /// The tailplane, or one half of a V tail.
@@ -81,6 +184,8 @@ pub struct Moving {
     pub settings_source: &'static str,
     /// One more that is only for landing, and how far the ailerons then hang, degrees down.
     pub landing: Option<(f64, f64)>,
+    /// What the maker calls the angle that counts as none here: where the upper side of the wing is smooth.
+    pub neutral: f64,
     pub brakes: Brakes,
 }
 
@@ -108,6 +213,7 @@ impl Moving {
         let mine = |f: &Vec<&'static str>| f[1].split(' ').any(|g| g == id);
         let c = lines("controls").find(mine)?;
         let f = lines("flaps").find(mine);
+        let neutral = f.as_ref().and_then(|f| f.get(5)?.parse().ok()).unwrap_or(0.0);
         let ailerons = numbers(c[3]);
         let (side, brakes) = c[5].split_once(' ')?;
         let brakes = numbers(brakes);
@@ -116,9 +222,13 @@ impl Moving {
             ailerons: (ailerons[0], ailerons[1]),
             aileron_depth: (ailerons[2], ailerons[3]),
             flap_depth: (c[4] != "-").then(|| numbers(c[4])).map(|n| (n[0], n[1])),
-            settings: f.as_ref().map_or(vec![], |f| numbers(f[3])),
+            settings: f.as_ref().map_or(vec![], |f| numbers(f[3]).iter().map(|a| a - neutral).collect()),
             settings_source: f.as_ref().map_or("", |f| f[2]),
-            landing: f.filter(|f| f[4] != "-").map(|f| numbers(f[4])).map(|n| (n[0], n[1])),
+            landing: f
+                .filter(|f| f[4] != "-")
+                .map(|f| numbers(f[4]))
+                .map(|n| (n[0] - neutral, n[1] - neutral)),
+            neutral,
             brakes: Brakes {
                 side: match side {
                     "top" => Side::Top,
@@ -171,6 +281,8 @@ pub enum Tip {
     Winglet(f64),
     /// Turned down, with a small wheel under it.
     Down,
+    /// Straight, but for its edge, which is turned down: not at all in front, and the more the further back.
+    Lip,
 }
 
 impl Stabiliser {
@@ -209,6 +321,24 @@ fn fair(outline: &[[f64; 4]], near: f64) -> Vec<[f64; 3]> {
     };
     let (upright, across) = (both(1, &|r| r[2]), both(3, &|r| -r[3]));
     (0..=STEPS).map(|i| [upright[STEPS + i], upright[STEPS - i], across[STEPS + i].max(0.0)]).collect()
+}
+
+/// The smooth curves through what `fair` has found, this far aft.
+fn between(fair: &[[f64; 3]], first: f64, last: f64, aft: f64) -> [f64; 3] {
+    let at = ((aft - first) / (last - first)).clamp(0.0, 1.0).sqrt() * (fair.len() - 1) as f64;
+    let i = (at as usize).min(fair.len() - 2);
+    let t = at - i as f64;
+    let (before, after) = (i.saturating_sub(1), (i + 2).min(fair.len() - 1));
+    [0, 1, 2].map(|k| {
+        let (a, b) = (fair[i][k], fair[i + 1][k]);
+        let slope = |from: usize, to: usize| (fair[to][k] - fair[from][k]) / (to - from) as f64;
+        let (sa, sb) = (slope(before, i + 1), slope(i, after));
+        let (t2, t3) = (t * t, t * t * t);
+        (2.0 * t3 - 3.0 * t2 + 1.0) * a
+            + (t3 - 2.0 * t2 + t) * sa
+            + (3.0 * t2 - 2.0 * t3) * b
+            + (t3 - t2) * sb
+    })
 }
 
 /// Heights at whole steps from 0 to twice `STEPS` of the curve whose bend changes least, and which passes all points
@@ -329,6 +459,8 @@ impl Look {
         let s = numbers(t[4]);
         let rise = numbers(g[4]);
         let trim: Vec<&str> = g[6].split_whitespace().collect();
+        let of_it = |f: &Vec<&'static str>| f[1].split(' ').any(|g| g == id);
+        let marks = lines("marks").find(of_it);
         // Most that do not fold are half in the hull.
         let gear = b[9].strip_prefix("gear ").map(numbers);
         let gear = gear.as_deref();
@@ -341,6 +473,16 @@ impl Look {
             wheel_shows: gear.map_or(0.10, |g| g[2]),
             outline,
             boxy: b[7].parse().expect("how flat its sides are"),
+            cut: lines("section").find(|f| f[1].split(' ').any(|g| g == id)).map_or(
+                Cut { waist: 0.5, powers: [2.15; 2] },
+                |f| {
+                    let n = numbers(f[3]);
+                    Cut { waist: n[0], powers: [n[1], n[2]] }
+                },
+            ),
+            hood: Hood::of(id, &place),
+            rests: Rests::of(id, &place),
+            incidence: wing.get(2).copied().unwrap_or(2.5),
             glass,
             open: open.is_some(),
             posts: if b[6] == "-" {
@@ -351,6 +493,7 @@ impl Look {
             fin: None,
             rudder: fin.last().copied().unwrap_or(0.0),
             rudder_above,
+            corners: t.get(5).map(|c| numbers(c)).map(|n| [n[0], n[1]]),
             stabiliser: Stabiliser {
                 front: [0.0, 0.0],
                 root: s[2],
@@ -366,19 +509,43 @@ impl Look {
                 let [aft, up] = place(n[0], n[1]);
                 [aft, up, n[2]]
             }),
-            rise: match rise[..] {
-                [all] => vec![[0.0, all]],
-                [inner, from, outer] => vec![[0.0, inner], [from, outer]],
-                _ => panic!("dihedral of {id}"),
+            rise: {
+                assert!(rise.len() % 2 == 1, "dihedral of {id}");
+                [[0.0, rise[0]]].into_iter().chain(rise[1..].as_chunks::<2>().0.iter().copied()).collect()
             },
             tip: match g[5] {
                 "-" => Tip::Plain,
                 "round" => Tip::Round,
                 "down" => Tip::Down,
+                "lip" => Tip::Lip,
                 height => Tip::Winglet(height.parse().expect("height of a winglet")),
             },
             paint: [trim[0], trim[1], trim[2]],
             trim: trim.get(3).copied().unwrap_or("-"),
+            stripe: marks.as_ref().filter(|m| m[3] != "-").map_or(vec![], |m| {
+                let along = |p: &[f64; 3]| {
+                    let [aft, up] = place(p[0], p[1]);
+                    [aft, up, p[2]]
+                };
+                numbers(m[3]).as_chunks::<3>().0.iter().map(along).collect()
+            }),
+            gaps: marks.as_ref().and_then(|m| m.get(5)).map_or(vec![], |gaps| {
+                let along = |g: &[f64; 2]| g.map(|aft| place(aft, 0.0)[0]);
+                numbers(gaps).as_chunks::<2>().0.iter().map(along).collect()
+            }),
+            name: marks.as_ref().map(|m| {
+                let (how, rest) = m[4].split_once(' ').unwrap_or((m[4], "0 0 0"));
+                let n = numbers(rest);
+                let [aft, up] = place(n[0], n[1]);
+                (how, [aft, up, n[2]])
+            }),
+            bumps: lines("wing").find(of_it).and_then(|w| w.get(4).map(|b| numbers(b))).unwrap_or_default(),
+            eyes: lines("eyes")
+                .find(of_it)
+                .map_or(vec![], |e| numbers(e[3]).iter().map(|&aft| place(aft, 0.0)[0]).collect()),
+            thick: lines("wing")
+                .find(of_it)
+                .map_or(vec![], |w| numbers(w[3]).as_chunks::<2>().0.iter().map(|p| [p[0], p[1]]).collect()),
             plan: numbers(&plan[2..].join(" "))
                 .as_chunks::<3>()
                 .0
@@ -412,22 +579,14 @@ impl Look {
 
     /// Top, bottom and half width of the hull. Smooth, and round at the nose.
     pub fn ring(&self, aft: f64) -> [f64; 3] {
-        let (first, last) = (self.outline[0][0], self.outline.last().unwrap()[0]);
-        let f = &self.fair;
-        let at = ((aft - first) / (last - first)).clamp(0.0, 1.0).sqrt() * (f.len() - 1) as f64;
-        let i = (at as usize).min(f.len() - 2);
-        let t = at - i as f64;
-        let (before, after) = (i.saturating_sub(1), (i + 2).min(f.len() - 1));
-        [0, 1, 2].map(|k| {
-            let (a, b) = (f[i][k], f[i + 1][k]);
-            let slope = |from: usize, to: usize| (f[to][k] - f[from][k]) / (to - from) as f64;
-            let (sa, sb) = (slope(before, i + 1), slope(i, after));
-            let (t2, t3) = (t * t, t * t * t);
-            (2.0 * t3 - 3.0 * t2 + 1.0) * a
-                + (t3 - 2.0 * t2 + t) * sa
-                + (3.0 * t2 - 2.0 * t3) * b
-                + (t3 - t2) * sb
-        })
+        let [top, bottom, wide] = self.deck(aft);
+        let hood = self.hood.as_ref().and_then(|h| h.at(aft));
+        [hood.map_or(top, |h| top.max(h[0])), bottom, wide]
+    }
+
+    /// The same without the hood that stands on it.
+    pub fn deck(&self, aft: f64) -> [f64; 3] {
+        between(&self.fair, self.outline[0][0], self.outline.last().unwrap()[0], aft)
     }
 
     /// Volume of the hull, m³, and the area of its side, m².
@@ -482,7 +641,7 @@ mod tests {
                 assert!(top >= bottom - 1e-9 && wide > -1e-9 && wide <= widest + 0.012, "{name}: {i}");
             }
             for r in &look.outline {
-                let ring = look.ring(r[0]);
+                let ring = look.deck(r[0]);
                 let off = (0..3).fold(0.0, |m: f64, k| m.max((ring[k] - r[k + 1]).abs()));
                 assert!(off < 0.012, "{name}: the hull passes {:.0} mm from a measured point", 1000.0 * off);
             }

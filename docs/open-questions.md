@@ -1931,6 +1931,19 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | The model of the Twin III | Follows the same curve, and leaves its fairings to the game. So it is a little smaller, and `tests/cockpits.gd` still compares it with what flies |
 | What changes in flight | Next to nothing: hulls are up to 1 cm thicker or thinner in places, so the drag was fitted again. The same 43 of 48 polars are within the limits |
 
+**Six types finished one by one, 2027-01-01:** ASK 21, Ka 6 CR, LS4, Discus, ASW 27 and Duo Discus. The project owner compares them with photographs before the others follow. The builder stays the same for all. These six only give it more data, so what was added works for any type.
+
+| Question | Answer |
+| --- | --- |
+| How a glider is compared with a photograph | Camera for camera. Points that can be told apart on both, such as nose, wheels and wing tips, show from where the photograph was taken. The game then takes its picture from there. In this way, sizes can also be read from photographs, to one or two centimetres |
+| What shape they have now | Hulls are cut across as on the drawings: widest above the middle, with fuller sides than an ellipse. The canopy of the Ka 6 stands on its hull and is narrower. Wings are as thick as measured, and have the section of laminar ones. Each wing sits at its own angle on the hull, 5 degrees on the Ka 6. The Duo Discus bends upwards in three steps. Tips, winglets and the corners of the tails have their own form |
+| The LS4 | No drawing of it was found, so its hull and tail were measured on four photographs |
+| What they stand on | Wheels have the size and the place of the real ones, and the Ka 6 has its skid at the tail. It is the same in flight |
+| Paint and names | After photographs: the stripe of the ASK 21 with its gaps and white letters, those of the LS4 and the ASW 27, and the written names of the Discus and the Duo Discus. The letters come from fonts that are in the game already, so they are close, not the same |
+| Where the pilots sit | Eyes were measured through the canopy, on photographs from the side. Heads are 5 to 10 cm from where they were estimated |
+| Their boards | The LS4, the ASW 27 and both seats of the Duo Discus now have their own, each measured on a photograph of that board instead of shared with relatives. Those of the ASK 21 and the Discus were moved to their real place. Boards in narrow noses have instruments of 57 mm, so the altimeter, the electric variometer and the averager now exist in that size too |
+| Which photographs | On Wikimedia Commons: of the ASK 21 by Alan Wilson (CC BY-SA 2.0), Alf van Beem (CC0), Michael Henke (CC BY 3.0) and FotofliegerHE (CC BY-SA 3.0); of the Ka 6 by Alf van Beem (CC0); of the LS4 by Ad Meskens (CC BY-SA 3.0), Stahlkocher (CC BY-SA 3.0), J. Reen (public domain), Aleksandr Markin (CC BY-SA 2.0) and LukiASK23 (CC BY-SA 4.0); of the Discus by Stahlkocher (CC BY-SA 3.0), Junkyard kahrs (CC BY 3.0), John Kahrs (public domain), Moussa157 (CC0) and Frank Friedrich Schneider (CC BY-SA 3.0); of the ASW 27 by Jmcc150 (CC BY-SA 3.0) and Eber 8255 (CC BY 3.0); of the Duo Discus by Merom (CC BY-SA 3.0 de) and Juergen Lehle (CC BY-SA 3.0). Only sizes and colours were taken from them. None is in the game |
+
 **Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Boards of the 83 estimated types need a manual or photographs. Many old gliders had a skid of metal or rubber at the tail, where ours have a small wheel.
 
 ## 50. How do players choose their instruments, and which flight computer is there?
@@ -2083,6 +2096,26 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Approach with open airbrakes, 1.3 times the slowest speed, all but eight old types | 1:7 or steeper, by the rules | 1:9 or steeper. With the highest brakes that would fit their wings, some large ones stay flatter than the rules want |
 
 `tests/brakes.rs` keeps it so. Not simulated yet: flaps that also move with the ailerons (ASW 20, Glasflügel 604), those that slide backwards (L-13), and parachutes at the tail.
+
+**Six types finished one by one, 2027-01-01:** ASK 21, Ka 6 CR, LS4, Discus, ASW 27 and Duo Discus, beside their manuals and type certificates.
+
+| What | Real one | PicSim |
+| --- | --- | --- |
+| Slowest speed of the ASW 27 at 300 kg, flaps at 3b, 4 and 5 | [70, 67 and 65 km/h](https://www.alexander-schleicher.de/wp-content/uploads/2016/11/270_TM06_E_HB.pdf) | 70, 67 and 65 km/h |
+| The same with flaps at 1, 2 and 3a | 83, 78 and 70 km/h | 77, 77 and 74 km/h |
+| Slowest speed of the ASK 21 at 470 and 600 kg | 65 and 74 km/h | 65 and 73 km/h |
+| Slowest speed of the Duo Discus at 585 kg | [78 km/h](http://thesoaringpage.com/docs/JohnsonDuoDiscus.pdf) | 76 km/h |
+| Mean chord of the ASW 27 | 0.643 m | 0.640 m |
+| Height of its tail with the wheel | 1.30 m | 1.30 m |
+
+| Question | Answer |
+| --- | --- |
+| Where their weight is | In the middle of what the [type certificates](https://www.easa.europa.eu/en/document-library/type-certificates) allow, as on the Twin III. It was estimated before, 2 to 6 cm too far forward. The ASG 29 got its own too: it sat at the foremost place allowed, where it stalls more gently than its manual says. The others keep the estimate until theirs are read |
+| Angle of the tailplane | It is counted from that of the wing. Since some wings now sit at their real angle, the tail would else have pushed the nose down too much: the Ka 6 dropped a wing where pilots report that it sinks away gently. That of the ASW 27 is from its maintenance manual, that of the ASK 21 is estimated from its spins |
+| Flaps of the ASW 27 | Have their real settings, from -2.5 to 24 degrees, and 47 to land. They were estimated before. The flight recorder shows the angle that the maker gives |
+| Marks on the airspeed indicator | The ASK 21, Discus, ASW 27 and Duo Discus have those of their manuals. For the others they follow from the stall speed, as the rules ask |
+| The Duo Discus | Is still 5% off in slow flight, as its measured points are scattered there by more than that. Its slowest speed and its roll were measured by R. H. Johnson in the same flights, and agree |
+| Still estimated | How fast the LS4 and the ASW 27 roll, how the ASW 27 stalls, and the travel of its ailerons. Where the centre of gravity of the Ka 6 may be |
 
 | Still outside | Why |
 | --- | --- |

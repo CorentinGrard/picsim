@@ -119,7 +119,7 @@
 		"source": "photograph of its board on Wikimedia Commons; not the one from the factory",
 		"seats": "tandem",
 		"colours": {"fabric": "7c2a22", "board": "333438"},
-		"front": {"wide": 420, "high": 214, "neck": 60, "leans": 12, "below": 180, "knob": [-34, 330], "holes": {"1": [-66, 63, "80", "airspeed"], "2": [69, 60, "80", "altimeter"], "3": [-150, 135, "57", "clock"], "4": [-47, 155, "80", "vane"], "5": [54, 152, "80", "electronic"], "6": [154, 132, "57", "ball"], "7": [0, 246, "57", "radio"]}}
+		"front": {"wide": 420, "high": 214, "neck": 60, "leans": 12, "below": 100, "ahead": 545, "knob": [-34, 330], "holes": {"1": [-66, 63, "80", "airspeed"], "2": [69, 60, "80", "altimeter"], "3": [-150, 135, "57", "clock"], "4": [-47, 155, "80", "vane"], "5": [54, 152, "80", "electronic"], "6": [154, 132, "57", "ball"], "7": [0, 246, "57", "radio"]}}
 	},
 	"ask23": {"like": "ask21", "source": "estimated, after its relative", "seats": "one", "colours": {"fabric": "27406b", "board": "333438"}},
 	"ask13": {
@@ -171,7 +171,12 @@
 		"front": {"holes": {"1": [0, 86, "80", "airspeed"], "2": [-90, 100, "80", "vane"], "3": [91, 93, "80", "altimeter"], "4": [-86, 180, "80", "averager"], "5": [0, 189, "80", "electronic"], "6": [92, 170, "57", "ball"], "7": [0, 273, "57", "radio"], "8": [0, 340, "57", "load"]}, "knob": [-34, 400]}
 	},
 	"asw24": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "gelcoat": "b4b5b2", "board": "323438"}},
-	"asw27": {"like": "family bell", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"}},
+	"asw27": {
+		"like": "family bell",
+		"source": "photograph of the board of an ASW 27 by Eber 8255 on Wikimedia Commons",
+		"colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "3b3835"},
+		"front": {"wide": 454, "high": 234, "neck": 55, "below": 152, "ahead": 630, "holes": {"1": [0, 86, "80", "airspeed"], "2": [-88, 100, "57", "vane"], "3": [87, 96, "57", "altimeter"], "4": [-83, 178, "57", "averager"], "5": [0, 182, "80", "electronic"], "6": [90, 176, "57", "ball"], "7": [5, 265, "57", "radio"]}}
+	},
 	"asw28": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"}},
 	"asw28-18": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"}},
 	"asg29": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"}},
@@ -227,21 +232,29 @@
 	},
 	"discus": {
 		"like": "family angular",
+		"source": "photographs of the board of a Discus CS by John Kahrs and by Moussa157 on Wikimedia Commons",
 		"colours": {"fabric": "27406b", "board": "333538", "gelcoat": "aeb0ae"},
-		"front": {"knob": [-38, 345]}
+		"front": {"below": 105, "ahead": 600, "knob": [-38, 345]}
 	},
 	"discus2": {"like": "family narrow angular", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "333538", "gelcoat": "aeb0ae"}},
 	"ventus2": {"like": "family narrow angular", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "board": "333538", "gelcoat": "aeb0ae"}},
 	"duo": {
 		"like": "family hump",
+		"source": "photographs of both boards of the Duo Discus D-8111 by Merom on Wikimedia Commons",
 		"seats": "tandem",
-		"colours": {"fabric": "4d5560", "board": "333538", "gelcoat": "aeb0ae"},
-		"front": {"wide": 446, "high": 232, "neck": 75, "knob": [-46, 390], "holes": {"1": [0, 58, "80", "airspeed"], "2": [-84, 78, "80", "vane"], "3": [84, 75, "80", "altimeter"], "4": [0, 158, "80", "electronic"], "5": [80, 150, "57", "ball"], "6": [152, 150, "57", "clock"], "7": [0, 245, "80", "averager"], "8": [0, 322, "57", "radio"]}}
+		"colours": {"fabric": "4d5560", "board": "3a4043", "gelcoat": "aeb0ae"},
+		"front": {"wide": 450, "high": 230, "neck": 55, "below": 143, "ahead": 580, "knob": [-36, 320], "holes": {"1": [0, 54, "80", "airspeed"], "2": [-80, 72, "57", "averager"], "3": [81, 72, "57", "vane"], "4": [0, 149, "80", "electronic"], "5": [-80, 141, "57", "radio"], "6": [78, 140, "57", "altimeter"], "7": [144, 140, "57", "ball"], "8": [-145, 139, "57", "clock"], "9": [0, 229, "57", "blank"]}},
+		"back": {"wide": 300, "high": 200, "holes": {"1": [0, 57, "80", "airspeed"], "2": [-86, 60, "57", "averager"], "3": [86, 57, "57", "vane"], "4": [0, 151, "80", "electronic"], "5": [84, 140, "57", "altimeter"], "6": [-82, 143, "57", "ball"]}}
 	},
 	"arcus": {"like": "family angular", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "2a2b2e", "board": "333538", "gelcoat": "aeb0ae"}},
 	"ls1": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "7c2a22", "board": "333538"}},
 	"ls3": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "5d4431", "board": "333438"}},
-	"ls4": {"like": "family hood", "colours": {"fabric": "27406b", "board": "333438", "carpet": "45474c"}},
+	"ls4": {
+		"like": "family hood",
+		"source": "photograph of the board of an LS4-a by LukiASK23 on Wikimedia Commons; the slip ball is where that one has a transponder",
+		"colours": {"fabric": "27406b", "board": "333438", "carpet": "45474c"},
+		"front": {"wide": 290, "high": 222, "neck": 58, "below": 125, "ahead": 570, "holes": {"1": [88, 132, "80", "airspeed"], "2": [0, 146, "80", "electronic"], "3": [-88, 146, "80", "radio"], "4": [62, 55, "57", "vane"], "5": [-10, 42, "57", "averager"], "6": [-80, 70, "57", "ball"], "7": [0, 236, "80", "altimeter"]}}
+	},
 	"ls6": {
 		"like": "family hood",
 		"source": "estimated, after a relative",
