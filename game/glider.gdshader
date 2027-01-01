@@ -20,6 +20,8 @@ uniform float nose_top = 0.0;
 uniform float nose_lean = 0.8;
 // On the rudder: above this height, and a thin line below that.
 uniform float trim_above = 1000.0;
+// Or along its rear edge: how far aft that is at height 0, how much further for each metre up, and how wide the paint is, metres.
+uniform vec3 trim_edge = vec3(0.0);
 uniform float tips_from = 1000.0;
 uniform bool stripe = false;
 // How far aft the stripe goes, from 0 to 1: as far as the registration.
@@ -191,6 +193,10 @@ void fragment() {
 	float trimmed = max(1.0 - beyond(nose_to, place.z - nose_lean * max(nose_top - place.y, 0.0)), beyond(tips_from, abs(place.x)));
 	if (trim_above < 100.0) {
 		trimmed = max(trimmed, max(beyond(trim_above, place.y), line(place.y - trim_above + 0.035, 0.014)));
+	}
+	if (trim_edge.z > 0.0) {
+		float ahead = trim_edge.x + trim_edge.y * place.y - place.z;
+		trimmed = max(trimmed, max(1.0 - beyond(trim_edge.z, ahead), line(ahead - trim_edge.z - 0.024, 0.006)));
 	}
 	if (stripe_bends > 1) {
 		vec2 here = stripe_here(place.z);

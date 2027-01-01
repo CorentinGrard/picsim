@@ -3,6 +3,8 @@
 //! The flight model takes its sizes from here too, so what is drawn is what flies. The table says which shapes
 //! were measured on drawings, and which are estimated by eye.
 
+use crate::fabric::{Batten, Fabric};
+
 const SHAPES: &str = include_str!("../data/shapes.csv");
 
 /// All positions are in metres: aft of the datum (leading edge of the wing at the root) and above it.
@@ -29,6 +31,10 @@ pub struct Look {
     /// From 0 for a round hull to 1 for one with flat sides.
     pub boxy: f64,
     pub cut: Cut,
+    /// For hulls covered with fabric: the battens that it is stretched over.
+    pub fabric: Option<Fabric>,
+    /// The lower side of a runner below the nose, to land on: aft and up. Empty without one.
+    pub runner: Vec<[f64; 2]>,
     /// The canopy that stands on the hull, if it is narrower than that.
     pub hood: Option<Hood>,
     /// Lower edge of the canopy from front to rear. For an open cockpit, only where the opening starts and ends.
@@ -53,7 +59,7 @@ pub struct Look {
     pub tip: Tip,
     /// Names of colours: hull, wings, trim.
     pub paint: [&'static str; 3],
-    /// Where the trim goes: n nose, p only its point, t wing tips, r rudder, u its upper half, s stripe.
+    /// Where the trim goes: n nose, p only its point, t wing tips, r rudder, u its upper half, e its rear edge, l letters, s stripe.
     pub trim: &'static str,
     /// A stripe along the hull, as on real ones: aft, up, half its width. Empty where that is not known.
     pub stripe: Vec<[f64; 3]>,
@@ -408,6 +414,18 @@ fn numbers(text: &str) -> Vec<f64> {
     text.split_whitespace().map(|n| n.parse().unwrap_or_else(|_| panic!("{n} in shapes.csv"))).collect()
 }
 
+/// A line of `battens`: aft, up, out, by turns; "v" is the bottom of the hull.
+fn batten(text: &str, place: &dyn Fn(f64, f64) -> [f64; 2]) -> Batten {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let number = |word: &str| word.parse().unwrap_or_else(|_| panic!("{word} in shapes.csv"));
+    let points = words.as_chunks::<3>().0.iter().map(|p| {
+        let low = p[1] == "v";
+        let [aft, up] = place(number(p[0]), if low { 0.0 } else { number(p[1]) });
+        [aft, if low { f64::NEG_INFINITY } else { up }, number(p[2])]
+    });
+    points.collect()
+}
+
 impl Look {
     /// `length` is the published one, if any: the body is stretched to it, because gliders of one family share a cockpit
     /// but not always a tail.
@@ -480,6 +498,14 @@ impl Look {
                     Cut { waist: n[0], powers: [n[1], n[2]] }
                 },
             ),
+            fabric: lines("battens").find(of_it).map(|f| Fabric {
+                battens: f[3..].iter().map(|b| batten(b.trim_start_matches("waist "), &place)).collect(),
+                waist: f[3..].iter().position(|b| b.starts_with("waist ")).expect("where a hull is widest"),
+            }),
+            runner: lines("wheels")
+                .find(of_it)
+                .and_then(|w| w.get(6).map(|r| numbers(r)))
+                .map_or(vec![], |r| r.as_chunks::<2>().0.iter().map(|p| place(p[0], p[1])).collect()),
             hood: Hood::of(id, &place),
             rests: Rests::of(id, &place),
             incidence: wing.get(2).copied().unwrap_or(2.5),
@@ -589,6 +615,11 @@ impl Look {
         between(&self.fair, self.outline[0][0], self.outline.last().unwrap()[0], aft)
     }
 
+    /// The right side of a hull covered with fabric, cut across: see `Fabric::side`.
+    pub fn side(&self, aft: f64) -> Option<Vec<[f64; 2]>> {
+        self.fabric.as_ref().map(|f| f.side(self.deck(aft), self.nose(), self.cut.powers, aft))
+    }
+
     /// Volume of the hull, m³, and the area of its side, m².
     pub fn size(&self) -> (f64, f64) {
         const STEPS: usize = 200;
@@ -597,8 +628,13 @@ impl Look {
         // Section of an ellipse, or of a box with round corners.
         let full = std::f64::consts::PI + (3.8 - std::f64::consts::PI) * self.boxy;
         (0..STEPS).fold((0.0, 0.0), |(volume, side), i| {
-            let [top, bottom, wide] = self.ring(from + (i as f64 + 0.5) * step);
+            let aft = from + (i as f64 + 0.5) * step;
+            let [top, bottom, wide] = self.ring(aft);
             let tall = top - bottom;
+            // Four halves of the area on the right, in parts of the height and of half the width.
+            let full = self.side(aft).map_or(full, |s| {
+                s.array_windows().fold(0.0, |sum, [a, b]| sum + 2.0 * (a[0] + b[0]) * (b[1] - a[1]))
+            });
             (volume + full * wide * tall / 2.0 * step, side + tall * step)
         })
     }

@@ -8,6 +8,10 @@
 # Speeds of the ASK 21, LS4, Discus, ASW 27 and Duo Discus were compared with their type certificates (EASA.A.221, A.095,
 # A.025 and A.220, and the manual of the Discus), which also say where their centre of gravity may be, and their marks are from their flight manuals. So is the stall of the
 # ASW 27, with its flaps at 5. That of the Duo Discus is from R. H. Johnson's flight test (Soaring, March 1999).
+# Marks of the ASK 13 (D-9064), Ka 7 (D-5118), ASK 23 (D-4582) and ASW 19 are read from photographs of their airspeed
+# indicators on Wikimedia Commons. Speeds of the Ka 8 and its centre of gravity are from its handbook, those of the ASW 28 and
+# the ASW 28-18 from their type certificate (EASA.A.017), and the centres of gravity of the ASK 13, Ka 7, ASK 23, ASW 15, ASW 19,
+# ASW 20 and ASW 24 and the speed of the ASW 20 in rough air from the data sheets of the British Gliding Association.
 #
 # span, length: m. area: m2. empty, most: kg, empty and heaviest take-off. at: kg, mass of the performance figures.
 # glide, its speed; sink in m/s, its speed; stall and never: slowest and never-exceed speeds; speeds in km/h.
@@ -16,25 +20,25 @@
 # gear: wheel up or fixed, then what else touches the ground: nose wheel, nose skid or tail wheel
 # (or a skid below the tail: see shapes.csv).
 # green, triangle, white: marks on the airspeed indicator: the green arc, whose upper end is the greatest speed in rough air,
-# the yellow triangle for the approach, and the arc for the flaps.
+# the yellow triangle for the approach, and the arc for the flaps. "-" where the green arc begins: only its end was found.
 # cg: foremost and rearmost centre of gravity allowed, mm behind the leading edge of the root of the wing.
 id,name,seats,span,area,length,empty,most,at,glide,glide_kmh,sink,sink_kmh,stall,never,build,flaps,tail,wing,gear,green,triangle,white,cg
 ask21,Schleicher ASK 21,2,17,17.95,8.35,360,600,470,34,90,0.65,,65,280,late,,T,mid,fixed nose,80/180,90,,234/469
-ask13,Schleicher ASK 13,2,16,17.5,8.18,295,480,480,27,85,0.80,,57,200,wood,,X,mid,fixed skid,,,,
-ka7,Schleicher Ka 7 Rhönadler,2,16,17.5,8.15,285,480,480,25,85,0.89,67,59,170,wood,,X,high,fixed skid,,,,
-ka8,Schleicher Ka 8 B,1,15,14.15,7.0,190,310,290,27,73,0.67,62,55,190,wood,,X,high,fixed skid,,,,
+ask13,Schleicher ASK 13,2,16,17.5,8.18,295,480,480,27,85,0.80,,57,200,wood,,X,mid,fixed skid,70/140,,,70/247
+ka7,Schleicher Ka 7 Rhönadler,2,16,17.5,8.15,285,480,480,25,85,0.89,67,59,170,wood,,X,high,fixed skid,60/130,,,50/275
+ka8,Schleicher Ka 8 B,1,15,14.15,7.0,190,310,290,27,73,0.67,62,55,190,wood,,X,high,fixed skid,-/130,,,247/420
 ka6,Schleicher Ka 6 CR,1,15,12.4,6.66,185,300,300,30,85,0.65,72,,200,wood,,X,high,fixed tail,,,,
-ask18,Schleicher ASK 18,1,16,12.99,7.0,215,335,335,34,75,0.60,70,62,190,wood,,X,high,fixed skid,,,,
-ask23,Schleicher ASK 23,1,15,12.9,7.1,240,380,360,34,90,0.66,74,64,215,late,,T,mid,fixed nose,,,,
-asw15,Schleicher ASW 15,1,15,11,6.48,230,408,318,36.5,89,0.59,73,63,220,glass,,X,mid,up tail,,,,
+ask18,Schleicher ASK 18,1,16,12.99,7.0,215,335,335,34,75,0.60,70,62,190,wood,,X,high,fixed tail,,,,
+ask23,Schleicher ASK 23,1,15,12.9,7.1,240,380,360,34,90,0.66,74,64,215,late,,T,mid,fixed nose,75/145,80,,285/455
+asw15,Schleicher ASW 15,1,15,11,6.48,230,408,318,36.5,89,0.59,73,63,220,glass,,X,mid,up tail,,,,210/380
 asw17,Schleicher ASW 17,1,20,14.84,7.55,405,610,,48,100,0.50,75,68,240,glass,yes,X,mid,up tail,,,,
-asw19,Schleicher ASW 19,1,15,11,6.82,250,454,330,38.5,95,0.62,72,67,255,glass,,T,mid,up tail,,,,
-asw20,Schleicher ASW 20,1,15,10.5,6.82,260,525,350,42.5,100,0.59,,65,265,glass,yes,T,mid,up tail,,,,
+asw19,Schleicher ASW 19,1,15,11,6.82,250,454,330,38.5,95,0.62,72,67,255,glass,,T,mid,up tail,-/170,85,,240/384
+asw20,Schleicher ASW 20,1,15,10.5,6.82,260,525,350,42.5,100,0.59,,65,265,glass,yes,T,mid,up tail,-/180,,,240/360
 asw22,Schleicher ASW 22 BL,1,26.58,16.7,8.1,465,750,560,62,95,0.41,,65,280,late,yes,T,mid,up tail,,,,
-asw24,Schleicher ASW 24,1,15,10,6.55,230,500,,43.5,105,0.57,,69,280,late,,T,mid,up tail,,,,
+asw24,Schleicher ASW 24,1,15,10,6.55,230,500,,43.5,105,0.57,,69,280,late,,T,mid,up tail,,,,240/370
 asw27,Schleicher ASW 27,1,15,9,6.55,245,500,,48,,0.52,,69,285,late,yes,T,mid,up tail,100/215,100,92.5/200,210/320
-asw28,Schleicher ASW 28,1,15,10.5,6.59,240,525,,45,,0.56,,72,270,late,,T,mid,up tail,,,,
-asw28-18,Schleicher ASW 28-18,1,18,11.88,6.59,270,575,,47,,0.48,,71,270,late,,T,mid,up tail,,,,
+asw28,Schleicher ASW 28,1,15,10.5,6.59,240,525,,45,,0.56,,72,270,late,,T,mid,up tail,-/200,,,222/345
+asw28-18,Schleicher ASW 28-18,1,18,11.88,6.59,270,575,,47,,0.48,,71,270,late,,T,mid,up tail,-/200,,,233/406
 asg29,Schleicher ASG 29,1,18,10.5,6.59,280,600,,50,,0.47,,,270,late,yes,T,mid,up tail,,,,217/330
 asg32,Schleicher ASG 32,2,20,15.7,9.07,465,850,,52,,0.60,,,270,late,yes,T,mid,up tail,,,,
 ash25,Schleicher ASH 25,2,25.6,16.46,8.97,478,750,560,60,,0.42,,65,280,late,yes,T,mid,up tail,,,,

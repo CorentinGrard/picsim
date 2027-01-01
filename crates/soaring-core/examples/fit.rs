@@ -18,7 +18,7 @@ use soaring_core::gliders::{
     AILERONS, Fitted, Handling, PILOT, Performance, Published, Stalls, handling, performance, published,
     slowest, stick_for,
 };
-use soaring_core::handling::reversal;
+use soaring_core::handling::{reversal, stall};
 use soaring_core::polars::{Polar, judges, off};
 use std::array::from_fn;
 
@@ -244,7 +244,17 @@ fn fit(p: &Published, blind: bool) -> String {
 fn pull(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
     let most = if p.design(f).tailplane.effect == 1.0 { 20.0 } else { 32.0 };
     let frame = Airframe::new(p.design(&Fitted { pull: most, ..*f }));
-    most * stick_for(&frame, stalls.reach()).clamp(0.3, 1.0)
+    let mut pull = most * stick_for(&frame, stalls.reach()).clamp(0.3, 1.0);
+    // In flight it swings a little past that angle, the more so the further back its weight is. If its pilots say that it only
+    // sinks, it must do so, as tests/handling.rs asks.
+    while matches!(stalls, Stalls::Sinks) && pull > 0.3 * most {
+        let s = stall(&p.design(&Fitted { pull, ..*f }).loaded(PILOT * p.seats as f64, 0.0));
+        if s.nose > -2.3 - frame.glider.look.incidence && s.sink < 4.7 {
+            break;
+        }
+        pull *= 0.98;
+    }
+    pull
 }
 
 /// Angle of the tailplane with which an elevator of known travel takes the wing just as far. Usual ones are 0 to 4 degrees

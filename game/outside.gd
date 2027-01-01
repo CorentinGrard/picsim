@@ -241,6 +241,52 @@ func add_tail_skid(shoe: Vector2) -> void:
 		_body.add_child(node)
 
 
+## A runner below the nose, whose lower side goes through these places (aft, up): a strip of ash on a steel sole, held away
+## from the hull by blocks of rubber behind a skirt of dark cloth.
+func add_runner(line: PackedVector2Array) -> void:
+	const PARTS := 48
+	var spine := PackedVector2Array()
+	for i in PARTS + 1:
+		spine.append(_through(line, lerpf(line[0].x, line[-1].x, i / float(PARTS))))
+	# For each: half its width, how far its top and its bottom are above the line, and its colour. Cloth goes up to the hull.
+	for part: Array in [[0.030, INF, 0.022, Color(0.035, 0.035, 0.037)], [0.037, 0.026, 0.004, Color(0.40, 0.26, 0.13)], [0.033, 0.005, 0.0, Color(0.30, 0.30, 0.31)]]:
+		var skin := GliderModel.Shell.new()
+		for face in 4:
+			for i in PARTS + 1:
+				var at := spine[i]
+				var roof := _belly(0.0, at.x).y + 0.012
+				# Its front end is round, and its rear one goes up to the hull.
+				var half: float = part[0] * sqrt(clampf((at.x - line[0].x + 0.004) / 0.07, 0.05, 1.0))
+				var top := roof if part[1] == INF else minf(at.y + part[1], roof)
+				var low := minf(at.y + part[2], top)
+				var corners := [Vector2(-half, top), Vector2(half, top), Vector2(half, low), Vector2(-half, low), Vector2(-half, top)]
+				skin.start()
+				for corner: Vector2 in [corners[face], corners[face + 1]]:
+					skin.add(Vector3(corner.x, corner.y, at.x), [Vector3.UP, Vector3.RIGHT, Vector3.DOWN, Vector3.LEFT][face], Vector2.ZERO, Vector2.ONE)
+				if i > 0:
+					skin.join_last_two()
+		var node := MeshInstance3D.new()
+		node.mesh = skin.commit(true)
+		node.material_override = _model._plain(part[3], 0.8 if part[1] == INF else 0.5)
+		_body.add_child(node)
+
+
+## A smooth curve through points (aft, up), at this distance aft.
+static func _through(line: PackedVector2Array, aft: float) -> Vector2:
+	var i := 0
+	while i < line.size() - 2 and aft > line[i + 1].x:
+		i += 1
+	var a := line[maxi(i - 1, 0)]
+	var b := line[i]
+	var c := line[i + 1]
+	var d := line[mini(i + 2, line.size() - 1)]
+	var run := c.x - b.x
+	var t := (aft - b.x) / run
+	var into := (c.y - a.y) / (c.x - a.x) * run
+	var out := (d.y - b.y) / (d.x - b.x) * run
+	return Vector2(aft, b.y * (1.0 + 2.0 * t) * (1.0 - t) * (1.0 - t) + into * t * (1.0 - t) * (1.0 - t) + c.y * t * t * (3.0 - 2.0 * t) + out * t * t * (t - 1.0))
+
+
 ## The metal edge of a windscreen.
 func add_rim(path: Array[Vector3]) -> void:
 	_tube(path, 0.0045, Color(0.42, 0.43, 0.44))

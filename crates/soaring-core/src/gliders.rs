@@ -37,8 +37,8 @@ pub struct Published {
     pub sink_speed: Option<f64>,
     pub stall: Option<f64>,
     pub never_exceed: Option<f64>,
-    /// Green arc of the airspeed indicator, whose end is the greatest speed in rough air, and its other marks.
-    pub green: Option<(f64, f64)>,
+    /// Greatest speed in rough air, where the green arc of the airspeed indicator ends, and its other marks.
+    pub rough_air: Option<f64>,
     pub marks: Marks,
     /// Foremost and rearmost centre of gravity allowed, metres behind the leading edge of the root of the wing.
     pub balance: Option<(f64, f64)>,
@@ -166,7 +166,7 @@ pub fn published() -> impl Iterator<Item = Published> {
             sink_speed: maybe(12),
             stall: maybe(13),
             never_exceed: maybe(14),
-            green: both(f[20]),
+            rough_air: f[20].split_once('/').map(|(_, top)| top.parse().expect("the end of the green arc")),
             marks: Marks { slow: both(f[20]).map(|g| g.0), approach: maybe(21), flaps: both(f[22]) },
             balance: both(f[23]).map(|(front, rear)| (front / 1e3, rear / 1e3)),
             build: match f[15] {
@@ -402,12 +402,12 @@ impl Published {
             Skid { name: "tail", at: [0.0, above, hull.tail - 0.1], strength: 2_000.0 },
         ];
         if self.other == "skid" {
-            // Made to slide on, unlike the rest of the hull.
-            skids.push(Skid {
-                name: "nose skid",
-                at: [0.0, below + 0.02, hull.nose + 0.9],
-                strength: 15_000.0,
-            });
+            // Made to slide on, unlike the rest of the hull. Where it touches first, tipped over the main wheel.
+            let slope = |p: &[f64; 2]| (p[1] - below) / (main_aft - p[0]);
+            let first = look.runner.iter().copied().filter(|p| p[0] < main_aft - radius);
+            let [aft, low] =
+                first.min_by(|a, b| slope(a).total_cmp(&slope(b))).unwrap_or([hull.nose + 0.9, below + 0.02]);
+            skids.push(Skid { name: "nose skid", at: [0.0, low, aft], strength: 15_000.0 });
         }
 
         if let Some(Rests { tail: Some([aft, _, low]), tail_skid: true, .. }) = rests {
@@ -484,7 +484,7 @@ impl Published {
         glider.skids.iter_mut().filter(|s| s.name.ends_with("wing")).for_each(|s| s.at[1] = up);
         // Rules ask for at least 2.3 times the stall speed for gliders made for 5.3 g (CS 22.335).
         let usual = (2.3 * glider.stall).min(0.72 * glider.never_exceed);
-        let manoeuvring = self.green.map_or(usual, |green| green.1);
+        let manoeuvring = self.rough_air.unwrap_or(usual);
         Glider { manoeuvring, ..glider }
     }
 }

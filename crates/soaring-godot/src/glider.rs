@@ -971,7 +971,9 @@ impl GliderFlight {
 
     /// How it looks (see `Look` in soaring-core), in metres aft of the datum and above it. `measured` tells whether
     /// that comes from a drawing. `rings` follow the hull: aft, top, bottom, half width. `section`: height of its widest
-    /// place, part of the whole, and the powers of the curves above and below. `hood`, if the canopy stands on the hull: aft,
+    /// place, part of the whole, and the powers of the curves above and below. `sides`, for a hull covered with fabric:
+    /// its right side at each ring, from the bottom to the top, as in `Fabric::side`, where `sides_middle` is the widest
+    /// place. `runner`: lower side of the skid below the nose, if known. `hood`, if the canopy stands on the hull: aft,
     /// top, lower edge. `fairings`: how far those of
     /// the main wheel and of the nose wheel reach below it. `glass` is the lower edge of the canopy, `posts` the frames across it. `fin` has
     /// four corners, or none with a V tail. `rises` gives the height of the wing at some distances out.
@@ -990,6 +992,10 @@ impl GliderFlight {
                 Vector4::new(aft as f32, top as f32, bottom as f32, wide as f32)
             })
             .collect();
+        let sides: PackedVector2Array = (rings.as_slice().iter())
+            .filter_map(|r| l.side(r.x as f64))
+            .flat_map(|side| side.into_iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)))
+            .collect();
         let hood: PackedVector4Array = (l.hood.iter())
             .flat_map(|h| (0..=RINGS).map(move |i| (h, (i as f64 / RINGS as f64).powi(2))))
             .filter_map(|(h, part)| {
@@ -1007,6 +1013,9 @@ impl GliderFlight {
             "rings" => &rings,
             "boxy" => l.boxy,
             "section" => Vector3::new(l.cut.waist as f32, l.cut.powers[0] as f32, l.cut.powers[1] as f32),
+            "sides" => &sides,
+            "sides_middle" => l.fabric.as_ref().map_or(0, |f| f.count().1 as i64),
+            "runner" => &l.runner.iter().map(place).collect::<PackedVector2Array>(),
             "hood" => &hood,
             "hood_power" => l.hood.as_ref().map_or(2.0, |h| h.power),
             "fairings" => Vector2::new(l.fairings[0] as f32, l.fairings[1] as f32),

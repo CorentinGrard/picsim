@@ -83,6 +83,8 @@ var _hood: PackedVector4Array
 var _hood_slopes: PackedVector4Array
 ## The last cut through the hull that was asked for, and where: many ask for the same one in a row.
 var _cut: HullSection
+## The right side of each of them, if the hull is covered with fabric.
+var _sides: Array[PackedVector2Array] = []
 var _cut_at := NAN
 ## The lower edge of the canopy, every `SILL_STEP` metres.
 var _sill: PackedFloat32Array
@@ -124,6 +126,11 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	_hood_slopes = _measure_slopes(_hood)
 	_cut = null
 	_cut_at = NAN
+	_sides.clear()
+	var sides: PackedVector2Array = _look.sides
+	var around := sides.size() / _rings.size()
+	for i in _rings.size() if around > 0 else 0:
+		_sides.append(sides.slice(i * around, (i + 1) * around))
 	_sill.clear()
 	_body = Node3D.new()
 	_body.position = flight.datum()
@@ -145,7 +152,7 @@ func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = 
 	_write_on_hull(flight.wing_shape())
 	if _shape.skid:
 		_add_skid(flight.wheels()[0], [[0.034, -0.010, 0.035, Color(0.05, 0.05, 0.05)], [0.045, 0.035, 0.055, Color(0.36, 0.22, 0.10)]])
-	elif _look.tail_skid != Vector2.ZERO:
+	elif _look.tail_skid != Vector2.ZERO and _shape.build == "wood":
 		# Those without a runner have a strip against stones.
 		_add_skid(flight.wheels()[0], [[0.016, -0.006, 0.012, Color(0.20, 0.035, 0.03)]])
 	if _look.tail_skid != Vector2.ZERO:
@@ -299,6 +306,14 @@ func section_at(aft: float) -> HullSection:
 		return _cut
 	var r := _along(_rings, _slopes, aft)
 	var tall := maxf(r.y - r.z, 0.001)
+	if not _sides.is_empty():
+		# As the simulation places them: closer to each other near the nose.
+		var along := pow(clampf(inverse_lerp(_rings[0].x, _rings[-1].x, aft), 0.0, 1.0), 1.0 / 1.5) * (_rings.size() - 1)
+		var after := clampi(ceili(along), 1, _rings.size() - 1)
+		var between := clampf(inverse_lerp(_rings[after - 1].x, _rings[after].x, aft), 0.0, 1.0)
+		_cut = FabricSection.new(_sides[after - 1], _sides[after], between, _look.sides_middle, r.z, tall, maxf(r.w, 0.0005))
+		_cut_at = aft
+		return _cut
 	# Round at the tip of the nose, and again along the tail boom.
 	var own := smoothstep(0.0, 0.7, aft - _rings[0].x) * (1.0 - smoothstep(0.3, 2.6, aft - _look.glass[-1].x))
 	var shape: Vector3 = _look.section
@@ -570,7 +585,17 @@ func _stern() -> float:
 func _hinge_foot() -> Vector2:
 	var fin: PackedVector2Array = _look.fin
 	var aft: float = lerpf(fin[3].x, fin[0].x, _look.rudder)
-	return Vector2(aft, fin[3].y - 0.02 if _look.rudder_above else minf(fin[3].y, _ring(aft).z + (0.06 if _look.corners.y > 0.0 else 0.02)))
+	if _look.rudder_above:
+		return Vector2(aft, fin[3].y - 0.02)
+	# Goes on from the lower side of the hull, and may rise from there.
+	return Vector2(aft, minf(fin[3].y, _ring(aft).z + (0.012 if _fin_corners().y > 0.0 else 0.02)))
+
+
+## Radius of the corners at the top of the fin and at the foot of the rudder. Plastic ones that nobody has measured have the
+## usual small ones.
+func _fin_corners() -> Vector2:
+	var known: Vector2 = _look.corners
+	return known if known != Vector2.ZERO or _shape.build in ["wood", "metal"] else Vector2(0.03, 0.03)
 
 
 func _add_hull() -> void:
@@ -719,20 +744,39 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 	var seam: bool = not above and not _look.open and aft > glass[0].x - 0.075 and aft < glass[-1].x + 0.075
 	var line := _sill_beyond(aft) if seam else sill
 	var climbs := (_sill_beyond(aft + 0.004) - _sill_beyond(aft - 0.004)) / 0.008 if seam else 0.0
+	var fabric := here as FabricSection
+	var turns := fabric.turns() if fabric and not above else PackedFloat32Array()
+	if not turns.is_empty():
+		parts = turns.size() - 1
 	skin.start()
 	for k in parts + 1:
 		var part := k / float(parts)
 		var angle := lerpf(edge, PI - edge, part) if above else lerpf(PI - edge, TAU + edge, part)
-		var arc := here.arc_at(angle)
-		if here.hooded and (k == 0 or k == parts):
-			# The crease belongs to both, and shows as one.
-			arc = HullSection.Arc.HOOD if above else HullSection.Arc.ABOVE
-		var at := here.part(angle, arc)
-		var of := here.size(arc)
-		var across := here.normal(at, arc)
-		var change := changes[arc]
-		var normal := Vector3(across.x, across.y, -(across.x * at.x * change.x + across.y * (change.z + at.y * change.y)))
-		var height := of.z + at.y * of.y
+		var point: Vector2
+		var normal: Vector3
+		if fabric:
+			if not above:
+				# Always along the battens behind the canopy, and closer together below it.
+				angle = turns[k]
+				if angle > TAU:
+					angle = TAU + (angle - TAU) * edge / (PI / 2.0)
+				elif angle < PI:
+					angle = PI - (PI - angle) * edge / (PI / 2.0)
+			point = fabric.point(angle)
+			var out := fabric.outwards(angle)
+			normal = Vector3(out.x, out.y, -out.dot(behind.point(angle) - ahead.point(angle)) / step)
+		else:
+			var arc := here.arc_at(angle)
+			if here.hooded and (k == 0 or k == parts):
+				# The crease belongs to both, and shows as one.
+				arc = HullSection.Arc.HOOD if above else HullSection.Arc.ABOVE
+			var at := here.part(angle, arc)
+			var of := here.size(arc)
+			var across := here.normal(at, arc)
+			var change := changes[arc]
+			normal = Vector3(across.x, across.y, -(across.x * at.x * change.x + across.y * (change.z + at.y * change.y)))
+			point = Vector2(at.x * of.x, of.z + at.y * of.y)
+		var height := point.y
 		# Without a canopy, nowhere near its edge.
 		var below := sill - height if sill < r.y + 0.001 and not above and not _look.hooded else 1.0
 		normal = normal.normalized()
@@ -744,7 +788,7 @@ func _add_ring(skin: Shell, aft: float, sill: float, above: bool, along: float) 
 				# Its frame ends at the rear of the glass, and slants up to the top of the hull in front.
 				var front := 0.7 * (glass[0].x + 0.05 - 0.9 * (height - line + FRAME) - aft)
 				below = FRAME + maxf(below - FRAME, maxf(front, aft - glass[-1].x + 0.03))
-		skin.add(Vector3(at.x * of.x, height, aft), normal, Vector2(along, (height - r.z) / maxf(r.y - r.z, 0.01)), Vector2(below, 0))
+		skin.add(Vector3(point.x, height, aft), normal, Vector2(along, (height - r.z) / maxf(r.y - r.z, 0.01)), Vector2(below, 0))
 
 
 ## Clear acrylic glass, seen from outside.
@@ -1114,8 +1158,8 @@ func _add_tail() -> void:
 	var sweep := size[3]
 	var slope := deg_to_rad(size[4])
 	var front: Vector2 = _look.stabiliser_at
-	var corners: Vector2 = _look.corners
 	var old: bool = _shape.build in ["wood", "metal"]
+	var corners := _fin_corners()
 	for hand: float in [-1.0, 1.0]:
 		var sections: Array[Section] = []
 		var outward := Vector3(hand * cos(slope), sin(slope), 0)
@@ -1221,10 +1265,15 @@ func _add_tail() -> void:
 		return skin.commit()
 	var highest := maxf(top, fin[2].y)
 	var fixed := _painted(_look.paint[0])
-	_add(upright.call(fin[0].y - clampf(tail.z, 0.04, 0.10), highest, false), fixed)
+	# With flat sides, they go on as those of the fin from where the hull is widest.
+	var side := section_at(lerpf(thickest.x, thickest.z, 0.3)) as FabricSection
+	_add(upright.call(side.waist - 0.01 if side else fin[0].y - clampf(tail.z, 0.04, 0.10), highest, false), fixed)
 	var rudder := _painted(_look.paint[2] if "r" in _look.trim else _look.paint[0])
 	if "u" in _look.trim:
 		rudder.set_shader_parameter("trim_above", lerpf(fin[0].y, highest, 0.48))
+	if "e" in _look.trim:
+		var leans := (fin[2].x - fin[3].x) / (fin[2].y - fin[3].y)
+		rudder.set_shader_parameter("trim_edge", Vector3(fin[3].x - fin[3].y * leans, leans, 0.09))
 	_add(upright.call(foot.y, highest, true), rudder)
 	_hang(rudder, Vector3(0, foot.y, foot.x), Vector3(0, hinge_top.y, hinge_top.x), 1.0)
 	_rudder = [rudder]
@@ -1358,6 +1407,10 @@ func _write_name(gaps: PackedVector2Array) -> Array:
 func _add_skid(main: Dictionary, layers: Array) -> void:
 	var from := _rings[0].x + 0.30
 	var to: float = main.middle.z - main.radius - 0.03
+	var runner: PackedVector2Array = _look.runner
+	if not runner.is_empty():
+		_outside.add_runner(runner)
+		return
 	for layer: Array in layers:
 		var skin := Shell.new()
 		for face in 4:

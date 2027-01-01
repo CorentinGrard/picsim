@@ -12,10 +12,14 @@ const SHAPES := {
 	mushroom = [Vector2(0, 0), Vector2(0.32, 0), Vector2(0.55, 0.004), Vector2(0.72, 0.03), Vector2(0.86, 0.08), Vector2(0.95, 0.155), Vector2(0.997, 0.26), Vector2(1.0, 0.385), Vector2(0.975, 0.52), Vector2(0.92, 0.66), Vector2(0.82, 0.795), Vector2(0.68, 0.90), Vector2(0.535, 0.962), Vector2(0.44, 1.0)],
 	# The same with corners.
 	stem = [Vector2(0, 0), Vector2(0.45, 0.0), Vector2(0.74, 0.012), Vector2(0.90, 0.05), Vector2(0.985, 0.13), Vector2(1.0, 0.25), Vector2(1.0, 0.45), Vector2(0.99, 0.62), Vector2(0.94, 0.75), Vector2(0.82, 0.87), Vector2(0.66, 0.95), Vector2(0.44, 1.0)],
+	# Nearly from wall to wall, with a lobe between the legs.
+	lobe = [Vector2(0, 0), Vector2(0.28, 0.0), Vector2(0.45, 0.03), Vector2(0.64, 0.18), Vector2(0.80, 0.32), Vector2(0.92, 0.48), Vector2(0.995, 0.61), Vector2(0.985, 0.66), Vector2(0.88, 0.675), Vector2(0.60, 0.68), Vector2(0.38, 0.69), Vector2(0.27, 0.73), Vector2(0.215, 0.81), Vector2(0.20, 0.90), Vector2(0.14, 0.985), Vector2(0.0, 1.0)],
 	# With wings over the knees that reach the frame of the canopy: rounded as at Schleicher, with corners as at Schempp-Hirth, and
 	# in between.
 	bell = [Vector2(0, 0), Vector2(0.18, 0.006), Vector2(0.33, 0.035), Vector2(0.45, 0.095), Vector2(0.56, 0.20), Vector2(0.66, 0.35), Vector2(0.77, 0.52), Vector2(0.88, 0.66), Vector2(0.965, 0.76), Vector2(1.0, 0.86), Vector2(0.98, 0.95), Vector2(0.92, 0.99), Vector2(0.82, 0.985), Vector2(0.68, 0.94), Vector2(0.54, 0.92), Vector2(0.42, 0.97), Vector2(0.33, 1.07), Vector2(0.28, 1.2)],
 	angular = [Vector2(0, 0), Vector2(0.20, 0), Vector2(0.35, 0.004), Vector2(0.42, 0.05), Vector2(0.60, 0.33), Vector2(0.80, 0.63), Vector2(0.94, 0.83), Vector2(1.0, 0.92), Vector2(0.99, 0.985), Vector2(0.92, 1.0), Vector2(0.75, 1.0), Vector2(0.58, 1.0), Vector2(0.44, 1.03), Vector2(0.34, 1.10), Vector2(0.28, 1.2)],
+	# Wide above too, as in the trainers of Schleicher.
+	steep = [Vector2(0, 0), Vector2(0.45, 0.0), Vector2(0.70, 0.008), Vector2(0.775, 0.05), Vector2(0.83, 0.25), Vector2(0.90, 0.53), Vector2(0.97, 0.80), Vector2(1.0, 0.93), Vector2(0.97, 0.995), Vector2(0.85, 1.0), Vector2(0.60, 1.0), Vector2(0.44, 1.03), Vector2(0.34, 1.10), Vector2(0.28, 1.2)],
 	hump = [Vector2(0, 0), Vector2(0.24, 0.004), Vector2(0.44, 0.035), Vector2(0.62, 0.12), Vector2(0.76, 0.27), Vector2(0.87, 0.47), Vector2(0.95, 0.70), Vector2(1.0, 0.92), Vector2(0.985, 0.99), Vector2(0.92, 1.0), Vector2(0.78, 0.94), Vector2(0.62, 0.91), Vector2(0.47, 0.95), Vector2(0.36, 1.05), Vector2(0.30, 1.2)],
 	# On a wide foot: a box as at Glaser-Dirks, and a shield.
 	tee = [Vector2(0, 0), Vector2(0.55, 0.0), Vector2(0.84, 0.008), Vector2(0.96, 0.06), Vector2(1.0, 0.20), Vector2(1.0, 0.55), Vector2(1.0, 0.82), Vector2(0.965, 0.95), Vector2(0.88, 1.0), Vector2(0.72, 1.035), Vector2(0.56, 1.11), Vector2(0.48, 1.22), Vector2(0.45, 1.36)],

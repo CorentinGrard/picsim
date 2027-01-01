@@ -13,6 +13,7 @@ pub mod chart;
 pub mod computer;
 pub mod cover;
 pub mod daylight;
+pub mod fabric;
 pub mod fields;
 pub mod finer;
 pub mod flight;

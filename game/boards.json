@@ -121,19 +121,26 @@
 		"colours": {"fabric": "7c2a22", "board": "333438"},
 		"front": {"wide": 420, "high": 214, "neck": 60, "leans": 12, "below": 100, "ahead": 545, "knob": [-34, 330], "holes": {"1": [-66, 63, "80", "airspeed"], "2": [69, 60, "80", "altimeter"], "3": [-150, 135, "57", "clock"], "4": [-47, 155, "80", "vane"], "5": [54, 152, "80", "electronic"], "6": [154, 132, "57", "ball"], "7": [0, 246, "57", "radio"]}}
 	},
-	"ask23": {"like": "ask21", "source": "estimated, after its relative", "seats": "one", "colours": {"fabric": "27406b", "board": "333438"}},
+	"ask23": {
+		"like": "family angular",
+		"source": "photograph of the board of the ASK 23 D-4582 by LukiASK23 on Wikimedia Commons; the slip ball is where that one has its compass",
+		"seats": "one",
+		"colours": {"fabric": "27406b", "board": "333438"},
+		"front": {"shape": "steep", "wide": 480, "high": 232, "neck": 60, "below": 112, "ahead": 580, "knob": [-205, 205], "holes": {"1": [55, 65, "80", "airspeed"], "2": [-70, 83, "80", "vane"], "3": [-67, 185, "80", "electronic"], "4": [65, 163, "80", "altimeter"], "5": [160, 140, "57", "ball"], "6": [0, 275, "57", "radio"]}}
+	},
 	"ask13": {
 		"like": "family trapeze",
+		"source": "photograph of the board of the ASK 13 D-9064 by Olga Ernst on Wikimedia Commons",
 		"seats": "tandem",
-		"colours": {"fabric": "37503c", "board": "9a7048", "tubes": "6d7672"},
+		"colours": {"fabric": "37503c", "board": "9a8c84", "tubes": "6d7672"},
 		"front": {"below": 222}
 	},
 	"ka7": {
 		"like": "family trapeze",
-		"source": "estimated, after a relative",
+		"source": "photograph of the board of the Ka 7 D-5118 on Wikimedia Commons; the slip ball is where that one has its compass",
 		"seats": "tandem",
-		"colours": {"fabric": "5d4431", "board": "5a5f60", "tubes": "5f6a66"},
-		"front": {"below": 250}
+		"colours": {"fabric": "5d4431", "board": "64301f", "tubes": "5f6a66"},
+		"front": {"shape": "lobe", "wide": 530, "high": 263, "leans": 4, "below": 195, "knob": [-205, 140], "screws": [[232, 140], [100, 20], [40, 245]], "holes": {"1": [-141, 118, "80", "airspeed"], "2": [-47, 118, "80", "vane"], "3": [50, 118, "80", "indicator"], "4": [147, 118, "80", "altimeter"], "5": [-72, 37, "57", "ball"], "6": [0, 217, "57", "radio"]}}
 	},
 	"ka8": {
 		"like": "family arch",
@@ -155,31 +162,27 @@
 	"asw17": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "323438"}},
 	"asw19": {
 		"like": "family bell",
+		"source": "photograph of the board of an ASW 19 by M. Zwilling on Wikimedia Commons; the slip ball is where that one has a screen",
 		"colours": {"fabric": "7c2a22", "board": "323438"},
-		"front": {"wide": 500}
+		"front": {"wide": 500, "high": 250, "holes": {"1": [-78, 128, "80", "airspeed"], "2": [174, 184, "57", "vane"], "3": [116, 115, "80", "electronic"], "4": [-157, 206, "57", "altimeter"], "5": [18, 74, "57", "ball"], "6": [0, 273, "57", "radio"]}}
 	},
-	"asw20": {
-		"like": "family bell",
-		"source": "estimated, after a relative",
-		"colours": {"fabric": "27406b", "board": "323438"},
-		"front": {"wide": 490}
-	},
+	"asw20": {"like": "asw19", "source": "estimated, as in the ASW 19, which has the same hull", "colours": {"fabric": "27406b", "board": "323438"}},
 	"asw22": {
 		"like": "family bell",
 		"source": "estimated, after a relative",
 		"colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"},
 		"front": {"holes": {"1": [0, 86, "80", "airspeed"], "2": [-90, 100, "80", "vane"], "3": [91, 93, "80", "altimeter"], "4": [-86, 180, "80", "averager"], "5": [0, 189, "80", "electronic"], "6": [92, 170, "57", "ball"], "7": [0, 273, "57", "radio"], "8": [0, 340, "57", "load"]}, "knob": [-34, 400]}
 	},
-	"asw24": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "gelcoat": "b4b5b2", "board": "323438"}},
+	"asw24": {"like": "asw27", "source": "estimated, after the ASW 27, whose hull is nearly the same", "colours": {"fabric": "27406b", "gelcoat": "b4b5b2", "board": "323438"}},
 	"asw27": {
 		"like": "family bell",
 		"source": "photograph of the board of an ASW 27 by Eber 8255 on Wikimedia Commons",
 		"colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "3b3835"},
 		"front": {"wide": 454, "high": 234, "neck": 55, "below": 152, "ahead": 630, "holes": {"1": [0, 86, "80", "airspeed"], "2": [-88, 100, "57", "vane"], "3": [87, 96, "57", "altimeter"], "4": [-83, 178, "57", "averager"], "5": [0, 182, "80", "electronic"], "6": [90, 176, "57", "ball"], "7": [5, 265, "57", "radio"]}}
 	},
-	"asw28": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"}},
-	"asw28-18": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"}},
-	"asg29": {"like": "family bell", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"}},
+	"asw28": {"like": "asw27", "source": "estimated, after the ASW 27, whose hull is nearly the same", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"}},
+	"asw28-18": {"like": "asw27", "source": "estimated, after the ASW 27, whose hull is nearly the same", "colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"}},
+	"asg29": {"like": "asw27", "source": "estimated, after the ASW 27, whose hull is nearly the same", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"}},
 	"ash26": {
 		"like": "family bell",
 		"source": "estimated, after a relative",

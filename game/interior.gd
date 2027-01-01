@@ -1197,7 +1197,10 @@ func _cowl(board: Dictionary, place: Transform3D, ring: PackedVector2Array, seat
 		for i in start.size():
 			var p := start[i]
 			var far := Vector3(place.origin.x + (p.x - place.origin.x) * 0.62, middle + (p.y - (place.origin.y + start[0].y) / 2.0) * 0.72, last)
-			row.append(Vector3(lerpf(p.x, far.x, s), lerpf(p.y, far.y, s), lerpf(p.z, far.z, t)))
+			var at := Vector3(lerpf(p.x, far.x, s), lerpf(p.y, far.y, s), lerpf(p.z, far.z, t))
+			# A narrow nose gets smaller sooner.
+			at.x = signf(at.x) * clampf(absf(at.x) + room_at(at) - 0.008, 0.0, absf(at.x))
+			row.append(at)
 		rows.append(row)
 	forms.sheet(rows, "cowl", 60.0, place.origin + Vector3(0, 1.0, 0.6))
 	# Where the compass stands, in the middle: the same curve as above.
