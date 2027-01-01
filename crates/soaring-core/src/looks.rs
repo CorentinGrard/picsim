@@ -48,6 +48,12 @@ pub struct Look {
     pub fabric: Option<Fabric>,
     /// The lower side of a runner below the nose, to land on: aft and up. Empty without one.
     pub runner: Vec<[f64; 2]>,
+    /// The doors of a main wheel that folds, where they were measured: from and to, aft of its middle, and how deep they hang, metres.
+    pub doors: Option<[f64; 3]>,
+    /// Doors on the back of the hull, over an engine that folds into it: from and to, aft.
+    pub engine: Option<[f64; 2]>,
+    /// Rows of slots along the edges of those, which let warm air out: from and to, aft.
+    pub slots: Vec<[f64; 2]>,
     /// The canopy that stands on the hull, if it is narrower than that.
     pub hood: Option<Hood>,
     /// Lower edge of the canopy from front to rear. For an open cockpit, only where the opening starts and ends.
@@ -529,6 +535,20 @@ impl Look {
                 .find(of_it)
                 .and_then(|w| w.get(6).map(|r| numbers(r)))
                 .map_or(vec![], |r| r.as_chunks::<2>().0.iter().map(|p| place(p[0], p[1])).collect()),
+            doors: lines("doors").find(of_it).map(|d| {
+                let n = numbers(d[3]);
+                [n[0], n[1], n[2]]
+            }),
+            engine: lines("engine").find(of_it).map(|e| {
+                let n = numbers(e[3]);
+                [n[0], n[1]].map(|aft| place(aft, 0.0)[0])
+            }),
+            slots: lines("engine")
+                .find(of_it)
+                .and_then(|e| e.get(4).map(|s| numbers(s)))
+                .map_or(vec![], |s| {
+                    s.as_chunks::<2>().0.iter().map(|ends| ends.map(|aft| place(aft, 0.0)[0])).collect()
+                }),
             hood: Hood::of(id, &place),
             rests: Rests::of(id, &place),
             incidence: wing.get(2).copied().unwrap_or(2.5),

@@ -68,6 +68,12 @@ uniform float grime = 0.0;
 // Openings below the hull: from and to, metres aft, half their width, and 1 if doors close it.
 const int WELLS = 3;
 uniform vec4 wells[WELLS];
+// Two doors on the back of the hull, over an engine: from and to, metres aft, and half their width at both. And the rows of slots along
+// their edges: from and to.
+uniform vec4 engine = vec4(0.0);
+const int ROWS = 2;
+uniform int engine_slots = 0;
+uniform vec2 engine_slot[ROWS];
 // Hole in the nose: metres aft and up, and its radius.
 uniform vec3 inlet = vec3(0.0);
 // Openings for the airbrakes: from and to, metres out, and how far aft their middle is at both. Whether they are open, above and
@@ -215,6 +221,27 @@ vec2 opening() {
 	return found;
 }
 
+// How deep this is inside a slot beside the doors over an engine, from 0 to 1 (x), and how much of the edge of a door is here (y).
+vec2 over_engine() {
+	if (engine.y <= engine.x || faces_up < 0.05) {
+		return vec2(0.0);
+	}
+	float half_wide = mix(engine.z, engine.w, clamp((place.z - engine.x) / (engine.y - engine.x), 0.0, 1.0));
+	vec2 off = abs(vec2(place.x, place.z - 0.5 * (engine.x + engine.y))) - vec2(half_wide, 0.5 * (engine.y - engine.x));
+	float far = max(off.x, off.y);
+	float edge = max(line(far, 0.003), line(place.x, 0.003) * (1.0 - beyond(0.0, far)));
+	float hole = 0.0;
+	for (int i = 0; i < engine_slots; i++) {
+		vec2 row = engine_slot[i];
+		float on = beyond(row.x, place.z) * (1.0 - beyond(row.y, place.z)) * beyond(0.004, off.x) * (1.0 - beyond(0.030, off.x));
+		// Thin bars between them.
+		float bars = (place.z - row.x) / 0.075;
+		float bar = (1.0 - beyond(0.045, abs(fract(bars + 0.5) - 0.5))) * (1.0 - smoothstep(0.15, 0.5, fwidth(bars)));
+		hole = max(hole, on * (1.0 - 0.55 * bar));
+	}
+	return vec2(hole, edge * (1.0 - hole));
+}
+
 void fragment() {
 	float further = nose_lean * max(nose_top - place.y, 0.0);
 	if (nose_point.z > 0.0) {
@@ -283,8 +310,9 @@ void fragment() {
 		dark = max(dark, 0.22 * max(line(abs(place.x) - tape_at, 0.0015), line(abs(place.x) - tape_at - 0.038, 0.0015)));
 	}
 	vec2 well = opening();
-	dark = max(dark, well.y);
-	float hole = well.x;
+	vec2 above_engine = over_engine();
+	dark = max(dark, max(well.y, 0.8 * above_engine.y));
+	float hole = max(well.x, 0.96 * above_engine.x);
 	if (inlet.z > 0.0 && place.z < inlet.x + 0.15) {
 		hole = max(hole, 1.0 - beyond(inlet.z, length(vec2(place.x, place.y - inlet.y))));
 	}

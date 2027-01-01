@@ -5,9 +5,9 @@ extends RefCounted
 
 const DARK := Color(0.030, 0.030, 0.031)
 ## The opening for a main wheel that folds: free in front of its tyre, how far it goes on behind the middle of the wheel, compared
-## with its radius, and half its width, metres. By eye from photographs of the LS4, Discus, ASW 27 and Duo Discus.
+## with its radius, and half its width, metres. The mean of those measured on photographs, for the types that have no own ones.
 const ROOM := 0.015
-const BEHIND := 1.95
+const BEHIND := 1.5
 const HALF := 0.108
 ## Free around a wheel that does not fold.
 const SLOT := 0.014
@@ -49,8 +49,15 @@ func _init(model: GliderModel, body: Node3D, hull: ShaderMaterial, flight: Glide
 	while _wells.size() < 3:
 		_wells.append(Vector4.ZERO)
 	if folds:
+		# The doors may begin behind the front of the opening. Then a plate on the leg closes what is ahead of them.
+		var from := _wells[0].x
+		var doors := _model.doors()
+		if doors.z > 0.0:
+			from = maxf(from, _wheels[0].position.z + doors.x)
 		for hand: float in [-1.0, 1.0]:
-			_add_door(hand, _wells[0])
+			_add_door(hand, Vector4(from, _wells[0].y, _wells[0].z, 0.0))
+		if from - _wells[0].x > 0.05:
+			_add_plate(_wheels[0], from - _wells[0].x)
 	_hull.set_shader_parameter("wells", _wells)
 	_show(flight)
 
@@ -89,7 +96,11 @@ func _well(wheel: Dictionary, folds: bool) -> Vector4:
 	var radius: float = wheel.radius
 	var up := middle.y - _belly(0.0, middle.z).y
 	if folds:
-		return Vector4(middle.z - sqrt(maxf(radius * radius - up * up, 0.0)) - ROOM, middle.z + BEHIND * radius, HALF, 0.0)
+		var front := middle.z - sqrt(maxf(radius * radius - up * up, 0.0)) - ROOM
+		var doors := _model.doors()
+		if doors.z > 0.0:
+			return Vector4(minf(front, middle.z + doors.x), middle.z + doors.y, doors.z, 0.0)
+		return Vector4(front, middle.z + BEHIND * radius, HALF, 0.0)
 	for cover in _covers:
 		up += cover.depth_at(0.0, middle.z)
 	if absf(up) >= radius:
@@ -165,6 +176,34 @@ func _add_door(hand: float, well: Vector4) -> void:
 	door.set_meta("closed", closed.basis)
 	_body.add_child(door)
 	_doors.append(door)
+
+
+## The plate on the leg, ahead of the tyre, and the two struts that hold it.
+func _add_plate(holder: Node3D, long: float) -> void:
+	var wheel: Dictionary = holder.get_meta("wheel")
+	var radius: float = wheel.radius
+	var wide := wide_for(radius) + 0.05
+	var plate := MeshInstance3D.new()
+	var sheet := BoxMesh.new()
+	sheet.size = Vector3(wide, THICK, long)
+	plate.mesh = sheet
+	plate.material_override = _model.plain_paint()
+	plate.position = Vector3(0.0, 0.30 * radius, -1.10 * radius - 0.30 * long)
+	plate.rotation.x = deg_to_rad(24.0)
+	holder.add_child(plate)
+	for hand: float in [-1.0, 1.0]:
+		var strut := MeshInstance3D.new()
+		var rod := CylinderMesh.new()
+		rod.top_radius = 0.011
+		rod.bottom_radius = 0.011
+		rod.height = 1.35 * radius
+		rod.radial_segments = 8
+		rod.rings = 0
+		strut.mesh = rod
+		strut.material_override = _model._plain(Color(0.34, 0.35, 0.36), 0.5)
+		strut.position = Vector3(hand * (0.5 * wide_for(radius) + 0.018), 0.42 * radius, -0.52 * radius)
+		strut.rotation.x = deg_to_rad(-52.0)
+		holder.add_child(strut)
 
 
 ## A tyre on a rim with a dish on both sides.

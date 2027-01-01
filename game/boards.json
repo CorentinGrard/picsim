@@ -169,8 +169,8 @@
 	"asw20": {"like": "asw19", "source": "estimated, as in the ASW 19, which has the same hull", "colours": {"fabric": "27406b", "board": "323438"}},
 	"asw22": {
 		"like": "family bell",
-		"source": "estimated, after a relative",
-		"colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"},
+		"source": "estimated, after a relative; the colour of the seat from a photograph on Wikimedia Commons by Uli Elch",
+		"colours": {"fabric": "8c2428", "gelcoat": "b4b5b2", "board": "323438"},
 		"front": {"holes": {"1": [0, 86, "80", "airspeed"], "2": [-90, 100, "80", "vane"], "3": [91, 93, "80", "altimeter"], "4": [-86, 180, "80", "averager"], "5": [0, 189, "80", "electronic"], "6": [92, 170, "57", "ball"], "7": [0, 273, "57", "radio"], "8": [0, 340, "57", "load"]}, "knob": [-34, 400]}
 	},
 	"asw24": {"like": "asw27", "source": "estimated, after the ASW 27, whose hull is nearly the same", "colours": {"fabric": "27406b", "gelcoat": "b4b5b2", "board": "323438"}},
@@ -185,8 +185,8 @@
 	"asg29": {"like": "asw27", "source": "estimated, after the ASW 27, whose hull is nearly the same", "colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"}},
 	"ash26": {
 		"like": "family bell",
-		"source": "estimated, after a relative",
-		"colours": {"fabric": "4d5560", "gelcoat": "b4b5b2", "board": "323438"},
+		"source": "estimated, after a relative; the colour of the seat from a photograph on Wikimedia Commons by Balcer",
+		"colours": {"fabric": "37424f", "gelcoat": "b4b5b2", "board": "323438"},
 		"front": {"holes": {"1": [0, 86, "80", "airspeed"], "2": [-90, 100, "80", "vane"], "3": [91, 93, "80", "altimeter"], "4": [-86, 180, "80", "averager"], "5": [0, 189, "80", "electronic"], "6": [92, 170, "57", "ball"], "7": [0, 273, "57", "radio"], "8": [0, 340, "57", "load"]}, "knob": [-34, 400]}
 	},
 	"ash31": {
@@ -210,9 +210,9 @@
 	},
 	"ash30": {
 		"like": "family bell",
-		"source": "estimated, after a relative",
+		"source": "estimated, after a relative; the colour of the seats from a photograph on Wikimedia Commons by Bergfalke2",
 		"seats": "tandem",
-		"colours": {"fabric": "2a2b2e", "gelcoat": "b4b5b2", "board": "323438"},
+		"colours": {"fabric": "a19e95", "gelcoat": "b4b5b2", "board": "323438"},
 		"front": {"holes": {"1": [0, 86, "80", "airspeed"], "2": [-90, 100, "80", "vane"], "3": [91, 93, "80", "altimeter"], "4": [-86, 180, "80", "averager"], "5": [0, 189, "80", "electronic"], "6": [92, 170, "57", "ball"], "7": [0, 273, "57", "radio"], "8": [0, 340, "57", "load"]}, "knob": [-34, 392]}
 	},
 	"std-cirrus": {"like": "family hump", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "board": "333538", "gelcoat": "a9aaa6"}},
@@ -308,7 +308,7 @@
 		"like": "family shield",
 		"seats": "tandem",
 		"colours": {"fabric": "5f5a5c", "board": "26272a", "carpet": "42454c"},
-		"source": "photograph of the board of a DG-505 on Wikimedia Commons by Rouvix: shape, places and colours; the rear board is estimated",
+		"source": "photograph of the board of a DG-505 on Wikimedia Commons by StromBer: shape, places and colours; the rear board is estimated",
 		"front": {"holes": {"1": [0, 62, "80", "airspeed"], "2": [-90, 106, "80", "vane"], "3": [94, 100, "80", "altimeter"], "4": [0, 131, "57", "averager"], "5": [0, 208, "80", "electronic"], "6": [-86, 188, "57", "ball"], "7": [0, 292, "57", "radio"]}}
 	},
 	"dg1000": {"like": "family shield", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "27406b", "board": "333438", "carpet": "42454c"}},
@@ -323,7 +323,13 @@
 		"colours": {"fabric": "5d4431", "board": "323438"},
 		"front": {"wide": 526, "high": 250, "neck": 65, "holes": {"1": [-165, 118, "80", "averager"], "2": [-80, 66, "80", "airspeed"], "3": [15, 60, "57", "clock"], "4": [10, 150, "80", "vane"], "5": [104, 128, "57", "radio"], "6": [190, 150, "80", "altimeter"], "7": [0, 238, "57", "ball"]}}
 	},
-	"pegase": {"like": "family box", "colours": {"fabric": "5d4431", "board": "7d8183"}, "style": "shell"},
+	"pegase": {
+		"like": "family box",
+		"colours": {"fabric": "2c2d2f", "board": "3b404b", "gelcoat": "b3b1a8"},
+		"style": "shell",
+		"source": "photograph of the cockpit of a Centrair 101 on Wikimedia Commons by Luna04: shape, places, seat and colours; the radio is estimated",
+		"front": {"holes": {"1": [-94, 66, "57", "clock"], "2": [0, 62, "80", "vane"], "3": [94, 66, "57", "ball"], "4": [-100, 154, "80", "averager"], "5": [2, 160, "80", "airspeed"], "6": [100, 156, "80", "altimeter"], "7": [0, 246, "57", "radio"]}}
+	},
 	"marianne": {"like": "family box", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "27406b", "board": "323438"}},
 	"squale": {"like": "family box", "source": "estimated, after a relative", "colours": {"fabric": "8b7f68", "board": "3a3c3f"}},
 	"edelweiss": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "8b7f68", "board": "44474a", "plywood": "b08a5a"}, "style": "ply"},

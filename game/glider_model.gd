@@ -14,6 +14,7 @@ const COLOURS := {
 	scarlet = Color(0.70, 0.105, 0.03), azure = Color(0.03, 0.27, 0.54),
 	# The stripes of Rolladen-Schneider.
 	royal = Color(0.02, 0.17, 0.60),
+	soot = Color(0.055, 0.060, 0.072),
 	# Bare resin and glass, inside a wing.
 	resin = Color(0.45, 0.39, 0.28),
 }
@@ -395,6 +396,11 @@ func covers() -> Vector2:
 	return _look.fairings
 
 
+## The doors of a main wheel that folds: from and to, aft of its middle, and how deep they hang. Zero if nobody has measured them.
+func doors() -> Vector3:
+	return _look.doors
+
+
 ## Where the rudder starts.
 func hull_end() -> float:
 	return _stern()
@@ -681,6 +687,13 @@ func _add_hull() -> void:
 	if _shape.build in ["glass", "late"]:
 		# The tip itself is a point, so the hole is a little behind it.
 		paint.set_shader_parameter("inlet", Vector3(rings[0], (_rings[0].y + _rings[0].z) / 2.0, 0.014))
+	var engine: Vector2 = _look.engine
+	if engine.y > engine.x:
+		# Doors over an engine are as wide as the back of the hull is fairly flat.
+		var half := func(aft: float) -> float: return minf(0.15, 0.66 * _ring(aft).w)
+		paint.set_shader_parameter("engine", Vector4(engine.x, engine.y, half.call(engine.x), half.call(engine.y)))
+		paint.set_shader_parameter("engine_slots", _look.engine_slots.size())
+		paint.set_shader_parameter("engine_slot", _look.engine_slots)
 	if "n" in _look.trim:
 		paint.set_shader_parameter("nose_to", _nose_to())
 		paint.set_shader_parameter("nose_top", _ring(from).y)

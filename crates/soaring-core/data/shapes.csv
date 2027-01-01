@@ -12,8 +12,8 @@
 # others on Wikimedia Commons; docs/open-questions.md, question 49, names them all. Only sizes are taken from them.
 # The ASK 21, Ka 6, ASW 27, ASK 13, Ka 7, Ka 8, ASK 18, ASK 23, ASW 15, ASW 17, ASW 19, ASW 20, ASW 22, ASW 24, ASW 28 and
 # ASG 29 follow the drawings of their maker, the Discus and the Duo Discus those in their manuals. The ASK 13, Ka 7, Ka 8, ASK 23,
-# ASW 15, ASW 19, ASW 20, ASW 24, ASW 28 and ASG 29 were compared with photographs on Wikimedia Commons, whose authors are in
-# docs/open-questions.md, question 49.
+# ASW 15, ASW 19, ASW 20, ASW 24, ASW 28, ASG 29, and every type whose marks are from "photographs", were compared with pictures
+# on Wikimedia Commons, whose authors are in docs/open-questions.md, question 49.
 # Hulls, canopies, wheels and plans of wings of the other gliders whose body is a "drawing" follow the one named in drawings.csv, and
 # lie on it within 2 to 3 cm. The canopies of the DG-100, DG-200, DG-500, DG-1000 and Club Libelle follow photographs instead.
 # Parts that a wing hides come from the plan instead of the side. Where the two disagree on where the
@@ -69,6 +69,10 @@
 # hood,body,source,how full it is,outline. A canopy that stands on the hull and is narrower: aft, lower edge, top.
 # wheels,gliders,source,main,nose,tail,runner. Each: aft, radius, lowest point, m; or "skid", aft, lowest point; or "-".
 #   runner: the line of the skid below the nose: aft, up, by turns.
+# doors,gliders,source,place. The doors of a main wheel that folds: from and to, aft of its middle, and how deep they hang, m. Read
+#   beside the wheel on photographs whose place was found, to some 3 cm. Without a line: the mean of these.
+# engine,gliders,source,doors,slots. Two doors on the back of the hull, over an engine that folds: from and to, aft. slots: rows of them
+#   along both edges, which let warm air out: from and to, by turns.
 # marks,glider,source,stripe,name,gaps,nose. stripe: its colour if it is not that of the trim; aft, up, half width, by turns.
 #   name: "script", "wide", "dg" or "ls" for letters of the maker, "plain", or "white" or "gap" in the stripe, with "+" between
 #   two that go together, and "/" and its colour if it has one of its own; aft, up, height of its capitals; the words, if
@@ -240,7 +244,7 @@ body,sgs232,drawing,8.15,2.27 0.32 3.3,1.18 ^ 1.25 0.36 1.42 0.30 1.60 0.295 2.7
 body,sgs233,drawing,7.85,2.054 0.95,0.84 ^ 0.9 0.36 1.95 0.42 2.95 0.46 3.05 ^,2.03,0.7,0 0.025 0.025 0 0.03 0.071 -0.053 0.054 0.08 0.144 -0.137 0.114 0.16 0.242 -0.21 0.172 0.28 0.335 -0.284 0.228 0.45 0.416 -0.367 0.279 0.7 0.493 -0.433 0.322 0.95 0.639 -0.451 0.332 1.2 0.798 -0.451 0.318 1.5 0.905 -0.471 0.326 1.8 0.964 -0.493 0.329 2.1 0.969 -0.495 0.326 2.4 0.924 -0.47 0.318 2.7 0.86 -0.399 0.308 3 0.801 -0.314 0.299 3.4 0.751 -0.208 0.292 3.9 0.735 -0.072 0.272 4.5 0.736 0.069 0.229 5.1 0.735 0.133 0.182 5.7 0.735 0.197 0.155 6.3 0.738 0.261 0.124 6.9 0.764 0.325 0.061 7.6 0.73 0.41 0.05,strut 2.3 -0.1 0.41
 body,sparrowhawk,drawing,6.28,1.75 0.17 2,0.28 ^ 0.40 0.11 0.85 0.07 1.30 0.10 1.75 0.21 2.00 0.40 2.05 ^,-,0,0 0.009 0.009 0 0.03 0.054 -0.031 0.04 0.08 0.098 -0.071 0.071 0.16 0.15 -0.119 0.106 0.28 0.211 -0.177 0.139 0.45 0.285 -0.227 0.18 0.7 0.374 -0.277 0.24 0.95 0.448 -0.312 0.28 1.2 0.501 -0.333 0.305 1.5 0.533 -0.337 0.319 1.8 0.535 -0.314 0.312 2.1 0.517 -0.271 0.285 2.4 0.484 -0.213 0.253 2.7 0.439 -0.151 0.221 3 0.39 -0.097 0.186 3.4 0.328 -0.045 0.149 3.9 0.269 -0.001 0.113 4.5 0.221 0.033 0.08 5.1 0.195 0.052 0.058 5.7 0.18 0.067 0.034 6.06 0.17 0.08 0.03,-
 body,antares,drawing,7.4,2.011 0.22 2.9,0.30 ^ 0.42 0.06 0.75 -0.035 1.70 0.10 1.90 0.24 2.02 ^,-,0,0 -0.023 -0.023 0 0.03 0.032 -0.069 0.04 0.08 0.071 -0.099 0.072 0.16 0.12 -0.144 0.112 0.28 0.183 -0.202 0.154 0.45 0.258 -0.26 0.189 0.7 0.346 -0.324 0.224 0.95 0.412 -0.369 0.261 1.2 0.46 -0.39 0.283 1.5 0.493 -0.364 0.288 1.8 0.5 -0.311 0.284 2.1 0.485 -0.263 0.271 2.4 0.454 -0.214 0.263 2.7 0.41 -0.171 0.261 3 0.365 -0.14 0.245 3.4 0.314 -0.11 0.208 3.9 0.27 -0.079 0.168 4.5 0.238 -0.045 0.138 5.1 0.221 -0.022 0.119 5.7 0.21 -0.009 0.107 6.3 0.197 0 0.098 7.37 0.18 0.02 0.035,-
-body,eta,estimated,9.75,3.2 0.3,0.45 ^ 0.8 0.05 1.75 0.2 2.9 0.27 3.2 ^,1.8,0,0 0 0 0 0.15 0.11 -0.09 0.1 0.5 0.28 -0.18 0.2 1 0.47 -0.26 0.28 1.6 0.64 -0.32 0.34 2.3 0.75 -0.34 0.365 3.1 0.76 -0.32 0.36 3.7 0.66 -0.26 0.32 4.6 0.49 -0.13 0.21 5.81 0.38 -0.04 0.15 7.41 0.31 0.02 0.11 8.72 0.27 0.05 0.08 9.72 0.26 0.07 0.035,-
+body,eta,photographs,9.75,2.87 0.35 3.5,0.82 ^ 0.95 0.17 1.10 0.08 1.75 0.12 2.50 0.195 2.72 0.33 2.865 ^,-,0,0 0 0 0 0.03 0.044 -0.061 0.049 0.08 0.078 -0.088 0.076 0.16 0.115 -0.131 0.105 0.28 0.167 -0.184 0.144 0.45 0.238 -0.232 0.188 0.7 0.345 -0.285 0.239 1 0.45 -0.326 0.288 1.4 0.567 -0.355 0.33 1.8 0.64 -0.362 0.354 2.2 0.683 -0.345 0.359 2.6 0.7 -0.292 0.345 3 0.676 -0.242 0.312 3.4 0.620 -0.19 0.287 3.8 0.516 -0.118 0.264 4.3 0.41 -0.022 0.230 4.9 0.311 0.044 0.192 5.6 0.262 0.058 0.162 6.4 0.256 0.047 0.140 7.2 0.246 0.030 0.120 8 0.225 0.017 0.100 8.7 0.215 0.020 0.080 9.70 0.20 0.06 0.035,-
 body,js1,estimated,7.17,2.05 0.24,0.36 ^ 0.65 0.04 1.78 0.16 2.07 ^,-,0,0 0 0 0 0.12 0.1 -0.08 0.09 0.4 0.24 -0.15 0.17 0.8 0.38 -0.22 0.24 1.3 0.51 -0.26 0.295 1.8 0.56 -0.27 0.31 2.3 0.52 -0.24 0.285 2.91 0.4 -0.16 0.2 3.62 0.29 -0.09 0.13 4.74 0.22 -0.04 0.1 6.05 0.18 -0.01 0.07 7.17 0.17 0.01 0.03,-
 body,fox,estimated,7.38,2.2 0.3,0.5 ^ 0.75 0.12 1.6 0.25 2.15 0.3 2.4 ^,1.4,0,0 0 0 0 0.12 0.15 -0.11 0.12 0.4 0.33 -0.21 0.22 0.85 0.55 -0.31 0.31 1.35 0.72 -0.37 0.35 1.9 0.78 -0.38 0.36 2.5 0.72 -0.34 0.34 3.21 0.57 -0.23 0.27 4.11 0.46 -0.1 0.2 5.32 0.4 0 0.14 7.33 0.35 0.12 0.045,gear 0.20 0 0.09
 body,asw20,drawing,6.82,2.051 0.285 3,0.51 ^ 0.73 0.11 1.77 0.22 2.09 ^,-,0,0 -0.006 -0.006 0 0.03 0.024 -0.025 0.022 0.08 0.063 -0.045 0.045 0.16 0.116 -0.074 0.077 0.28 0.183 -0.113 0.117 0.45 0.263 -0.16 0.163 0.7 0.361 -0.209 0.217 0.95 0.437 -0.241 0.259 1.2 0.497 -0.261 0.29 1.51 0.547 -0.268 0.308 1.81 0.562 -0.249 0.308 2.12 0.548 -0.204 0.294 2.43 0.517 -0.154 0.268 2.74 0.478 -0.11 0.237 3.05 0.436 -0.073 0.209 3.47 0.383 -0.031 0.182 4 0.327 -0 0.159 4.64 0.272 0.01 0.132 5.28 0.217 0.01 0.105 5.93 0.169 0.012 0.076 6.77 0.16 0.05 0.035,-
@@ -288,6 +292,42 @@ battens,ask18,drawing,0.1 v 0.34 1.8 v 0.34 3 v 0.16 7 v 0.16,0.24 -0.125 0.80 1
 battens,ka8,drawing,0.1 v 0.26 2.2 v 0.26 3.45 v 0.14 7 v 0.14,0.03 -0.08 0.70 0.8 -0.14 0.70 2.2 -0.03 0.66 3.45 v 0.24 7 v 0.24,waist 0.35 0.005 1 1 0.08 1 3.9 0.265 1 6.2 0.38 1,1 0.34 0.98 1.68 0.39 0.98 6.15 0.47 0.95,2.95 0.62 0.70 5.8 0.62 0.70
 battens,ka7,drawing,0.1 v 0.30 2.6 v 0.30 4.4 v 0.14 8 v 0.14,0.03 -0.08 0.88 1 -0.14 0.88 1.2 -0.14 0.88 2.6 -0.04 0.80 4.4 v 0.24 8 v 0.24,waist 0.28 -0.02 1 1.2 0.09 1 4.6 0.29 1 7.2 0.40 1,1.1 0.36 0.92 2.5 0.42 0.94 3.6 0.455 0.95 7.25 0.525 0.95,3.7 0.71 0.66 6.5 0.66 0.66
 battens,ask13,drawing,0.1 v 0.29 2.6 v 0.29 4.4 v 0.14 8 v 0.14,0.03 -0.09 0.87 1 -0.155 0.87 1.5 -0.15 0.87 2.6 -0.083 0.80 4.4 v 0.24 8 v 0.24,waist 0.35 0.06 1 1 0.12 1 2.2 0.20 1 7.3 0.42 1,3.25 0.57 0.81 7.25 0.57 0.75
+doors,asw15,photographs,-0.21 0.16 0.11
+doors,asw19 asw20,photographs,-0.22 0.22 0.085
+doors,pegase,photographs,-0.30 0.16 0.08
+doors,asw24,photographs,-0.30 0.29 0.12
+doors,asw27,photographs,-0.19 0.33 0.11
+doors,asw28 asg29,photographs,-0.08 0.42 0.15
+doors,asw28-18,sister,-0.08 0.42 0.15
+doors,ash26 ash31,photographs,-0.07 0.49 0.15
+doors,asg32 ash25,photographs,-0.05 0.58 0.15
+doors,ash30,sister,-0.05 0.58 0.15
+doors,asw22,photographs,-0.28 0.30 0.16
+doors,eta,photographs,-0.15 0.60 0.14
+doors,eb28,sister,-0.15 0.60 0.14
+doors,ls4,photographs,-0.19 0.25 0.11
+doors,ls7,sister,-0.19 0.25 0.11
+doors,ls8 ls8-18,photographs,-0.24 0.25 0.08
+doors,ls6,photographs,-0.10 0.39 0.12
+doors,ls10,sister,-0.10 0.39 0.12
+doors,dg100 dg200 dg300 dg400 dg600,photographs,-0.17 0.37 0.12
+doors,dg800,sister,-0.17 0.37 0.12
+doors,dg1000,photographs,-0.10 0.49 0.16
+doors,discus,photographs,-0.12 0.27 0.10
+doors,discus2 ventus2,sister,-0.12 0.27 0.10
+doors,duo,photographs,-0.05 0.58 0.14
+doors,arcus,sister,-0.05 0.58 0.14
+doors,cirrus,photographs,-0.27 0.26 0.12
+doors,std-cirrus,photographs,-0.02 0.28 0.10
+doors,nimbus3,photographs,-0.15 0.29 0.13
+engine,ash26,photographs,2.60 4.33,3.15 3.97
+engine,ash31,photographs,2.45 4.20,2.47 3.78
+engine,ash30,photographs,3.45 5.25,3.62 4.85
+engine,eta,photographs,3.50 5.65,3.88 4.48 4.53 5.13
+engine,eb28,sister,3.50 5.65,3.88 4.48 4.53 5.13
+engine,dg400,photographs,2.40 4.50
+engine,dg800,sister,2.40 4.50
+engine,antares,estimated,2.45 4.60
 marks,ls4,photographs,0.02 0 0.003 0.58 0.06 0.007 1.2 0.115 0.011 1.84 0.155 0.014,gap 1.2 0.117 0.05
 marks,ask21,photographs,0.40 0.06 0.002 0.8 0.095 0.006 1.2 0.145 0.010 1.9 0.228 0.016 2.56 0.285 0.021,white 2.24 0.2585 0.027,2.105 2.084 2.047 2.03 2.01 1.995 1.967 1.946 1.661 1.635 1.608 1.587 1.566 1.545 1.253 1.222 1.2 1.18 0.836 0.805
 marks,asw27,photographs,0.26 0.0 0 0.5 -0.022 0.006 0.8 -0.035 0.014 1.15 -0.028 0.016 1.45 0.01 0.011 1.77 0.08 0,-
@@ -340,6 +380,15 @@ marks,304,photographs,0.12 0.03 0.002 0.45 0.059 0.004 1.35 0.159 0.008,plain 1.
 marks,hornet,estimated,-,script 0.80 -0.010 0.040 Hornet
 marks,libelle301,estimated,-,script 1.10 0.010 0.040 Libelle
 marks,604,photographs,0.06 -0.085 0.003 0.60 -0.095 0.006 1.20 -0.055 0.007 1.75 -0.020 0.008,-
+marks,ash26,photographs,0.35 -0.011 0.001 0.52 -0.008 0.007 0.705 -0.002 0.012 0.915 0.006 0.022 1.145 0.023 0.029 1.41 0.053 0.040 1.72 0.071 0.036,white 1.43 0.064 0.033 ASH26E,0.85 0.875 1.29 1.33
+marks,ash31,photographs,0.25 0.000 0.001 0.62 0.004 0.007 1.07 0.035 0.009 1.50 0.078 0.007 1.65 0.094 0.002,gap 1.22 0.049 0.030 ASH 31 Mi,1.20 1.385
+marks,ash30,photographs,0.30 0.050 0.001 0.70 0.066 0.010 1.09 0.080 0.018 1.70 0.100 0.022 2.00 0.130 0.012,gap 1.71 0.104 0.034 ASH 30 Mi,1.69 1.915
+marks,asg32,photographs,0.69 -0.046 0.001 1.17 -0.020 0.008 1.99 0.054 0.012 2.73 0.115 0.006,gap 2.05 0.060 0.032 ASG 32,2.03 2.205
+marks,asw22,photographs,0 -0.018 0.0005 0.86 0.118 0.0005 0.865 0.032 0.001 1.12 0.056 0.010 1.50 0.071 0.014 1.85 0.098 0.014 2.01 0.110 0.014,gap 1.52 0.072 0.044 ASW 22,1.49 1.755
+marks,pegase,photographs,0 0 0.0005 0.33 0.035 0.0005 0.53 0.061 0.0005 0.78 0.10 0.0005,plain/red 1.06 0.083 0.028 PÉGASE
+marks,ask18,photographs,0.40 -0.205 0.010 0.50 -0.140 0.016 0.64 -0.075 0.020 1.00 -0.010 0.022 1.57 0.047 0.022 2.59 0.080 0.022 3.67 0.088 0.019 6.3 0.13 0.008,plain/orange 1.02 -0.075 0.040 ASK 18
+marks,eta,photographs,blue 1.15 -0.040 0.001 1.75 0.010 0.005 2.67 0.090 0.006,script 2.30 0.060 0.060 η,2.27 2.37
+marks,ash25,photographs,0.75 0.015 0.001 1.04 0.045 0.009 1.63 0.118 0.013 2.27 0.184 0.015 2.65 0.215 0.012,gap 1.30 0.077 0.036 ASH 25,1.27 1.475 1.56 1.60 1.90 1.94
 eyes,ask21,photographs,1.50 2.50
 eyes,ls4,photographs,1.55
 eyes,asw27,photographs,1.58
@@ -357,6 +406,7 @@ eyes,bocian,estimated,1.12 1.93
 eyes,nymphale,estimated,1.15 2.05
 eyes,calif,estimated,1.68
 eyes,bergfalke,estimated,1.20 1.92
+eyes,ash25,estimated,1.42 2.37
 wing,ask21,drawing,0 0.17 0.3 0.166 0.45 0.16 0.6 0.155 0.75 0.155 0.96 0.15
 wing,ka6,drawing,0 0.17 0.3 0.155 0.6 0.15 0.92 0.13
 wing,asw27,drawing,0 0.135 0.3 0.13 0.85 0.13 1 0.12,0.25 0.70
@@ -487,6 +537,7 @@ wheels,asg32,drawing,2.8 0.19 -0.68,-,8.5 0.1 -0.02
 wheels,ash25,drawing,2.58 0.19 -0.67,-,8.18 0.1 -0.02
 wheels,ash26,drawing,1.89 0.18 -0.59,-,6.5 0.1 -0.055
 wheels,ash30,drawing,2.78 0.19 -0.68,-,8.72 0.1 -0.015
+wheels,eta eb28,photographs,2.74 0.19 -0.60,-,9.20 0.1 -0.06
 wheels,ash31,drawing,1.9 0.18 -0.6,-,6.53 0.1 -0.07
 wheels,mini-nimbus,photographs,1.93 0.16 -0.51,-,5.9 0.07 -0.12
 wheels,shk,photographs,1.88 0.15 -0.52,-,5.75 0.08 -0.1
@@ -591,7 +642,7 @@ tail,sgs232,drawing,1.74 0 0.83 1.66 0.37 1.66 0.51 0.02 0.43 above,0.67 -0.09 0
 tail,sgs233,drawing,1.49 0.1 0.87 1.5 0.23 1.5 0.26 0.12 0.46 above,0.88 0.02 0.87 0.73 1.19 0.07 0.45
 tail,sparrowhawk,drawing,0.9 0 0.24 1.22 0 1.22 0.17 -0.09 0.35,0.68 0.24 0.34 0.25 1.03 0.07 0.3
 tail,antares,drawing,0.9 0 0.62 1.33 0 1.33 0 -0.11 0.4,0.62 1.33 0.43 0.3 1.42 0.08 0.28
-tail,eta,estimated,1.13 0.01 0.73 1.38 0.05 1.39 0 -0.19 0.36,0.81 1.38 0.52 0.32 1.45 0.16 0.28
+tail,eta,photographs,1.24 0 0.78 1.34 0.06 1.38 0 -0.13 0.36,0.81 1.36 0.52 0.32 1.45 0.16 0.28
 tail,eb28,estimated,1.13 0.01 0.73 1.38 0.05 1.39 0 -0.19 0.36,0.81 1.38 0.52 0.32 1.45 0.16 0.28
 tail,js1,estimated,0.96 0.01 0.56 1.07 0.05 1.08 0 -0.18 0.36,0.64 1.07 0.42 0.26 1.2 0.13 0.28
 tail,fox,estimated,1.56 0.01 1.06 1.16 0.35 1.19 0 -0.37 0.5,1.31 0.07 0.8 0.45 1.5 0.2 0.28
@@ -731,23 +782,23 @@ glider,ask13,ask13,ask13,4.8,-,red white red t
 glider,ka7,ka7,ka7,4.3,-,cream cream red nt
 glider,ka8,ka8,ka8,3,-,white white blue tel
 glider,ka6,ka6,ka6,3,-,cream cream red prl
-glider,ask18,ask18,ask18,3.2,-,white white red ns
+glider,ask18,ask18,ask18,3.2,-,cream cream orange ntrd
 glider,ask23,ask23,ask23,3,-,white white blue -
 glider,asw15,asw15,asw15,1.2,-,white white red ntr
 glider,asw17,asw17,asw17,2.3,-,white white red t
 glider,asw19,asw19,asw19,2.7,-,white white blue e
 glider,asw20,asw20,asw20,2.8,-,white white red te
-glider,asw22,asw22,asw22,3.7,0.4,white white blue r
+glider,asw22,asw22,asw22,3.7,0.4,white white scarlet nl
 glider,asw24,asw24,asw24,3.1 0.5 3.8,-,white white blue -
 glider,asw27,asw27,asw27,3.1,0.50,white white red -
 glider,asw28,asw28,asw28,3.2 0.6 4,0.45,white white red -
 glider,asw28-18,asw28,asw28,3.2 0.6 4,0.5,white white red -
 glider,asg29,asg29,asg29,3 0.75 4,0.5,white white blue -
-glider,asg32,asg32,asg32,2 0.5 1.5,0.55,white white red -
-glider,ash25,ash25,ash25,3.6,0.49,white white red t
-glider,ash26,ash26,ash26,2.8,0.45,white white red -
-glider,ash30,ash30,ash30,1.85,0.53,white white red -
-glider,ash31,ash31,ash31,2.85,0.48,white white red -
+glider,asg32,asg32,asg32,2 0.5 1.5,0.55,white white blue -
+glider,ash25,ash25,ash25,3.6,0.49,white white blue -
+glider,ash26,ash26,ash26,2.8,0.45,white white azure d
+glider,ash30,ash30,ash30,1.85,0.53,white white soot d
+glider,ash31,ash31,ash31,2.85,0.48,white white blue -
 glider,discus,discus,discus,3.3 0.94 9,-,white white red -
 glider,discus2,discus2,discus2,2.5 0.46 4.9 0.81 12.3,0.36,white white blue l
 glider,duo,duo,duo,3.3 0.5 4.2 0.8 8 0.91 13,0.42,white white blue -
@@ -786,7 +837,7 @@ glider,604,604,604,2,-,white white red tr
 glider,astir,astir,astir,3.5,-,white white scarlet nwc8
 glider,twin-astir,twin-astir,twin-astir,4,-,white white scarlet nwb6
 glider,twin2,twin2,twin2,4,-,white white scarlet nwb8
-glider,pegase,asw19,asw19,2.7,-,white white blue ntr
+glider,pegase,asw19,asw19,2.7,-,white white red nl
 glider,marianne,marianne,double,3,-,white white red ntr
 glider,puchacz,puchacz,puchacz,1.6,-,white white red ntr
 glider,junior,junior,junior,3,-,white white red ntr
@@ -829,7 +880,7 @@ glider,sgs232,sgs232,sgs232,3.5,-,silver silver blue ntr
 glider,sgs233,sgs233,sgs233,2,-,yellow yellow white r
 glider,sparrowhawk,sparrowhawk,sparrowhawk,2.5,-,white white red r
 glider,antares,antares,antares,2.8,0.5,white white blue -
-glider,eta,eta,long,3 0.75 6,0.4,white white blue -
+glider,eta,eta,long,3 0.75 6,0.5,white white azure l
 glider,eb28,eta,long,3 0.75 6,0.4,white white red -
 glider,js1,js1,triple,3 0.75 6,0.45,white white orange -
 glider,fox,fox,straight,1,-,white white red ntrs
