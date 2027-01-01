@@ -19,7 +19,7 @@ uniform float nose_to = -1000.0;
 uniform float nose_top = 0.0;
 uniform float nose_lean = 0.8;
 // Or it ends in a point on each side: how high that is, how far above and below it the paint ends straight, and how much further aft the
-// point is, metres.
+// point is, metres. Below 0, the second says that its edge bulges a little instead of being hollow.
 uniform vec3 nose_point = vec3(0.0);
 // On the rudder: above this height, and a thin line below that, or without one.
 uniform float trim_above = 1000.0;
@@ -48,9 +48,15 @@ uniform bool stripe_other = false;
 uniform vec3 stripe_colour : source_color = vec3(0.0);
 // A thin line below it, and a gap between them.
 uniform bool stripe_twice = false;
+// It may turn up the fin: how far aft its middle is there at height 0, how much further for each metre up, and half its width.
+uniform vec3 stripe_up = vec3(0.0);
+// Two thin lines before the paint of the wing tips.
+uniform bool tips_lined = false;
 const int GAPS = 12;
 uniform int stripe_gaps = 0;
 uniform vec2 stripe_gap[GAPS];
+// How much further aft a gap is for each metre up. With some, only the wide stripe is open, not the thin lines beside it.
+uniform float gap_leans = 0.0;
 // A stripe on the side of a detailed hull, that gets wider: its lower and upper edge, metres, where it starts and where it ends aft.
 uniform vec3 band_from = vec3(0.0);
 uniform vec3 band_to = vec3(0.0);
@@ -170,12 +176,23 @@ vec2 stripe_here(float aft, int first) {
 	return before.yz;
 }
 
-// How much of a stripe is here, which is so high and half as wide: see above. Where it has no width, only the paint of the nose ends.
-float on_stripe(vec2 here, int first) {
-	if (here.y < 0.0008) {
+// How far above the middle of the first stripe this is. On the fin, as far as it is ahead of its middle there.
+float above_stripe(vec2 here) {
+	float up = place.y - here.x;
+	if (stripe_up.z > 0.0) {
+		return min(up, (stripe_up.x + stripe_up.y * place.y - place.z) * here.y / stripe_up.z);
+	}
+	return up;
+}
+
+// How much of a stripe is here, which is half as wide and has its middle so far below: see above. Where it has no width, only the
+// paint of the nose ends.
+float on_stripe(float up, float wide, int first) {
+	if (wide < 0.0008) {
 		return 0.0;
 	}
-	return (1.0 - beyond(here.y, abs(place.y - here.x))) * beyond(stripe_at[first].x, place.z) * (1.0 - beyond(stripe_at[first + stripe_bends - 1].x, place.z));
+	float ended = first == 0 && stripe_up.z > 0.0 ? 0.0 : beyond(stripe_at[first + stripe_bends - 1].x, place.z);
+	return (1.0 - beyond(wide, abs(up))) * beyond(stripe_at[first].x, place.z) * (1.0 - ended);
 }
 
 // Lays what is written over the colour.
@@ -282,10 +299,14 @@ vec2 behind_canopy() {
 void fragment() {
 	float further = nose_lean * max(nose_top - place.y, 0.0);
 	if (nose_point.z > 0.0) {
-		float away = max(1.0 - abs(place.y - nose_point.x) / nose_point.y, 0.0);
-		further = nose_point.z * away * away;
+		float away = min(abs((place.y - nose_point.x) / nose_point.y), 1.0);
+		further = nose_point.z * (nose_point.y < 0.0 ? 1.0 - pow(away, 1.2) : (1.0 - away) * (1.0 - away));
 	}
 	float trimmed = max(1.0 - beyond(nose_to, place.z - further), beyond(tips_from, abs(place.x)));
+	if (tips_lined) {
+		float before = tips_from - abs(place.x);
+		trimmed = max(trimmed, max(line(before - 0.045, 0.009), line(before - 0.095, 0.009)));
+	}
 	if (trim_above < 100.0) {
 		trimmed = max(trimmed, max(beyond(trim_above, place.y), trim_lined ? line(place.y - trim_above + 0.035, 0.014) : 0.0));
 	}
@@ -310,18 +331,24 @@ void fragment() {
 		if (nose_point.z <= 0.0) {
 			trimmed *= beyond(stripe_other ? here.x + 1.8 * here.y : here.x - here.y, place.y);
 		}
-		float on = on_stripe(here, 0);
+		float up = above_stripe(here);
+		float on = on_stripe(up, here.y, 0);
 		if (stripe_twice) {
-			float up = place.y - here.x;
 			on *= 1.0 - beyond(-0.70 * here.y, up) * (1.0 - beyond(-0.42 * here.y, up));
 		}
 		if (second_stripe) {
-			second = on_stripe(stripe_here(place.z, BENDS), BENDS);
+			vec2 there = stripe_here(place.z, BENDS);
+			second = on_stripe(place.y - there.x, there.y, BENDS);
 		}
 		for (int i = 0; i < stripe_gaps; i++) {
-			float open = 1.0 - beyond(stripe_gap[i].x, place.z) * (1.0 - beyond(stripe_gap[i].y, place.z));
-			on *= open;
-			second *= open;
+			float aft = place.z - gap_leans * up;
+			float open = 1.0 - beyond(stripe_gap[i].x, aft) * (1.0 - beyond(stripe_gap[i].y, aft));
+			if (gap_leans > 0.0) {
+				on *= stripe_twice ? max(open, 1.0 - beyond(-0.56 * here.y, up)) : open;
+			} else {
+				on *= open;
+				second *= open;
+			}
 		}
 		if (stripe_other) {
 			other = on;

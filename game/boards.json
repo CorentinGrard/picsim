@@ -392,8 +392,18 @@
 		"source": "photograph of its board on Wikimedia Commons",
 		"front": {"shape": "plank", "wide": 580, "high": 118, "leans": 4, "below": 185, "cowl": 60, "lip": 20, "knob": [-246, 60], "holes": {"1": [-188, 58, "80", "airspeed"], "2": [-94, 58, "80", "vane"], "3": [0, 58, "80", "altimeter"], "4": [94, 58, "80", "turn"], "5": [180, 58, "57", "ball"]}}
 	},
-	"l13": {"like": "family oval", "seats": "tandem", "colours": {"fabric": "5d4431", "board": "a9adae", "primer": "a3ada0"}},
-	"l23": {"like": "family oval", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "27406b", "board": "33373a", "primer": "a3ada0"}},
+	"l13": {
+		"like": "family oval", "source": "photographs of two boards on Wikimedia Commons, by Rudolf H. Boettcher and Aleksandr Markin; the one behind estimated", "seats": "tandem",
+		"colours": {"fabric": "8a3c26", "board": "a9adae", "primer": "a3ada0"}, "rim": "metal",
+		"front": {"shape": "mask", "wide": 505, "high": 332, "leans": 6, "below": 115, "ahead": 530, "cowl": 150, "lip": 16, "knob": [0, 134], "holes": {"1": [-164, 178, "80", "altimeter"], "2": [-104, 102, "80", "airspeed"], "3": [0, 62, "80", "turn"], "4": [104, 102, "80", "vane"], "5": [164, 178, "80", "indicator"], "7": [0, 206, "80", "vane"], "8": [0, 288, "57", "ball"]}},
+		"back": {"shape": "mask", "wide": 480, "high": 300, "leans": 6, "ahead": 470, "cowl": 130, "lip": 16, "holes": {"1": [-170, 160, "80", "altimeter"], "2": [-96, 94, "80", "airspeed"], "3": [0, 58, "80", "turn"], "4": [96, 94, "80", "vane"], "5": [0, 255, "57", "ball"]}}
+	},
+	"l23": {
+		"like": "family oval", "source": "flight manual of the L 23, pages 7-4 and 7-5: drawings, not to scale; the slip ball is where they have the compass", "seats": "tandem",
+		"colours": {"fabric": "27406b", "board": "33373a", "primer": "a3ada0"},
+		"front": {"shape": "box", "wide": 497, "high": 200, "leans": 6, "below": 180, "cowl": 90, "lip": 26, "knob": [-52, 128], "holes": {"1": [-152, 128, "80", "altimeter"], "2": [-90, 55, "80", "airspeed"], "3": [0, 58, "80", "turn"], "4": [90, 55, "80", "vane"], "5": [152, 128, "80", "indicator"], "8": [0, 150, "57", "ball"]}},
+		"back": {"shape": "roof", "wide": 560, "high": 190, "leans": 6, "ahead": 450, "cowl": 90, "lip": 22, "holes": {"1": [-184, 112, "80", "altimeter"], "2": [-98, 68, "80", "airspeed"], "3": [0, 56, "80", "turn"], "4": [98, 68, "80", "vane"], "5": [0, 142, "57", "ball"]}}
+	},
 	"l33": {
 		"like": "family arch",
 		"colours": {"fabric": "27406b", "board": "33373a", "primer": "a9b0a6"},
@@ -403,11 +413,10 @@
 	"lak17": {"like": "family narrow angular", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "323438"}},
 	"lak19": {"like": "family narrow angular", "source": "estimated, after a relative", "colours": {"fabric": "4d5560", "board": "323438"}},
 	"bergfalke": {
-		"like": "family trapeze",
-		"source": "estimated, after a relative",
-		"seats": "tandem",
-		"colours": {"fabric": "37503c", "board": "5b6062", "tubes": "59635f"},
-		"front": {"below": 240}
+		"like": "family trapeze", "source": "photograph of both boards on Wikimedia Commons, by Bjørn Fjørtoft", "seats": "tandem",
+		"colours": {"fabric": "37503c", "board": "a9adae", "tubes": "8f9693"},
+		"front": {"shape": "plank", "wide": 400, "high": 205, "leans": 0, "below": 292, "cowl": 8, "lip": 6, "knob": [-120, 50], "screws": [[188, 20], [188, 188]], "holes": {"1": [-116, 138, "80", "vane"], "2": [0, 138, "80", "airspeed"], "3": [116, 138, "80", "altimeter"], "4": [0, 46, "57", "ball"]}},
+		"back": {"shape": "plank", "wide": 400, "high": 190, "leans": 0, "below": 290, "ahead": 500, "cowl": 8, "lip": 6, "screws": [[188, 20], [188, 172]], "holes": {"1": [-116, 124, "80", "vane"], "2": [0, 124, "80", "airspeed"], "3": [116, 124, "80", "altimeter"], "4": [0, 40, "57", "ball"]}}
 	},
 	"sf27": {"like": "family arch", "colours": {"fabric": "7c2a22", "board": "36393b", "tubes": "6a7470"}},
 	"spatz": {
@@ -420,7 +429,7 @@
 		"source": "estimated, after a relative",
 		"colours": {"fabric": "6d5a41", "board": "4a3220", "plywood": "a5743f", "leather": "4a2f1f"},
 		"style": "ply",
-		"front": {"below": 225}
+		"front": {"below": 268}
 	},
 	"weihe": {
 		"like": "family hexagon",

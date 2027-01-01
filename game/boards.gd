@@ -36,6 +36,9 @@ const SHAPES := {
 	disc = [Vector2(0, 0), Vector2(0.30, 0.03), Vector2(0.56, 0.13), Vector2(0.78, 0.31), Vector2(0.92, 0.54), Vector2(0.99, 0.80), Vector2(0.99, 0.96), Vector2(0.94, 1.0), Vector2(0.50, 1.0), Vector2(0.0, 1.0)],
 	# From wall to wall, with room for the knees.
 	arch = [Vector2(0, 0), Vector2(0.28, 0.008), Vector2(0.52, 0.045), Vector2(0.73, 0.125), Vector2(0.88, 0.25), Vector2(0.97, 0.43), Vector2(1.0, 0.64), Vector2(0.99, 0.86), Vector2(0.93, 0.985), Vector2(0.80, 1.0), Vector2(0.62, 0.93), Vector2(0.45, 0.90), Vector2(0.20, 0.96), Vector2(0.0, 0.975)],
+	# Of the Blaniks: round above, with wings over the knees and a tongue between them, like a mask. And half of six corners.
+	mask = [Vector2(0, 0), Vector2(0.17, 0.006), Vector2(0.345, 0.04), Vector2(0.53, 0.115), Vector2(0.76, 0.24), Vector2(0.93, 0.36), Vector2(0.995, 0.465), Vector2(0.975, 0.60), Vector2(0.88, 0.69), Vector2(0.65, 0.755), Vector2(0.40, 0.79), Vector2(0.27, 0.86), Vector2(0.18, 0.95), Vector2(0.0, 1.0)],
+	roof = [Vector2(0, 0), Vector2(0.46, 0.0), Vector2(0.58, 0.05), Vector2(0.80, 0.32), Vector2(0.95, 0.58), Vector2(1.0, 0.76), Vector2(0.99, 0.94), Vector2(0.94, 1.0), Vector2(0.50, 1.0), Vector2(0.0, 1.0)],
 	# A plank with round corners.
 	plank = [Vector2(0, 0), Vector2(0.45, 0.0), Vector2(0.80, 0.01), Vector2(0.95, 0.07), Vector2(1.0, 0.24), Vector2(1.0, 0.50), Vector2(1.0, 0.76), Vector2(0.95, 0.93), Vector2(0.80, 0.99), Vector2(0.45, 1.0), Vector2(0.0, 1.0)],
 }

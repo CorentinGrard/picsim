@@ -230,7 +230,9 @@ func _check_inside(id: String, model: GliderModel) -> void:
 			for k in range(0, points.size(), 7):
 				for tilt: float in [-tilts, tilts] if name.contains("pedal") else [0.0]:
 					var p := thing.transform * (Basis(Vector3.RIGHT, tilt) * points[k])
-					if p.y < model.sill_at(p.z) or not model.is_open():
+					# The compass of an open cockpit stands on the deck in front of it.
+					var on_deck: bool = p.distance_to(interior.seats[0].compass) < COMPASS_FOOT + 0.03
+					if p.y < model.sill_at(p.z) and not on_deck or not model.is_open():
 						var out := interior._outside(p) if p.z > model.first_ring() else 1.0
 						if out > worst:
 							worst = out

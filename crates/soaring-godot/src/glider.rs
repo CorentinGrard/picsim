@@ -1045,12 +1045,16 @@ impl GliderFlight {
             "winglet" => if let Tip::Winglet(height) = l.tip { height } else { 0.0 },
             "paint" => &l.paint.iter().map(|p| GString::from(*p)).collect::<PackedStringArray>(),
             "trim" => l.trim,
+            "tips" => l.tips,
+            "neck" => l.neck.map_or(Vector3::ZERO, |n| Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32)),
             "stripe" => &stripe(&l.stripe),
             "second_stripe" => &stripe(&l.second_stripe),
             "second_colour" => l.second_colour.unwrap_or(""),
             "stripe_gaps" => &l.gaps.iter().map(place).collect::<PackedVector2Array>(),
             "stripe_colour" => l.stripe_colour.unwrap_or(""),
-            "nose_point" => l.nose_point.map_or(Vector3::ZERO, |n| Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32)),
+            "nose_point" => l.nose_point.map_or(Vector4::ZERO, |n| {
+                Vector4::new(n[0] as f32, n[1] as f32, n[2] as f32, n[3] as f32)
+            }),
             "name_style" => l.name.map_or("", |n| n.how),
             "name_colour" => l.name.map_or("", |n| n.colour),
             "name_words" => l.name.map_or("", |n| n.words),

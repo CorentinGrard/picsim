@@ -16,13 +16,16 @@
 # of Grob (EASA.A.250), the Standard Cirrus (A.278), Discus-2 (A.049), Ventus c and Ventus-2b (A.274), Arcus (A.532), LS1-f, LS3,
 # LS6 and LS7 (A.095), LS8 (A.047), DG-100 to DG-600 (A.239), DG-500 (A.233), DG-800 B (A.067), DG-1000 (A.072), those of
 # Glasflügel (A.241), SZD-50 (A.312), SZD-51 (A.309), SZD-54 (A.574), Foka C and Jantar Standard 2 (A.319), Diana 2 (A.451), Fox
-# (A.039), L-13 (A.024), L 23 (A.044), L 33 (A.045), Bergfalke III, L-Spatz 55 and SF 27 A (A.099), Dart 17R (SAS.A.087), Phoebus A
+# (A.039), L-13 (A.024), L 23 (A.044), L 33 (A.045), L-Spatz 55 and SF 27 A (A.099), Dart 17R (SAS.A.087), Phoebus A
 # (A.635), PIK-20 D (SAS.A.024), ASW 22 BL (A.217), ASH 25 and ASH 30 (A.213), ASH 26 (A.212), ASH 31 (A.538), ASG 32 (A.599),
-# EB 28 (A.512), eta (A.131), Antares (A.092), JS-1C (A.616), LAK-17A (A.083) and LAK-19 (A.012). That of the L 23 is given in parts
-# of the mean chord, which is the one of the L-13. Those of the Nimbus-3 are from the flight manual of the Nimbus-3 T: its rearmost
+# EB 28 (A.512), eta (A.131), Antares (A.092), JS-1C (A.616), LAK-17A (A.083) and LAK-19 (A.012). Those of the Blaniks and of the L 33 are
+# worked out from parts of the mean chord, and the stall of the L 23 is from its flight manual. Those of the Nimbus-3 are from the flight manual of the Nimbus-3 T: its rearmost
 # balance is worked out from the diagram on page 24. Those of the SZD-55 are from its Polish type certificate (BG-163/1), those of
 # the Pirat, Bocian 1E and Jantar 2B from their flight manuals, as used in Polish flying clubs. That of the Jantar 2B gives parts of
 # the mean chord, which was worked out from its drawing. Its performance and that of the Pirat are for the masses in these manuals.
+# Masses, performance, stall and balance of the Bergfalke II/55, Meise 51 and Weihe 50, and performance and stall of the
+# T.21 B and Grunau Baby II b, and performance of the L-Spatz 55 are from the tables of "The World's Sailplanes" (OSTIV, 1958), filled in by their makers. The
+# 50 km/h that they give as stall of the L-Spatz 55 would take a lift coefficient of 1.77, so that is left out.
 #
 # span, length: m. area: m2. empty, most: kg, empty and heaviest take-off. at: kg, mass of the performance figures.
 # glide, its speed; sink in m/s, its speed; stall and never: slowest and never-exceed speeds; speeds in km/h.
@@ -105,17 +108,17 @@ foka,SZD-24 Foka,1,15,12.16,7.0,245,385,,34,86,0.66,75,62,250,wood,,X,high,fixed
 jantar2,SZD-42 Jantar 2B,1,20.5,14.25,7.18,362,649,458,50.3,87,0.46,80,65,250,glass,yes,X,mid,up tail,86/200,,89/225,231/371
 jantar-std,SZD-48 Jantar Standard 2,1,15,10.66,6.71,247,535,360,40,110,0.65,78,,255,glass,,T,mid,up tail,-/200,,,158/336
 bocian,SZD-9 Bocian,2,17.8,20,8.21,330,540,540,26.4,80,0.82,68,60,185,wood,,X,mid,fixed skid,-/150,,,200/395
-l13,LET L-13 Blaník,2,16.2,19.15,8.4,292,500,500,28,90,0.82,77,60,253,metal,,X,mid,up tail,-/145,,,112/300
-l23,LET L-23 Super Blaník,2,16.2,19.15,8.5,310,510,510,28,90,0.82,,56,250,metal,,T,mid,up tail,-/160,,,112/325
-l33,LET L-33 Solo,1,14.12,11,,210,340,340,33,83,0.66,,65,248,metal,,T,mid,fixed tail,-/158,,,
-bergfalke,Scheibe Bergfalke,2,16.6,17.7,8.0,255,465,465,28,85,0.72,65,55,180,wood,,X,mid,fixed skid,-/140,,,77/279
+l13,LET L-13 Blaník,2,16.2,19.15,8.4,292,500,500,28,90,0.82,77,60,253,metal,,X,mid,up tail,-/145,,,92/280
+l23,LET L-23 Super Blaník,2,16.2,19.15,8.5,310,510,510,28,90,0.82,,60,250,metal,,T,mid,up tail,-/160,,,92/305
+l33,LET L-33 Solo,1,14.12,11,,210,340,340,33,83,0.66,,65,248,metal,,T,mid,fixed tail,-/158,,,208/355
+bergfalke,Scheibe Bergfalke II/55,2,16.6,17.7,8.0,250,440,410,28,80,0.72,72,60,160,wood,,X,mid,fixed skid,-/120,,,10/220
 sf27,Scheibe SF-27,1,15,12,7.05,215,330,330,34,85,0.65,65,60,200,wood,,X,mid,fixed tail,-/170,,,291/460
-spatz,Scheibe L-Spatz 55,1,15,11.7,6.25,153,265,265,29,80,0.58,,,180,wood,,X,high,fixed skid,-/110,,,190/345
-meise,DFS Olympia Meise,1,15,15,7.3,160,255,255,25.5,69,0.70,59,,220,wood,,X,high,fixed skid,,,,
-weihe,DFS Weihe,1,18,18.2,8.135,195,335,335,30,70,0.60,60,55,170,wood,,X,high,fixed skid,,,,
-grunau,Schneider Grunau Baby,1,13.57,14.2,6.09,160,250,250,17,60,0.90,50,45,150,wood,,X,high,fixed skid,,,,
+spatz,Scheibe L-Spatz 55,1,15,11.7,6.25,155,265,250,29,73,0.64,62,,180,wood,,X,high,fixed skid,-/110,,,190/345
+meise,DFS Olympia Meise,1,15,15,7.3,165,290,290,25,70,0.67,60,55,220,wood,,X,high,fixed skid,,,,431/516
+weihe,DFS Weihe,1,18,18.2,8.135,230,335,335,29,70,0.58,60,55,170,wood,,X,high,fixed skid,,,,472/635
+grunau,Schneider Grunau Baby,1,13.57,14.2,6.09,160,250,250,17,60,0.85,55,45,150,wood,,X,high,fixed skid,,,,
 rhonbussard,Schleicher Rhönbussard,1,14.3,14.1,5.8,150,245,245,19.8,67,0.88,58,50,130,wood,,X,high,fixed skid,,,,
-t21,Slingsby T.21,2,16.5,24.2,8.16,254,475,454,21,60,0.85,55,45,170,wood,,X,high,fixed skid,,,,
+t21,Slingsby T.21,2,16.5,24.2,8.16,254,475,475,21,69,0.85,62,52,170,wood,,X,high,fixed skid,,,,
 dart,Slingsby Dart 17R,1,17,13.87,7.5,226,340,340,36,83,0.60,,,220,wood,,X,high,up tail,-/152,,,229/345
 nymphale,Breguet 904 Nymphale,2,20.04,20,9.0,340,520,520,35,,0.70,,62,220,wood,,X,mid,fixed skid,,,,
 fauvette,Breguet 905 Fauvette,1,15,11.25,6.22,148,275,230,30,78,0.60,,54,200,wood,,V,high,fixed skid,,,,

@@ -81,9 +81,14 @@ pub struct Look {
     /// Names of colours: hull, wings, trim.
     pub paint: [&'static str; 3],
     /// Where the trim goes: n nose, p only its point, t wing tips, w a patch before each tip, r rudder, u its upper half, e its rear
-    /// edge, k the very ends of wings, tailplane and fin, a the outer part of the ailerons, b bars across it, c chequers, and how many rows of them, l letters, s stripe, d a
-    /// thin line below the stripe.
+    /// edge, v the top of fin and rudder, k the very ends of wings, tailplane and fin, a the outer part of the ailerons, b bars across
+    /// it, c chequers, and how many rows of them, l letters, s stripe, d a thin line below the stripe, f a stripe that turns up the fin
+    /// along its hinge, m the tailplane, h only its ends, y the struts, i two thin lines before the wing tips.
     pub trim: &'static str,
+    /// Where the paint of the wing tips starts: part of the half span.
+    pub tips: f64,
+    /// A narrow neck on the hull that carries the wing: its front, its rear, and half its width.
+    pub neck: Option<[f64; 3]>,
     /// A stripe along the hull, as on real ones: aft, up, half its width. Empty where that is not known.
     pub stripe: Vec<[f64; 3]>,
     /// Its colour, if it is not that of the trim.
@@ -93,8 +98,9 @@ pub struct Look {
     pub second_colour: Option<&'static str>,
     /// Where it is open: from and to, metres aft.
     pub gaps: Vec<[f64; 2]>,
-    /// Where the paint of the nose ends, if it has a point on each side: aft, aft at the point, and how high that is.
-    pub nose_point: Option<[f64; 3]>,
+    /// Where the paint of the nose ends, if it has a point on each side: aft, aft at the point, and how high that is. Then how far
+    /// above and below the point its edge bulges, or 0 if it is hollow.
+    pub nose_point: Option<[f64; 4]>,
     /// The name on the hull, where it is known.
     pub name: Option<Name>,
     /// Measured thickness of the wing, compared with its chord there: part of the half span, thickness. May be empty.
@@ -617,18 +623,23 @@ impl Look {
             },
             paint: [trim[0], trim[1], trim[2]],
             trim: trim.get(3).copied().unwrap_or("-"),
+            tips: trim.get(4).map_or(0.945, |t| t.parse().expect("where the paint of the tips starts")),
+            neck: lines("neck").find(|f| f[1] == id).map(|f| {
+                let n = numbers(f[3]);
+                [place(n[0], 0.0)[0], place(n[1], 0.0)[0], n[2]]
+            }),
             stripe: stripe(0),
             stripe_colour: stripe_colour(0),
             second_stripe: stripe(1),
             second_colour: stripe_colour(1),
-            gaps: marks.as_ref().and_then(|m| m.get(5)).map_or(vec![], |gaps| {
+            gaps: marks.as_ref().and_then(|m| m.get(5)).filter(|g| **g != "-").map_or(vec![], |gaps| {
                 let along = |g: &[f64; 2]| g.map(|aft| place(aft, 0.0)[0]);
                 numbers(gaps).as_chunks::<2>().0.iter().map(along).collect()
             }),
             nose_point: marks.as_ref().and_then(|m| m.get(6)).map(|nose| {
                 let n = numbers(nose);
                 let [aft, up] = place(n[1], n[2]);
-                [place(n[0], 0.0)[0], aft, up]
+                [place(n[0], 0.0)[0], aft, up, n.get(3).copied().unwrap_or(0.0)]
             }),
             name: marks.as_ref().map(|m| {
                 let words: Vec<&str> = m[4].splitn(5, ' ').collect();
@@ -748,6 +759,8 @@ mod tests {
         let long = look.tail() - look.nose();
         let wanted = length.unwrap_or(look.length);
         assert!((long / wanted - 1.0).abs() < 0.02, "{name}: {long:.2} m long instead of {wanted}");
+        // A dihedral written in the place of the tip would be a winglet of 2 m.
+        assert!(!matches!(look.tip, Tip::Winglet(h) if !(0.15..=0.8).contains(&h)), "{name}: winglets");
         // The hull neither turns inside out nor bulges between the known places.
         let widest = look.outline.iter().fold(0.0, |m: f64, r| m.max(r[3]));
         for i in 0..=400 {

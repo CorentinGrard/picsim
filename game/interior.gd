@@ -734,7 +734,8 @@ func _levers(seat: Dictionary) -> void:
 	# Opens the canopy in an emergency.
 	if not _open:
 		for hand: float in [-1.0, 1.0]:
-			aft = hips.z - (0.10 if hand < 0.0 else 0.36)
+			# Below the glass, also in front of those who sit far forward.
+			aft = maxf(hips.z - (0.10 if hand < 0.0 else 0.36), _from + 0.08)
 			up = _of.sill_at(aft) - 0.050
 			at = Vector3(hand * (_wall(aft, up) - 0.004), up, aft)
 			forms.box(Vector3(0.012, 0.030, 0.052), at, "dark", Basis.IDENTITY, 0.003)
@@ -1203,6 +1204,10 @@ func _cowl(board: Dictionary, place: Transform3D, ring: PackedVector2Array, seat
 		for i in arc.size():
 			row.append(place * (arc[i] + away[i] * given[0] + Vector3(0, 0, given[1])))
 		rows.append(row)
+	# Of bare metal in some.
+	if _spec.has("rim"):
+		forms.sheet(rows, _spec.rim, 60.0, place.origin + Vector3(0, 1.0, 0.6))
+		rows = [rows[-1]]
 	var start := rows[-1]
 	# Over the feet, as far as the front of the glass.
 	var long := clampf(place.origin.z - _from + 0.02, 0.10, 0.62) if board.seat == "front" else 0.20
