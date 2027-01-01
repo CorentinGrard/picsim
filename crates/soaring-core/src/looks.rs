@@ -53,8 +53,8 @@ pub struct Look {
     /// Lower edge of the canopy from front to rear. For an open cockpit, only where the opening starts and ends.
     pub glass: Vec<[f64; 2]>,
     pub open: bool,
-    /// Frames across the canopy.
-    pub posts: Vec<f64>,
+    /// Frames across the canopy: aft, and half their width.
+    pub posts: Vec<[f64; 2]>,
     /// Front of the foot, front and rear of the top, rear of the foot. None with a V tail.
     pub fin: Option<[[f64; 2]; 4]>,
     /// Part of the fin that is rudder.
@@ -73,7 +73,8 @@ pub struct Look {
     /// Names of colours: hull, wings, trim.
     pub paint: [&'static str; 3],
     /// Where the trim goes: n nose, p only its point, t wing tips, w a patch before each tip, r rudder, u its upper half, e its rear
-    /// edge, b bars across it, c chequers, and how many rows of them, l letters, s stripe.
+    /// edge, a the outer part of the ailerons, b bars across it, c chequers, and how many rows of them, l letters, s stripe, d a
+    /// thin line below the stripe.
     pub trim: &'static str,
     /// A stripe along the hull, as on real ones: aft, up, half its width. Empty where that is not known.
     pub stripe: Vec<[f64; 3]>,
@@ -81,6 +82,8 @@ pub struct Look {
     pub stripe_colour: Option<&'static str>,
     /// Where it is open: from and to, metres aft.
     pub gaps: Vec<[f64; 2]>,
+    /// Where the paint of the nose ends, if it has a point on each side: aft, aft at the point, and how high that is.
+    pub nose_point: Option<[f64; 3]>,
     /// The name on the hull, where it is known.
     pub name: Option<Name>,
     /// Measured thickness of the wing, compared with its chord there: part of the half span, thickness. May be empty.
@@ -534,7 +537,12 @@ impl Look {
             posts: if b[6] == "-" {
                 vec![]
             } else {
-                numbers(b[6]).iter().map(|&aft| place(aft, 0.0)[0]).collect()
+                let wide = |p: &'static str| {
+                    let (aft, half) =
+                        p.split_once('/').map_or((p, 0.022), |(aft, all)| (aft, numbers(all)[0] / 2.0));
+                    [place(numbers(aft)[0], 0.0)[0], half]
+                };
+                b[6].split(' ').map(wide).collect()
             },
             fin: None,
             rudder: fin.last().copied().unwrap_or(0.0),
@@ -584,6 +592,11 @@ impl Look {
             gaps: marks.as_ref().and_then(|m| m.get(5)).map_or(vec![], |gaps| {
                 let along = |g: &[f64; 2]| g.map(|aft| place(aft, 0.0)[0]);
                 numbers(gaps).as_chunks::<2>().0.iter().map(along).collect()
+            }),
+            nose_point: marks.as_ref().and_then(|m| m.get(6)).map(|nose| {
+                let n = numbers(nose);
+                let [aft, up] = place(n[1], n[2]);
+                [place(n[0], 0.0)[0], aft, up]
             }),
             name: marks.as_ref().map(|m| {
                 let words: Vec<&str> = m[4].splitn(5, ' ').collect();

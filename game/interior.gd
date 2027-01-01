@@ -836,14 +836,14 @@ func _rim() -> void:
 		seal.append(Vector2(0.013, 0.002) + Vector2.from_angle(TAU * k / 8.0) * 0.0042)
 	_follow(edge, seal, "rubber", 60.0)
 	_follow(edge, [Vector2(0.0035, 0.006), Vector2(0.0035, 0.038), Vector2(0.007, 0.040), Vector2(0.012, 0.037), Vector2(0.023, 0.022), Vector2(0.025, 0.013), Vector2(0.021, 0.006)], _spec.get("canopy", "dark" if shell else "metal"))
-	for post in _of.posts() if not _spec.has("arches") else PackedFloat64Array():
+	for post in _of.posts() if not _spec.has("arches") else PackedVector2Array():
 		var rows: Array[PackedVector3Array] = []
-		for given: Array in [[-0.021, 0.004], [-0.021, 0.010], [-0.013, 0.020], [0.013, 0.020], [0.021, 0.010], [0.021, 0.004]]:
-			var aft: float = post + given[0]
+		for given: Array in [[-1.0, 0.001, 0.004], [-1.0, 0.001, 0.010], [-1.0, 0.009, 0.020], [1.0, 0.009, 0.020], [1.0, 0.001, 0.010], [1.0, 0.001, 0.004]]:
+			var aft: float = post.x + given[0] * (post.y - given[1])
 			var a := _angle(aft, _edge_at(aft) + 0.008)
 			var row := PackedVector3Array()
 			for k in 41:
-				row.append(_point(aft, lerpf(a, PI - a, k / 40.0), given[1]))
+				row.append(_point(aft, lerpf(a, PI - a, k / 40.0), given[2]))
 			rows.append(row)
 		forms.sheet(rows, _spec.get("canopy", "dark" if shell else "metal"), 30.0)
 	# Wide frames, between two panes.
@@ -866,8 +866,8 @@ func _window() -> void:
 	var from: float = seat.eye.z - 0.44
 	var to: float = seat.eye.z - 0.20
 	for post in _of.posts():
-		if post > from - 0.03 and post < to + 0.03:
-			from = post + 0.05
+		if post.x + post.y > from - 0.01 and post.x - post.y < to + 0.01:
+			from = post.x + post.y + 0.03
 			to = from + 0.22
 	var ring := PackedVector3Array()
 	var low := _edge_at((from + to) / 2.0) + 0.050

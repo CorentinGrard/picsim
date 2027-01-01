@@ -278,23 +278,39 @@
 	"ls8": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "board": "333438", "carpet": "45474c"}},
 	"ls8-18": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "board": "333438", "carpet": "45474c"}},
 	"ls10": {"like": "family hood", "source": "estimated, after a relative", "colours": {"fabric": "2a2b2e", "board": "323438"}},
-	"dg100": {"like": "family tee", "colours": {"fabric": "27406b", "board": "333438"}},
+	"dg100": {
+		"like": "family tee",
+		"colours": {"fabric": "7b706c", "board": "1f2022", "carpet": "8a5a1e"},
+		"source": "photographs of two cockpits of the DG-100 on Wikimedia Commons by Jmcc150 and Cemx86: shape, places, seat and carpet; the lower dials of the foot vary",
+		"front": {"holes": {"1": [-92, 60, "80", "altimeter"], "2": [0, 60, "80", "airspeed"], "3": [92, 60, "80", "vane"], "4": [-33, 165, "57", "ball"], "5": [33, 165, "57", "averager"], "6": [-33, 230, "57", "load"], "7": [33, 230, "57", "clock"], "8": [0, 306, "57", "radio"]}}
+	},
 	"dg200": {"like": "family tee", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "board": "333438", "carpet": "42454c"}},
-	"dg400": {"like": "family tee", "colours": {"fabric": "4d5560", "board": "333438", "carpet": "42454c"}},
+	"dg400": {
+		"like": "family tee",
+		"colours": {"fabric": "8f949c", "board": "5d6269", "carpet": "7c1a24"},
+		"source": "photograph of the cockpit of a DG-400 on Wikimedia Commons by ThomasStolze: shape, places and colours; the panel of the engine is left out",
+		"front": {"holes": {"1": [-92, 60, "80", "airspeed"], "2": [0, 60, "80", "electronic"], "3": [92, 60, "80", "vane"], "4": [-33, 165, "57", "altimeter"], "5": [33, 165, "57", "averager"], "6": [-33, 230, "57", "ball"], "7": [33, 230, "57", "radio"], "8": [0, 306, "57", "load"]}}
+	},
 	"dg300": {"like": "family tee", "colours": {"fabric": "27406b", "board": "333438", "carpet": "42454c"}},
 	"dg600": {
 		"like": "family tee",
 		"source": "estimated, after a relative",
 		"colours": {"fabric": "4d5560", "board": "333438", "carpet": "42454c"},
-		"front": {"wide": 340}
+		"front": {"wide": 340, "below": 145}
 	},
 	"dg800": {
 		"like": "family tee",
 		"source": "estimated, after a relative",
 		"colours": {"fabric": "2a2b2e", "board": "333438", "carpet": "42454c"},
-		"front": {"wide": 340}
+		"front": {"wide": 340, "below": 145}
 	},
-	"dg500": {"like": "family shield", "seats": "tandem", "colours": {"fabric": "27406b", "board": "333438", "carpet": "42454c"}},
+	"dg500": {
+		"like": "family shield",
+		"seats": "tandem",
+		"colours": {"fabric": "5f5a5c", "board": "26272a", "carpet": "42454c"},
+		"source": "photograph of the board of a DG-505 on Wikimedia Commons by Rouvix: shape, places and colours; the rear board is estimated",
+		"front": {"holes": {"1": [0, 62, "80", "airspeed"], "2": [-90, 106, "80", "vane"], "3": [94, 100, "80", "altimeter"], "4": [0, 131, "57", "averager"], "5": [0, 208, "80", "electronic"], "6": [-86, 188, "57", "ball"], "7": [0, 292, "57", "radio"]}}
+	},
 	"dg1000": {"like": "family shield", "source": "estimated, after a relative", "seats": "tandem", "colours": {"fabric": "27406b", "board": "333438", "carpet": "42454c"}},
 	"libelle301": {"like": "family box", "source": "estimated, after a relative", "colours": {"fabric": "7c2a22", "board": "333538"}},
 	"club-libelle": {"like": "family box", "source": "estimated, after a relative", "colours": {"fabric": "7c2a22", "board": "333538"}},

@@ -12,7 +12,13 @@ const COLOURS := {
 	wood = Color(0.50, 0.29, 0.12),
 	# Those of Grob.
 	scarlet = Color(0.70, 0.105, 0.03), azure = Color(0.03, 0.27, 0.54),
+	# The stripes of Rolladen-Schneider.
+	royal = Color(0.02, 0.17, 0.60),
+	# Bare resin and glass, inside a wing.
+	resin = Color(0.45, 0.39, 0.28),
 }
+## How far behind its front a brake at the trailing edge turns, as a part of its depth. By eye, from a photograph of the Club Libelle.
+const BRAKE_TURNS := 0.40
 ## How dull the paint is.
 const ROUGH := {wood = 0.36, metal = 0.30, glass = 0.15, late = 0.09}
 ## How far its surface waves, as a slope.
@@ -260,7 +266,7 @@ func is_open() -> bool:
 
 
 ## Where the frame of the canopy crosses it.
-func posts() -> PackedFloat64Array:
+func posts() -> PackedVector2Array:
 	return _look.posts
 
 
@@ -614,10 +620,10 @@ func _add_hull() -> void:
 		var steps := clampi(ceili(maxf(glass[i + 1].x - glass[i].x, absf(glass[i + 1].y - glass[i].y)) / 0.025), 4, 60)
 		for k in steps + 1:
 			at.append(lerpf(glass[i].x, glass[i + 1].x, k / float(steps)))
-	var posts: PackedFloat64Array = _look.posts
+	var posts: PackedVector2Array = _look.posts
 	for post in posts:
-		at.append(post - 0.022)
-		at.append(post + 0.022)
+		at.append(post.x - post.y)
+		at.append(post.x + post.y)
 	if _look.open:
 		for k in 9:
 			at.append(from + 0.01 * k)
@@ -661,7 +667,7 @@ func _add_hull() -> void:
 				continue
 			var framed := false
 			for post in posts:
-				framed = framed or absf((aft + before) / 2.0 - post) < 0.022
+				framed = framed or absf((aft + before) / 2.0 - post.x) < post.y
 			if before > -INF:
 				var skin := shell if framed else panes
 				for ring: float in [before, aft]:
@@ -678,6 +684,10 @@ func _add_hull() -> void:
 	if "n" in _look.trim:
 		paint.set_shader_parameter("nose_to", _nose_to())
 		paint.set_shader_parameter("nose_top", _ring(from).y)
+		var point: Vector3 = _look.nose_point
+		if point != Vector3.ZERO:
+			paint.set_shader_parameter("nose_to", point.x)
+			paint.set_shader_parameter("nose_point", Vector3(point.z, 0.22, point.y - point.x))
 	elif "p" in _look.trim:
 		paint.set_shader_parameter("nose_to", _rings[0].x + 0.11)
 		paint.set_shader_parameter("nose_lean", 0.0)
@@ -686,6 +696,7 @@ func _add_hull() -> void:
 	if not stripe.is_empty():
 		paint.set_shader_parameter("stripe_bends", stripe.size())
 		paint.set_shader_parameter("stripe_at", stripe)
+		paint.set_shader_parameter("stripe_twice", "d" in _look.trim)
 		if _look.stripe_colour:
 			paint.set_shader_parameter("stripe_other", true)
 			paint.set_shader_parameter("stripe_colour", COLOURS[_look.stripe_colour])
@@ -959,7 +970,7 @@ func _add_wings(flight: GliderFlight) -> void:
 				_add_foil(skin, between.call(whole_from, part[0]), 0.0, 1.0)
 			if part.size() > 2:
 				var sections: Array[Section] = between.call(part[0], part[1])
-				_add_foil(skin, sections, 0.0, 1.0, [], _hinges(sections, part))
+				_add_foil(skin, sections, 0.0, 1.0, [], _cuts(sections, part), _lip(part))
 			whole_from = part[1]
 		if _look.winglet > 0.0:
 			_add_foil(skin, _winglet(section.call(_half), hand, rises[-2].angle_to_point(rises[-1])), 0.0, 1.0)
@@ -973,10 +984,21 @@ func _add_wings(flight: GliderFlight) -> void:
 			var sections: Array[Section] = between.call(part[0] + 0.004, part[1] - 0.004)
 			var starts := _hinges(sections, part)
 			var piece := Shell.new()
-			_add_foil(piece, sections, 0.0, 1.0, starts, [])
+			# A brake turns around a line behind its front, which rises above the wing.
+			var into := _lip(part) if part[4] == "brake" else 0.0
+			_add_foil(piece, sections, 0.0, 1.0, starts, [], into)
 			_add(piece.commit(), material)
-			# A brake turns around its middle: its front rises above the wing.
-			var into := 0.4 if part[4] == "brake" else 0.0
+			if part[4] in ["brake", "both"]:
+				_add(_brake_bay(sections, _cuts(sections, part), _lip(part)).commit(), _inside("resin", 0.6))
+			if part[4] == "both":
+				_add(_brake_shaft(sections, _cuts(sections, part), _lip(part)).commit(), _inside("silver", 0.4))
+				# A plate in front of the flap turns around its rear edge, until both stand in one line.
+				var plate: ShaderMaterial = paint.call(false)
+				_add(_brake_plate(sections, _shape.brake_place, starts).commit(), plate)
+				_hang(plate, sections[0].point(starts[0], 1.0), sections[-1].point(starts[-1], 1.0), hand)
+				_flaps.append([plate, 0.0, 80.0])
+			elif part[4] == "aileron" and "a" in _look.trim:
+				material.set_shader_parameter("tips_from", lerpf(part[0], part[1], 0.67))
 			_hang(material, sections[0].point(lerpf(starts[0], 1.0, into), 0.5), sections[-1].point(lerpf(starts[-1], 1.0, into), 0.5), hand)
 			match part[4]:
 				"aileron":
@@ -987,7 +1009,7 @@ func _add_wings(flight: GliderFlight) -> void:
 					_flaps.append([material, 1.0, 50.0])
 				"brake":
 					_flaps.append([material, 0.0, 78.0])
-		if _shape.brake_side != "edge" or _shape.flap_depth.x > 0.0:
+		if _shape.brake_side != "edge":
 			var stands: Array[Section] = between.call(brakes.x, brakes.y)
 			_add_airbrake(stands, paint, fixed, hand, 1.0)
 			if _shape.brake_side == "both":
@@ -1019,6 +1041,110 @@ func _trailing_edge(clear: float) -> Array[Array]:
 		found.append([maxf(brakes.x, clear), brakes.y, place, place, "brake"])
 	found.append([ailerons.x, ailerons.y, 1.0 - _shape.aileron_depth.x, 1.0 - _shape.aileron_depth.y, "aileron"])
 	return found
+
+
+## How far behind its upper side the lower side of such a part begins, compared with its depth. Brakes turn there: with the front as
+## thin as a blade, the slot in front of them is open, as on a photograph of the Club Libelle. Where a flap follows, its hinge.
+func _lip(part: Array) -> float:
+	if part.size() < 5 or part[4] not in ["brake", "both"]:
+		return 0.0
+	return BRAKE_TURNS if part[4] == "brake" else inverse_lerp(_shape.brake_place, 1.0, part[2])
+
+
+## Where the upper side of the wing ends in front of such a part.
+func _cuts(sections: Array[Section], part: Array) -> Array[float]:
+	var found := _hinges(sections, part)
+	if part[4] == "both":
+		found.fill(_shape.brake_place)
+	return found
+
+
+## Paint for what is seen inside the wing.
+func _inside(colour: String, rough: float) -> ShaderMaterial:
+	var material := _painted(colour)
+	material.set_shader_parameter("seam_at", -1.0)
+	material.set_shader_parameter("skin", 0)
+	material.set_shader_parameter("rough", rough)
+	material.set_shader_parameter("half_span", _half)
+	_bending.append(material)
+	return material
+
+
+## The plate that stands up in front of a flap, as on a photograph of the Calif.
+static func _brake_plate(sections: Array[Section], from: float, to: Array[float]) -> Shell:
+	const STEPS := 5
+	const THICK := 0.005
+	var plate := Shell.new()
+	for i in sections.size():
+		var s := sections[i]
+		plate.start()
+		for side: float in [0.0, 1.0]:
+			for k in STEPS:
+				var x := lerpf(from, to[i], 0.01 + 0.98 * absf(side - k / (STEPS - 1.0)))
+				plate.add(s.point(x, 1.0) - s.up * (THICK * side), s.up * (1.0 - 2.0 * side), Vector2(x, 0), Vector2(1.0 - side, 0))
+		plate.add(s.point(lerpf(from, to[i], 0.01), 1.0), Vector3(0, 0, -1), Vector2(from, 0), Vector2.ONE)
+		if i > 0:
+			plate.join_last_two()
+	plate.close((sections[-1].at - sections[0].at).normalized())
+	plate.close_first((sections[0].at - sections[-1].at).normalized())
+	plate.shut()
+	return plate
+
+
+## The shaft along such a bay, which turns the levers of the brake.
+static func _brake_shaft(sections: Array[Section], starts: Array[float], lip: float) -> Shell:
+	const ROUND := 10
+	const RADIUS := 0.007
+	var shaft := Shell.new()
+	for i in sections.size():
+		var middle := sections[i].point(lerpf(starts[i], 1.0, 0.45 * lip), 0.60)
+		shaft.start()
+		for k in ROUND + 1:
+			var away := Vector3(0, sin(TAU * k / ROUND), cos(TAU * k / ROUND))
+			shaft.add(middle + away * RADIUS, away, Vector2.ZERO, Vector2.ONE)
+		if i > 0:
+			shaft.join_last_two()
+	shaft.shut()
+	return shaft
+
+
+## What is seen inside the wing while a brake at its trailing edge is out: the slanted wall in front of it, and the arms that hold it.
+static func _brake_bay(sections: Array[Section], starts: Array[float], lip: float) -> Shell:
+	const ARMS := 5
+	const THICK := 0.004
+	var bay := Shell.new()
+	for i in sections.size():
+		var s := sections[i]
+		var front := s.point(starts[i], 1.0) - s.up * 0.0015
+		var rear := s.point(lerpf(starts[i], 1.0, lip), 0.0) + s.up * 0.0015
+		var faces := (rear - front).cross(sections[-1].at - sections[0].at).normalized()
+		if faces.y < 0.0:
+			faces = -faces
+		bay.start()
+		bay.add(front, faces, Vector2.ZERO, Vector2.ONE)
+		bay.add(rear, faces, Vector2.ZERO, Vector2.ONE)
+		if i > 0:
+			bay.join_last_two()
+	bay.shut()
+	# Each arm is a thin plate from the wall to the line around which the brake turns.
+	for i in ARMS:
+		var t := (i + 0.5) / ARMS
+		var along := t * (sections.size() - 1)
+		var k := mini(int(along), sections.size() - 2)
+		var at := func(x: float, height: float) -> Vector3:
+			var a := sections[k].point(lerpf(starts[k], 1.0, x), height)
+			return a.lerp(sections[k + 1].point(lerpf(starts[k + 1], 1.0, x), height), along - k)
+		var corners: Array[Vector3] = [at.call(0.03, 0.80), at.call(0.5 * lip, 0.78), at.call(0.97 * lip, 0.66), at.call(0.97 * lip, 0.35), at.call(0.75 * lip, 0.20)]
+		for side: float in [-1.0, 1.0]:
+			bay.start()
+			for corner in corners:
+				bay.add(corner + Vector3(side * THICK, 0, 0), Vector3(side, 0.3, 0).normalized(), Vector2.ZERO, Vector2.ONE)
+			if side > 0.0:
+				bay.join_last_two()
+		bay.close(Vector3.RIGHT)
+		bay.close_first(Vector3.LEFT)
+		bay.shut()
+	return bay
 
 
 ## Where a part of the trailing edge starts along the chord of each section.
@@ -1355,7 +1481,8 @@ func _write_on_hull(wing: PackedVector4Array) -> void:
 		var name_long := _marks.wide("type", name_high)
 		var up := func(aft: float) -> float:
 			var hull := hull_at(aft)
-			var high_there := minf(sill_at(clampf(aft, glass[0].x, glass[-1].x)) - 0.105, hull.x + 0.45 * hull.z)
+			# Level under the corner of the canopy, where its edge turns up to the front.
+			var high_there := minf(sill_at(clampf(aft, glass[1 if glass.size() > 3 else 0].x, glass[-1].x)) - 0.105, hull.x + 0.45 * hull.z)
 			# Below the stripe, which is at half the height of the hull: see the shader.
 			return minf(high_there, hull.x - 0.06 * hull.z - 0.062) if "s" in _look.trim else high_there
 		var at: float = glass[0].x + 0.10
@@ -1381,7 +1508,8 @@ func _write_name(gaps: PackedVector2Array) -> Array:
 	var ends := at.x + _marks.wide("type", high)
 	var ink: Color = COLOURS.get(_look.name_colour, DARK_INK)
 	var along := func(aft: float) -> float: return sill_at(aft)
-	if _look.name_style in ["gap", "white"]:
+	var styles: PackedStringArray = _look.name_style.split("+")
+	if "gap" in styles or "white" in styles:
 		var stripe := _stripe()
 		along = func(aft: float) -> float:
 			for i in range(1, stripe.size()):
@@ -1389,10 +1517,15 @@ func _write_name(gaps: PackedVector2Array) -> Array:
 					return lerpf(stripe[i - 1].y, stripe[i].y, inverse_lerp(stripe[i - 1].x, stripe[i].x, aft))
 			return at.y
 		if not _look.name_colour:
-			ink = _trim_ink() if _look.name_style == "gap" else Color(0.86, 0.86, 0.86)
-		if _look.name_style == "gap":
+			ink = _trim_ink() if "gap" in styles else Color(0.86, 0.86, 0.86)
+		if "gap" in styles:
 			gaps.append(Vector2(at.x - 0.02, ends + 0.02))
-	var slope: float = (along.call(ends) - along.call(at.x)) / (ends - at.x)
+	var from := at.x
+	var glass: PackedVector2Array = _look.glass
+	if glass.size() > 3 and not ("gap" in styles or "white" in styles):
+		# The edge rises steeply at both ends, where names don't follow it.
+		from = minf(maxf(from, glass[1].x), maxf(glass[-2].x - (ends - at.x), glass[1].x))
+	var slope: float = (along.call(from + ends - at.x) - along.call(from)) / (ends - at.x)
 	return ["type", at.x, at.y, slope, high, ink]
 
 
@@ -1473,8 +1606,10 @@ static func _hang(material: ShaderMaterial, a: Vector3, b: Vector3, hand: float)
 
 
 ## A wing, or the part of it between two places along its chord. `starts` and `ends` give them for each section instead.
-static func _add_foil(skin: Shell, sections: Array[Section], from: float, to: float, starts: Array[float] = [], ends: Array[float] = []) -> void:
+## `lip`: how much further back the lower side is cut there, as a part of what is behind the cut.
+static func _add_foil(skin: Shell, sections: Array[Section], from: float, to: float, starts: Array[float] = [], ends: Array[float] = [], lip := 0.0) -> void:
 	const POINTS := 15
+	const BLUNT := 0.006
 	for i in sections.size():
 		var s := sections[i]
 		var a := from if starts.is_empty() else starts[i]
@@ -1487,9 +1622,18 @@ static func _add_foil(skin: Shell, sections: Array[Section], from: float, to: fl
 			# Closer to each other at the front, where it curves most.
 			var t := pow(absf(k) / POINTS, 1.7)
 			var x := lerpf(a, b, t)
+			if lip > 0.0 and k < 0:
+				if a > 0.0:
+					x = lerpf(lerpf(a, 1.0, lip), b, pow(maxf(absf(k) - 3.0, 0.0) / (POINTS - 3.0), 1.7))
+				else:
+					x = lerpf(a, lerpf(b, 1.0, lip), t)
 			var above := signf(k)
 			var at := s.at + s.along(x) + s.up * (s.surface(x, above) * s.chord)
-			if a > 0.0:
+			if a > 0.0 and lip > 0.0:
+				# Slanted below, from a thin front edge.
+				if k > -3 and k <= 0:
+					at = (s.at + s.along(a) + s.up * (s.surface(a, 1.0) * s.chord - BLUNT)).lerp(at, k / -3.0)
+			elif a > 0.0:
 				# Rounded, so that it does not open a gap when it turns.
 				var deep := s.surface(a, 1.0) - s.surface(a, 0.0)
 				at.z -= deep * s.chord * sqrt(maxf(1.0 - pow(minf(absf(k) / 3.0, 1.0), 2.0), 0.0))
@@ -1501,11 +1645,14 @@ static func _add_foil(skin: Shell, sections: Array[Section], from: float, to: fl
 			var normal := outwards.cross(tangent).normalized()
 			if normal.dot(s.up) * above < 0.0 or (k == 0 and normal.z > 0.0):
 				normal = -normal
-			if k == 0 or (a > 0.0 and absi(k) < 3):
+			if lip > 0.0 and a > 0.0:
+				if k > -3 and k <= 0:
+					normal = (Vector3(0, 0, -0.35) - s.up).normalized()
+			elif k == 0 or (a > 0.0 and absi(k) < 3):
 				normal = (Vector3(0, 0, -1) + s.up * (k / 3.0)).normalized()
 			var cut := 1.0
 			if b < 0.999:
-				cut = (b - x) * s.chord
+				cut = ((lerpf(b, 1.0, lip) if k < 0 else b) - x) * s.chord
 			elif a > 0.0:
 				cut = (x - a) * s.chord
 			skin.add(at, normal, Vector2(x, 0), Vector2(cut, 0))

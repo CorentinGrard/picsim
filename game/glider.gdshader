@@ -18,6 +18,9 @@ uniform float nose_to = -1000.0;
 // Height where that is so: lower down, the paint reaches further back, by so much for each metre.
 uniform float nose_top = 0.0;
 uniform float nose_lean = 0.8;
+// Or it ends in a point on each side: how high that is, how far above and below it the paint ends straight, and how much further aft the
+// point is, metres.
+uniform vec3 nose_point = vec3(0.0);
 // On the rudder: above this height, and a thin line below that.
 uniform float trim_above = 1000.0;
 // Or along its rear edge: how far aft that is at height 0, how much further for each metre up, and how wide the paint is, metres.
@@ -39,6 +42,8 @@ uniform vec3 stripe_at[BENDS];
 // It may have a colour of its own, and then leaves a gap below the paint of the nose.
 uniform bool stripe_other = false;
 uniform vec3 stripe_colour : source_color = vec3(0.0);
+// A thin line below it, and a gap between them.
+uniform bool stripe_twice = false;
 const int GAPS = 12;
 uniform int stripe_gaps = 0;
 uniform vec2 stripe_gap[GAPS];
@@ -211,7 +216,12 @@ vec2 opening() {
 }
 
 void fragment() {
-	float trimmed = max(1.0 - beyond(nose_to, place.z - nose_lean * max(nose_top - place.y, 0.0)), beyond(tips_from, abs(place.x)));
+	float further = nose_lean * max(nose_top - place.y, 0.0);
+	if (nose_point.z > 0.0) {
+		float away = max(1.0 - abs(place.y - nose_point.x) / nose_point.y, 0.0);
+		further = nose_point.z * away * away;
+	}
+	float trimmed = max(1.0 - beyond(nose_to, place.z - further), beyond(tips_from, abs(place.x)));
 	if (trim_above < 100.0) {
 		trimmed = max(trimmed, max(beyond(trim_above, place.y), line(place.y - trim_above + 0.035, 0.014)));
 	}
@@ -234,6 +244,10 @@ void fragment() {
 		vec2 here = stripe_here(place.z);
 		trimmed *= beyond(stripe_other ? here.x + 1.8 * here.y : here.x - here.y, place.y);
 		float on = (1.0 - beyond(here.y, abs(place.y - here.x))) * beyond(stripe_at[0].x, place.z) * (1.0 - beyond(stripe_at[stripe_bends - 1].x, place.z));
+		if (stripe_twice) {
+			float up = place.y - here.x;
+			on *= 1.0 - beyond(-0.70 * here.y, up) * (1.0 - beyond(-0.42 * here.y, up));
+		}
 		for (int i = 0; i < stripe_gaps; i++) {
 			on *= 1.0 - beyond(stripe_gap[i].x, place.z) * (1.0 - beyond(stripe_gap[i].y, place.z));
 		}
