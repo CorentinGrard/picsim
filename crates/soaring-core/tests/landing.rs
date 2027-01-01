@@ -232,7 +232,7 @@ fn turns_into_the_wind_when_left_alone() {
 #[test]
 fn pedals_steer_the_glider() {
     let axes = Frame::at(place(0.0)).axes;
-    for id in ["twin3", "ls4", "astir", "discus"] {
+    for id in ["twin3", "ls4", "twin-astir", "discus"] {
         let mut f = Flight::new(glider(id).unwrap(), place(100.0), 0.0, 28.0, &StillAir);
         let p = place(0.0);
         f.stand(p.lat, p.lon, 0.0, Box::new(Plain { height: FIELD, surface: ASPHALT }));

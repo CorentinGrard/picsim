@@ -51,7 +51,8 @@ fn every_glider_is_well_made() {
         if let Some(p) = published().find(|p| p.id == id) {
             assert!((area / p.area - 1.0).abs() < 1e-6, "{name}: {area}");
         }
-        assert!(g.empty + PILOT <= g.most && g.never_exceed > g.manoeuvring, "{name}");
+        // That of the Phoebus may fly as fast in rough air as in calm air.
+        assert!(g.empty + PILOT <= g.most && g.never_exceed >= g.manoeuvring, "{name}");
         assert!(g.manoeuvring > 1.5 * g.stall, "{name}: {} {}", g.manoeuvring, g.stall);
         // Something must touch the ground on each side of the centre of gravity.
         let skid = |name| g.skids.iter().any(|s| s.name == name);

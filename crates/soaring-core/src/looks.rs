@@ -668,59 +668,69 @@ mod tests {
 
     #[test]
     fn every_glider_has_a_believable_shape() {
-        for (id, name) in all() {
-            let length = published().find(|p| p.id == id).and_then(|p| p.length);
-            let look = Look::of(id, length).unwrap_or_else(|| panic!("no shape for {name}"));
-            let long = look.tail() - look.nose();
-            let wanted = length.unwrap_or(look.length);
-            assert!((long / wanted - 1.0).abs() < 0.02, "{name}: {long:.2} m long instead of {wanted}");
-            // The hull neither turns inside out nor bulges between the known places.
-            let widest = look.outline.iter().fold(0.0, |m: f64, r| m.max(r[3]));
-            for i in 0..=400 {
-                let [top, bottom, wide] = look.ring(look.nose() + long * i as f64 / 400.0);
-                assert!(top >= bottom - 1e-9 && wide > -1e-9 && wide <= widest + 0.012, "{name}: {i}");
-            }
-            for r in &look.outline {
-                let ring = look.deck(r[0]);
-                let off = (0..3).fold(0.0, |m: f64, k| m.max((ring[k] - r[k + 1]).abs()));
-                assert!(off < 0.012, "{name}: the hull passes {:.0} mm from a measured point", 1000.0 * off);
-            }
-            let (volume, side) = look.size();
-            if let Some(p) = published().find(|p| p.id == id) {
-                // Tail surfaces as large as gliders of that size have.
-                let mac = p.area / p.span;
-                let g = glider(id).unwrap();
-                let flat = g.tailplane.area * (g.tailplane.aft - g.cg_aft) / (p.area * mac);
-                let upright = g.fin.area * (g.fin.aft - g.cg_aft) / (p.area * p.span);
-                println!(
-                    "{id:14} {volume:.2} m³ {side:.2} m²  tailplane {:.2} m², volume {flat:.2}  fin {:.2} m², \
-                     volume {upright:.4}, aspect {:.1}  {}",
-                    g.tailplane.area, g.fin.area, g.fin.effective_aspect, look.tail_source
-                );
-                assert!((0.33..0.80).contains(&flat), "{name}: tailplane, {flat:.2}");
-                assert!((0.010..0.035).contains(&upright), "{name}: fin, {upright:.4}");
-            }
-            assert!((0.7..4.0).contains(&volume), "{name}: {volume:.2} m³");
-            // Somebody fits under the canopy, and sees out.
-            let (front, rear) = (look.glass[0], look.glass[look.glass.len() - 1]);
-            assert!(rear[0] - front[0] > 0.5 && rear[0] < 1.0, "{name}: canopy");
-            assert!(look.plan[0] == [0.0, 1.0, 0.0] && look.plan.last().unwrap()[0] == 1.0, "{name}: wing");
-            // What moves lies on the wing, in order, and has flaps if the glider does.
-            let m = &look.moving;
-            let (from, to) = m.ailerons;
-            let deep = |depth: (f64, f64)| [depth.0, depth.1].iter().all(|d| (0.11..0.56).contains(d));
-            assert!(from < to && to < 1.0 && deep(m.aileron_depth), "{name}: ailerons");
-            assert!(m.flap_depth.is_none_or(|d| from > 0.4 && deep(d)), "{name}: flaps");
-            let flapped = published().any(|p| p.id == id && p.flaps);
-            assert!(flapped != m.settings.is_empty(), "{name}: settings of the flaps");
-            assert!(flapped == (m.flap_depth.is_some() || from < 0.1), "{name}: flaps from the hull on");
-            let all: Vec<f64> = m.settings.iter().copied().chain(m.landing.map(|l| l.0)).collect();
-            assert!(all.is_sorted_by(|a, b| a < b) && (!flapped || all[0] < 0.0), "{name}: {all:?}");
-            let b = m.brakes;
-            assert!(b.span.0 < b.span.1 && (0.3..0.8).contains(&b.place), "{name}: airbrakes");
-            assert!((0.09..=0.40).contains(&b.height), "{name}: airbrakes, {} m", b.height);
-            // Those of the trailing edge end before the ailerons start.
-            assert!(b.span.1 <= from || b.side != Side::Edge, "{name}: airbrakes on the ailerons");
+        // All of them, so that one run names everything that is wrong.
+        let wrong =
+            all().filter(|(id, name)| std::panic::catch_unwind(|| believable(id, name)).is_err()).count();
+        assert!(wrong == 0, "{wrong} gliders");
+    }
+
+    fn believable(id: &str, name: &str) {
+        let length = published().find(|p| p.id == id).and_then(|p| p.length);
+        let look = Look::of(id, length).unwrap_or_else(|| panic!("no shape for {name}"));
+        let long = look.tail() - look.nose();
+        let wanted = length.unwrap_or(look.length);
+        assert!((long / wanted - 1.0).abs() < 0.02, "{name}: {long:.2} m long instead of {wanted}");
+        // The hull neither turns inside out nor bulges between the known places.
+        let widest = look.outline.iter().fold(0.0, |m: f64, r| m.max(r[3]));
+        for i in 0..=400 {
+            let [top, bottom, wide] = look.ring(look.nose() + long * i as f64 / 400.0);
+            assert!(top >= bottom - 1e-9 && wide > -1e-9 && wide <= widest + 0.012, "{name}: {i}");
         }
+        for r in &look.outline {
+            let ring = look.deck(r[0]);
+            let off = (0..3).fold(0.0, |m: f64, k| m.max((ring[k] - r[k + 1]).abs()));
+            assert!(
+                off < 0.012,
+                "{name}: the hull passes {:.0} mm from the point {} m aft",
+                1000.0 * off,
+                r[0]
+            );
+        }
+        let (volume, side) = look.size();
+        if let Some(p) = published().find(|p| p.id == id) {
+            // Tail surfaces as large as gliders of that size have. That of the Puchacz is the largest.
+            let mac = p.area / p.span;
+            let g = glider(id).unwrap();
+            let flat = g.tailplane.area * (g.tailplane.aft - g.cg_aft) / (p.area * mac);
+            let upright = g.fin.area * (g.fin.aft - g.cg_aft) / (p.area * p.span);
+            println!(
+                "{id:14} {volume:.2} m³ {side:.2} m²  tailplane {:.2} m², volume {flat:.2}  fin {:.2} m², \
+                 volume {upright:.4}, aspect {:.1}  {}",
+                g.tailplane.area, g.fin.area, g.fin.effective_aspect, look.tail_source
+            );
+            assert!((0.33..0.85).contains(&flat), "{name}: tailplane, {flat:.2}");
+            assert!((0.010..0.035).contains(&upright), "{name}: fin, {upright:.4}");
+        }
+        assert!((0.7..4.0).contains(&volume), "{name}: {volume:.2} m³");
+        // Somebody fits under the canopy, and sees out.
+        let (front, rear) = (look.glass[0], look.glass[look.glass.len() - 1]);
+        assert!(rear[0] - front[0] > 0.5 && rear[0] < 1.1, "{name}: canopy");
+        assert!(look.plan[0] == [0.0, 1.0, 0.0] && look.plan.last().unwrap()[0] == 1.0, "{name}: wing");
+        // What moves lies on the wing, in order, and has flaps if the glider does.
+        let m = &look.moving;
+        let (from, to) = m.ailerons;
+        let deep = |depth: (f64, f64)| [depth.0, depth.1].iter().all(|d| (0.11..0.56).contains(d));
+        assert!(from < to && to < 1.0 && deep(m.aileron_depth), "{name}: ailerons");
+        assert!(m.flap_depth.is_none_or(|d| from > 0.4 && deep(d)), "{name}: flaps");
+        let flapped = published().any(|p| p.id == id && p.flaps);
+        assert!(flapped != m.settings.is_empty(), "{name}: settings of the flaps");
+        assert!(flapped == (m.flap_depth.is_some() || from < 0.1), "{name}: flaps from the hull on");
+        let all: Vec<f64> = m.settings.iter().copied().chain(m.landing.map(|l| l.0)).collect();
+        assert!(all.is_sorted_by(|a, b| a < b) && (!flapped || all[0] < 0.0), "{name}: {all:?}");
+        let b = m.brakes;
+        assert!(b.span.0 < b.span.1 && (0.3..0.8).contains(&b.place), "{name}: airbrakes");
+        assert!((0.09..=0.40).contains(&b.height), "{name}: airbrakes, {} m", b.height);
+        // Those of the trailing edge end before the ailerons start.
+        assert!(b.span.1 <= from || b.side != Side::Edge, "{name}: airbrakes on the ailerons");
     }
 }

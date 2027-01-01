@@ -1955,6 +1955,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Boards | Ka 7, ASK 23 and ASW 19 follow photographs. The ASW 20 has that of the ASW 19, and the ASW 24, ASW 28 and ASG 29 that of the ASW 27, as each pair has nearly the same hull: **estimated**. No photograph was found for the Ka 8 and the ASW 15 |
 | Which photographs | On Wikimedia Commons: of the ASK 13 by Sandy Hawkyard (GFDL) and, of its board, Olga Ernst (CC BY-SA 4.0); of the Ka 7 by Wdwdbot (CC BY-SA 3.0 de); of the Ka 8 by Ad Meskens (CC BY-SA 4.0); of the ASK 23 by Merlijn Blok (CC BY-SA 3.0) and LukiASK23 (CC BY-SA 4.0); of the ASW 15 by Joerg.Bachmann and ErezS (CC BY-SA 4.0); of the ASW 19 by Stahlkocher (CC BY-SA 3.0) and, of its board, M. Zwilling (public domain); of the ASW 20 by Peter Bakema (GFDL 1.2) and André Gerwing (CC BY-SA 4.0); of the ASW 24 by S.curio (CC BY-SA 4.0); of the ASW 28 by Mike Burdett (CC BY-SA 2.0); of the ASG 29 by Dieter F. Heinlin (CC BY-SA 2.0 de). Only sizes and colours were taken from them, no picture is in the repository |
 
+**Hulls and wings of 58 more types, 2027-01-01:** until then, most shared a body drawn by eye. Each now has its own.
+
+| Question | Answer |
+| --- | --- |
+| Where they come from | Three-view drawings, as in `drawings.csv`: the outline of the hull from the side and from above, the glass of the canopy with its frames, wheels and skids, and the edges of the wing were read from them by a program, and laid over the drawing to check. They agree within 2 to 3 cm |
+| Thickness of the wings | That of the sections named in the articles of English and German Wikipedia about 37 of the types, at each place where they are named |
+| Which ones are not drawn yet | No free drawing was found of the SHK, Mini-Nimbus, Nimbus-3, Ventus, LS6, LS7, LS10, DG-400, DG-600, DG-800, Pégase, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Edelweiss, M 200, LAK-12, LAK-17, SGS 1-34, Eta, EB 28, JS1 and Fox. They have the hull of a close relative, until photographs say more |
+| Where the pilots sit | It follows from the hull. In the Bocian, the Nymphale, the Bergfalke and the Calif it put them too far forward, so their places were **estimated** by the canopy on the drawing |
+
 **Judged, 2027-01-01:** the project owner finds the six and the ten good enough to go on with the other families. Two things had to be better, in all gliders:
 
 | Question | Answer |
@@ -2135,6 +2144,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Flaps of the ASW 27 | Have their real settings, from -2.5 to 24 degrees, and 47 to land. They were estimated before. The flight recorder shows the angle that the maker gives |
 | Marks on the airspeed indicator | The ASK 21, Discus, ASW 27 and Duo Discus have those of their manuals. For the others they follow from the stall speed, as the rules ask |
 | The first family, 2027-01-01 | The ten by Schleicher of [question 49](#49-how-do-gliders-and-cockpits-come-to-look-real) have the balance of their certificates or data sheets, too, except the ASG 29, which already had it. The ASK 13, Ka 7, ASK 23 and ASW 19 have the marks seen on photographs of their own airspeed indicators, and the Ka 8, ASW 20 and ASW 28 the greatest speed in rough air from their handbook, data sheet or certificate. That of the ASW 15, ASW 24 and ASG 29 is still estimated |
+| All the others, 2027-01-01 | The balance of 57 more types, their greatest speed and that in rough air were read in [their type certificates](https://www.easa.europa.eu/en/document-library/type-certificates), and for the Nimbus-3 in the flight manual of the Nimbus-3 T. `gliders.csv` names each certificate. 35 types still have the estimate, because their certificate could not be found or does not say where the weight may be: among them the SHK, Cirrus, Nimbus-2, Mini-Nimbus, Janus, ASW 17, Pégase, Marianne, SZD-55, Jantar 2B, B4, those by Schweizer, and most old ones of wood |
 | How far the stick goes back | With its weight in the right place, further back, the ASW 19 dropped its nose more than its test pilots say. It swings past the angle where it would stay at rest. The `fit` example now tries the stall in flight, as the test does, and limits the elevator until the report is met |
 | The Duo Discus | Is still 5% off in slow flight, as its measured points are scattered there by more than that. Its slowest speed and its roll were measured by R. H. Johnson in the same flights, and agree |
 | Still estimated | How fast the LS4 and the ASW 27 roll, how the ASW 27 stalls, and the travel of its ailerons. Where the centre of gravity of the Ka 6 may be |

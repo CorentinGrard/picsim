@@ -468,17 +468,18 @@ func _seat_of(seat: Dictionary) -> void:
 		middle.append(row)
 	forms.shell(middle, shell, 0.005, 50.0, seat.sits)
 	# Walls of the slot down to the floor, and a soft edge.
-	var low: float = _floor(seat.stick.z, absf(x))
+	var low := func(at: Vector3) -> float: return minf(maxf(_floor(seat.stick.z, absf(x)), _floor(at.z, absf(at.x)) + 0.002), at.y - 0.01)
 	for hand: float in [-1.0, 1.0]:
 		var edge := PackedVector3Array()
 		var walls: Array[PackedVector3Array] = []
 		for i in end + 1:
 			var p := Vector3(x + hand * slot, line[i].y, line[i].z)
 			edge.append(p + Vector3(0, 0.002, 0))
-			walls.append(PackedVector3Array([p, Vector3(p.x, minf(low, p.y - 0.01), p.z)]))
+			walls.append(PackedVector3Array([p, Vector3(p.x, low.call(p), p.z)]))
 		forms.tube(edge, [0.0048], "rubber", 8)
 		forms.sheet(walls, "leather", 40.0, Vector3(x, seat.hips.y + 0.3, seat.stick.z))
-	forms.sheet([PackedVector3Array([Vector3(x - slot, line[end].y, line[end].z), Vector3(x + slot, line[end].y, line[end].z)]), PackedVector3Array([Vector3(x - slot, low, line[end].z), Vector3(x + slot, low, line[end].z)])], "leather")
+	var back := [Vector3(x - slot, line[end].y, line[end].z), Vector3(x + slot, line[end].y, line[end].z)]
+	forms.sheet([PackedVector3Array(back), PackedVector3Array(back.map(func(p: Vector3) -> Vector3: return Vector3(p.x, low.call(p), p.z)))], "leather")
 	_cushion(seat, end + 1, _first_above(line, seat.hips.y - 0.02, seat.hips.z), 0.185, 3, point)
 	_cushion(seat, _first_above(line, seat.hips.y + 0.03, seat.hips.z), last - 5, 0.195, 5, point)
 	_head_rest(seat, line)
