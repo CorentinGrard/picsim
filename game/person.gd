@@ -28,6 +28,13 @@ const BACKS := {
 	anne = [Vector2(0.1657, 0.1353), Vector2(0.4374, 0.2595), Vector2(0.5546, 0.2448), Vector2(0.5855, 0.1686)],
 	karim = [Vector2(0.1564, 0.1659), Vector2(0.5108, 0.2698), Vector2(0.6184, 0.2617), Vector2(0.6594, 0.1720)],
 }
+## How thick the left thigh is with its trousers, mm: from a quarter of the way to the knee to 0.95 of it, and each time 20 degrees inwards,
+## straight up, then 20 and 40 degrees outwards. Measured on the models.
+const THIGHS := {
+	luc = [[109, 107, 99, 91], [113, 112, 104, 94], [111, 111, 104, 94], [106, 106, 101, 92], [99, 101, 97, 88], [91, 96, 94, 86], [81, 89, 90, 83], [69, 77, 80, 75]],
+	anne = [[94, 99, 98, 90], [103, 107, 103, 92], [104, 110, 106, 91], [103, 108, 103, 86], [98, 100, 94, 78], [90, 91, 84, 72], [84, 83, 76, 67], [76, 74, 67, 60]],
+	karim = [[115, 113, 105, 95], [121, 119, 111, 100], [118, 118, 111, 100], [111, 113, 107, 96], [103, 106, 102, 92], [95, 101, 99, 89], [85, 93, 93, 84], [71, 79, 81, 76]],
+}
 ## How much of the lean of the back these three make up for, since one looks ahead. Then how far a back leans, from rest, radians.
 const NODS: Array[float] = [0.15, 0.35, 0.5]
 const LEANS := Vector2(-0.06, 1.0)
@@ -43,6 +50,8 @@ var _now: Array[Transform3D] = []
 ## Turns of the finger bones when a hand lies somewhere and when it holds something, from rest.
 var _grips := {}
 var _parts := {}
+## How far each joint of the left fingers is raised where the hand lies on the leg, so that they follow it: index of the bone, then radians.
+var _raised := {}
 ## How far each hand and foot is from where it should be, metres: what is out of reach.
 var misses := {}
 
@@ -235,6 +244,58 @@ func put_hand(side: int, wrist: Vector3, turned: Basis, elbow: Vector3, closed: 
 			local.basis = Basis((_grips.lies[index] as Quaternion).slerp(_grips.holds[index], closed))
 			var before := _now[index]
 			_carry(index, _now[parent] * local * before.affine_inverse())
+	if side == 1 and closed < 1.0:
+		for index: int in _raised:
+			_raise(index, _raised[index] * (1.0 - closed))
+
+
+## Turns a joint of the left hand up, away from the palm.
+func _raise(index: int, by: float) -> void:
+	var at := _now[index].origin
+	var turned := Basis(_palm("l", _now).x, by)
+	_carry(index, Transform3D(turned, at - turned * at))
+
+
+## Lays the fingers of the left hand, which is on the leg, along the cloth.
+func lay_fingers() -> void:
+	# How high the next joint is then, or the tip, metres.
+	const ABOVE: Array[float] = [0.020, 0.0105, 0.0075]
+	const TIP := 0.022
+	_raised.clear()
+	for finger: String in ["index", "middle", "ring", "pinky"]:
+		for joint in 3:
+			var index: int = _bones["%s_0%d_l" % [finger, joint + 1]]
+			_raised[index] = 0.0
+			for turn in 3:
+				var next := bone("%s_0%d_l" % [finger, joint + 2]) if joint < 2 else _now[index] * Vector3(0, TIP, 0)
+				var by := clampf((ABOVE[joint] - above_thigh(placed(next))) / _now[index].origin.distance_to(next), -0.35, 0.35)
+				_raise(index, by)
+				_raised[index] += by
+
+
+## Where the cloth of the left thigh is as it lies now: `along` of the way to the knee, and so many degrees outwards from its top.
+func on_thigh(along: float, around: float) -> Vector3:
+	var thigh: int = _bones.thigh_l
+	var rest := (_rest[_bones.calf_l].origin - _rest[thigh].origin).normalized()
+	var toes := _rest[_bones.ball_l].origin - _rest[_bones.foot_l].origin
+	var up := _now[thigh].basis * _rest[thigh].basis.inverse() * (toes - rest * toes.dot(rest)).normalized()
+	var way := bone("calf_l") - bone("thigh_l")
+	var row := clampf((along - 0.25) * 10.0, 0.0, 6.999)
+	var column := clampf(around / 20.0 + 1.0, 0.0, 2.999)
+	var sizes: Array = THIGHS[who]
+	var at := func(i: int) -> float: return lerpf(sizes[i][int(column)], sizes[i][int(column) + 1], fposmod(column, 1.0))
+	var thick: float = 0.001 * lerpf(at.call(int(row)), at.call(int(row) + 1), fposmod(row, 1.0))
+	return placed(bone("thigh_l") + way * along + up.rotated(way.normalized(), deg_to_rad(-around)) * thick)
+
+
+## How far a place is above the cloth of the left thigh, metres.
+func above_thigh(at: Vector3) -> float:
+	var hip := placed(bone("thigh_l"))
+	var thigh := placed(bone("calf_l")) - hip
+	var along := (at - hip).dot(thigh) / thigh.length_squared()
+	var middle := hip + thigh * along
+	var around := (on_thigh(along, 0.0) - middle).signed_angle_to(at - middle, -thigh.normalized())
+	return at.distance_to(middle) - on_thigh(along, rad_to_deg(around)).distance_to(middle)
 
 
 ## Where the wrist is, and how the hand is turned as `put_hand` wants it, for a hand around something at `grip`, whose thumb points

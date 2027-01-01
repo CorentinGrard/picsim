@@ -203,6 +203,8 @@ pub struct Brakes {
     pub place: f64,
     /// Of all that stands out of one wing, above and below it together, metres.
     pub height: f64,
+    /// Colour of the blades, if known, and "holes" if they have some.
+    pub look: &'static str,
 }
 
 /// Where plates come out of the wing.
@@ -221,8 +223,9 @@ impl Moving {
         let f = lines("flaps").find(mine);
         let neutral = f.as_ref().and_then(|f| f.get(5)?.parse().ok()).unwrap_or(0.0);
         let ailerons = numbers(c[3]);
-        let (side, brakes) = c[5].split_once(' ')?;
-        let brakes = numbers(brakes);
+        let mut words = c[5].splitn(6, ' ');
+        let side = words.next()?;
+        let brakes: Vec<f64> = words.by_ref().take(4).flat_map(numbers).collect();
         Some(Self {
             source: c[2],
             ailerons: (ailerons[0], ailerons[1]),
@@ -245,6 +248,7 @@ impl Moving {
                 span: (brakes[0], brakes[1]),
                 place: brakes[2],
                 height: brakes[3],
+                look: words.next().unwrap_or_default(),
             },
         })
     }

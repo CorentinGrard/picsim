@@ -91,8 +91,7 @@ var _sill: PackedFloat32Array
 var _half := 7.5
 var _bending: Array[ShaderMaterial] = []
 ## Each material with how far it rises, metres.
-var _brakes: Array[Array] = []
-var _brake_plates: Array[MeshInstance3D] = []
+var _airbrakes: Array[Airbrakes] = []
 ## Parts that turn on a hinge: material, and how many radians for the full travel.
 var _ailerons: Array[Array] = []
 var _flaps: Array[Array] = []
@@ -109,7 +108,7 @@ var _drop_time := 0.0
 func build(flight: GliderFlight, with_cockpit := true, panel: InstrumentPanel = null) -> void:
 	if _body:
 		_body.free()
-	for list: Array in [_yarn, _bending, _brakes, _brake_plates, _ailerons, _flaps, _elevators, _rudder]:
+	for list: Array in [_yarn, _bending, _airbrakes, _ailerons, _flaps, _elevators, _rudder]:
 		list.clear()
 	cockpit = null
 	interior = null
@@ -463,10 +462,8 @@ func _show_controls(flight: GliderFlight) -> void:
 		part[0].set_shader_parameter("turned", part[1] * flight.elevator)
 	if not _rudder.is_empty():
 		_rudder[0].set_shader_parameter("turned", -deg_to_rad(28.0) * flight.rudder)
-	for part in _brakes:
-		part[0].set_shader_parameter("moved", Vector3(0, part[1] * flight.airbrakes, 0))
-	for plate in _brake_plates:
-		plate.visible = flight.airbrakes > 0.01
+	for brakes in _airbrakes:
+		brakes.move(flight.airbrakes)
 
 
 ## `wing`: where the leading edge is at the root.
@@ -983,9 +980,9 @@ func _add_wings(flight: GliderFlight) -> void:
 					_flaps.append([material, 0.0, 78.0])
 		if _shape.brake_side != "edge" or _shape.flap_depth.x > 0.0:
 			var stands: Array[Section] = between.call(brakes.x, brakes.y)
-			_add_airbrake(stands, paint, 1.0)
+			_add_airbrake(stands, paint, fixed, hand, 1.0)
 			if _shape.brake_side == "both":
-				_add_airbrake(stands, paint, -1.0)
+				_add_airbrake(stands, paint, fixed, hand, -1.0)
 		if braced:
 			_add_strut(section, hand)
 
@@ -1093,41 +1090,24 @@ func _add_bump(section: Callable, hand: float, out: float, rear: Array[Array], p
 	_add(skin.commit(true), paint)
 
 
-## One that comes out of the top of the wing (1) or of its lower side (-1).
-func _add_airbrake(sections: Array[Section], paint: Callable, side: float) -> void:
-	var steps := sections.size()
-	var place: float = _shape.brake_place
+## Those on one side of a wing: its top (1) or its lower side (-1).
+func _add_airbrake(sections: Array[Section], paint: Callable, wing: ShaderMaterial, hand: float, side: float) -> void:
 	var height: float = _shape.brake_height * (0.5 if _shape.brake_side == "both" else 1.0)
-	# As many plates behind each other as it takes to hide them in the wing.
-	var middle := sections[steps / 2]
-	var room := 0.75 * (middle.surface(place, 1.0) - middle.surface(place, -1.0)) * middle.chord
-	var plates := clampi(ceili(height / room), 1, 3)
-	# A cap level with the skin of the wing, on the highest plate.
-	var pieces := [[0.026, 0.0035, -0.004, true, height]]
-	for i in plates:
-		pieces.append([0.005 + 0.004 * i, 0.0, -height / plates, false, height * (plates - i) / plates])
-	for piece: Array in pieces:
-		var skin := Shell.new()
-		var corners := [Vector2(-piece[0], piece[2]), Vector2(-piece[0], piece[1]), Vector2(piece[0], piece[1]), Vector2(piece[0], piece[2])]
-		for face in 3:
-			for i in steps:
-				var s := sections[i]
-				var at := s.point(place, 0.5 + 0.5 * side)
-				skin.start()
-				for corner: Vector2 in [corners[face], corners[face + 1]]:
-					var normal: Vector3 = [Vector3.FORWARD, Vector3.UP * side, Vector3.BACK][face]
-					skin.add(at + Vector3(0, corner.y * side, corner.x), normal, Vector2.ZERO, Vector2(0.026 - absf(corner.x) if piece[3] else 1.0, 0))
-				if i > 0:
-					skin.join_last_two()
-		var material: ShaderMaterial = paint.call(false) if piece[3] else _painted("grey")
-		material.set_shader_parameter("seam_at", 0.0 if piece[3] else -1.0)
+	var words: PackedStringArray = _shape.brake_look
+	var cap: ShaderMaterial = paint.call(false)
+	cap.set_shader_parameter("seam_at", 0.0)
+	var blade := func() -> ShaderMaterial:
+		# Bare metal, or painted as the photographs show it. Old ones are white.
+		var colours := Array(words).filter(func(word: String) -> bool: return COLOURS.has(word))
+		var material := _painted(colours[0] if not colours.is_empty() else "white" if _shape.build == "wood" else "silver")
+		material.set_shader_parameter("seam_at", -1.0)
+		material.set_shader_parameter("rough", 0.42)
+		material.set_shader_parameter("skin", 0)
 		material.set_shader_parameter("half_span", _half)
-		if not piece[3]:
-			_bending.append(material)
-		_brakes.append([material, piece[4] * side])
-		var node := _add(skin.commit(true), material)
-		if not piece[3]:
-			_brake_plates.append(node)
+		_bending.append(material)
+		return material
+	var single: bool = _shape.build in ["wood", "metal"] or _shape.brake_side == "both"
+	_airbrakes.append(Airbrakes.new(self, sections, _shape.brake_place, side, hand, height, wing, cap, blade, single, "holes" in words))
 
 
 func _add_strut(section: Callable, hand: float) -> void:

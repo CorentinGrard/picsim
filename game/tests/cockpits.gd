@@ -313,10 +313,41 @@ func _check_hands(id: String, model: GliderModel, flight: GliderFlight) -> void:
 		flight.aileron = turn[1]
 		flight.rudder = turn[2]
 		flight.airbrakes = turn[3]
-		crew._on_brake = 1.0 if turn[3] > 0.0 else 0.0
-		crew.update(flight, 0.0)
+		crew.settle(flight)
 		model.cockpit.update(READINGS, INSTRUMENTS, flight)
 		for i in crew.people.size():
 			for limb: String in crew.people[i].misses:
 				var off: float = crew.people[i].misses[limb]
 				_expect(off < OFF, "%s, seat %d, controls %s: %s is %.0f mm from where it should be" % [id, i + 1, turn, limb, off * 1000.0])
+			if turn[3] == 0.0:
+				var above := _above_leg(crew.people[i])
+				_expect(above > 0.004 and above < 0.020, "%s, seat %d, controls %s: the left hand is %.0f mm above the leg" % [id, i + 1, turn, above * 1000.0])
+	for seat in model.interior.seats.filter(func(one: Dictionary) -> bool: return one.has("pulls")):
+		_expect(Interior.ROD - seat.pulls.length() > Interior.MOUTH + 0.01, id + ": the rod of the airbrakes leaves its tube")
+	_check_way(id, model, flight)
+
+
+## How far the nearest finger of the left hand is above the cloth of the leg on which it lies.
+func _above_leg(who: Person) -> float:
+	var nearest := INF
+	for finger: String in ["index", "middle", "ring", "pinky"]:
+		for joint: String in ["_01_l", "_02_l", "_03_l"]:
+			nearest = minf(nearest, who.above_thigh(who.placed(who.bone(finger + joint))))
+	return nearest
+
+
+## The lever waits for the hand, and the hand leaves it again once the airbrakes are closed.
+func _check_way(id: String, model: GliderModel, flight: GliderFlight) -> void:
+	var crew := model.crew
+	flight.airbrakes = 0.0
+	crew.settle(flight)
+	flight.airbrakes = 1.0
+	crew.update(flight, 0.5 * Crew.REACHES)
+	_expect(crew.lever == 0.0, id + ": the lever of the airbrakes moves before the hand is there")
+	for i in 30:
+		crew.update(flight, 0.05)
+	_expect(crew.lever == 1.0, id + ": the lever of the airbrakes doesn't follow")
+	flight.airbrakes = 0.0
+	for i in 100:
+		crew.update(flight, 0.05)
+	_expect(crew.lever == 0.0 and crew._on_brake == 0.0, id + ": the hand stays at the closed airbrakes")

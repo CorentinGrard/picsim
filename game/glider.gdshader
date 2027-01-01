@@ -57,6 +57,11 @@ const int WELLS = 3;
 uniform vec4 wells[WELLS];
 // Hole in the nose: metres aft and up, and its radius.
 uniform vec3 inlet = vec3(0.0);
+// Openings for the airbrakes: from and to, metres out, and how far aft their middle is at both. Whether they are open, above and
+// below the wing.
+uniform vec4 slot = vec4(0.0);
+uniform bool slot_above = false;
+uniform bool slot_below = false;
 // Where white tape covers the gap between wing and hull, metres out.
 uniform float tape_at = 0.0;
 
@@ -237,6 +242,11 @@ void fragment() {
 	float hole = well.x;
 	if (inlet.z > 0.0 && place.z < inlet.x + 0.15) {
 		hole = max(hole, 1.0 - beyond(inlet.z, length(vec2(place.x, place.y - inlet.y))));
+	}
+	if (faces_up > 0.0 ? slot_above : slot_below) {
+		float along = abs(place.x);
+		float off = abs(place.z - mix(slot.z, slot.w, (along - slot.x) / (slot.y - slot.x)));
+		hole = max(hole, beyond(slot.x, along) * (1.0 - beyond(slot.y, along)) * (1.0 - beyond(0.0255, off)));
 	}
 	colour *= mix(vec3(1.0), vec3(0.62, 0.55, 0.43), dirt(place));
 	ALBEDO = colour * (1.0 - 0.75 * dark) * (1.0 - 0.97 * hole);

@@ -24,7 +24,12 @@ const PEDALS := 0.040
 const ANKLES := 0.008
 const SOLES := 0.27
 ## How far the airbrake lever and the others go, metres.
-const BRAKE := Vector3(0.018, -0.008, 0.19)
+const BRAKE := 0.19
+## The rod of the airbrake lever slides in a tube on the wall: so far ahead of the closed grip that starts, and the rod, and there the
+## tube ends.
+const TUBE := 0.262
+const ROD := 0.248
+const MOUTH := 0.030
 const TRIM := 0.045
 ## What is too thin for the shadows that the sun draws, which would be ragged.
 const THIN := "thin"
@@ -653,20 +658,34 @@ func _levers(seat: Dictionary) -> void:
 	for turn in 20:
 		up = minf(rest + 0.085, _of.sill_at(aft + 0.1) - 0.055)
 		out = minf(_wall(aft, up), _wall(aft + 0.2, up)) - 0.036
+		# Along the wall, but with room for the hand where it ends, and with the tube inside the hull where that gets narrower.
+		var slides := 0.0
+		for i in 12:
+			slides = clampf(_wall(aft + BRAKE, up) - 0.056 - out, -0.03, 0.04)
+			if out - slides * TUBE / BRAKE < _wall(aft - TUBE, up + 0.008 * TUBE / BRAKE) - 0.012:
+				break
+			out -= 0.003
 		at = Vector3(left * out, up, aft)
-		if _reached(seat, -1.0, Crew.on_brake(at, 0.0).origin):
+		seat.brake = at
+		seat.pulls = Vector3(left * slides, -0.008, BRAKE)
+		seat.turns = [PI / 4.0, PI / 4.0]
+		if _reached(seat, -1.0, Crew.on_brake(seat, 0.0).origin):
 			break
 		aft += 0.01
 	var nearer := aft - (hips.z - 0.37)
-	seat.brake = at
+	var back: Vector3 = seat.pulls.normalized()
 	forms.node = seat.prefix + "brake"
 	forms.pivots[forms.node] = at
-	forms.tube(PackedVector3Array([at + Vector3(0, 0, -0.15), at + Vector3(0, 0, 0.012)]), [0.0062], "metal", 12)
+	forms.tube(PackedVector3Array([at - back * ROD, at + back * 0.012]), [0.0062], "metal", 14, 0, true)
 	forms.tube(PackedVector3Array([at, at + Vector3(0.012, -0.006, 0.004)]), [0.0075], "blue", 12)
 	forms.tube(PackedVector3Array([at + Vector3(0.012, 0.030, -0.010), at + Vector3(0.015, 0.0, 0.002), at + Vector3(0.016, -0.035, 0.014), at + Vector3(0.016, -0.066, 0.026)]), [0.0105, 0.0135, 0.0130, 0.0140], "blue", 18, 24, true)
 	forms.node = Forms.STILL
-	for z: float in [-0.035, -0.115]:
-		forms.box(Vector3(0.026, 0.028, 0.032), at + Vector3(-0.010, 0, z), "dark", Basis.IDENTITY, 0.004)
+	forms.tube(PackedVector3Array([at - back * TUBE, at - back * MOUTH]), [0.0092], "dark", 16, 0, true)
+	forms.turned([Vector2(0.0064, 0.003), Vector2(0.0118, 0.003), Vector2(0.0126, 0.001), Vector2(0.0126, -0.012), Vector2(0.0092, -0.014)], at - back * MOUTH, back, "metal", 20)
+	for ahead: float in [0.062, 0.215]:
+		var on := at - back * ahead
+		var gap := maxf(_wall(on.z, on.y) - absf(on.x), 0.010)
+		forms.box(Vector3(gap, 0.018, 0.026), on + Vector3(left * gap / 2.0, 0, 0), "dark", Basis.IDENTITY, 0.003)
 	# Trim: a green knob in a slot.
 	aft = hips.z - 0.20
 	up = rest + 0.050

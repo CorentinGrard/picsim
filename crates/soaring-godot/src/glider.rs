@@ -944,7 +944,7 @@ impl GliderFlight {
     /// between which `ailerons` and `airbrakes` lie, `folds` if the wheel does, and `skid` if it lands on one.
     /// `aileron_depth` and `flap_depth`, zero without flaps of their own, are parts of the chord at their inner and
     /// outer ends, and `aileron_travel` goes up, then down, degrees. Airbrakes come out on the `top`, on `both` sides or at
-    /// the `edge`, at `brake_place` along the chord, and are `brake_height` metres high.
+    /// the `edge`, at `brake_place` along the chord, and are `brake_height` metres high. `brake_look`: their colour and "holes".
     #[func]
     fn shape(&self) -> VarDictionary {
         let g = &self.glider;
@@ -964,6 +964,7 @@ impl GliderFlight {
             "brake_side" => match m.brakes.side { Side::Top => "top", Side::Both => "both", Side::Edge => "edge" },
             "brake_place" => m.brakes.place,
             "brake_height" => m.brakes.height,
+            "brake_look" => &m.brakes.look.split_whitespace().map(GString::from).collect::<PackedStringArray>(),
             "folds" => g.wheel_drag.is_some(),
             "skid" => g.skids.iter().any(|s| s.name == "nose skid"),
         }

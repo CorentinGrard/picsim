@@ -1955,6 +1955,15 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Boards | Ka 7, ASK 23 and ASW 19 follow photographs. The ASW 20 has that of the ASW 19, and the ASW 24, ASW 28 and ASG 29 that of the ASW 27, as each pair has nearly the same hull: **estimated**. No photograph was found for the Ka 8 and the ASW 15 |
 | Which photographs | On Wikimedia Commons: of the ASK 13 by Sandy Hawkyard (GFDL) and, of its board, Olga Ernst (CC BY-SA 4.0); of the Ka 7 by Wdwdbot (CC BY-SA 3.0 de); of the Ka 8 by Ad Meskens (CC BY-SA 4.0); of the ASK 23 by Merlijn Blok (CC BY-SA 3.0) and LukiASK23 (CC BY-SA 4.0); of the ASW 15 by Joerg.Bachmann and ErezS (CC BY-SA 4.0); of the ASW 19 by Stahlkocher (CC BY-SA 3.0) and, of its board, M. Zwilling (public domain); of the ASW 20 by Peter Bakema (GFDL 1.2) and André Gerwing (CC BY-SA 4.0); of the ASW 24 by S.curio (CC BY-SA 4.0); of the ASW 28 by Mike Burdett (CC BY-SA 2.0); of the ASG 29 by Dieter F. Heinlin (CC BY-SA 2.0 de). Only sizes and colours were taken from them, no picture is in the repository |
 
+**Judged, 2027-01-01:** the project owner finds the six and the ten good enough to go on with the other families. Two things had to be better, in all gliders:
+
+| Question | Answer |
+| --- | --- |
+| The left hand was inside the leg | It lay on a line that was guessed, and real thighs are 2 to 3 cm thicker. They were measured on the three people, and each finger now settles on the cloth. `tests/cockpits.gd` checks it in every seat |
+| The rod of the airbrakes ended in the air | It was shorter than the way of the lever. Now it slides out of a tube on the wall and never leaves it |
+| How the hand gets there | It lifts, comes from behind with open fingers, closes them around the grip, and only then does the lever move, in half a second altogether. It turns around the grip as the lever comes nearer. In flight, the airbrakes themselves don't wait for the hand |
+| The airbrakes on the wing | They were bare plates. Now their blades stand on two arms that swing up, so that they move along the wing while they rise, as those of Schempp-Hirth and of the DFS do. They leave a real opening, and closed ones show only as a fine seam. On old types there is one blade with a gap below it, as on photographs of the K 8 by Stahlkocher and RubenImhoff, the Capstan by TSRL and the R-26 by VargaA on Wikimedia Commons. Those of the Pirat are red with holes, as on a photograph by Przemysław Idzkiewicz. Which way modern ones move along the wing is **estimated** |
+
 **Still open:** whether a pilot of the type recognises it, and how it looks in a real headset. Boards of the 81 estimated types need a manual or photographs. Many old gliders had a skid of metal or rubber at the tail, where ours have a small wheel.
 
 ## 50. How do players choose their instruments, and which flight computer is there?

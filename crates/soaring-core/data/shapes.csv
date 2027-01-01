@@ -51,7 +51,8 @@
 #   ailerons: from, to, depth at the inner end and at the outer one. flap: its depth at the hull and at the ailerons, where it
 #   ends, or "-" if the glider has none or if its ailerons are flaps too.
 #   airbrakes: "top" or "both" for the sides of the wing that they come out of, or "edge" if they turn at the trailing edge; from,
-#   to, how far behind the leading edge, and the height of all that stands out, or how deep they are at the edge, m.
+#   to, how far behind the leading edge, and the height of all that stands out, or how deep they are at the edge, m. Then the
+#   colour of the blades where a photograph shows it, and "holes" if they have some.
 # flaps,gliders,source,settings,landing. Degrees down. settings: from the fastest to the slowest. landing: one more, only to
 #   land, and where the ailerons go with it; "-" without one. In the others, the ailerons go down with the flaps.
 #   Then, if the maker counts from elsewhere, the angle at which the upper side is smooth: 0 in all others.
@@ -462,7 +463,7 @@ controls,puchacz,drawing,0.611 0.965 0.187 0.24,-,both 0.33 0.5 0.42 0.29
 controls,junior,drawing,0.632 0.97 0.21 0.21,-,top 0.221 0.401 0.52 0.19
 controls,szd55,estimated,0.5 0.945 0.18 0.19,-,top 0.28 0.45 0.57 0.17
 controls,perkoz,drawing,0.545 0.846 0.2 0.186,-,both 0.281 0.428 0.49 0.24
-controls,pirat,drawing,0.604 0.94 0.25 0.25,-,both 0.237 0.39 0.63 0.25
+controls,pirat,drawing,0.604 0.94 0.25 0.25,-,both 0.237 0.39 0.63 0.25 red holes
 controls,foka,drawing,0.602 0.983 0.21 0.35,-,both 0.337 0.484 0.55 0.35
 controls,jantar2,estimated,0.5 0.965 0.18 0.18,0.17 0.17,both 0.2 0.33 0.6 0.27
 controls,jantar-std,drawing,0.636 0.956 0.21 0.21,-,both 0.152 0.331 0.58 0.21
