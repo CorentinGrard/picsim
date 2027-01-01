@@ -17,6 +17,7 @@
 # J   R. H. Johnson's flight tests in Soaring magazine: 102 (January 1984), Twin II (1983), DG-101G, DG-1000, ASK 21,
 #     LS3, LAK-12 and Diana 2, the last three with their flaps set to climb.
 # WS  "The World's Sailplanes", OSTIV, 1958 and 1963, from the makers.
+# BG-163/1  type certificate of the SZD-55, Poland.
 # FAA G24EU  type certificate data sheet of the Federal Aviation Administration.
 #
 # Versions that differ from ours: LZ flew the ASW 17 with 21 m, the PIK-20 A, the first Jantar Standard and the first
@@ -60,10 +61,13 @@ diana,3.0,94,,,,,,,,J
 ka7,,,,,,,30/15,,,WS
 ka8,,,,,,,30/12.5,,,WS
 bergfalke,,,,,,,28/8.7,,,WS of the Bergfalke II/55
-bocian,,,,,,,30/10,,,WS of the SZD-9bis
+bocian,,,,sinks,,,30/10,,,WS of the SZD-9bis; FM
 t21,,,,,,,27/18,,,WS
 foka,,,,,,,34/16,,,WS
 fauvette,,,,,,,27/16,,,WS
 bijave,,,,,,,25/12,,,WS
 sgs126,,,,,,,36/18,,,WS
 sgs232,,,,,,,30/12,,,WS
+pirat,3.5,,,drops,,,,,,FM
+jantar2,5,,,sinks,0,,,,,FM
+szd55,,,,,,30/20,31.5/14.5,35,,type certificate BG-163/1

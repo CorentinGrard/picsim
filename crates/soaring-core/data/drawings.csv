@@ -77,6 +77,8 @@ picture,WS58-61,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-biblio/fac-simil
 picture,WS58-62,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-biblio/fac-similes/The_Worlds_Sailplanes_(OSTIV_1958).pdf,62,3000,4461,"The World's Sailplanes", OSTIV, 1958
 picture,WS58-185,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-biblio/fac-similes/The_Worlds_Sailplanes_(OSTIV_1958).pdf,185,3000,4461,"The World's Sailplanes", OSTIV, 1958
 picture,Junior-33,https://melbourneglidingclub.com.au/resources/Documents/Flight%20Manuals/SZD51-1%20Junior%20flight%20manual.pdf,33,1751,2414,PZL Bielsko, flight manual
+picture,Bocian-25,https://aeroklub.rybnik.pl/pliki/Bocian.pdf,25,2480,3509,PZL Bielsko, flight manual
+picture,Jantar2B-19,https://aeroklub.rybnik.pl/pliki/Jantar_2B.pdf,19,2480,3509,PZL Bielsko, flight manual
 drawing,twin3,side,twin3,739 631 1073 639,
 drawing,twin3,plan,twin3,583 972 583 642 950 846,
 drawing,ask21,side,AS-ask21,1082 586 1947 586,
@@ -183,8 +185,10 @@ drawing,foka,side,WS63-152,882 481 1794 457,
 drawing,foka,plan,WS63-152,1340 1542 1340 623 2314 1542,
 drawing,jantar-std,side,LZ74-10,1425 2494 1028 2499,first Jantar Standard
 drawing,jantar-std,plan,LZ74-10,1425 2671 1028 2671 1226 3070,first Jantar Standard
-drawing,bocian,side,MZ63-3,371 1512 916 1512,
-drawing,bocian,plan,MZ63-3,371 1092 916 1092 643 491,
+drawing,bocian,side,Bocian-25,894 1480 1585 1480,
+drawing,bocian,plan,Bocian-25,1237 2208 1237 1510 477 2007,
+drawing,jantar2,side,Jantar2B-19,657 2723 657 1243 457 2723,
+drawing,jantar2,plan,Jantar2B-19,2028 2728 2028 1243 -84 2190,with a piece of the wing left out
 drawing,l13,side,WS63-54,2187 607 2191 1853 2335 607,
 drawing,l13,plan,WS63-54,1323 622 1323 1849 2500 622,
 drawing,l23,side,L23-10,982 797 1735 838,

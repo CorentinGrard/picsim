@@ -134,8 +134,35 @@ fn slowest_flight_gets_faster_as_in_the_manuals() {
     }
 }
 
-/// Older than the rules below, or smaller brakes than these want, by what is published of them.
-const LONG_AGO: [&str; 8] = ["ka7", "bergfalke", "spatz", "meise", "weihe", "grunau", "rhonbussard", "t21"];
+/// From the flight manuals: mass, kg, flaps, degrees, then speed, km/h, and how fast the glider sinks at it with open
+/// airbrakes, m/s. Those of the Bocian are the mean of two curves, which differ by up to 10%.
+#[test]
+fn sinks_with_open_airbrakes_as_in_the_manuals() {
+    let known = [
+        ("bocian", 540.0, 0.0, 70.0, 2.29),
+        ("bocian", 540.0, 0.0, 80.0, 2.75),
+        ("bocian", 540.0, 0.0, 90.0, 3.5),
+        ("pirat", 340.0, 0.0, 70.0, 2.94),
+        ("pirat", 340.0, 0.0, 80.0, 3.56),
+        ("pirat", 340.0, 0.0, 90.0, 4.52),
+        ("pirat", 340.0, 0.0, 99.5, 5.98),
+        ("jantar2", 649.0, 8.0, 100.0, 3.0),
+    ];
+    for (id, mass, flaps, kmh, sink) in known {
+        let mut g = glider(id).unwrap();
+        g.mass = mass;
+        let held = Controls { flaps, ..OPEN };
+        let found = trim_with(&Airframe::new(g), kmh / 3.6, 1.225, held, &mut Wake::default())
+            .map_or(f64::INFINITY, |t| kmh / 3.6 * t.descent.sin());
+        println!("{id:12} {kmh} km/h: {found:.2} m/s, manual {sink:.2}");
+        assert!((found / sink - 1.0).abs() < 0.15, "{id} at {kmh} km/h: {found:.2} m/s");
+    }
+}
+
+/// Older than the rules below, or smaller brakes than these want, by what is published of them. The drag that Zacher measured
+/// on the Bocian lets it reach 207 km/h in that dive, and its manual allows 185.
+const LONG_AGO: [&str; 9] =
+    ["ka7", "bergfalke", "spatz", "meise", "weihe", "grunau", "rhonbussard", "t21", "bocian"];
 
 /// What rules ask (CS 22.73 and 22.75): open airbrakes hold the greatest speed in a dive of 30 degrees at the greatest
 /// mass, and the approach at 1.3 times the slowest speed can be steeper than 1:7. Makers of large wings add a parachute

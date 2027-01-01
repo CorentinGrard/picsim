@@ -20,7 +20,9 @@
 # (A.635), PIK-20 D (SAS.A.024), ASW 22 BL (A.217), ASH 25 and ASH 30 (A.213), ASH 26 (A.212), ASH 31 (A.538), ASG 32 (A.599),
 # EB 28 (A.512), eta (A.131), Antares (A.092), JS-1C (A.616), LAK-17A (A.083) and LAK-19 (A.012). That of the L 23 is given in parts
 # of the mean chord, which is the one of the L-13. Those of the Nimbus-3 are from the flight manual of the Nimbus-3 T: its rearmost
-# balance is worked out from the diagram on page 24.
+# balance is worked out from the diagram on page 24. Those of the SZD-55 are from its Polish type certificate (BG-163/1), those of
+# the Pirat, Bocian 1E and Jantar 2B from their flight manuals, as used in Polish flying clubs. That of the Jantar 2B gives parts of
+# the mean chord, which was worked out from its drawing. Its performance and that of the Pirat are for the masses in these manuals.
 #
 # span, length: m. area: m2. empty, most: kg, empty and heaviest take-off. at: kg, mass of the performance figures.
 # glide, its speed; sink in m/s, its speed; stall and never: slowest and never-exceed speeds; speeds in km/h.
@@ -96,13 +98,13 @@ pegase,Centrair 101 Pégase,1,15,10.5,7.0,252,505,505,42.5,105,,,,250,late,,T,mi
 marianne,Centrair 201 Marianne,2,18.55,17.185,9.0,430,650,650,40,105,0.65,,67,250,late,,T,mid,fixed nose,,,,
 puchacz,SZD-50 Puchacz,2,16.67,18.16,8.38,365,570,570,30,85,0.70,75,60,215,late,,X,mid,fixed nose,-/160,,,92/333
 junior,SZD-51 Junior,1,15,12.51,6.69,225,380,,35,80,0.58,70,60,220,late,,T,mid,fixed tail,-/155,,,287/482
-szd55,SZD-55,1,15,9.6,6.85,215,500,500,44,119,0.68,100,84,255,late,,T,mid,up tail,,,,
+szd55,SZD-55,1,15,9.6,6.85,215,500,500,44,119,0.68,100,84,255,late,,T,mid,up tail,-/195,,,283/441
 perkoz,SZD-54 Perkoz 20 m,2,20,17.3,8.44,379,600,,41.8,102,0.58,78,,244,late,,X,mid,fixed nose,-/166,,,258/495
-pirat,SZD-30 Pirat,1,15,13.8,6.86,260,370,370,31.2,83,0.70,75,60,195,wood,,T,high,fixed skid,,,,
+pirat,SZD-30 Pirat,1,15,13.8,6.86,260,370,340,31.2,83,0.70,75,60,195,wood,,T,high,fixed skid,-/140,,,270/416
 foka,SZD-24 Foka,1,15,12.16,7.0,245,385,,34,86,0.66,75,62,250,wood,,X,high,fixed skid,,,,205/350
-jantar2,SZD-42 Jantar 2B,1,20.5,14.25,7.18,362,649,482,50,87,0.46,75,63,250,glass,yes,X,mid,up tail,,,,
+jantar2,SZD-42 Jantar 2B,1,20.5,14.25,7.18,362,649,458,50.3,87,0.46,80,65,250,glass,yes,X,mid,up tail,86/200,,89/225,231/371
 jantar-std,SZD-48 Jantar Standard 2,1,15,10.66,6.71,247,535,360,40,110,0.65,78,,255,glass,,T,mid,up tail,-/200,,,158/336
-bocian,SZD-9 Bocian,2,18.1,20,8.2,330,540,540,26.4,80,0.82,68,60,200,wood,,X,mid,fixed skid,,,,
+bocian,SZD-9 Bocian,2,17.8,20,8.21,330,540,540,26.4,80,0.82,68,60,185,wood,,X,mid,fixed skid,-/150,,,200/395
 l13,LET L-13 Blaník,2,16.2,19.15,8.4,292,500,500,28,90,0.82,77,60,253,metal,,X,mid,up tail,-/145,,,112/300
 l23,LET L-23 Super Blaník,2,16.2,19.15,8.5,310,510,510,28,90,0.82,,56,250,metal,,T,mid,up tail,-/160,,,112/325
 l33,LET L-33 Solo,1,14.12,11,,210,340,340,33,83,0.66,,65,248,metal,,T,mid,fixed tail,-/158,,,

@@ -21,8 +21,9 @@ uniform float nose_lean = 0.8;
 // Or it ends in a point on each side: how high that is, how far above and below it the paint ends straight, and how much further aft the
 // point is, metres.
 uniform vec3 nose_point = vec3(0.0);
-// On the rudder: above this height, and a thin line below that.
+// On the rudder: above this height, and a thin line below that, or without one.
 uniform float trim_above = 1000.0;
+uniform bool trim_lined = true;
 // Or along its rear edge: how far aft that is at height 0, how much further for each metre up, and how wide the paint is, metres.
 uniform vec3 trim_edge = vec3(0.0);
 // Or in rows from its top downwards: how high each is, the top, and its rear edge as above. Bars, or chequers as wide as high.
@@ -35,10 +36,13 @@ uniform bool stripe = false;
 // How far aft the stripe goes, from 0 to 1: as far as the registration.
 uniform float stripe_to = 0.93;
 // Or a stripe as on a real one, through these places: aft, up and half its width, metres. The paint of the nose ends at its lower
-// edge. It is open between each pair of distances aft, as where a name is.
+// edge, unless that has a point. It is open between each pair of distances aft, as where a name is.
 const int BENDS = 12;
 uniform int stripe_bends = 0;
-uniform vec3 stripe_at[BENDS];
+uniform vec3 stripe_at[2 * BENDS];
+// One more in a colour of its own, whose places come after those of the first.
+uniform bool second_stripe = false;
+uniform vec3 second_colour : source_color = vec3(0.0);
 // It may have a colour of its own, and then leaves a gap below the paint of the nose.
 uniform bool stripe_other = false;
 uniform vec3 stripe_colour : source_color = vec3(0.0);
@@ -74,6 +78,9 @@ uniform vec4 engine = vec4(0.0);
 const int ROWS = 2;
 uniform int engine_slots = 0;
 uniform vec2 engine_slot[ROWS];
+// Corners of a small window on each side behind the canopy, in order around it: metres aft and up.
+uniform bool windowed = false;
+uniform vec2 window[4];
 // Hole in the nose: metres aft and up, and its radius.
 uniform vec3 inlet = vec3(0.0);
 // Openings for the airbrakes: from and to, metres out, and how far aft their middle is at both. Whether they are open, above and
@@ -151,16 +158,24 @@ float every_other(float x, float high) {
 }
 
 // Height and half width of the stripe, this far aft.
-vec2 stripe_here(float aft) {
-	vec3 before = stripe_at[0];
+vec2 stripe_here(float aft, int first) {
+	vec3 before = stripe_at[first];
 	for (int i = 1; i < stripe_bends; i++) {
-		vec3 next = stripe_at[i];
+		vec3 next = stripe_at[first + i];
 		if (aft < next.x || i == stripe_bends - 1) {
 			return mix(before.yz, next.yz, clamp((aft - before.x) / (next.x - before.x), 0.0, 1.0));
 		}
 		before = next;
 	}
 	return before.yz;
+}
+
+// How much of a stripe is here, which is so high and half as wide: see above. Where it has no width, only the paint of the nose ends.
+float on_stripe(vec2 here, int first) {
+	if (here.y < 0.0008) {
+		return 0.0;
+	}
+	return (1.0 - beyond(here.y, abs(place.y - here.x))) * beyond(stripe_at[first].x, place.z) * (1.0 - beyond(stripe_at[first + stripe_bends - 1].x, place.z));
 }
 
 // Lays what is written over the colour.
@@ -242,6 +257,28 @@ vec2 over_engine() {
 	return vec2(hole, edge * (1.0 - hole));
 }
 
+// How much of the window behind the canopy is here (x), and how much of the seal around it (y).
+vec2 behind_canopy() {
+	if (!windowed) {
+		return vec2(0.0);
+	}
+	vec2 at = place.zy;
+	float away = 1000.0;
+	float side = 1.0;
+	for (int i = 0; i < 4; i++) {
+		vec2 from = window[i];
+		vec2 along = window[(i + 3) % 4] - from;
+		vec2 off = at - from;
+		away = min(away, length(off - along * clamp(dot(off, along) / dot(along, along), 0.0, 1.0)));
+		// Crossing an edge changes the side.
+		bvec3 turns = bvec3(at.y >= from.y, at.y < from.y + along.y, along.x * off.y > along.y * off.x);
+		side *= all(turns) || all(not(turns)) ? -1.0 : 1.0;
+	}
+	// Round corners.
+	float far = side * away - 0.014;
+	return vec2(1.0 - beyond(0.0, far), line(far - 0.006, 0.006));
+}
+
 void fragment() {
 	float further = nose_lean * max(nose_top - place.y, 0.0);
 	if (nose_point.z > 0.0) {
@@ -250,7 +287,7 @@ void fragment() {
 	}
 	float trimmed = max(1.0 - beyond(nose_to, place.z - further), beyond(tips_from, abs(place.x)));
 	if (trim_above < 100.0) {
-		trimmed = max(trimmed, max(beyond(trim_above, place.y), line(place.y - trim_above + 0.035, 0.014)));
+		trimmed = max(trimmed, max(beyond(trim_above, place.y), trim_lined ? line(place.y - trim_above + 0.035, 0.014) : 0.0));
 	}
 	if (trim_edge.z > 0.0) {
 		float ahead = trim_edge.x + trim_edge.y * place.y - place.z;
@@ -267,16 +304,24 @@ void fragment() {
 		trimmed = max(trimmed, beyond(patch.x, out_there) * (1.0 - beyond(patch.y, out_there)) * (1.0 - beyond(0.13, behind)));
 	}
 	float other = 0.0;
+	float second = 0.0;
 	if (stripe_bends > 1) {
-		vec2 here = stripe_here(place.z);
-		trimmed *= beyond(stripe_other ? here.x + 1.8 * here.y : here.x - here.y, place.y);
-		float on = (1.0 - beyond(here.y, abs(place.y - here.x))) * beyond(stripe_at[0].x, place.z) * (1.0 - beyond(stripe_at[stripe_bends - 1].x, place.z));
+		vec2 here = stripe_here(place.z, 0);
+		if (nose_point.z <= 0.0) {
+			trimmed *= beyond(stripe_other ? here.x + 1.8 * here.y : here.x - here.y, place.y);
+		}
+		float on = on_stripe(here, 0);
 		if (stripe_twice) {
 			float up = place.y - here.x;
 			on *= 1.0 - beyond(-0.70 * here.y, up) * (1.0 - beyond(-0.42 * here.y, up));
 		}
+		if (second_stripe) {
+			second = on_stripe(stripe_here(place.z, BENDS), BENDS);
+		}
 		for (int i = 0; i < stripe_gaps; i++) {
-			on *= 1.0 - beyond(stripe_gap[i].x, place.z) * (1.0 - beyond(stripe_gap[i].y, place.z));
+			float open = 1.0 - beyond(stripe_gap[i].x, place.z) * (1.0 - beyond(stripe_gap[i].y, place.z));
+			on *= open;
+			second *= open;
 		}
 		if (stripe_other) {
 			other = on;
@@ -293,7 +338,7 @@ void fragment() {
 		vec2 edges = mix(band_from.yz, band_to.yz, (place.z - band_from.x) / (band_to.x - band_from.x));
 		trimmed = max(trimmed, beyond(edges.x, place.y) * (1.0 - beyond(edges.y, place.y)) * beyond(band_from.x, place.z) * (1.0 - beyond(band_to.x, place.z - 1.6 * (place.y - band_to.y))));
 	}
-	vec3 colour = written(mix(mix(paint, trim, trimmed), stripe_colour, other));
+	vec3 colour = written(mix(mix(mix(paint, trim, trimmed), second_colour, second), stripe_colour, other));
 	float dark = line(UV2.x - seam_at, 0.0035);
 	if (skin == 1) {
 		// Fabric sinks a little between the ribs.
@@ -322,9 +367,13 @@ void fragment() {
 		hole = max(hole, beyond(slot.x, along) * (1.0 - beyond(slot.y, along)) * (1.0 - beyond(0.0255, off)));
 	}
 	colour *= mix(vec3(1.0), vec3(0.62, 0.55, 0.43), dirt(place));
+	// It is dark behind the small window, which shines like the canopy.
+	vec2 pane = behind_canopy();
+	dark = max(dark, 0.9 * pane.y) * (1.0 - pane.x);
+	colour = mix(colour, vec3(0.022, 0.025, 0.028), pane.x);
 	ALBEDO = colour * (1.0 - 0.75 * dark) * (1.0 - 0.97 * hole);
-	ROUGHNESS = mix(rough, 1.0, hole);
-	METALLIC = metal * (1.0 - trimmed) * (1.0 - hole);
+	ROUGHNESS = mix(mix(rough, 0.04, pane.x), 1.0, hole);
+	METALLIC = metal * (1.0 - trimmed) * (1.0 - hole) * (1.0 - pane.x);
 	// What the polished surface reflects, and the light from the sky above and from the ground below.
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * uneven(place) * waves, 0.0)).xyz);
 	vec3 outwards = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

@@ -364,18 +364,18 @@
 	},
 	"diana": {
 		"like": "family narrow angular",
-		"source": "estimated, after a relative",
-		"colours": {"fabric": "2a2b2e", "board": "323438"},
-		"front": {"wide": 400, "below": 155, "high": 220, "holes": {"1": [-48, 58, "80", "airspeed"], "2": [48, 58, "80", "altimeter"], "3": [0, 170, "80", "electronic"], "4": [-76, 142, "57", "clock"], "5": [76, 142, "57", "ball"], "6": [0, 246, "57", "load"], "7": [0, 312, "57", "radio"]}}
+		"source": "photograph of its board on Wikimedia Commons, by Kawior",
+		"colours": {"fabric": "2a2b2e", "board": "303236"},
+		"front": {"shape": "steep", "wide": 284, "high": 236, "neck": 62, "leans": 14, "below": 122, "lip": 30, "knob": [-36, 330], "holes": {"1": [46, 54, "80", "airspeed"], "2": [-38, 48, "57", "indicator"], "3": [85, 112, "57", "altimeter"], "4": [0, 128, "80x59", "logger"], "5": [-85, 112, "57", "averager"], "6": [0, 205, "57", "vane"], "7": [0, 268, "57", "ball"]}}
 	},
 	"jantar2": {"like": "family ellipse", "source": "estimated, after a relative", "colours": {"fabric": "5d4431", "board": "343638", "gelcoat": "aaa89f"}},
 	"jantar-std": {"like": "family ellipse", "colours": {"fabric": "5d4431", "board": "343638", "gelcoat": "aaa89f"}},
 	"pirat": {
 		"like": "family arch",
-		"colours": {"fabric": "5d4431", "board": "343538", "plywood": "96693c"},
+		"colours": {"fabric": "5f6868", "board": "2c2e31", "plywood": "84908f"},
 		"style": "ply",
-		"source": "photograph of its board on Wikimedia Commons",
-		"front": {"shape": "plank", "wide": 440, "high": 164, "leans": 6, "below": 185, "cowl": 70, "lip": 24, "knob": [-120, 128], "holes": {"1": [-143, 58, "80", "airspeed"], "2": [-48, 52, "80", "vane"], "3": [48, 52, "80", "indicator"], "4": [146, 58, "80", "altimeter"], "5": [0, 126, "57", "ball"]}}
+		"source": "photograph of its board on Wikimedia Commons, by Zalasem1",
+		"front": {"shape": "plank", "wide": 440, "high": 164, "leans": 6, "below": 185, "cowl": 70, "lip": 24, "knob": [-120, 128], "holes": {"1": [-143, 58, "80", "vane"], "2": [-48, 52, "80", "airspeed"], "3": [48, 52, "80", "altimeter"], "4": [146, 58, "80", "indicator"], "5": [-48, 126, "57", "ball"]}}
 	},
 	"foka": {
 		"like": "family hood",

@@ -1008,6 +1008,9 @@ impl GliderFlight {
         let rises: PackedVector2Array =
             g.rise.iter().map(|r| r[0]).chain([half]).map(|out| place(&[out, g.height_at(out)])).collect();
         let s = &l.stabiliser;
+        let stripe = |places: &[[f64; 3]]| -> PackedVector3Array {
+            places.iter().map(|p| Vector3::new(p[0] as f32, p[1] as f32, p[2] as f32)).collect()
+        };
         vdict! {
             "measured" => l.measured,
             "tail_measured" => l.tail_source == "drawing",
@@ -1020,6 +1023,7 @@ impl GliderFlight {
             "doors" => l.doors.map_or(Vector3::ZERO, |d| Vector3::new(d[0] as f32, d[1] as f32, d[2] as f32)),
             "engine" => place(&l.engine.unwrap_or_default()),
             "engine_slots" => &l.slots.iter().map(place).collect::<PackedVector2Array>(),
+            "window" => &l.window.iter().map(place).collect::<PackedVector2Array>(),
             "hood" => &hood,
             "hood_power" => l.hood.as_ref().map_or(2.0, |h| h.power),
             "fairings" => Vector2::new(l.fairings[0] as f32, l.fairings[1] as f32),
@@ -1041,9 +1045,9 @@ impl GliderFlight {
             "winglet" => if let Tip::Winglet(height) = l.tip { height } else { 0.0 },
             "paint" => &l.paint.iter().map(|p| GString::from(*p)).collect::<PackedStringArray>(),
             "trim" => l.trim,
-            "stripe" => &(l.stripe.iter())
-                .map(|p| Vector3::new(p[0] as f32, p[1] as f32, p[2] as f32))
-                .collect::<PackedVector3Array>(),
+            "stripe" => &stripe(&l.stripe),
+            "second_stripe" => &stripe(&l.second_stripe),
+            "second_colour" => l.second_colour.unwrap_or(""),
             "stripe_gaps" => &l.gaps.iter().map(place).collect::<PackedVector2Array>(),
             "stripe_colour" => l.stripe_colour.unwrap_or(""),
             "nose_point" => l.nose_point.map_or(Vector3::ZERO, |n| Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32)),

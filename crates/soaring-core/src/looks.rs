@@ -54,6 +54,8 @@ pub struct Look {
     pub engine: Option<[f64; 2]>,
     /// Rows of slots along the edges of those, which let warm air out: from and to, aft.
     pub slots: Vec<[f64; 2]>,
+    /// Corners of the small window on each side behind the canopy, in order around it: aft and up. Empty without one.
+    pub window: Vec<[f64; 2]>,
     /// The canopy that stands on the hull, if it is narrower than that.
     pub hood: Option<Hood>,
     /// Lower edge of the canopy from front to rear. For an open cockpit, only where the opening starts and ends.
@@ -79,13 +81,16 @@ pub struct Look {
     /// Names of colours: hull, wings, trim.
     pub paint: [&'static str; 3],
     /// Where the trim goes: n nose, p only its point, t wing tips, w a patch before each tip, r rudder, u its upper half, e its rear
-    /// edge, a the outer part of the ailerons, b bars across it, c chequers, and how many rows of them, l letters, s stripe, d a
+    /// edge, k the very ends of wings, tailplane and fin, a the outer part of the ailerons, b bars across it, c chequers, and how many rows of them, l letters, s stripe, d a
     /// thin line below the stripe.
     pub trim: &'static str,
     /// A stripe along the hull, as on real ones: aft, up, half its width. Empty where that is not known.
     pub stripe: Vec<[f64; 3]>,
     /// Its colour, if it is not that of the trim.
     pub stripe_colour: Option<&'static str>,
+    /// One more in another colour, in the same way. Empty without one.
+    pub second_stripe: Vec<[f64; 3]>,
+    pub second_colour: Option<&'static str>,
     /// Where it is open: from and to, metres aft.
     pub gaps: Vec<[f64; 2]>,
     /// Where the paint of the nose ends, if it has a point on each side: aft, aft at the point, and how high that is.
@@ -508,6 +513,19 @@ impl Look {
         let trim: Vec<&str> = g[6].split_whitespace().collect();
         let of_it = |f: &Vec<&'static str>| f[1].split(' ').any(|g| g == id);
         let marks = lines("marks").find(of_it);
+        let stripes: Vec<&'static str> =
+            marks.as_ref().filter(|m| m[3] != "-").map_or(vec![], |m| m[3].split(" + ").collect());
+        let stripe = |which: usize| -> Vec<[f64; 3]> {
+            let places = stripes.get(which).map_or("", |s| s.trim_start_matches(|c: char| c.is_alphabetic()));
+            let along = |p: &[f64; 3]| {
+                let [aft, up] = place(p[0], p[1]);
+                [aft, up, p[2]]
+            };
+            numbers(places).as_chunks::<3>().0.iter().map(along).collect()
+        };
+        let stripe_colour = |which: usize| {
+            stripes.get(which)?.split(' ').next().filter(|c| c.starts_with(char::is_alphabetic))
+        };
         // Most that do not fold are half in the hull.
         let gear = b[9].strip_prefix("gear ").map(numbers);
         let gear = gear.as_deref();
@@ -549,6 +567,9 @@ impl Look {
                 .map_or(vec![], |s| {
                     s.as_chunks::<2>().0.iter().map(|ends| ends.map(|aft| place(aft, 0.0)[0])).collect()
                 }),
+            window: lines("window").find(of_it).map_or(vec![], |w| {
+                numbers(w[3]).as_chunks::<2>().0.iter().map(|p| place(p[0], p[1])).collect()
+            }),
             hood: Hood::of(id, &place),
             rests: Rests::of(id, &place),
             incidence: wing.get(2).copied().unwrap_or(2.5),
@@ -596,19 +617,10 @@ impl Look {
             },
             paint: [trim[0], trim[1], trim[2]],
             trim: trim.get(3).copied().unwrap_or("-"),
-            stripe: marks.as_ref().filter(|m| m[3] != "-").map_or(vec![], |m| {
-                let along = |p: &[f64; 3]| {
-                    let [aft, up] = place(p[0], p[1]);
-                    [aft, up, p[2]]
-                };
-                let places = m[3].trim_start_matches(|c: char| c.is_alphabetic());
-                numbers(places).as_chunks::<3>().0.iter().map(along).collect()
-            }),
-            stripe_colour: marks
-                .as_ref()
-                .and_then(|m| m[3].split_once(' '))
-                .map(|s| s.0)
-                .filter(|c| c.starts_with(char::is_alphabetic)),
+            stripe: stripe(0),
+            stripe_colour: stripe_colour(0),
+            second_stripe: stripe(1),
+            second_colour: stripe_colour(1),
             gaps: marks.as_ref().and_then(|m| m.get(5)).map_or(vec![], |gaps| {
                 let along = |g: &[f64; 2]| g.map(|aft| place(aft, 0.0)[0]);
                 numbers(gaps).as_chunks::<2>().0.iter().map(along).collect()

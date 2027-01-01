@@ -104,9 +104,25 @@ const LS := {
 	"f": [0.40, [[0.34, 0.90, 0.26, 1.0, 0.16, 0.90, 0.10, 0.0], [0.0, 0.56, 0.28, 0.56]]],
 	" ": [0.30, []],
 }
+## The handwriting on Polish gliders, in round strokes that run into each other.
+const PEN := {
+	"D": [0.74, [[0.24, 0.90, 0.17, 0.45, 0.10, 0.08, 0.02, 0.0, -0.08, 0.04, -0.06, 0.12, 0.08, 0.06, 0.28, 0.0, 0.48, 0.14, 0.60, 0.44, 0.56, 0.78, 0.36, 0.98, 0.12, 0.96, -0.08, 0.80, -0.06, 0.66]]],
+	"a": [0.46, [[0.34, 0.38, 0.22, 0.46, 0.08, 0.34, 0.03, 0.14, 0.10, 0.01, 0.22, 0.10, 0.34, 0.38, 0.34, 0.10, 0.39, 0.0, 0.48, 0.14]]],
+	"i": [0.30, [[0.0, 0.14, 0.12, 0.46, 0.11, 0.10, 0.16, 0.0, 0.26, 0.10, 0.32, 0.20]]],
+	"j": [0.28, [[-0.06, 0.22, 0.14, 0.50, 0.13, 0.10, 0.08, -0.28, -0.04, -0.44, -0.12, -0.36, -0.02, -0.14, 0.14, 0.04], [0.17, 0.80, 0.175, 0.82]]],
+	"n": [0.50, [[0.0, 0.14, 0.10, 0.44, 0.09, 0.0, 0.10, 0.18, 0.24, 0.46, 0.33, 0.40, 0.32, 0.10, 0.37, 0.0, 0.46, 0.08, 0.50, 0.16]]],
+	"o": [0.40, [[0.28, 0.44, 0.14, 0.44, 0.04, 0.24, 0.08, 0.02, 0.20, 0.02, 0.30, 0.22, 0.28, 0.44, 0.24, 0.38, 0.34, 0.40, 0.42, 0.44]]],
+	"p": [0.48, [[-0.50, 0.44, -0.20, 0.47, 0.12, 0.50, 0.10, 0.05, 0.05, -0.38], [0.10, 0.14, 0.20, 0.40, 0.32, 0.46, 0.38, 0.30, 0.32, 0.08, 0.18, 0.02, 0.10, 0.10]]],
+	"r": [0.38, [[0.0, 0.40, 0.10, 0.46, 0.12, 0.34, 0.10, 0.0, 0.14, 0.26, 0.24, 0.42, 0.36, 0.42, 0.44, 0.46]]],
+	"t": [0.56, [[0.14, 0.92, 0.11, 0.40, 0.11, 0.10, 0.16, 0.0, 0.28, 0.10], [-0.10, 0.60, 0.20, 0.62, 0.66, 0.66]]],
+	"u": [0.50, [[0.0, 0.14, 0.10, 0.46, 0.09, 0.10, 0.16, 0.0, 0.26, 0.12, 0.34, 0.46, 0.33, 0.10, 0.38, 0.0, 0.50, 0.14]]],
+	"2": [0.56, [[0.06, 0.70, 0.12, 0.92, 0.28, 0.98, 0.40, 0.84, 0.36, 0.56, 0.18, 0.24, 0.02, 0.02, 0.16, 0.08, 0.32, 0.0, 0.46, 0.08]]],
+	"-": [0.34, [[0.06, 0.34, 0.24, 0.34]]],
+	" ": [0.20, []],
+}
 ## Of each kind: its letters, how much they lean, how much wider they are than in the table, half the width of a stroke as a part of
-## a capital, and whether a line joins them.
-const HANDS := {script = [SCRIPT, 0.30, 1.85, 0.050, true], wide = [WIDE, 0.20, 1.45, 0.09, false], dg = [DG, 0.19, 1.50, 0.045, false], ls = [LS, 0.19, 1.40, 0.055, false]}
+## a capital, and whether a line joins them. Of round strokes, also how far they stand up, to leave room for what hangs below.
+const HANDS := {pen = [PEN, 0.17, 1.0, 0.028, false, 0.20], long = [PEN, 0.17, 1.9, 0.040, false, 0.20], script = [SCRIPT, 0.30, 1.85, 0.050, true], wide = [WIDE, 0.20, 1.45, 0.09, false], dg = [DG, 0.19, 1.50, 0.045, false], ls = [LS, 0.19, 1.40, 0.055, false]}
 ## As the gliders of France have it: invented, so a real one may have the same by chance.
 var registration: String
 var letters: String
@@ -186,7 +202,9 @@ func _write_by_hand(sheet: Image, kind: String, word: String, at: Vector2i, hand
 	var wide_as: float = CAPITAL * hand[2]
 	var thin: float = CAPITAL * hand[3]
 	var tall := CAPITAL / CAPITALS
-	var foot := at.y + (tall + CAPITAL) / 2.0
+	var round_strokes := hand.size() > 5
+	var raised: float = CAPITAL * hand[5] if round_strokes else 0.0
+	var foot := at.y + (tall + CAPITAL) / 2.0 - raised
 	var pen := at.x + 0.28 * wide_as
 	var place := func(from: float, x: float, y: float) -> Vector2: return Vector2(from + (x + hand[1] * y / hand[2] * 1.85) * wide_as, foot - y * CAPITAL)
 	# Some letters begin with a stroke that reaches back.
@@ -201,6 +219,8 @@ func _write_by_hand(sheet: Image, kind: String, word: String, at: Vector2i, hand
 			size = 0.62
 			letter = letter.to_upper()
 		for stroke: Array in table[letter][1]:
+			if round_strokes:
+				stroke = _rounded(stroke)
 			for i in range(2, stroke.size(), 2):
 				lines.append_array([place.call(pen, size * stroke[i - 2], size * stroke[i - 1]), place.call(pen, size * stroke[i], size * stroke[i + 1])])
 		if letter in " -23C" or not hand[4]:
@@ -226,6 +246,21 @@ func _write_by_hand(sheet: Image, kind: String, word: String, at: Vector2i, hand
 	var ends := ceili(lines.reduce(func(most: float, p: Vector2) -> float: return maxf(most, p.x + thin + 2.0), pen))
 	_at[kind] = Rect2i(at, Vector2i(ends - at.x, roundi(tall)))
 	return ends
+
+
+## A stroke through the same places, without corners.
+func _rounded(stroke: Array) -> Array:
+	const PARTS := 6
+	var found := []
+	var at := func(i: int) -> Vector2:
+		i = clampi(i, 0, stroke.size() / 2 - 1)
+		return Vector2(stroke[2 * i], stroke[2 * i + 1])
+	for i in stroke.size() / 2 - 1:
+		for part in PARTS:
+			var p: Vector2 = at.call(i).cubic_interpolate(at.call(i + 1), at.call(i - 1), at.call(i + 2), part / float(PARTS))
+			found.append_array([p.x, p.y])
+	found.append_array(stroke.slice(-2))
+	return found
 
 
 ## How wide it is on the glider if its strip is so high, metres.

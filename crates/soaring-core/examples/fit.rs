@@ -270,18 +270,25 @@ fn setting(p: &Published, f: &Fitted, stalls: Stalls) -> f64 {
     (low + high) / 2.0
 }
 
-/// Strength of the ailerons that gives the measured time to roll.
+/// Strength of the ailerons that gives the measured time to roll, as it is printed. Where that time jumps, as with the
+/// Jantar 2B, a strength close by can be much nearer than the one that was found.
 fn aileron(p: &Published, f: &Fitted, h: &Handling) -> Option<f64> {
     let wanted = h.roll?;
-    let (mut low, mut high) = (0.35, 1.35);
-    for _ in 0..9 {
-        let aileron = (low + high) / 2.0;
+    let off = |aileron: f64| {
         let g = p.design(&Fitted { aileron, ..*f });
         let people = h.mass.map_or(PILOT * g.seats as f64, |m| m - g.empty);
         let g = g.loaded(people, 0.0);
-        let speed = h.speed.unwrap_or(1.4 * g.stall);
-        let quick = reversal(&g, speed).is_some_and(|t| t < wanted);
-        if quick { high = aileron } else { low = aileron }
+        reversal(&g, h.speed.unwrap_or(1.4 * g.stall)).map_or(f64::INFINITY, |t| t / wanted - 1.0)
+    };
+    let (mut low, mut high) = (0.35, 1.35);
+    for _ in 0..9 {
+        let aileron = (low + high) / 2.0;
+        if off(aileron) < 0.0 { high = aileron } else { low = aileron }
     }
-    Some((low + high) / 2.0)
+    let found = (500.0 * (low + high)).round() / 1000.0;
+    if off(found).abs() < 0.03 {
+        return Some(found);
+    }
+    let near = (-4..=4).map(|i| found + i as f64 / 1000.0);
+    near.min_by(|a, b| off(*a).abs().total_cmp(&off(*b).abs()))
 }
