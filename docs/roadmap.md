@@ -207,7 +207,21 @@ The simulation is ready: nothing in it is tied to one area. The size of the data
 
 ## 7. Later
 
-All **proposed**, the most useful first within each group.
+All **proposed** unless it says **asked**, the most useful first within each group.
+
+### Installing and updating
+
+**Asked, 2027-01-01:** an installer for Windows, and a launcher that updates the game by itself and checks the SHA-256 of what it downloads. When it comes, and how it works, is still to be agreed. Proposed:
+
+- **An installer for Windows,** made by GitHub with each version: start menu, icon, a way to remove the game, and no administrator rights needed. Recorded flights, settings and downloaded scenery stay when it is removed, unless the player says otherwise. The folder that starts without installing anything stays too (requirement Q8).
+- **A launcher,** a small program of its own, because Windows doesn't let a running game replace its own files. It starts the game at once, also without the internet, and gets the next version meanwhile. On Linux it does the same for the folder.
+- **Every download is checked** before it is used. Each version already comes with `SHA256SUMS.txt`. That finds damaged files, but not a stranger who replaces both the game and the list, so the list also gets a signature, and the launcher knows the key.
+- **Never a broken game:** the new version is unpacked beside the old one, started once as a test, and only then used. The old one stays until the next update, to go back to.
+- **Only with the player's consent** (requirement Q6): it asks once, at the first start, before any server hears of the computer. Somebody who says no can still look for a new version by hand.
+- **Scenery stays apart:** it is large, changes rarely, and has its own downloads with their own SHA-256.
+- **A signed program,** so that Windows doesn't warn. Without it, the installer and the launcher look suspicious to Windows, so this comes first. It takes a certificate, which costs money or an application as an open-source project ([question 26](open-questions.md#26-how-are-versions-published)).
+
+**Done when** somebody without technical knowledge installs the game on a new Windows computer, and has the next version some weeks later without doing anything, and when a download that was changed on purpose is refused.
 
 ### Weather
 
@@ -242,7 +256,6 @@ All **proposed**, the most useful first within each group.
 
 - **Gliders, panels, airfields and lessons as files** that can be shared and added without programming.
 - **More languages,** with a web page to translate them.
-- **A signed Windows program,** so that Windows doesn't warn, and a word in the menu when there is a new version, only for those who want it.
 - **Sounds recorded in real gliders:** wind, airbrakes, wheel, winch.
 
 ## What must not be lost on the way
