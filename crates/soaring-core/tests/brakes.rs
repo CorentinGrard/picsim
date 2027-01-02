@@ -42,8 +42,8 @@ fn dives(id: &str, mass: f64, steep: f64, near: f64) -> f64 {
 }
 
 /// Mass, kg, how steep, degrees, and speed, km/h. The vertical ones are from "The World's Sailplanes" (OSTIV, 1963) and,
-/// for the Calif, all-aero.com. The others are from flight manuals, which say that the dive is as steep at the greatest
-/// speed.
+/// for the Calif and the SGS 1-34, all-aero.com and the flight manual. The others are from flight manuals, which say that the
+/// dive is as steep at the greatest speed.
 #[test]
 fn dives_are_as_fast_as_real_ones() {
     let known = [
@@ -51,6 +51,7 @@ fn dives_are_as_fast_as_real_ones() {
         ("l13", 500.0, 90.0, 258.0),
         ("bijave", 550.0, 90.0, 190.0),
         ("sgs232", 608.0, 90.0, 225.0),
+        ("sgs134", 381.0, 90.0, 228.0),
         ("foka", 385.0, 90.0, 255.0),
         ("fauvette", 275.0, 90.0, 200.0),
         ("calif", 644.0, 90.0, 188.0),
@@ -127,7 +128,7 @@ fn less_lift(frame: &Airframe) -> f64 {
 /// How much faster the slowest flight is with the airbrakes open, from the flight manuals.
 #[test]
 fn slowest_flight_gets_faster_as_in_the_manuals() {
-    for (id, real) in [("dg1000", 0.072), ("duo", 0.085), ("l23", 0.09)] {
+    for (id, real) in [("dg1000", 0.072), ("duo", 0.085), ("l23", 0.09), ("sgs233", 0.061)] {
         let found = 1.0 / (1.0 - less_lift(&Airframe::new(glider(id).unwrap()))).sqrt() - 1.0;
         println!("{id:12} {:.1}% faster, manual {:.1}%", 100.0 * found, 100.0 * real);
         assert!((found - real).abs() < 0.04, "{id}: {found:.3}");
@@ -160,9 +161,9 @@ fn sinks_with_open_airbrakes_as_in_the_manuals() {
 }
 
 /// Older than the rules below, or smaller brakes than these want, by what is published of them. The drag that Zacher measured
-/// on the Bocian lets it reach 207 km/h in that dive, and its manual allows 185.
-const LONG_AGO: [&str; 9] =
-    ["ka7", "bergfalke", "spatz", "meise", "weihe", "grunau", "rhonbussard", "t21", "bocian"];
+/// on the Bocian lets it reach 207 km/h in that dive, and its manual allows 185. The SGS 2-33 follows American rules of 1962.
+const LONG_AGO: [&str; 10] =
+    ["ka7", "bergfalke", "spatz", "meise", "weihe", "grunau", "rhonbussard", "t21", "bocian", "sgs233"];
 
 /// What rules ask (CS 22.73 and 22.75): open airbrakes hold the greatest speed in a dive of 30 degrees at the greatest
 /// mass, and the approach at 1.3 times the slowest speed can be steeper than 1:7. Makers of large wings add a parachute

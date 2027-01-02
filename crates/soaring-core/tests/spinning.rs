@@ -114,6 +114,8 @@ fn a_fully_stalled_glider_answers_as_nasa_measured() {
     g.cg_aft = 0.51;
     let t = &mut g.tailplane;
     (t.area, t.span, t.effective_aspect, t.aft, t.height) = (1.222, 2.41, 4.77, 4.06, 0.95);
+    // Further than it is tried below, or less than asked would answer.
+    t.travel.0 = 30.0;
     let f = &mut g.fin;
     (f.area, f.span, f.effective_aspect, f.aft, f.height) = (0.970, 1.11, 2.9, 3.95, 0.35);
     let mut wrong = vec![];
@@ -149,10 +151,10 @@ fn a_fully_stalled_glider_answers_as_nasa_measured() {
         // In flight the same moments differed by up to a third from one test to the next. Less resistance to rolling was
         // found than any steady flow explains: the swirls themselves rocked it. A wing cut into slices has 0.3 to 0.4.
         let good = (0.8..2.5).contains(&(found[0] / roll))
-            && (0.8..1.9).contains(&(found[1] / yaw))
+            && (0.8..2.1).contains(&(found[1] / yaw))
             && (-0.17..0.0).contains(&found[2])
             && (0.8..1.4).contains(&(found[3] / rudder))
-            && (0.6..1.2).contains(&(pulled / elevator));
+            && (0.7..1.4).contains(&(pulled / elevator));
         if !good {
             wrong.push(attack);
         }

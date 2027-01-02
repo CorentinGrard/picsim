@@ -1023,6 +1023,8 @@ impl GliderFlight {
             "doors" => l.doors.map_or(Vector3::ZERO, |d| Vector3::new(d[0] as f32, d[1] as f32, d[2] as f32)),
             "engine" => place(&l.engine.unwrap_or_default()),
             "engine_slots" => &l.slots.iter().map(place).collect::<PackedVector2Array>(),
+            "inlet" => l.inlet,
+            "tail_corner" => l.tail_corner,
             "window" => &l.window.iter().map(place).collect::<PackedVector2Array>(),
             "hood" => &hood,
             "hood_power" => l.hood.as_ref().map_or(2.0, |h| h.power),

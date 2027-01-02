@@ -2045,6 +2045,23 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 | Boards | All **estimated**, after relatives |
 | Which photographs | On Wikimedia Commons: of the Bijave by KRILLOE and Bertrand Labévue (CC BY-SA 4.0) and Romainbehar (CC0); of the Squale and its sister Espadon by Richard Ferriere (CC BY-SA 4.0) and "happy days photos and art" (CC BY 2.0); of the Edelweiss by Alf van Beem (CC0) and Duch.seb (CC BY-SA 3.0); of the Nymphale and the M-200 by Bertrand Labévue (CC BY-SA 4.0); of the Fauvette by Bohdan Ułanowski and Irena Ułanowska (CC BY-SA 3.0); of the Marianne by an unknown author (public domain) |
 
+**The eighth family, 2027-01-02:** those by Schweizer, of the United States: SGS 1-26, 1-34, 2-32 and 2-33.
+
+| Question | Answer |
+| --- | --- |
+| Compared from the same place | As the families before: within 2 to 8 pixels of 1280 |
+| Which 1-26 | The B, the one of 1956 with a wing of metal, because a polar was measured in flight on one. It weighs 272 kg, not 318, which is the E |
+| Hulls and wings | The 2-33 follows the drawing for weight and balance in the manual of its maker: its wing was 16 cm too far aft. It is set at 6 degrees on the hull, so the nose hangs in fast flight, as that of the real one does. The 1-34 and the hull of the 1-26 follow small drawings on all-aero.com. Of the 1-34, drawing and photographs put the wing 15 cm apart: ours is set between them |
+| Airbrakes | Doors that turn on their front edge, with slots at the foot. Photographs of a 1-34 and a 2-32 show them. Those of the 1-26 have no slots, and stand on the upper side only |
+| The dive of the 1-34 | Its manual says that open airbrakes hold it at 228 km/h in a vertical dive. Ours reaches 227 |
+| The approach of the 2-33 | It reaches 1.08 times its greatest speed in a dive of 30 degrees with open airbrakes, more than today's rules allow. It was certified to American rules of 1962, which are not in the test. Its manual gives the same limit with and without airbrakes |
+| Tail wheel | That of the 2-33 stands on a leaf spring behind the rudder |
+| NASA's stalled 1-36 | The test that compares with it starts from our 1-34. It asked for 15 degrees of elevator, but the old 1-34 gave only 12, so the elevator seemed weaker than it was. With the real travel, it works 0.8 to 1.4 times as strongly as measured, instead of 0.6 to 1.0. In a slip at 40 degrees of attack, the glider now turns 2.0 times as strongly, instead of 1.8: the limits of the test follow. Measurements of the same flights differ by up to a third |
+| Paint and names | After photographs: the red front edges of a 1-26, the red and black of a 2-32, and the yellow with a dark flash of the gliders of the Canadian cadets. The names of schools and the numbers are left out. The fin of the 2-32 is white here: the maker's has brown and gold lines |
+| Boards | The 1-26 follows a photograph. Its airspeed indicator shows knots here, and miles per hour on the real one. The others are **estimated** |
+| Balance and speeds | 1-26 and 2-33 from the American type certificate and the manual, the limits of the 1-34 from its manual. The balance of 1-34 and 2-32 was not found: **estimated** |
+| Which photographs | On Wikimedia Commons: of the 1-26 by The Aeronaut (CC0), Richard Weil (CC BY-SA 4.0), Ahunt and the United States Air Force (public domain); of the 1-34 by Ahunt (public domain) and Mbghy8 (CC BY-SA 4.0); of the 2-32 by Lisa Goetze (CC BY-SA 4.0) and Ahunt (public domain); of the 2-33 by D. Miller (CC BY 2.0), Alistair Cunningham (CC BY 3.0), Abolishedtemple (CC BY-SA 4.0), Giancarlo Casem and Ahunt (public domain) and Michael Pereckas (CC BY-SA 2.0). The colours of the 2-32 follow a picture of its maker on all-aero.com |
+
 **Judged, 2027-01-01:** the project owner finds the six and the ten good enough to go on with the other families. Two things had to be better, in all gliders:
 
 | Question | Answer |
@@ -2176,7 +2193,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 
 | Question | Answer |
 | --- | --- |
-| Where they come from | 78 of the 108 types were measured on a three-view drawing: most of them by the maker, on its website or in a flight manual, or in the OSTIV's books "The World's Sailplanes". Where an area is published too, ours is off by 1 to 3 cm of depth. 12 have the tail of a sister type, and 18 are still estimated by eye: SHK, Nimbus-3, LS4, DG-800, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Edelweiss, M 200, LAK-12, SGS 1-34, Eta, EB 28, JS1 and Fox |
+| Where they come from | 79 of the 108 types were measured on a three-view drawing: most of them by the maker, on its website or in a flight manual, or in the OSTIV's books "The World's Sailplanes". Where an area is published too, ours is off by 1 to 3 cm of depth. 12 have the tail of a sister type, and 17 are still estimated by eye: SHK, Nimbus-3, LS4, DG-800, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Edelweiss, M 200, LAK-12, Eta, EB 28, JS1 and Fox |
 | What was wrong before | Some tails were even of the wrong kind: the Perkoz has its tailplane low and behind the fin, not on top of it. The rudders of the Foka, the L-13, the SGS 1-26, the 2-32 and the 2-33 stand above the hull |
 | What changes in flight | How strongly each type holds its nose straight, how much its elevator and rudder do, and how it stalls and spins. The elevator and the rudder work by the depth of theirs, from thin aerofoil theory. Polars hardly change: the same 43 of 48 types are within the limits |
 | What had to be chosen again | Four estimates for the stalled wing, tail and hull, in `aero.rs`: with real tails, two types never left a long spin, and the ASK 21 came out too late. The new values agree with NACA's and NASA's measurements about as well, and with small changes of each, all tests still pass. Every type now leaves a spin of ten seconds within five. The Ka 6 sinks away gently at last, as pilots report. Question 33 has the figures |
@@ -2186,7 +2203,7 @@ Sources: European Union Aviation Safety Agency, [Certification Specifications fo
 
 | Question | Answer |
 | --- | --- |
-| Where their places come from | 73 of the 108 types were measured on a three-view drawing, 9 have those of a sister type, and 26 are estimated: SHK, Nimbus-3, Janus, Ventus, Ventus-2, LS4, LS7, DG-600, DG-800, Pégase, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Dart, Edelweiss, M 200, LAK-12, LAK-17, SGS 1-34, Eta, EB 28, JS1 and Fox |
+| Where their places come from | 74 of the 108 types were measured on a three-view drawing, 9 have those of a sister type, and 25 are estimated: SHK, Nimbus-3, Janus, Ventus, Ventus-2, LS4, LS7, DG-600, DG-800, Pégase, Marianne, SZD-55, Jantar 2B, L-33, Rhönbussard, T.21, Dart, Edelweiss, M 200, LAK-12, LAK-17, Eta, EB 28, JS1 and Fox |
 | Which kinds there are | Airbrakes come out of the top of the wing on 63 types and of both sides on 38. On 7, they are a part of the trailing edge that turns up: Club Libelle, Hornet, Mosquito, Mini-Nimbus, Glasflügel 304, Squale and Calif. The LS3, LS6, LS10 and Diana have flaps and ailerons in one piece |
 | How high airbrakes rise | No drawing shows it. For 14 types it comes from the areas in "The World's Sailplanes", and for five from the dives in their flight manuals. The others are estimated: 20% of the chord on top, 24% on both sides, or as much more as they need to hold their greatest speed in a dive of 30 degrees and to approach at 1:7, as the rules CS 22.73 and 22.75 ask. How far that is right only pilots can say |
 | What airbrakes do | They have the drag of what stands out of the wing, with the coefficient that German rules counted on, and take lift away. For those on top, that was [measured in Stuttgart](https://ts.ostiv.org/index.php/op/article/view/1840). Those at the trailing edge only brake |

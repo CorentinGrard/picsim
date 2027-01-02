@@ -173,7 +173,8 @@ func _seat(eye: Vector3, number: int, who: String) -> Dictionary:
 	# Knees go aside as far as the walls let them, so that they hide less of the board.
 	var low := (seat.knee as Vector3).lerp(foot, 0.1)
 	var bent: float = maxf(seat.knee.y - lerpf(hips.y, foot.y, 0.48), 0.05)
-	seat.wide = clampf(_pedals_apart(eye, foot), 0.056, 0.112)
+	# Their strap hangs lower than the foot.
+	seat.wide = clampf(_pedals_apart(eye, foot, 0.035), 0.056, 0.112)
 	var straight := lerpf(0.112, seat.wide, 0.48)
 	seat.aside = clampf((_wall(low.z, low.y) - absf(eye.x) - straight - 0.078) / bent, 0.12, 0.60)
 	seat.knee.y -= bent * (1.0 - cos(atan(seat.aside)))
@@ -184,10 +185,10 @@ func _seat(eye: Vector3, number: int, who: String) -> Dictionary:
 	return seat
 
 
-## How far the pedals can be from the middle where the nose is narrow: at the height of the toes too, also right forward.
-func _pedals_apart(eye: Vector3, foot: Vector3) -> float:
+## How far the pedals can be from the middle where the nose is narrow: at the height of the toes and so far under the foot, also right forward.
+func _pedals_apart(eye: Vector3, foot: Vector3, under := 0.02) -> float:
 	var tip := foot.z - 0.165 - PEDALS
-	return minf(_wall(tip, foot.y + 0.11), _wall(tip, foot.y - 0.02)) - absf(eye.x) - 0.053
+	return minf(_wall(tip, foot.y + 0.11), _wall(tip, foot.y - under)) - absf(eye.x) - 0.053
 
 
 ## Where the knee comes.

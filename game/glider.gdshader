@@ -24,8 +24,11 @@ uniform vec3 nose_point = vec3(0.0);
 // On the rudder: above this height, and a thin line below that, or without one.
 uniform float trim_above = 1000.0;
 uniform bool trim_lined = true;
-// Or along its rear edge: how far aft that is at height 0, how much further for each metre up, and how wide the paint is, metres.
+// Or along its rear edge: how far aft that is at height 0, how much further for each metre up, and how wide the paint is, metres:
+// less than 0 if it is the front edge.
 uniform vec3 trim_edge = vec3(0.0);
+// The front edge goes on over the top: how high that is, and the radius of the corners there.
+uniform vec2 trim_top = vec2(0.0);
 // Or in rows from its top downwards: how high each is, the top, and its rear edge as above. Bars, or chequers as wide as high.
 uniform vec4 rows = vec4(0.0);
 uniform bool chequered = false;
@@ -94,6 +97,8 @@ uniform vec3 inlet = vec3(0.0);
 uniform vec4 slot = vec4(0.0);
 uniform bool slot_above = false;
 uniform bool slot_below = false;
+// Half of how wide it is, metres, and how dark inside.
+uniform vec2 slot_form = vec2(0.0255, 1.0);
 // Where white tape covers the gap between wing and hull, metres out.
 uniform float tape_at = 0.0;
 
@@ -310,9 +315,15 @@ void fragment() {
 	if (trim_above < 100.0) {
 		trimmed = max(trimmed, max(beyond(trim_above, place.y), trim_lined ? line(place.y - trim_above + 0.035, 0.014) : 0.0));
 	}
-	if (trim_edge.z > 0.0) {
-		float ahead = trim_edge.x + trim_edge.y * place.y - place.z;
-		trimmed = max(trimmed, max(1.0 - beyond(trim_edge.z, ahead), line(ahead - trim_edge.z - 0.024, 0.006)));
+	if (trim_edge.z != 0.0) {
+		float inside = (trim_edge.x + trim_edge.y * place.y - place.z) * sign(trim_edge.z);
+		float wide = abs(trim_edge.z);
+		if (trim_top.x > 0.0) {
+			float below = trim_top.x - place.y;
+			float corner = trim_top.y;
+			inside = max(inside, below) < corner ? corner - length(vec2(corner - inside, corner - below)) : min(inside, below);
+		}
+		trimmed = max(trimmed, max(1.0 - beyond(wide, inside), line(inside - wide - 0.024, 0.006)));
 	}
 	if (rows.x > 0.0) {
 		float down = every_other(rows.y - place.y, rows.x);
@@ -391,7 +402,7 @@ void fragment() {
 	if (faces_up > 0.0 ? slot_above : slot_below) {
 		float along = abs(place.x);
 		float off = abs(place.z - mix(slot.z, slot.w, (along - slot.x) / (slot.y - slot.x)));
-		hole = max(hole, beyond(slot.x, along) * (1.0 - beyond(slot.y, along)) * (1.0 - beyond(0.0255, off)));
+		hole = max(hole, beyond(slot.x, along) * (1.0 - beyond(slot.y, along)) * (1.0 - beyond(slot_form.x, off)) * slot_form.y);
 	}
 	colour *= mix(vec3(1.0), vec3(0.62, 0.55, 0.43), dirt(place));
 	// It is dark behind the small window, which shines like the canopy.

@@ -472,15 +472,23 @@
 		"style": "ply",
 		"front": {"holes": {"1": [-104, 84, "80", "airspeed@kt"], "2": [0, 66, "80", "vane@kt"], "3": [104, 84, "80", "altimeter@ft"], "4": [0, 146, "57", "ball"], "5": [165, 142, "57", "clock"]}}
 	},
-	"sgs126": {"like": "family disc", "colours": {"board": "333438", "primer": "8f968c", "fabric": "3b3f45"}},
+	"sgs126": {
+		"like": "family disc",
+		"source": "photograph of the board of an SGS 1-26 by Richard Weil on Wikimedia Commons; the slip ball is where that one has its compass",
+		"colours": {"board": "2f3033", "primer": "8c98a2", "fabric": "2e3f74"},
+		"front": {"high": 222, "knob": [32, 200], "holes": {"1": [-166, 127, "80", "airspeed@kt"], "2": [56, 62, "80", "vane@kt"], "3": [-67, 68, "80", "altimeter@ft"], "4": [150, 94, "57", "clock"], "5": [198, 150, "57", "ball"], "6": [-36, 186, "57", "radio"]}}
+	},
 	"sgs134": {"like": "family disc", "source": "estimated, after a relative", "colours": {"fabric": "27406b", "board": "333438", "primer": "8f968c"}},
 	"sgs232": {
 		"like": "family schweizer",
+		"source": "estimated, after a relative",
 		"seats": "tandem",
+		"front": {"below": 212},
 		"back": {"shape": "plank", "wide": 360, "high": 120, "screws": [[168, 60]], "holes": {"1": [-104, 60, "80", "airspeed@kt"], "2": [0, 60, "80", "vane@kt"], "3": [104, 60, "80", "altimeter@ft"]}}
 	},
 	"sgs233": {
 		"like": "family schweizer",
+		"source": "estimated, after a relative",
 		"seats": "tandem",
 		"front": {"below": 286},
 		"back": {"shape": "plank", "wide": 360, "high": 120, "screws": [[168, 60]], "holes": {"1": [-104, 60, "80", "airspeed@kt"], "2": [0, 60, "80", "vane@kt"], "3": [104, 60, "80", "altimeter@ft"]}}

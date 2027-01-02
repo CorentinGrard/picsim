@@ -83,6 +83,9 @@ picture,wa30,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Wass
 picture,edelweiss,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Siren_C-30_Edelweiss_3v.jpg,0,520,390,on j2mcl-planeurs.net
 picture,m200,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Morelli_M-200_Foehn_3v.jpg,0,520,390,on j2mcl-planeurs.net
 picture,marianne,https://www.j2mcl-planeurs.net/dbj2mcl/planeurs-machines/3vues/Centrair_C-201_Marianne_3v.jpg,0,520,390,Michel Blanchard
+picture,SGS233m-17,https://cowg.cap.gov/media/cms/POHSGS233_378_wSup_A971994419C70.pdf,17,2549,1650,Schweizer, manual of the 2-33
+picture,sgs134,https://all-aero.com/wp-content/uploads/2025/04/sgs-1-34-ld.jpg,0,587,398,all-aero.com
+picture,sgs126e,https://all-aero.com/wp-content/uploads/2025/04/sgs-1-26-ld.jpg,0,569,416,all-aero.com
 drawing,twin3,side,twin3,739 631 1073 639,
 drawing,twin3,plan,twin3,583 972 583 642 950 846,
 drawing,ask21,side,AS-ask21,1082 586 1947 586,
@@ -234,11 +237,14 @@ drawing,lak19,side,LAK19-11,1722 4477 2656 4455,
 drawing,lak19,plan,LAK19-11,2181 3648 2181 2708 3482 3648,
 drawing,diana,side,Diana-2,796 1553 1569 1565,
 drawing,diana,plan,Diana-2,597 1008 597 1855 1400 1100,
-drawing,sgs126,side,WS58-185,1977 2650 2278 2650,
+drawing,sgs126,side,sgs126e,284 203 553 203,the 1-26 E, whose fin is another
+drawing,sgs126,side,WS58-185,1979 2642 2292 2649,
 drawing,sgs126,plan,WS58-185,2137 2462 2137 2146 2433 2462,
 drawing,sgs232,side,WS63-221,371 1699 1224 1699,
 drawing,sgs232,plan,WS63-221,1400 1057 1400 202 2313 1057,
-drawing,sgs233,side,sgs233,556 634 1788 633,
+drawing,sgs134,side,sgs134,302 210 558 210,
+drawing,sgs134,plan,sgs134,274 376 276 119 25 376,
+drawing,sgs233,side,SGS233m-17,305 794 2300 794,
 drawing,sgs233,plan,sgs233,1246 1921 1246 689 2477 1507,
 drawing,sparrowhawk,side,sparrowhawk,177 778 1217 777,
 drawing,sparrowhawk,plan,sparrowhawk,954 41 954 1081 1876 391,

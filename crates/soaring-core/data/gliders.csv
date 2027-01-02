@@ -30,6 +30,9 @@
 # worked out from parts of the mean chord; M-200, Marianne and Edelweiss from their data sheets on j2mcl-planeurs.net, in all-aero.com and in
 # Wikipedia. The Nymphale has flaps and a wheel that folds, and the Squale folds its wheel too. The greatest speed of the Squale is from the data sheet
 # of the British Gliding Association. The length of the Bijave is from the drawing of its maker: the older 9.00 m is that of the prototype.
+# Those of the Schweizers, read on 2027-01-01: SGS 1-26 B, the metal one of 1956, from its FAA type certificate (1G10) and "The World's Sailplanes" of 1958,
+# 2-33 A and 1-34 from the manuals of their maker. Their glide and sink were calculated by the maker. Green arcs end where the manual asks for care: 65 mph for the
+# 2-33 A, 83 mph for the 1-34. The 1-34 may fly 228 km/h with open airbrakes. The balance of the 1-34 and 2-32 was not found.
 #
 # span, length: m. area: m2. empty, most: kg, empty and heaviest take-off. at: kg, mass of the performance figures.
 # glide, its speed; sink in m/s, its speed; stall and never: slowest and never-exceed speeds; speeds in km/h.
@@ -138,10 +141,10 @@ lak12,LAK-12 Lietuva,1,20.42,14.63,7.23,360,650,450,47,95,0.48,75,65,250,glass,y
 lak17,LAK-17,1,15,9.06,6.53,220,500,310,44,95,0.53,,,275,late,yes,T,mid,up tail,-/205,,,182/305
 lak19,LAK-19,1,15,9.06,6.53,220,480,310,44,95,0.53,,,275,late,,T,mid,up tail,-/205,,,182/305
 diana,SZD-56 Diana 2,1,15,8.64,6.88,182,500,,50,110,0.45,85,60,275,late,yes,T,mid,up tail,-/198,,,202/362
-sgs126,Schweizer SGS 1-26,1,12.2,14.9,6.55,202,318,318,23,84,0.88,,,,metal,,X,mid,fixed skid,,,,
-sgs134,Schweizer SGS 1-34,1,15,14,7.8,259,381,381,33,88,0.73,,,227,metal,,X,mid,fixed skid,,,,
+sgs126,Schweizer SGS 1-26B,1,12.19,14.87,6.57,173,272,272,23,79,0.82,,,167,metal,,X,mid,fixed skid,,,,396/508
+sgs134,Schweizer SGS 1-34,1,15,14.03,7.75,259,381,381,33,88.5,0.73,79,61,217,metal,,X,mid,fixed skid,-/134,,,
 sgs232,Schweizer SGS 2-32,2,17.37,16.7,8.15,377,649,,34,92,0.72,82,74,252,metal,,X,mid,fixed skid,,,,
-sgs233,Schweizer SGS 2-33,2,15.54,20.39,7.85,272,472,472,22.25,83,0.95,,57,157,metal,,X,high,fixed skid,,,,
+sgs233,Schweizer SGS 2-33A,2,15.54,20.39,7.85,278,472,472,22.3,85,0.945,69,57,157,metal,,X,high,fixed skid,-/105,,,301/502
 sparrowhawk,Windward SparrowHawk,1,11,6.5,6.28,70,188,160,36,93,0.60,70,59,228,late,,T,mid,fixed tail,,,,
 antares,Lange Antares 20E,1,20,12.6,7.4,460,660,530,56,,0.49,,73,280,late,yes,T,mid,up tail,-/195,,,290/398
 eta,eta,2,30.9,18.61,9.75,710,850,850,70,108,0.40,,,280,late,yes,T,mid,up tail,-/180,,,215/350

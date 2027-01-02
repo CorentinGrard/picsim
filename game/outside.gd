@@ -41,6 +41,8 @@ func _init(model: GliderModel, body: Node3D, hull: ShaderMaterial, flight: Glide
 		holder.position = wheel.middle
 		holder.set_meta("wheel", wheel)
 		_add_wheel(holder, wheel.radius, wide_for(wheel.radius))
+		if wheel.middle.z > model.hull_end():
+			_add_spring(holder, wheel.radius)
 		body.add_child(holder)
 		_wheels.append(holder)
 		_cover(wheel, folds and _wheels.size() == 1)
@@ -204,6 +206,23 @@ func _add_plate(holder: Node3D, long: float) -> void:
 		strut.position = Vector3(hand * (0.5 * wide_for(radius) + 0.018), 0.42 * radius, -0.52 * radius)
 		strut.rotation.x = deg_to_rad(-52.0)
 		holder.add_child(strut)
+
+
+## The leaf of steel that carries a small wheel behind the end of the hull, and the fork at its end.
+func _add_spring(holder: Node3D, radius: float) -> void:
+	var steel := _model._plain(Color(0.10, 0.10, 0.11), 0.5)
+	var foot := _belly(0.0, _model.hull_end() - 0.10) - holder.position
+	var end := Vector3(0, radius + 0.015, 0.01)
+	var parts: Array[Transform3D] = [Transform3D(Basis.looking_at(foot - end).scaled_local(Vector3(0.032, 0.007, foot.distance_to(end))), (foot + end) / 2.0)]
+	for hand: float in [-1.0, 1.0]:
+		parts.append(Transform3D(Basis.from_scale(Vector3(0.005, end.y + 0.01, 0.026)), Vector3(hand * (0.5 * wide_for(radius) + 0.008), 0.5 * end.y, 0)))
+	parts.append(Transform3D(Basis.from_scale(Vector3(wide_for(radius) + 0.021, 0.005, 0.026)), end))
+	for part in parts:
+		var bar := MeshInstance3D.new()
+		bar.mesh = BoxMesh.new()
+		bar.transform = part
+		bar.material_override = steel
+		holder.add_child(bar)
 
 
 ## A tyre on a rim with a dish on both sides.

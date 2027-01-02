@@ -22,6 +22,9 @@
 # type certificate (Poland BG-163/1): they only fit if its trailing edge is straight, as it is on photographs.
 # The Bijave follows the drawing of its maker, whose fin is that of the gliders that were built, and the M-200 and the Marianne the drawings on
 # j2mcl-planeurs.net, the second by M. Blanchard. That of the Edelweiss shows the prototype: nose, canopy and tail of ours follow photographs.
+# The SGS 2-33 follows the drawing for weight and balance in the manual of its maker, and for its wing the one by NiD.29. Hulls of the
+# SGS 1-26 and 1-34 follow the small drawings on all-aero.com, and the fin of the 1-26, a B, the one of 1958 in "The World's Sailplanes".
+# The wing of the 1-34 is set between what its drawing and photographs say, which are 15 cm apart.
 # Parts that a wing hides come from the plan instead of the side. Where the two disagree on where the
 # wing begins, the side is followed.
 # Sources of tails. "drawing": measured on the drawing of the type in drawings.csv, most of them by its maker, and
@@ -33,7 +36,7 @@
 # airbrakes are, but not how high they rise. That comes from the areas in "The World's Sailplanes" for the Ka 6, Ka 7, K 8,
 # Bocian, Bergfalke, Foka, Weihe, Meise, Spatz, Bijave, L-13, SGS 1-26, SGS 2-32 and Grunau Baby, compared with the drag that
 # H. Zacher measured, and from the dives in the flight manuals of the Discus, Discus-2, Duo Discus, Junior and Twin Astir, and that of the
-# SZD-55 from its type certificate.
+# SZD-55 from its type certificate, and that of the SGS 1-34 from its manual.
 # That of the others is estimated: 20% of the chord on top, 24% on both sides, or as much more as they need to hold their
 # greatest speed in a dive of 30 degrees and to approach at 1:7, as the rules CS 22.73 and 22.75 ask. So do those of the
 # L 33, whose certificate says 70 mm: ours would then reach 1.11 times its greatest speed in that dive. The T.21 and the
@@ -49,7 +52,7 @@
 #   An open cockpit starts with "open". That of the Grunau Baby begins 14 cm further forward than on its drawing: else the pilot,
 #   whose head is in front of the wing, could not see the board. posts: frames across it, with "/" and their width if
 #   they are wide. box: 0 for round sides, 1 for flat ones.
-#   outline: aft, top, bottom, half width. extra: "strut aft up out" (out: part of the half span),
+#   outline: aft, top, bottom, half width. extra: "strut aft up out" (out: part of the half span; then how deep it is, if not 0.09),
 #   or "gear main nose shows": how far the fairings of these wheels reach below the hull, 0 without any, and how
 #   far a main wheel that does not fold shows below that; from the same drawings, else by eye from photographs.
 # tail,gliders,source,fin,stabiliser. Never stretched. Metres ahead of the rear end of the glider, and above the hull at
@@ -58,8 +61,8 @@
 #   and "above" where the rudder ends above the hull instead of behind it.
 #   stabiliser: front of the root: ahead, up; root and tip chords, half span, sweep of the front at the tip, the part
 #   of it that is elevator: 1 when it turns as a whole; under a V tail, its slope in degrees follows. Round tips
-#   count as straight ones of the same area. Then radius of the corners at the top of the fin and at the foot of the
-#   rudder, m, where known. Then, for a rudder whose top reaches ahead of its hinge: from which part of the fin's height, which part
+#   count as straight ones of the same area. Then radius of the corners at the top of the fin, at the foot of the
+#   rudder and at the tips of the stabiliser, m, where known. Then, for a rudder whose top reaches ahead of its hinge: from which part of the fin's height, which part
 #   of what is ahead of the hinge there belongs to it, and how far the arm of its weight stands out in front, m: under a V tail, those at
 #   its ends.
 # controls,glider,source,ailerons,flap,airbrakes. Distances out: 1 is the tip. Depths: parts of the chord.
@@ -68,7 +71,8 @@
 #   airbrakes: "top" or "both" for the sides of the wing that they come out of, or "edge" if they turn at the trailing edge; from,
 #   to, how far behind the leading edge, and the height of all that stands out, or how deep they are at the edge, m. Then the
 #   colour of the blades where a photograph shows it, or two if those below the wing have another, and "holes" if they have some, or "teeth" for a row of eight pointed plates: their
-#   points are twice as high as what is said here, which is their mean.
+#   points are twice as high as what is said here, which is their mean. "hinged" and a number: doors that turn on their front edge, with
+#   that many slots at the foot.
 # flaps,gliders,source,settings,landing. Degrees down. settings: from the fastest to the slowest. landing: one more, only to
 #   land, and where the ailerons go with it; "-" without one. In the others, the ailerons go down with the flaps.
 #   Then, if the maker counts from elsewhere, the angle at which the upper side is smooth: 0 in all others.
@@ -85,6 +89,7 @@
 # engine,gliders,source,doors,slots. Two doors on the back of the hull, over an engine that folds: from and to, aft. slots: rows of them
 #   along both edges, which let warm air out: from and to, by turns.
 # window,gliders,source,corners. A small window on each side behind the canopy: its four corners in order around it, aft and up, by turns.
+# inlet,gliders,source,radius. A hole in the tip of the nose, which takes the air for the airspeed: no tube stands out there.
 # marks,glider,source,stripe,name,gaps,nose. stripe: its colour if it is not that of the trim; aft, up, half width, by turns;
 #   then "+" and a second one, if it has two.
 #   name: "script", "wide", "dg" or "ls" for letters of the maker, "pen" or "long" for handwriting, "plain", or "white" or "gap" in the stripe, with "+" between
@@ -103,7 +108,7 @@
 #   w a patch before each tip, r rudder, u its upper half, e its rear edge, b bars across it, c chequers, and how many rows,
 #   l letters, s stripe, d a thin line below the stripe, k the very ends of wings, tailplane and fin (with t, more of the wings), f a stripe that turns up the
 #   fin along its hinge, v the top of fin and rudder, m the tailplane, h only its ends, y the struts, i two thin lines before the
-#   wing tips. Then where the paint of the wing tips starts, as a part of the half span, if not at 0.945. Typical colours: every
+#   wing tips, g the front edges of wings and fin, and the ends of the wings. Then where the paint of the wing tips starts, as a part of the half span, if not at 0.945. Typical colours: every
 #   owner has their own. Then "sister" if the body was measured on a drawing of a close relative.
 
 plan,ask21,0 1 0 0.6 0.663 0 0.97 0.35 0.02 1 0.25 0.08
@@ -180,7 +185,7 @@ plan,pik20,0 1 0 0.62 0.715 0.047 1 0.412 0.075
 plan,b4,0 1 0 0.59 1.003 -0.004 1 0.41 0.208
 plan,lak19,0 1 0 0.61 0.84 -0.001 1 0.481 0.219
 plan,diana,0 1 0 0.61 0.778 0.056 1 0.408 0.057
-plan,sgs126,0 1 0 1 0.526 0.176
+plan,sgs126,0 1 0 1 0.545 0.15
 plan,sgs232,0 1 0 1 0.355 0.232
 plan,antares,0 1 0 0.24 0.993 -0.022 0.55 0.858 0.055 0.74 0.701 0.171 0.9 0.476 0.344 1 0.371 0.52
 plan,asg32,0 1 0 0.41 0.934 -0.09 0.67 0.785 -0.053 0.85 0.602 0.044 1 0.348 0.201
@@ -199,6 +204,7 @@ plan,t21,0 1 0 0.462 1 0 0.52 0.985 0.011 0.58 0.946 0.036 0.64 0.896 0.06 0.69 
 plan,edelweiss,0 1 0 0.587 0.797 -0.03 1 0.49 -0.04
 plan,m200,0 1 0 1 0.325 -0.01
 plan,marianne,0 1 0 0.6 0.80 0 1 0.435 0.01
+plan,sgs134,0 1 0 1 0.43 0.18
 
 body,ask21,drawing,8.35,2.565 0.30 3.4,0.66 ^ 0.90 0.155 1.76 0.265 1.90 0.28 2.49 0.33 2.56 0.40 2.66 ^,1.81,0,0 -0.025 -0.025 0 0.04 0.038 -0.075 0.041 0.1 0.085 -0.102 0.07 0.2 0.15 -0.133 0.108 0.35 0.235 -0.169 0.156 0.55 0.331 -0.208 0.208 0.8 0.429 -0.245 0.258 1.1 0.527 -0.275 0.301 1.45 0.622 -0.293 0.332 1.85 0.701 -0.296 0.346 2.3 0.742 -0.276 0.343 2.75 0.732 -0.228 0.329 3.2 0.687 -0.161 0.311 3.65 0.63 -0.092 0.289 4.15 0.57 -0.03 0.265 4.8 0.511 0.023 0.233 5.5 0.464 0.06 0.2 6.3 0.422 0.098 0.162 7.1 0.387 0.136 0.125 7.7 0.374 0.163 0.097 8.3 0.375 0.185 0.04,gear 0.14 0 0.11
 body,ask23,drawing,7.1,1.876 0.48 3.6,0.60 ^ 0.765 0.155 1.675 0.27 1.85 ^,-,0,0 -0.006 -0.006 0 0.03 0.042 -0.043 0.05 0.08 0.089 -0.074 0.084 0.16 0.148 -0.107 0.118 0.28 0.222 -0.144 0.159 0.45 0.311 -0.181 0.2 0.7 0.422 -0.212 0.238 0.95 0.515 -0.229 0.267 1.2 0.595 -0.238 0.291 1.51 0.662 -0.242 0.309 1.83 0.687 -0.23 0.316 2.14 0.679 -0.202 0.315 2.46 0.649 -0.155 0.306 2.78 0.609 -0.099 0.291 3.11 0.564 -0.042 0.27 3.55 0.511 0.019 0.238 4.1 0.461 0.069 0.198 4.78 0.423 0.104 0.164 5.47 0.397 0.125 0.137 6.18 0.374 0.15 0.107 7.05 0.38 0.18 0.035,gear 0.10 0.03 0.09
@@ -265,10 +271,10 @@ body,calif,drawing,7.84,1.817 0.22 1.2,0.20 ^ 0.43 -0.055 1.10 0.08 1.20 0.085 1
 body,pik20,drawing,6.43,1.9 0.25 1.2,0.35 ^ 0.50 0.075 1.68 0.165 1.75 0.30 1.82 ^,-,0,0 0.04 0.04 0 0.03 0.099 -0.022 0.057 0.08 0.127 -0.053 0.079 0.16 0.17 -0.09 0.109 0.28 0.221 -0.139 0.146 0.45 0.285 -0.202 0.19 0.7 0.369 -0.269 0.246 0.95 0.435 -0.314 0.286 1.2 0.483 -0.342 0.309 1.5 0.519 -0.356 0.323 1.8 0.534 -0.345 0.335 2.1 0.515 -0.297 0.358 2.4 0.464 -0.217 0.357 2.7 0.396 -0.133 0.304 3 0.334 -0.068 0.217 3.4 0.286 -0.024 0.143 3.9 0.261 -0.012 0.13 4.5 0.226 -0.009 0.116 5.1 0.2 0.002 0.102 5.7 0.19 0.015 0.085 6.4 0.17 0.01 0.035,-
 body,b4,drawing,6.57,1.924 0.47 2.1,0.72 ^ 0.80 0.18 1.74 0.27 1.78 ^,-,0.3,0 -0.081 -0.081 0 0.03 -0.006 -0.138 0.034 0.08 0.039 -0.167 0.055 0.16 0.093 -0.197 0.098 0.28 0.161 -0.229 0.144 0.45 0.226 -0.258 0.19 0.7 0.338 -0.281 0.232 0.95 0.484 -0.285 0.243 1.2 0.571 -0.273 0.264 1.5 0.618 -0.25 0.284 1.8 0.625 -0.227 0.296 2.1 0.601 -0.204 0.297 2.4 0.564 -0.179 0.287 2.7 0.542 -0.153 0.266 3 0.527 -0.128 0.241 3.4 0.501 -0.096 0.212 3.9 0.471 -0.055 0.181 4.5 0.435 -0.004 0.142 5.1 0.402 0.044 0.102 5.7 0.385 0.12 0.066 6.52 0.36 0.2 0.045,gear 0 0 0.12
 body,szd55,photographs,6.85,1.98 0.20,0.40 ^ 0.58 0.10 0.77 0.107 1.115 0.139 1.63 0.164 1.84 0.195 1.92 0.265 1.98 0.43 2.0 ^,-,0,0 0 -0.005 0 0.03 0.038 -0.038 0.036 0.08 0.081 -0.068 0.064 0.16 0.133 -0.099 0.102 0.28 0.191 -0.136 0.14 0.45 0.264 -0.179 0.184 0.7 0.348 -0.23 0.232 1 0.428 -0.27 0.27 1.35 0.488 -0.29 0.295 1.7 0.517 -0.291 0.302 2.1 0.501 -0.266 0.288 2.5 0.453 -0.219 0.25 2.9 0.396 -0.173 0.205 3.3 0.33 -0.12 0.165 3.7 0.285 -0.069 0.14 4.2 0.263 -0.016 0.12 4.8 0.234 0.01 0.102 5.4 0.204 0.026 0.085 5.9 0.176 0.02 0.07 6.4 0.168 0.002 0.049 6.84 0.16 0.06 0.02,-
-body,sgs126,drawing,6.55,1.62 0.36 3.9,1.06 ^ 1.13 0.36 1.50 0.43 1.82 0.45 1.85 ^,-,0.6,0 0.111 0.111 0 0.03 0.14 0.106 0.048 0.08 0.204 0.071 0.1 0.16 0.29 0.012 0.16 0.28 0.373 -0.061 0.204 0.45 0.452 -0.153 0.242 0.7 0.53 -0.225 0.274 0.95 0.597 -0.266 0.276 1.2 0.736 -0.287 0.284 1.5 0.878 -0.302 0.284 1.8 0.885 -0.281 0.278 2.1 0.835 -0.247 0.279 2.4 0.776 -0.202 0.278 2.7 0.73 -0.157 0.269 3 0.703 -0.118 0.251 3.4 0.679 -0.068 0.224 3.9 0.644 0 0.192 4.5 0.598 0.05 0.152 5.1 0.554 0.087 0.101 5.7 0.519 0.12 0.077 6.48 0.5 0.24 0.045,-
-body,sgs134,estimated,7.8,2.1 0.34,0.6 ^ 0.85 0.2 1.8 0.28 2.12 ^,-,0.2,0 0 0 0 0.12 0.14 -0.12 0.11 0.35 0.27 -0.22 0.19 0.8 0.42 -0.32 0.27 1.3 0.57 -0.37 0.31 1.9 0.62 -0.37 0.315 2.6 0.55 -0.31 0.28 3.41 0.45 -0.2 0.21 4.52 0.38 -0.08 0.15 5.93 0.33 0.03 0.1 7.75 0.29 0.14 0.045,-
-body,sgs232,drawing,8.15,2.27 0.32 3.3,1.18 ^ 1.25 0.36 1.42 0.30 1.60 0.295 2.72 0.55 3.00 0.62 3.35 ^,2.72,0.2,0 -0.006 -0.006 0 0.03 0.084 -0.105 0.08 0.08 0.131 -0.156 0.143 0.16 0.181 -0.206 0.194 0.28 0.24 -0.263 0.252 0.45 0.305 -0.315 0.307 0.7 0.382 -0.36 0.356 0.95 0.436 -0.389 0.388 1.2 0.515 -0.395 0.39 1.5 0.703 -0.382 0.386 1.8 0.822 -0.373 0.383 2.1 0.859 -0.36 0.382 2.4 0.845 -0.348 0.381 2.7 0.812 -0.326 0.378 3 0.767 -0.292 0.373 3.4 0.708 -0.237 0.364 3.9 0.697 -0.166 0.346 4.5 0.691 -0.082 0.323 5.1 0.688 0 0.298 5.7 0.679 0.083 0.256 6.3 0.674 0.165 0.21 6.9 0.667 0.215 0.154 7.5 0.655 0.259 0.061 8.1 0.6 0.41 0.05,-
-body,sgs233,drawing,7.85,2.054 0.95,0.84 ^ 0.9 0.36 1.95 0.42 2.95 0.46 3.05 ^,2.03,0.7,0 0.025 0.025 0 0.03 0.071 -0.053 0.054 0.08 0.144 -0.137 0.114 0.16 0.242 -0.21 0.172 0.28 0.335 -0.284 0.228 0.45 0.416 -0.367 0.279 0.7 0.493 -0.433 0.322 0.95 0.639 -0.451 0.332 1.2 0.798 -0.451 0.318 1.5 0.905 -0.471 0.326 1.8 0.964 -0.493 0.329 2.1 0.969 -0.495 0.326 2.4 0.924 -0.47 0.318 2.7 0.86 -0.399 0.308 3 0.801 -0.314 0.299 3.4 0.751 -0.208 0.292 3.9 0.735 -0.072 0.272 4.5 0.736 0.069 0.229 5.1 0.735 0.133 0.182 5.7 0.735 0.197 0.155 6.3 0.738 0.261 0.124 6.9 0.764 0.325 0.061 7.6 0.73 0.41 0.05,strut 2.3 -0.1 0.41
+body,sgs126,drawing,6.57,1.62 0.30 5,0.985 ^ 1.04 0.22 1.68 0.32 1.74 ^,-,0.5,0 0 0 0 0.03 0.071 -0.058 0.064 0.08 0.118 -0.097 0.112 0.16 0.181 -0.143 0.162 0.28 0.258 -0.188 0.208 0.45 0.34 -0.228 0.246 0.7 0.417 -0.264 0.272 0.95 0.47 -0.285 0.276 1.2 0.634 -0.294 0.284 1.5 0.73 -0.291 0.286 1.8 0.745 -0.275 0.283 2.1 0.721 -0.251 0.281 2.4 0.682 -0.22 0.278 2.7 0.657 -0.188 0.269 3 0.643 -0.155 0.251 3.4 0.624 -0.11 0.224 3.9 0.594 -0.053 0.192 4.5 0.555 0.007 0.152 5.1 0.517 0.047 0.115 5.7 0.477 0.076 0.082 6 0.449 0.1 0.069 6.2 0.405 0.137 0.06 6.33 0.339 0.182 0.041 6.4 0.274 0.244 0.03,-
+body,sgs134,drawing,7.75,2.05 0.46 2.5,0.985 ^ 1.14 0.17 1.915 0.28 2.0 ^,-,0.3,0 0 0 0 0.03 0.064 -0.039 0.055 0.08 0.109 -0.068 0.092 0.16 0.161 -0.101 0.13 0.28 0.22 -0.142 0.165 0.45 0.274 -0.186 0.2 0.7 0.342 -0.227 0.245 0.95 0.392 -0.241 0.278 1.2 0.489 -0.242 0.295 1.5 0.574 -0.244 0.303 1.8 0.616 -0.245 0.303 2.1 0.623 -0.236 0.3 2.4 0.608 -0.227 0.295 2.7 0.592 -0.215 0.288 3 0.572 -0.189 0.28 3.4 0.546 -0.154 0.268 3.9 0.514 -0.111 0.248 4.5 0.49 -0.063 0.215 5.1 0.467 -0.015 0.18 5.7 0.448 0.024 0.14 6.3 0.448 0.06 0.108 6.9 0.455 0.092 0.08 7.3 0.46 0.127 0.06 7.55 0.44 0.206 0.039 7.66 0.386 0.28 0.027 7.72 0.34 0.327 0.02,-
+body,sgs232,drawing,8.15,2.27 0.32 3.3,1.18 ^ 1.25 0.36 1.42 0.30 1.60 0.295 2.69 0.54 2.74 ^,-,0.2,0 -0.006 -0.006 0 0.03 0.084 -0.105 0.08 0.08 0.131 -0.156 0.143 0.16 0.181 -0.206 0.194 0.28 0.24 -0.263 0.252 0.45 0.305 -0.315 0.307 0.7 0.382 -0.36 0.356 0.95 0.436 -0.389 0.388 1.2 0.515 -0.395 0.39 1.5 0.703 -0.382 0.386 1.8 0.822 -0.373 0.383 2.1 0.859 -0.36 0.382 2.4 0.845 -0.348 0.381 2.7 0.812 -0.326 0.378 3 0.767 -0.292 0.373 3.4 0.708 -0.237 0.364 3.9 0.697 -0.166 0.346 4.5 0.695 -0.082 0.323 5.1 0.697 0 0.298 5.7 0.765 0.083 0.256 6.3 0.855 0.165 0.21 6.55 0.885 0.185 0.18 6.75 0.84 0.2 0.165 6.9 0.77 0.215 0.145 7.2 0.675 0.237 0.1 7.5 0.655 0.259 0.061 8.1 0.6 0.41 0.05,-
+body,sgs233,drawing,7.85,1.884 0.944 6,0.745 ^ 0.81 0.385 1.80 0.40 2.43 0.40 2.50 ^,1.76/0.06,0.7,0 0 0 0 0.03 0.07 -0.062 0.07 0.08 0.127 -0.127 0.13 0.16 0.215 -0.215 0.195 0.28 0.314 -0.314 0.258 0.45 0.42 -0.408 0.315 0.7 0.512 -0.474 0.358 0.95 0.708 -0.496 0.375 1.2 0.85 -0.507 0.383 1.5 0.942 -0.521 0.385 1.8 0.974 -0.529 0.385 2.1 0.917 -0.536 0.383 2.4 0.882 -0.498 0.37 2.7 0.846 -0.429 0.348 3 0.807 -0.354 0.322 3.4 0.735 -0.257 0.293 3.9 0.72 -0.137 0.265 4.5 0.703 0.007 0.229 5.1 0.685 0.06 0.187 5.7 0.668 0.115 0.155 6.3 0.651 0.173 0.12 6.9 0.635 0.224 0.085 7.44 0.622 0.271 0.055,strut 2.28 -0.13 0.385 0.138
 body,sparrowhawk,drawing,6.28,1.75 0.17 2,0.28 ^ 0.40 0.11 0.85 0.07 1.30 0.10 1.75 0.21 2.00 0.40 2.05 ^,-,0,0 0.009 0.009 0 0.03 0.054 -0.031 0.04 0.08 0.098 -0.071 0.071 0.16 0.15 -0.119 0.106 0.28 0.211 -0.177 0.139 0.45 0.285 -0.227 0.18 0.7 0.374 -0.277 0.24 0.95 0.448 -0.312 0.28 1.2 0.501 -0.333 0.305 1.5 0.533 -0.337 0.319 1.8 0.535 -0.314 0.312 2.1 0.517 -0.271 0.285 2.4 0.484 -0.213 0.253 2.7 0.439 -0.151 0.221 3 0.39 -0.097 0.186 3.4 0.328 -0.045 0.149 3.9 0.269 -0.001 0.113 4.5 0.221 0.033 0.08 5.1 0.195 0.052 0.058 5.7 0.18 0.067 0.034 6.06 0.17 0.08 0.03,-
 body,antares,drawing,7.4,2.011 0.22 2.9,0.30 ^ 0.42 0.06 0.75 -0.035 1.70 0.10 1.90 0.24 2.02 ^,-,0,0 -0.023 -0.023 0 0.03 0.032 -0.069 0.04 0.08 0.071 -0.099 0.072 0.16 0.12 -0.144 0.112 0.28 0.183 -0.202 0.154 0.45 0.258 -0.26 0.189 0.7 0.346 -0.324 0.224 0.95 0.412 -0.369 0.261 1.2 0.46 -0.39 0.283 1.5 0.493 -0.364 0.288 1.8 0.5 -0.311 0.284 2.1 0.485 -0.263 0.271 2.4 0.454 -0.214 0.263 2.7 0.41 -0.171 0.261 3 0.365 -0.14 0.245 3.4 0.314 -0.11 0.208 3.9 0.27 -0.079 0.168 4.5 0.238 -0.045 0.138 5.1 0.221 -0.022 0.119 5.7 0.21 -0.009 0.107 6.3 0.197 0 0.098 7.37 0.18 0.02 0.035,-
 body,eta,photographs,9.75,2.87 0.35 3.5,0.82 ^ 0.95 0.17 1.10 0.08 1.75 0.12 2.50 0.195 2.72 0.33 2.865 ^,-,0,0 0 0 0 0.03 0.044 -0.061 0.049 0.08 0.078 -0.088 0.076 0.16 0.115 -0.131 0.105 0.28 0.167 -0.184 0.144 0.45 0.238 -0.232 0.188 0.7 0.345 -0.285 0.239 1 0.45 -0.326 0.288 1.4 0.567 -0.355 0.33 1.8 0.64 -0.362 0.354 2.2 0.683 -0.345 0.359 2.6 0.7 -0.292 0.345 3 0.676 -0.242 0.312 3.4 0.620 -0.19 0.287 3.8 0.516 -0.118 0.264 4.3 0.41 -0.022 0.230 4.9 0.311 0.044 0.192 5.6 0.262 0.058 0.162 6.4 0.256 0.047 0.140 7.2 0.246 0.030 0.120 8 0.225 0.017 0.100 8.7 0.215 0.020 0.080 9.70 0.20 0.06 0.035,-
@@ -325,6 +331,8 @@ battens,bergfalke,photographs,0.1 v 0.3 2.6 v 0.3 4.4 v 0.14 7.9 v 0.14,0.04 -0.
 battens,spatz,photographs,0.1 v 0.3 2.6 v 0.3 6.1 v 0.3,0.05 -0.17 0.9 0.5 -0.23 0.9 1.1 -0.24 0.9 2.73 -0.17 0.86 4.5 -0.04 0.86 6.1 0.10 0.86,waist 0.3 -0.06 1 1.4 0.02 1 3 0.05 1 6.1 0.18 1,1.3 0.20 0.93 2.7 0.24 0.9 6.1 0.24 0.85
 battens,grunau,photographs,0.1 v 0.55 5.4 v 0.55,0.05 -0.06 0.96 0.7 -0.20 0.97 1.5 -0.21 0.97 3 -0.12 0.97 5.4 0.06 0.95,waist 0.1 0.01 1 0.7 0.04 1 1.5 0.05 1 3 0.08 1 5.4 0.13 1,0.3 0.15 0.96 0.7 0.24 0.97 1.5 0.30 0.97 3 0.30 0.95 5.4 0.22 0.95
 battens,sf27,photographs,2.6 v 0.55 6.9 v 0.5,2.6 -0.10 0.95 6.9 0.15 0.92,waist 2.6 0.17 1 6.9 0.23 1,2.6 0.38 0.90 6.9 0.31 0.90
+battens,sgs233,drawing,0.8 v 0.25 2.2 v 0.25 3.4 v 0.3 4.5 v 0.65 7.44 v 0.65,0.85 -0.395 0.60 1.55 -0.43 0.58 2.22 -0.415 0.58 3.3 v 0.5 4.5 v 0.8 7.44 v 0.8,0.85 -0.27 0.86 1.16 -0.295 0.86 2.54 -0.275 0.86 3.5 v 0.78 4.5 v 0.9 7.44 v 0.9,waist 0.05 -0.015 1 0.77 -0.095 1 1.28 -0.12 1 2.1 -0.135 1 3.36 -0.05 1 4.45 0.01 1 7.44 0.28 1,0.85 0.13 0.98 1.2 0.155 0.97 2.54 0.155 0.95 7.3 0.42 0.94,0.9 0.37 0.90 2.9 0.38 0.88 4.5 0.44 0.88 7.3 0.55 0.85,2.95 0.60 0.46 4.5 0.57 0.46 7.3 0.588 0.44
+battens,sgs126,photographs,0.1 v 0.35 1.6 v 0.35 3.2 v 0.40 6.3 v 0.55,0.05 -0.05 0.84 0.6 -0.16 0.86 1.6 -0.18 0.90 3 -0.07 0.92 4 0.03 0.94 6.3 0.15 0.95,waist 0.3 0.08 1 1.2 0.18 1 1.6 0.22 1 4 0.32 1 6.3 0.30 1,1.75 0.46 0.93 4 0.46 0.9 6.3 0.40 0.85,1.75 0.60 0.74 4 0.53 0.68 6.3 0.44 0.6
 doors,asw15,photographs,-0.21 0.16 0.11
 doors,asw19 asw20,photographs,-0.22 0.22 0.085
 doors,pegase,photographs,-0.30 0.16 0.08
@@ -370,6 +378,7 @@ window,fox,photographs,2.87 0.385 2.74 0.19 3.21 0.21 3.18 0.29
 window,puchacz,photographs,2.68 0.66 2.68 0.79 2.99 0.79 2.82 0.72
 window,perkoz,photographs,2.70 0.38 2.77 0.56 2.85 0.62 2.86 0.48
 window,l23,photographs,2.33 0.225 2.37 0.373 2.63 0.365 2.60 0.267
+inlet,sgs126 sgs134 sgs232,photographs,0.018
 marks,ls4,photographs,0.02 0 0.003 0.58 0.06 0.007 1.2 0.115 0.011 1.84 0.155 0.014,gap 1.2 0.117 0.05
 marks,ask21,photographs,0.40 0.06 0.002 0.8 0.095 0.006 1.2 0.145 0.010 1.9 0.228 0.016 2.56 0.285 0.021,white 2.24 0.2585 0.027,2.105 2.084 2.047 2.03 2.01 1.995 1.967 1.946 1.661 1.635 1.608 1.587 1.566 1.545 1.253 1.222 1.2 1.18 0.836 0.805
 marks,asw27,photographs,0.26 0.0 0 0.5 -0.022 0.006 0.8 -0.035 0.014 1.15 -0.028 0.016 1.45 0.01 0.011 1.77 0.08 0,-
@@ -460,6 +469,10 @@ marks,edelweiss,photographs,-,plain/soot 0.55 -0.065 0.085 edelweiss,-,0.33 0.44
 marks,m200,photographs,yellow 0 -0.750 0.750 0.3 -0.772 0.728 0.9 -0.772 0.728 1.85 -0.750 0.750 6.45 -0.650 0.850 6.6 -0.725 0.775 + soot 0 0.50 0.49 0.15 0.52 0.48 0.3 0.54 0.48 0.55 0.58 0.48 0.77 0.63 0.48 0.78 -0.01 0.012 1.30 0.02 0.03 1.83 0.052 0.046 1.84 0.030 0.014 3.0 0.083 0.013 4.8 0.162 0.013 6.45 0.235 0.012,-
 marks,fauvette,photographs,0 -0.600 0.900 0.07 -0.625 0.875 0.13 -0.735 0.765 0.3 -0.775 0.725 0.8 -0.780 0.720 1.5 -0.750 0.750 2.2 -0.700 0.800 3.2 -0.625 0.875 5.9 -0.535 0.965 6.22 -0.525 0.975,plain/soot 0.40 0.10 0.05 FAUVETTE
 marks,marianne,drawing,1.26 -0.085 0.075 2.42 -0.016 0.075 + red 2.46 -0.014 0.075 2.68 0.0 0.075,pen/soot 0.46 -0.07 0.09 Marianne,1.61 1.66 1.81 1.86 1.96 2.00 2.07 2.12 2.18 2.23 2.29 2.33
+marks,sgs126,photographs,0 0.250 1.250 0.44 0.250 1.250 0.455 0.650 0.850 0.48 0.700 0.800 0.54 0.733 0.767 0.66 0.765 0.735 0.9 0.797 0.703 1.3 0.840 0.660 1.9 0.890 0.610 3.5 0.960 0.540 5.2 1.010 0.490 6.5 1.030 0.470,-
+marks,sgs134,photographs,0.02 0.005 0.02 0.3 0.03 0.03 0.8 0.05 0.04 1.5 0.07 0.045 2.5 0.10 0.045 3.5 0.13 0.045 4.5 0.16 0.045 5.5 0.19 0.045 6.5 0.215 0.045 7.0 0.225 0.045 7.5 0.235 0.045 7.75 0.24 0.045,-
+marks,sgs232,photographs,0.33 1.250 0.250 0.345 0.870 0.630 0.37 0.843 0.657 0.41 0.828 0.672 0.48 0.820 0.680 0.8 0.835 0.665 1.7 0.885 0.615 2.7 0.985 0.515 3.3 1.025 0.475 4.5 1.080 0.420 5.4 1.145 0.355 6.5 1.250 0.250 + soot 0.27 0.950 0.050 0.285 0.610 0.390 0.31 0.573 0.427 0.345 0.160 0.055 0.4 0.105 0.030 0.48 0.087 0.028 0.8 0.120 0.030 1.7 0.215 0.035 2.7 0.412 0.038 3.3 0.493 0.038 4.5 0.603 0.038 6.5 0.940 0.040,-
+marks,sgs233,photographs,0.9 0.05 0.001 1.6 0.07 0.012 2.5 0.10 0.02 2.95 0.115 0.025 3.0 0.02 0.01 3.35 0.16 0.06 3.45 0.20 0.035 4.5 0.24 0.03 5.5 0.29 0.025 6.5 0.335 0.02 7.0 0.36 0.015 7.45 0.38 0.01,-
 eyes,ask21,photographs,1.50 2.50
 eyes,ls4,photographs,1.55
 eyes,asw27,photographs,1.58
@@ -484,6 +497,7 @@ eyes,fox,photographs,1.56 2.54
 eyes,l13,photographs,1.22 2.28
 eyes,meise,photographs,1.40
 eyes,l23,flight manual,1.15 2.14
+eyes,sgs233,drawing,1.47 2.28
 wing,ask21,drawing,0 0.17 0.3 0.166 0.45 0.16 0.6 0.155 0.75 0.155 0.96 0.15
 wing,ka6,drawing,0 0.17 0.3 0.155 0.6 0.15 0.92 0.13
 wing,asw27,drawing,0 0.135 0.3 0.13 0.85 0.13 1 0.12,0.25 0.70
@@ -605,9 +619,9 @@ wheels,pik20,drawing,1.93 0.17 -0.56,-,5.82 0.08 -0.11
 wheels,b4,drawing,2.17 0.17 -0.43,-,skid 5.48 -0.01
 wheels,lak19,drawing,2.1 0.19 -0.57,-,6.03 0.1 -0.13
 wheels,diana,drawing,1.95 0.17 -0.67,-,6.53 0.08 -0.05
-wheels,sgs126,drawing,2.1 0.17 -0.42,-,skid 6.1 0.06,0.5 -0.235 0.8 -0.3 1.15 -0.345 1.5 -0.35 1.85 -0.34
+wheels,sgs126,drawing,2.17 0.17 -0.40,-,6.03 0.05 -0.03,0.55 -0.25 0.8 -0.30 1.05 -0.325 1.4 -0.357 1.9 -0.352 2.05 -0.31
 wheels,sgs232,drawing,2.83 0.2 -0.49,-,7.6 0.06 0.15,0.58 -0.37 0.75 -0.43 1 -0.47 1.3 -0.49 1.7 -0.485 2 -0.46 2.6 -0.39
-wheels,sgs233,drawing,2.5 0.21 -0.645,-,skid 7.87 0.12,0.55 -0.43 0.75 -0.51 1 -0.56 1.4 -0.59 1.8 -0.575 2.25 -0.51
+wheels,sgs233,drawing,2.46 0.21 -0.645,-,7.70 0.05 -0.04,0.47 -0.43 0.77 -0.51 1.12 -0.575 1.5 -0.595 1.8 -0.58 2.2 -0.54
 wheels,sparrowhawk,drawing,1.83 0.12 -0.51,-,5.72 0.055 0.0
 wheels,antares,drawing,1.87 0.18 -0.69,-,6.97 0.1 -0.075
 wheels,asg32,drawing,2.8 0.19 -0.68,-,8.5 0.1 -0.02
@@ -626,6 +640,7 @@ wheels,rhonbussard,photographs,1.50 0.09 -0.58,-,skid 5.0 -0.42,0.15 -0.24 0.43 
 wheels,edelweiss,photographs,2.09 0.18 -0.39,-,skid 6.75 -0.31
 wheels,m200,drawing,2.39 0.19 -0.472,-,skid 6.76 0.073,0.39 -0.25 0.67 -0.33 0.956 -0.43 1.24 -0.49 1.48 -0.45 1.76 -0.39 1.96 -0.33
 wheels,marianne,drawing,3.385 0.18 -0.48,0.827 0.12 -0.44,8.31 0.09 0.096
+wheels,sgs134,drawing,2.475 0.18 -0.39,-,7.20 0.05 0.045,0.71 -0.25 1.05 -0.31 1.4 -0.325 1.85 -0.305 2.2 -0.26
 tail,twin3,drawing,1.27 0 0.86 1.09 0 1.14 0.13 -0.1 0.37,0.99 1.14 0.8 0.49 1.68 0.23 0.28
 tail,ask21,drawing,1.11 0 0.84 1.15 0.02 1.19 0 -0.11 0.31,0.9 1.17 0.77 0.41 1.52 0.26 0.28
 tail,ask13,drawing,1.22 0 1.08 1.14 0.56 1.15 0 -0.1 0.61,1.83 0.01 1.03 0.49 1.49 0.22 0.47,0.09 0.02
@@ -721,10 +736,10 @@ tail,lak12,estimated,1.21 0 0.71 1.11 0.1 1.13 0 -0.22 0.4,0.81 0.28 0.62 0.4 1.
 tail,lak17,sister,0.87 0 0.5 1.09 0 1.09 0.03 -0.05 0.27,0.69 1.11 0.46 0.29 0.95 0.1 0.26
 tail,lak19,drawing,0.87 0 0.5 1.09 0 1.09 0.03 -0.05 0.27,0.69 1.11 0.46 0.29 0.95 0.1 0.26
 tail,diana,drawing,0.74 0 0.57 1.21 0.02 1.23 0 -0.09 0.33,0.56 1.24 0.42 0.26 1.25 0.1 0.25
-tail,sgs126,drawing,1.26 0 0.9 1.45 0.45 1.45 0 0 0.54 above,0.98 -0.05 0.93 0.57 1.15 0.14 0.49
-tail,sgs134,estimated,1.41 0.02 0.91 1.08 0.35 1.1 0 -0.22 0.45,0.96 0.08 0.75 0.45 1.45 0.18 0.45
-tail,sgs232,drawing,1.74 0 0.83 1.66 0.37 1.66 0.51 0.02 0.43 above,0.67 -0.09 0.71 0.71 1.22 0 1
-tail,sgs233,drawing,1.49 0.1 0.87 1.5 0.23 1.5 0.26 0.12 0.46 above,0.88 0.02 0.87 0.73 1.19 0.07 0.45
+tail,sgs126,drawing,1.38 0 1.17 1.43 0.49 1.43 0.20 0.05 0.50 above,0.98 -0.06 0.95 0.58 1.15 0.14 0.50,0.31 0.30 0.04
+tail,sgs134,drawing,1.41 0 0.572 1.334 0.026 1.334 0.43 0.03 0.49 above,0.766 0 0.66 0.40 1.326 0.14 0.49,0.06 0.03,0.91 1 0
+tail,sgs232,drawing,1.64 0 0.74 1.43 0.37 1.43 0.47 -0.21 0.43 above,0.62 -0.23 0.717 0.717 1.19 0 1,0.07 0.03
+tail,sgs233,drawing,1.633 0 0.905 1.53 0.342 1.50 0.413 0.09 0.45 above,0.85 0 0.84 0.72 1.19 0.06 0.47,0.05 0.03 0.34,0.905 1 0
 tail,sparrowhawk,drawing,0.9 0 0.24 1.22 0 1.22 0.17 -0.09 0.35,0.68 0.24 0.34 0.25 1.03 0.07 0.3
 tail,antares,drawing,0.9 0 0.62 1.33 0 1.33 0 -0.11 0.4,0.62 1.33 0.43 0.3 1.42 0.08 0.28
 tail,eta,photographs,1.24 0 0.78 1.34 0.06 1.38 0 -0.13 0.36,0.81 1.36 0.52 0.32 1.45 0.16 0.28
@@ -830,10 +845,10 @@ controls,lak12,estimated,0.52 0.97 0.18 0.18,0.175 0.175,top 0.25 0.37 0.53 0.21
 controls,lak17,estimated,0.53 0.975 0.15 0.15,0.15 0.15,top 0.285 0.44 0.57 0.18
 controls,lak19,drawing,0.503 0.97 0.195 0.17,-,top 0.195 0.385 0.57 0.14
 controls,diana,drawing,0.045 0.985 0.16 0.16,-,top 0.207 0.341 0.46 0.22
-controls,sgs126,drawing,0.597 0.965 0.285 0.285,-,both 0.385 0.553 0.35 0.25
-controls,sgs134,estimated,0.59 0.965 0.21 0.24,-,both 0.27 0.42 0.5 0.25
-controls,sgs232,drawing,0.588 0.97 0.295 0.31,-,both 0.284 0.425 0.47 0.36
-controls,sgs233,drawing,0.527 0.963 0.19 0.17,-,both 0.247 0.39 0.535 0.40
+controls,sgs126,drawing,0.597 0.965 0.285 0.285,-,top 0.385 0.553 0.35 0.25 white hinged 0
+controls,sgs134,drawing,0.627 0.969 0.25 0.25,-,both 0.261 0.414 0.74 0.34 white hinged 3
+controls,sgs232,drawing,0.588 0.97 0.295 0.31,-,both 0.284 0.425 0.37 0.38 white hinged 9
+controls,sgs233,drawing,0.527 0.963 0.19 0.17,-,both 0.247 0.39 0.46 0.34 yellow hinged 4
 controls,sparrowhawk,drawing,0.51 0.84 0.19 0.21,-,top 0.3 0.45 0.5 0.16
 controls,antares,drawing,0.64 0.975 0.145 0.14,0.145 0.145,top 0.336 0.49 0.585 0.20
 controls,eta,estimated,0.61 0.985 0.15 0.15,0.155 0.155,top 0.29 0.41 0.54 0.23
@@ -960,10 +975,10 @@ glider,lak12,lak12,long,2.5,-,white white blue t
 glider,lak17,lak19,triple,3,0.35,white white red -,sister
 glider,lak19,lak19,lak19,3,0.35,white white blue -
 glider,diana,diana,diana,3 0.8 6,0.35,white white orange n
-glider,sgs126,sgs126,sgs126,3.5,round,silver silver red ntr
-glider,sgs134,sgs134,straight,3.5,-,white white blue ntr
-glider,sgs232,sgs232,sgs232,3.5,-,silver silver blue ntr
-glider,sgs233,sgs233,sgs233,2,-,yellow yellow white r
+glider,sgs126,sgs126,sgs126,3.5,-,white white red gl
+glider,sgs134,sgs134,sgs134,3.5,-,white white red tihl 0.968
+glider,sgs232,sgs232,sgs232,3.5,-,white white orange hl
+glider,sgs233,sgs233,sgs233,2.6,-,yellow yellow navy rl
 glider,sparrowhawk,sparrowhawk,sparrowhawk,2.5,-,white white red r
 glider,antares,antares,antares,2.8,0.5,white white blue -
 glider,eta,eta,long,3 0.75 6,0.5,white white azure l

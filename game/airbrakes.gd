@@ -21,6 +21,11 @@ const LIP := 0.009
 const OPEN_BELOW := 0.36
 ## How many pointed plates stand in a row on gliders that have those: see the M-200 on Wikimedia Commons.
 const TEETH := 8
+## Doors that turn on their front edge: how far they open above and below the wing, radians, from the type certificate of the SGS 2-33,
+## how much of their foot slots take, and where these lie, metres behind the edge, as on photographs of the SGS 1-34.
+const OPENS: Array[float] = [1.48, 1.31]
+const SLOTS := 0.45
+const SLOT := Vector2(0.010, 0.022)
 
 ## Each blade: its material, and its part of the way.
 var _blades: Array[Array] = []
@@ -33,12 +38,15 @@ var _hand: float
 var _height: float
 ## Length of an arm.
 var _reach: float
+## How far a door opens, radians, or 0 if it is none.
+var _opens := 0.0
 
 
 ## `sections`: where they are, from the hull outwards. `height`: how far they stand out. `wing`: the paint of the wing, in which the
-## opening shows. `single`: one plate, as old ones have. `holes`: with rows of holes. `teeth`: a row of pointed plates, which
-## come straight through a cover that stays: `height` is half of theirs.
-func _init(model: GliderModel, sections: Array[Section], place: float, side: float, hand: float, height: float, wing: ShaderMaterial, cap: ShaderMaterial, blade: Callable, single: bool, holes: bool, teeth: bool) -> void:
+## opening shows. `single`: one plate, as old ones have. `words`: "holes" if it has rows of them, "teeth" for a row of pointed
+## plates, which come straight through a cover that stays (`height` is half of theirs), or "hinged" for a door that turns on its
+## front edge, with so many slots at its foot.
+func _init(model: GliderModel, sections: Array[Section], place: float, side: float, hand: float, height: float, wing: ShaderMaterial, cap: ShaderMaterial, blade: Callable, single: bool, words: PackedStringArray) -> void:
 	_side = side
 	_hand = hand
 	_height = height
@@ -47,8 +55,18 @@ func _init(model: GliderModel, sections: Array[Section], place: float, side: flo
 	var first := sections[0]
 	var last := sections[-1]
 	wing.set_shader_parameter("slot", Vector4(absf(first.at.x), absf(last.at.x), first.point(place, 0.5).z, last.point(place, 0.5).z))
+	if "hinged" in words:
+		_opens = OPENS[0 if side > 0.0 else 1]
+		var tall := height / sin(_opens)
+		var middle := func(s: Section) -> float: return s.point(place + 0.5 * tall / s.chord, 0.5).z
+		wing.set_shader_parameter("slot", Vector4(absf(first.at.x), absf(last.at.x), middle.call(first), middle.call(last)))
+		wing.set_shader_parameter("slot_form", Vector2(0.5 * tall, 0.45))
+		model._add(_door(sections, place, tall, int(words[-1])).commit(), cap)
+		model._hang(cap, _on_skin(first, place, 0.0), _on_skin(last, place, 0.0), hand)
+		_blades.append([cap, 1.0])
+		return
 	model._add(_cap(sections, place).commit(), cap)
-	if teeth:
+	if "teeth" in words:
 		_height = 2.0 * height
 		_reach = 0.0
 		_wing = null
@@ -65,7 +83,7 @@ func _init(model: GliderModel, sections: Array[Section], place: float, side: flo
 		var tall := minf(room, height * (1.0 - OPEN_BELOW)) if single else height / plates + 0.006
 		var material: ShaderMaterial = blade.call()
 		_blades.append([material, part])
-		_inside.append(model._add(_plate(sections, place, 0.0045 * i, tall, holes).commit(), material))
+		_inside.append(model._add(_plate(sections, place, 0.0045 * i, tall, "holes" in words).commit(), material))
 	for end in ENDS:
 		var material: ShaderMaterial = blade.call()
 		_arms.append(material)
@@ -76,7 +94,9 @@ func _init(model: GliderModel, sections: Array[Section], place: float, side: flo
 func move(open: float) -> void:
 	var angle := asin(open * sin(SWINGS))
 	var along := -_hand * _side * _reach * (1.0 - cos(angle))
-	for blade in _blades:
+	if _opens > 0.0:
+		_blades[0][0].set_shader_parameter("turned", _side * asin(open * sin(_opens)))
+	for blade in _blades if _opens == 0.0 else []:
 		blade[0].set_shader_parameter("moved", Vector3(along, _side * _height * open, 0.0) * blade[1])
 	for arm in _arms:
 		arm.set_shader_parameter("turned", _hand * angle)
@@ -111,6 +131,48 @@ func _cap(sections: Array[Section], place: float) -> Shell:
 				skin.join_last_two()
 	_close(skin, rows[0], -1.0)
 	_close(skin, rows[-1], 1.0)
+	return skin
+
+
+## A point of the skin so far behind the front edge of a door, metres, and which way is out of the wing there.
+func _on_skin(s: Section, place: float, deep: float) -> Vector3:
+	return s.point(place + deep / s.chord, 0.5 + 0.5 * _side)
+
+
+func _out_of_skin(s: Section, place: float, deep: float) -> Vector3:
+	var along := _on_skin(s, place, deep + 0.01) - _on_skin(s, place, deep - 0.01)
+	return Vector3(0, along.z, -along.y).normalized() * _side
+
+
+## A door, `tall` from its front edge to its rear one, that lies on the skin while it is closed.
+func _door(sections: Array[Section], place: float, tall: float, slots: int) -> Shell:
+	var skin := Shell.new()
+	var long := _long(sections)
+	var deep: Array[float] = [0.0, SLOT.x, SLOT.y, 0.5 * tall, tall - SLOT.x, tall]
+	var out: Array[float] = [0.0, SLOT.x]
+	for i in slots:
+		out.append_array([long * (i + 0.5 - 0.5 * SLOTS) / slots, long * (i + 0.5 + 0.5 * SLOTS) / slots])
+	out.append_array([long - SLOT.x, long])
+	# Its outer and its inner face.
+	for face: float in [1.0, -1.0]:
+		var points: Array[Array] = []
+		for x in out:
+			var s := _between(sections, x)
+			var line := []
+			for z in deep:
+				var up := _out_of_skin(s, place, z)
+				line.append([_on_skin(s, place, z) + up * (PROUD if face > 0.0 else PROUD - THICK), up * face, minf(minf(x, long - x), minf(z, tall - z)) if face > 0.0 else 1.0])
+			points.append(line)
+		for i in out.size() - 1:
+			for k in deep.size() - 1:
+				if k == 1 and i >= 2 and i % 2 == 0 and i < 2 + 2 * slots:
+					continue
+				skin.shut()
+				for corner: Array in [[points[i][k], points[i][k + 1]], [points[i + 1][k], points[i + 1][k + 1]]]:
+					skin.start()
+					for p: Array in corner:
+						skin.add(p[0], p[1], Vector2.ZERO, Vector2(p[2], 0))
+				skin.join_last_two()
 	return skin
 
 

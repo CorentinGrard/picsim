@@ -54,6 +54,10 @@ pub struct Look {
     pub engine: Option<[f64; 2]>,
     /// Rows of slots along the edges of those, which let warm air out: from and to, aft.
     pub slots: Vec<[f64; 2]>,
+    /// Radius of the round opening in the tip of the nose, m, if an old glider has one instead of a tube. 0 without one.
+    pub inlet: f64,
+    /// Radius of the corners of the tailplane, m, or 0 if they are as those of the fin.
+    pub tail_corner: f64,
     /// Corners of the small window on each side behind the canopy, in order around it: aft and up. Empty without one.
     pub window: Vec<[f64; 2]>,
     /// The canopy that stands on the hull, if it is narrower than that.
@@ -76,8 +80,8 @@ pub struct Look {
     pub rudder_above: bool,
     pub stabiliser: Stabiliser,
     pub moving: Moving,
-    /// From the hull (aft, up) to this part of the half span.
-    pub strut: Option<[f64; 3]>,
+    /// From the hull (aft, up) to this part of the half span, and how deep it is from front to rear, m.
+    pub strut: Option<[f64; 4]>,
     /// Dihedral: from this part of the half span on, this many degrees.
     pub rise: Vec<[f64; 2]>,
     pub tip: Tip,
@@ -86,7 +90,7 @@ pub struct Look {
     /// Where the trim goes: n nose, p only its point, t wing tips, w a patch before each tip, r rudder, u its upper half, e its rear
     /// edge, v the top of fin and rudder, k the very ends of wings, tailplane and fin, a the outer part of the ailerons, b bars across
     /// it, c chequers, and how many rows of them, l letters, s stripe, d a thin line below the stripe, f a stripe that turns up the fin
-    /// along its hinge, m the tailplane, h only its ends, y the struts, i two thin lines before the wing tips.
+    /// along its hinge, m the tailplane, h only its ends, y the struts, i two thin lines before the wing tips, g the front of wings and fin.
     pub trim: &'static str,
     /// Where the paint of the wing tips starts: part of the half span.
     pub tips: f64,
@@ -576,6 +580,8 @@ impl Look {
                 .map_or(vec![], |s| {
                     s.as_chunks::<2>().0.iter().map(|ends| ends.map(|aft| place(aft, 0.0)[0])).collect()
                 }),
+            inlet: lines("inlet").find(of_it).map_or(0.0, |n| numbers(n[3])[0]),
+            tail_corner: t.get(5).and_then(|c| numbers(c).get(2).copied()).unwrap_or(0.0),
             window: lines("window").find(of_it).map_or(vec![], |w| {
                 numbers(w[3]).as_chunks::<2>().0.iter().map(|p| place(p[0], p[1])).collect()
             }),
@@ -612,7 +618,7 @@ impl Look {
             strut: b[9].strip_prefix("strut ").map(|t| {
                 let n = numbers(t);
                 let [aft, up] = place(n[0], n[1]);
-                [aft, up, n[2]]
+                [aft, up, n[2], n.get(3).copied().unwrap_or(0.09)]
             }),
             rise: {
                 assert!(rise.len() % 2 == 1, "dihedral of {id}");
